@@ -1,0 +1,163 @@
+import { useMemo, useState } from 'react';
+import { Link, useParams } from 'react-router-dom';
+import { where, orderBy, limit } from 'firebase/firestore';
+import { ref as sRef, uploadBytes, getDownloadURL } from 'firebase/storage';
+import { UserRound, Camera, Trophy, CheckCircle2, Circle } from 'lucide-react';
+import { useAuth } from '@/lib/auth';
+import { useCollection, useDocData } from '@/lib/hooks';
+import { call, errorMessage, storage } from '@/lib/firebase';
+import { Badge, BarList, Button, Card, Empty, PageHeader, Progress, Spinner, Table, cx, useToast } from '@/components/ui';
+import { fmtDate, fmtDateTime, fmtMinutes, fmtNum, fmtPct, monthLabel } from '@/lib/format';
+import { ACCESS_ROLES, DEPARTMENTS, positionById } from '@shared/roles';
+import { CAREER_LEVELS, careerLabel, readinessIndicators } from '@shared/career';
+import { masteryPercent } from '@shared/srs';
+import { MENU_ITEMS } from '@shared/data/menu2026';
+import { BADGES, levelOf } from '@shared/gamification';
+import { allLessons } from '@shared/academy';
+import { localDate, monthKey } from '@shared/dates';
+import { summarizeMonth } from '@shared/attendance';
+import { EXAM_KINDS } from '@shared/exam';
+import type { EmployeeDoc, MonthlyKpiDoc, TrainingProgressDoc, ExamSessionDoc, AttendanceDayDoc } from '@shared/types';
+
+const LEADERSHIP = ['team_leadership', 'staff_coaching', 'leadership', 'staff_development'];
+
+export default function EmployeeProfile({ self }: { self?: boolean }) {
+  const { id: paramId } = useParams();
+  const { eid, can } = useAuth();
+  const toast = useToast();
+  const id = self ? eid : paramId;
+  const { data: emp, loading } = useDocData<EmployeeDoc>(id ? `employees/${id}` : null);
+  const sup = useDocData<EmployeeDoc>(emp?.supervisorId && can('supervisor') ? `employees/${emp.supervisorId}` : null);
+  const shift = useDocData<{ nameAr: string; start: string; end: string }>(emp?.shiftId ? `shifts/${emp.shiftId}` : null);
+  const prog = useDocData<TrainingProgressDoc>(id ? `trainingProgress/${id}` : null);
+  const eq = [where('employeeId', '==', id ?? '')];
+  const kpis = useCollection<MonthlyKpiDoc>(id ? 'monthlyKPI' : null, eq, `k${id}`);
+  const exams = useCollection<ExamSessionDoc>(id ? 'examSessions' : null, eq, `x${id}`);
+  const assess = useCollection<{ templateTitle: string; date: string; percent: number; evaluatorName: string; type: string; ratings: { competencyId: string; rating: number | null }[]; status: string }>(id ? 'practicalAssessments' : null, eq, `p${id}`);
+  const month = monthKey(localDate());
+  const days = useCollection<AttendanceDayDoc>(id ? 'attendanceDays' : null, [...eq, where('month', '==', month)], `d${id}`);
+  const plans = useCollection<{ status: string }>(id ? 'developmentPlans' : null, eq, `pl${id}`);
+  const assignments = useCollection<{ status: string }>(id ? 'trainingAssignments' : null, eq, `as${id}`);
+  const history = useCollection<{ type: string; detailsAr: string; byName: string; at: unknown }>(id && (self || can('manager')) ? `employees/${id}/history` : null, [orderBy('at', 'desc'), limit(50)], `h${id}`);
+  const [uploading, setUploading] = useState(false);
+
+  const p = prog.data;
+  const mainIds = MENU_ITEMS.filter((i) => !i.isAddon).map((i) => i.id);
+  const mastery = masteryPercent(p?.cards ?? {}, mainIds);
+  const lessons = allLessons();
+  const lessonsDone = lessons.filter((l) => p?.lessonsDone?.[l.id]).length;
+  const kpiHist = [...kpis.data].sort((a, b) => a.month.localeCompare(b.month));
+  const official = assess.data.filter((a) => a.status !== 'voided');
+  const compAvg = useMemo(() => {
+    const m: Record<string, number[]> = {};
+    official.forEach((a) => a.ratings.forEach((r) => { if (r.rating != null) (m[r.competencyId] ??= []).push((r.rating / 5) * 100); }));
+    return Object.fromEntries(Object.entries(m).map(([k, v]) => [k, v.reduce((s, x) => s + x, 0) / v.length]));
+  }, [official]);
+  const leadVals = Object.entries(compAvg).filter(([k]) => LEADERSHIP.includes(k)).map(([, v]) => v);
+  const trainingCompletion = assignments.data.length ? (assignments.data.filter((a) => a.status === 'completed').length / assignments.data.length) * 100 : (lessonsDone / lessons.length) * 100;
+  const readiness = readinessIndicators({
+    kpiHistory: kpiHist.map((k) => ({ month: k.month, total: k.result.total })), practicalAvgByCompetency: compAvg, trainingCompletionPercent: trainingCompletion,
+    menuMasteryPercent: mastery, leadershipAvg: leadVals.length ? leadVals.reduce((s, x) => s + x, 0) / leadVals.length : null, openImprovementPlans: plans.data.filter((x) => x.status === 'active').length,
+  });
+  const att = summarizeMonth(days.data);
+
+  if (loading) return <Spinner />;
+  if (!emp) return <Empty title="الملف غير متاح" />;
+  const lvl = levelOf(p?.xp ?? 0);
+  const careerIdx = CAREER_LEVELS.findIndex((l) => l.id === emp.careerLevel);
+
+  async function upload(file: File) {
+    if (!eid || !self) return;
+    if (file.size > 2 * 1024 * 1024) { toast('error', 'الحد الأقصى 2MB'); return; }
+    setUploading(true);
+    try {
+      const r = sRef(storage, `avatars/${eid}/${Date.now()}.${file.type.split('/')[1] || 'jpg'}`);
+      await uploadBytes(r, file, { contentType: file.type });
+      await call('updateMyProfile', { photoURL: await getDownloadURL(r) });
+      toast('ok', 'تم تحديث الصورة');
+    } catch (e) { toast('error', errorMessage(e)); }
+    setUploading(false);
+  }
+
+  return (
+    <div className="space-y-4">
+      <PageHeader title={self ? 'ملفي الشخصي' : 'ملف الموظف'} icon={<UserRound className="size-6" />} actions={!self && can('manager') ? <Link to="/employees"><Button variant="secondary" size="sm">الموظفون</Button></Link> : undefined} />
+      <Card>
+        <div className="flex flex-wrap items-center gap-4">
+          <div className="relative">
+            {emp.photoURL ? <img src={emp.photoURL} alt="" className="size-20 rounded-2xl object-cover" referrerPolicy="no-referrer" /> : <div className="grid size-20 place-items-center rounded-2xl bg-teal-soft text-3xl font-bold text-teal">{emp.fullName.slice(0, 1)}</div>}
+            {self && <label className="absolute -bottom-2 -end-2 grid size-8 cursor-pointer place-items-center rounded-full bg-teal text-white dark:text-[#0f1716]" title="تغيير الصورة"><Camera className="size-4" /><input type="file" accept="image/png,image/jpeg,image/webp" className="hidden" disabled={uploading} onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])} /></label>}
+          </div>
+          <div className="flex-1 min-w-60">
+            <h2 className="text-2xl font-bold">{emp.fullName}</h2>
+            <div className="mt-1 flex flex-wrap gap-2"><Badge tone="teal">{positionById(emp.positionId)?.titleAr}</Badge><Badge>{DEPARTMENTS[emp.department]?.ar}</Badge><Badge>{ACCESS_ROLES[emp.accessRole]?.ar}</Badge><Badge tone="gold">{careerLabel(emp.careerLevel)}</Badge>{emp.isDemo && <Badge tone="crimson">بيانات تجريبية</Badge>}</div>
+          </div>
+        </div>
+        <div className="mt-4 grid gap-2 text-sm sm:grid-cols-2 lg:grid-cols-4">
+          <p><b>كود الموظف:</b> <span className="num">{emp.employeeCode}</span></p>
+          <p><b>البريد:</b> <span dir="ltr">{emp.email ?? '—'}</span></p>
+          <p><b>تاريخ التعيين:</b> {emp.employmentDate ? fmtDate(emp.employmentDate) : '—'}</p>
+          <p><b>الفرع:</b> {emp.branchId}</p>
+          <p><b>المشرف:</b> {sup.data?.fullName ?? (emp.supervisorId ? '—' : 'لا يوجد')}</p>
+          <p><b>الوردية:</b> {shift.data ? `${shift.data.nameAr} (${shift.data.start}–${shift.data.end})` : 'غير محددة'}</p>
+          <p><b>رقم البصمة:</b> <span className="num">{emp.deviceUserId ?? '—'}</span></p>
+          <p><b>الحالة:</b> {emp.status}</p>
+        </div>
+      </Card>
+
+      <Card title="المسار الوظيفي" subtitle="مؤشرات استرشادية — الترقية قرار إداري ولا تتم تلقائيًا">
+        <ol className="flex flex-wrap gap-2">
+          {CAREER_LEVELS.map((l, i) => <li key={l.id} className={cx('flex items-center gap-1 rounded-full border px-3 py-1 text-sm', i === careerIdx ? 'border-teal bg-teal text-white dark:text-[#0f1716] font-bold' : i < careerIdx ? 'border-teal text-teal' : 'border-line text-muted')}>{i < careerIdx ? <CheckCircle2 className="size-3.5" /> : <Circle className="size-3.5" />}{l.ar}</li>)}
+        </ol>
+        <div className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+          {readiness.indicators.map((x) => <div key={x.labelAr} className={cx('rounded-xl border p-3 text-sm', x.met ? 'border-ok/40 bg-teal-soft/40' : 'border-line')}><p className="font-semibold">{x.met ? '✔' : '○'} {x.labelAr}</p><p className="num text-muted">{x.value}</p></div>)}
+        </div>
+        <p className="mt-3 text-sm font-semibold">{readiness.summaryAr}</p>
+      </Card>
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Card title="التدريب وإتقان المنيو" subtitle="بيانات تدريبية تحفيزية">
+          <div className="space-y-3 text-sm">
+            <div><div className="flex justify-between"><span>إتقان المنيو</span><span className="num">{mastery}%</span></div><Progress value={mastery} /></div>
+            <div><div className="flex justify-between"><span>دروس الأكاديمية</span><span className="num">{lessonsDone}/{lessons.length}</span></div><Progress value={(lessonsDone / lessons.length) * 100} /></div>
+            <div><div className="flex justify-between"><span>إكمال التدريب المُسند</span><span className="num">{Math.round(trainingCompletion)}%</span></div><Progress value={trainingCompletion} /></div>
+            <p>المستوى: <b>{lvl.titleAr}</b> · <span className="num">{fmtNum(p?.xp ?? 0)}</span> XP</p>
+            <div className="flex flex-wrap gap-1">{(p?.badges ?? []).map((b) => <Badge key={b} tone="gold"><Trophy className="size-3" />{BADGES.find((x) => x.id === b)?.titleAr}</Badge>)}</div>
+          </div>
+        </Card>
+        <Card title={`الحضور – ${monthLabel(month)}`}>
+          <div className="grid grid-cols-3 gap-2 text-center text-sm">
+            {[['أيام مجدولة', att.scheduledDays], ['حضور', att.presentDays], ['غياب بدون إذن', att.unexcusedAbsences], ['أيام تأخير', att.lateArrivals], ['انصراف مبكر', att.earlyDepartures], ['بصمات ناقصة', att.unresolvedMissingPunches]].map(([l, v]) => <div key={l as string} className="rounded-xl bg-surface-2 p-2"><p className="text-xl font-extrabold num">{v}</p><p className="text-xs text-muted">{l}</p></div>)}
+          </div>
+          <p className="mt-2 text-xs text-muted">ساعات العمل: {fmtMinutes(att.workedMinutes)} · إضافي: {fmtMinutes(att.overtimeMinutes)}</p>
+        </Card>
+      </div>
+
+      <Card title="سجل KPI الشهري" subtitle="آخر 3 أشهر للاتجاه">
+        {kpiHist.length ? (
+          <>
+            <BarList rows={kpiHist.slice(-3).map((k) => ({ label: monthLabel(k.month), value: k.result.total, hint: k.result.gradeAr }))} max={100} />
+            <div className="mt-3"><Table head={['الشهر', 'الإجمالي', 'نظري', 'عملي', 'التقدير', 'الحالة']}>
+              {[...kpiHist].reverse().map((k) => <tr key={k.month}><td className="px-3 py-2">{monthLabel(k.month)}</td><td className="px-3 py-2 num font-bold">{fmtNum(k.result.total, 1)}</td><td className="px-3 py-2 num">{fmtNum(k.result.theoretical, 1)}</td><td className="px-3 py-2 num">{fmtNum(k.result.practical, 1)}</td><td className="px-3 py-2">{k.result.gradeAr}</td><td className="px-3 py-2">{k.locked ? 'معتمد 🔒' : 'مبدئي'}</td></tr>)}
+            </Table></div>
+          </>
+        ) : <p className="text-sm text-muted">لا توجد نتائج شهرية بعد.</p>}
+      </Card>
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Card title="الاختبارات الشهرية والرسمية">
+          {exams.data.length ? <ul className="space-y-2 text-sm">{exams.data.filter((x) => x.mode === 'official').map((x) => <li key={x.id} className="flex justify-between gap-2"><span>{x.titleAr} <span className="text-xs text-muted">({EXAM_KINDS[x.kind]}{x.source === 'paper' ? ' – ورقي' : ''})</span></span><span className="num font-bold">{fmtPct(x.result?.percent)}</span></li>)}</ul> : <p className="text-sm text-muted">لا توجد</p>}
+        </Card>
+        <Card title="التقييمات العملية">
+          {official.length ? <ul className="space-y-2 text-sm">{[...official].sort((a, b) => b.date.localeCompare(a.date)).map((a) => <li key={a.id} className="flex justify-between gap-2"><span>{a.templateTitle} · {a.date} <span className="text-xs text-muted">— {a.evaluatorName}</span></span><span className="num font-bold">{fmtPct(a.percent)}</span></li>)}</ul> : <p className="text-sm text-muted">لا توجد</p>}
+        </Card>
+      </div>
+
+      {(self || can('manager')) && (
+        <Card title="سجل الموظف" subtitle="كل تغيير على الملف (نقل، صلاحيات، إيقاف، مستوى وظيفي)">
+          {history.data.length ? <ul className="space-y-2 text-sm">{history.data.map((h) => <li key={h.id} className="border-s-2 border-teal ps-3"><p>{h.detailsAr}</p><p className="text-xs text-muted">{h.byName} · {fmtDateTime(h.at)}</p></li>)}</ul> : <p className="text-sm text-muted">لا يوجد سجل</p>}
+        </Card>
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,30 @@
+import { Link, useParams } from 'react-router-dom';
+import { CheckCircle2, Circle, Clock } from 'lucide-react';
+import { useProgress } from '@/lib/hooks';
+import { Button, Card, Empty, PageHeader } from '@/components/ui';
+import { LEARNING_PATHS } from '@shared/academy';
+
+export default function PathPage() {
+  const { pathId } = useParams();
+  const path = LEARNING_PATHS.find((p) => p.id === pathId);
+  const { progress } = useProgress();
+  if (!path) return <Empty title="المسار غير موجود" />;
+  return (
+    <div className="max-w-3xl mx-auto">
+      <PageHeader title={`المسار ${path.number}: ${path.titleAr}`} subtitle={path.descAr} actions={<Link to="/academy"><Button variant="secondary" size="sm">الأكاديمية</Button></Link>} />
+      <Card>
+        <ol className="divide-y divide-line">
+          {path.lessons.map((l, i) => (
+            <li key={l.id}>
+              <Link to={`/academy/${path.id}/${l.id}`} className="flex items-center gap-3 py-3 hover:bg-surface-2 rounded-lg px-2">
+                {progress.lessonsDone?.[l.id] ? <CheckCircle2 className="size-5 text-ok" /> : <Circle className="size-5 text-muted" />}
+                <span className="flex-1 font-semibold"><span className="num text-muted me-1">{i + 1}.</span>{l.titleAr}</span>
+                <span className="flex items-center gap-1 text-xs text-muted"><Clock className="size-3" /><span className="num">{l.minutes}</span> د</span>
+              </Link>
+            </li>
+          ))}
+        </ol>
+      </Card>
+    </div>
+  );
+}

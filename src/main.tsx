@@ -1,0 +1,19 @@
+import { StrictMode } from 'react';
+import { createRoot } from 'react-dom/client';
+import { BrowserRouter } from 'react-router-dom';
+import './index.css';
+import { App } from './App';
+import { PrefsProvider } from './lib/prefs';
+import { ToastProvider } from './components/ui';
+import { firebaseConfigured } from './lib/firebase';
+import { SetupRequired } from './pages/SetupRequired';
+
+createRoot(document.getElementById('root')!).render(
+  <StrictMode>
+    <PrefsProvider>
+      <ToastProvider>
+        <BrowserRouter>{firebaseConfigured ? <App /> : <SetupRequired />}</BrowserRouter>
+      </ToastProvider>
+    </PrefsProvider>
+  </StrictMode>,
+);

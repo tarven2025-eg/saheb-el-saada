@@ -1,0 +1,262 @@
+/**
+ * Monthly KPI engine (pure, deterministic, used by Cloud Functions and tests).
+ *
+ * Principles enforced here:
+ *  - Only OFFICIAL data is accepted (official exam sessions, submitted practical
+ *    assessments, attendance days). Practice/XP data has no input path.
+ *  - Repeated assessments are AVERAGED, never summed → no double counting / farming.
+ *  - Every component returns its formula, inputs and source record ids.
+ *  - Grades are recommendations for management review only.
+ */
+import type { PracticalCategory } from './practical';
+import { PRACTICAL_CATEGORIES } from './practical';
+
+export interface KpiConfig {
+  theoretical: { menuMastery: number; examAccuracy: number; rushHour: number; academy: number; finalExam: number };
+  practicalPoints: number;
+  attendance: {
+    enabled: boolean;
+    /** Share (0–1) of the practical points that comes from attendance. */
+    shareOfPractical: number;
+    deductPerUnexcusedAbsence: number;
+    deductPerLateArrival: number;
+    deductPerEarlyDeparture: number;
+    deductPerUnresolvedMissingPunch: number;
+  };
+  /** 'renormalize' = missing components are excluded and the rest scaled to 100; 'zero' = missing counts as 0. */
+  missingDataPolicy: 'renormalize' | 'zero';
+  grades: { excellent: number; veryGood: number; good: number };
+}
+
+export const DEFAULT_KPI_CONFIG: KpiConfig = {
+  theoretical: { menuMastery: 15, examAccuracy: 10, rushHour: 5, academy: 10, finalExam: 10 },
+  practicalPoints: 50,
+  attendance: {
+    enabled: true,
+    shareOfPractical: 0.2,
+    deductPerUnexcusedAbsence: 10,
+    deductPerLateArrival: 2,
+    deductPerEarlyDeparture: 2,
+    deductPerUnresolvedMissingPunch: 0,
+  },
+  missingDataPolicy: 'renormalize',
+  grades: { excellent: 90, veryGood: 80, good: 70 },
+};
+
+export interface OfficialExamResult {
+  sessionId: string;
+  kind: 'monthly' | 'final' | 'rush' | 'academy' | 'surprise' | 'paper' | 'micro';
+  percent: number;
+  /** Optional menu-competency subtotal inside the exam. */
+  menuCorrect?: number;
+  menuTotal?: number;
+  submittedAt: string;
+}
+
+export interface AcademyResult { moduleId: string; firstAttemptPercent: number | null; sessionId?: string }
+
+export interface PracticalAssessmentInput {
+  id: string;
+  percent: number; // weighted 0–100 from scoreAssessment()
+  byCategory: Partial<Record<PracticalCategory, number>>;
+  countsTowardKpi: boolean;
+  type: string;
+}
+
+export interface AttendanceSummary {
+  scheduledDays: number;
+  presentDays: number;
+  unexcusedAbsences: number;
+  lateArrivals: number;
+  earlyDepartures: number;
+  unresolvedMissingPunches: number;
+  lateMinutes: number;
+  workedMinutes: number;
+  overtimeMinutes: number;
+  dayIds?: string[];
+}
+
+export interface KpiInputs {
+  exams: OfficialExamResult[];
+  academy: { assignedModuleIds: string[]; results: AcademyResult[] };
+  practical: PracticalAssessmentInput[];
+  attendance: AttendanceSummary | null;
+}
+
+export interface KpiComponent {
+  key: string;
+  group: 'theoretical' | 'practical';
+  labelAr: string;
+  maxPoints: number;
+  earnedPoints: number | null;
+  rawPercent: number | null;
+  status: 'ok' | 'missing';
+  formulaAr: string;
+  sources: string[];
+}
+
+export interface KpiResult {
+  total: number;
+  theoretical: number;
+  practical: number;
+  components: KpiComponent[];
+  practicalByCategory: { category: PracticalCategory; labelAr: string; percent: number | null }[];
+  grade: GradeKey;
+  gradeAr: string;
+  incomplete: boolean;
+  missing: string[];
+  scaleFactor: number;
+  notesAr: string[];
+}
+
+export type GradeKey = 'excellent' | 'very_good' | 'good' | 'needs_improvement';
+export const GRADE_LABELS: Record<GradeKey, string> = {
+  excellent: 'ممتاز',
+  very_good: 'جيد جدًا',
+  good: 'جيد',
+  needs_improvement: 'يحتاج إلى تحسين',
+};
+
+export function gradeOf(total: number, cfg: KpiConfig = DEFAULT_KPI_CONFIG): GradeKey {
+  if (total >= cfg.grades.excellent) return 'excellent';
+  if (total >= cfg.grades.veryGood) return 'very_good';
+  if (total >= cfg.grades.good) return 'good';
+  return 'needs_improvement';
+}
+
+const r1 = (n: number) => Math.round(n * 10) / 10;
+const avg = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
+const clampPct = (n: number) => Math.max(0, Math.min(100, n));
+
+export function attendanceScore(s: AttendanceSummary, cfg: KpiConfig['attendance']): { percent: number; formulaAr: string } {
+  const d =
+    s.unexcusedAbsences * cfg.deductPerUnexcusedAbsence +
+    s.lateArrivals * cfg.deductPerLateArrival +
+    s.earlyDepartures * cfg.deductPerEarlyDeparture +
+    s.unresolvedMissingPunches * cfg.deductPerUnresolvedMissingPunch;
+  const percent = clampPct(100 - d);
+  const formulaAr =
+    `100 − (${s.unexcusedAbsences} غياب بدون إذن × ${cfg.deductPerUnexcusedAbsence}) − (${s.lateArrivals} تأخير × ${cfg.deductPerLateArrival})` +
+    ` − (${s.earlyDepartures} انصراف مبكر × ${cfg.deductPerEarlyDeparture}) − (${s.unresolvedMissingPunches} بصمة ناقصة × ${cfg.deductPerUnresolvedMissingPunch}) = ${r1(percent)}%`;
+  return { percent, formulaAr };
+}
+
+export function computeKpi(inputs: KpiInputs, cfg: KpiConfig = DEFAULT_KPI_CONFIG): KpiResult {
+  const comps: KpiComponent[] = [];
+  const notesAr: string[] = [];
+  const t = cfg.theoretical;
+
+  // 1) Menu mastery — menu-competency questions in official exams.
+  const menuExams = inputs.exams.filter((e) => (e.menuTotal ?? 0) > 0);
+  const menuCorrect = menuExams.reduce((s, e) => s + (e.menuCorrect ?? 0), 0);
+  const menuTotal = menuExams.reduce((s, e) => s + (e.menuTotal ?? 0), 0);
+  const menuPct = menuTotal ? (menuCorrect / menuTotal) * 100 : null;
+  comps.push(mk('menuMastery', 'theoretical', 'إتقان المنيو', t.menuMastery, menuPct,
+    menuTotal ? `${menuCorrect} إجابة صحيحة ÷ ${menuTotal} سؤال منيو في الاختبارات الرسمية × ${t.menuMastery}` : 'لا توجد أسئلة منيو في اختبارات رسمية هذا الشهر',
+    menuExams.map((e) => e.sessionId)));
+
+  // 2) Exam accuracy — average of official monthly/surprise/paper exams.
+  const accExams = inputs.exams.filter((e) => ['monthly', 'surprise', 'paper', 'micro'].includes(e.kind));
+  const accPct = avg(accExams.map((e) => e.percent));
+  comps.push(mk('examAccuracy', 'theoretical', 'دقة الاختبارات', t.examAccuracy, accPct,
+    accExams.length ? `متوسط (${accExams.map((e) => r1(e.percent) + '%').join('، ')}) × ${t.examAccuracy}` : 'لا توجد اختبارات رسمية هذا الشهر',
+    accExams.map((e) => e.sessionId)));
+
+  // 3) Rush hour — FIRST official rush attempt of the month only (no farming).
+  const rush = inputs.exams.filter((e) => e.kind === 'rush').sort((a, b) => a.submittedAt.localeCompare(b.submittedAt))[0];
+  comps.push(mk('rushHour', 'theoretical', 'تحدي ساعة الذروة (60 ثانية)', t.rushHour, rush ? rush.percent : null,
+    rush ? `أول محاولة رسمية فقط: ${r1(rush.percent)}% × ${t.rushHour}` : 'لا توجد محاولة رسمية لتحدي ساعة الذروة',
+    rush ? [rush.sessionId] : []));
+
+  // 4) Academy — first-attempt scores of assigned modules; unfinished assigned modules count 0.
+  const assigned = inputs.academy.assignedModuleIds;
+  let academyPct: number | null = null;
+  let academyFormula = 'لا توجد مسارات أكاديمية مُسندة هذا الشهر';
+  if (assigned.length) {
+    const scores = assigned.map((m) => inputs.academy.results.find((r) => r.moduleId === m)?.firstAttemptPercent ?? 0);
+    academyPct = avg(scores);
+    academyFormula = `متوسط أول محاولة لـ ${assigned.length} وحدة مُسندة (غير المكتمل = 0) × ${t.academy}`;
+  }
+  comps.push(mk('academy', 'theoretical', 'مسارات الأكاديمية وسيناريوهات المبيعات', t.academy, academyPct, academyFormula,
+    inputs.academy.results.map((r) => r.sessionId ?? r.moduleId)));
+
+  // 5) Final exam — best official final exam (attempts are limited server-side).
+  const finals = inputs.exams.filter((e) => e.kind === 'final');
+  const finalBest = finals.length ? Math.max(...finals.map((e) => e.percent)) : null;
+  comps.push(mk('finalExam', 'theoretical', 'الاختبار النهائي', t.finalExam, finalBest,
+    finals.length ? `أعلى نتيجة من ${finals.length} محاولة رسمية مسموحة: ${r1(finalBest!)}% × ${t.finalExam}` : 'لم يُؤدَّ الاختبار النهائي الرسمي',
+    finals.map((e) => e.sessionId)));
+
+  // 6) Practical — average of official assessments (each counted once).
+  const official = inputs.practical.filter((p) => p.countsTowardKpi);
+  const practicalPct = avg(official.map((p) => p.percent));
+  const attShare = cfg.attendance.enabled && inputs.attendance && inputs.attendance.scheduledDays > 0 ? cfg.attendance.shareOfPractical : 0;
+  const evalPoints = cfg.practicalPoints * (1 - attShare);
+  comps.push(mk('practicalEvaluations', 'practical', 'التقييمات العملية حسب الوظيفة', evalPoints, practicalPct,
+    official.length ? `متوسط ${official.length} تقييم رسمي (${official.map((p) => r1(p.percent) + '%').join('، ')}) × ${r1(evalPoints)}` : 'لا توجد تقييمات عملية رسمية هذا الشهر',
+    official.map((p) => p.id)));
+
+  if (attShare > 0 && inputs.attendance) {
+    const a = attendanceScore(inputs.attendance, cfg.attendance);
+    comps.push(mk('attendance', 'practical', 'الحضور والانضباط (من سجلات الحضور)', cfg.practicalPoints * attShare, a.percent,
+      `${a.formulaAr} × ${r1(cfg.practicalPoints * attShare)}`, inputs.attendance.dayIds ?? []));
+  } else if (cfg.attendance.enabled) {
+    notesAr.push('لا توجد سجلات حضور معتمدة لهذا الشهر؛ لم يُحتسب الحضور.');
+  }
+
+  const practicalByCategory = (Object.keys(PRACTICAL_CATEGORIES) as PracticalCategory[]).map((category) => {
+    const vals = official.map((p) => p.byCategory[category]).filter((v): v is number => typeof v === 'number');
+    const m = avg(vals);
+    return { category, labelAr: PRACTICAL_CATEGORIES[category], percent: m == null ? null : r1(m) };
+  });
+
+  // Missing data handling.
+  const missing = comps.filter((x) => x.status === 'missing').map((x) => x.labelAr);
+  const maxAll = comps.reduce((s, x) => s + x.maxPoints, 0);
+  const maxAvailable = comps.filter((x) => x.status === 'ok').reduce((s, x) => s + x.maxPoints, 0);
+  let scaleFactor = 1;
+  if (cfg.missingDataPolicy === 'renormalize' && maxAvailable > 0 && maxAvailable < maxAll) {
+    scaleFactor = maxAll / maxAvailable;
+    notesAr.push(`تم استبعاد مكونات بلا بيانات (${missing.join('، ')}) وإعادة التحجيم بمعامل ${r1(scaleFactor * 100) / 100}.`);
+  }
+  if (cfg.missingDataPolicy === 'zero') for (const x of comps) if (x.status === 'missing') x.earnedPoints = 0;
+
+  const sumGroup = (g: 'theoretical' | 'practical') =>
+    r1(comps.filter((x) => x.group === g).reduce((s, x) => s + (x.earnedPoints ?? 0), 0) * scaleFactor);
+  const theoretical = sumGroup('theoretical');
+  const practical = sumGroup('practical');
+  const total = maxAvailable === 0 ? 0 : r1(Math.min(100, theoretical + practical));
+  const grade = gradeOf(total, cfg);
+  notesAr.push('التقدير توصية لمراجعة الإدارة وليس قرارًا وظيفيًا تلقائيًا.');
+  return {
+    total, theoretical, practical, components: comps, practicalByCategory,
+    grade, gradeAr: GRADE_LABELS[grade], incomplete: missing.length > 0, missing, scaleFactor, notesAr,
+  };
+}
+
+function mk(key: string, group: 'theoretical' | 'practical', labelAr: string, maxPoints: number, pct: number | null, formulaAr: string, sources: string[]): KpiComponent {
+  const raw = pct == null ? null : r1(clampPct(pct));
+  return {
+    key, group, labelAr, maxPoints: r1(maxPoints), rawPercent: raw,
+    earnedPoints: raw == null ? null : r1((raw / 100) * maxPoints),
+    status: raw == null ? 'missing' : 'ok', formulaAr, sources,
+  };
+}
+
+/** Three-month trend helper: returns delta between the last two available months. */
+export function trendOf(history: { month: string; total: number }[]): { direction: 'up' | 'down' | 'flat' | 'none'; delta: number } {
+  const h = [...history].sort((a, b) => a.month.localeCompare(b.month)).slice(-3);
+  if (h.length < 2) return { direction: 'none', delta: 0 };
+  const delta = r1(h[h.length - 1].total - h[h.length - 2].total);
+  return { direction: delta > 1 ? 'up' : delta < -1 ? 'down' : 'flat', delta };
+}
+
+export function validateKpiConfig(cfg: KpiConfig): string[] {
+  const errs: string[] = [];
+  const tSum = Object.values(cfg.theoretical).reduce((a, b) => a + b, 0);
+  if (Math.abs(tSum + cfg.practicalPoints - 100) > 0.001) errs.push(`مجموع الأوزان يجب أن يساوي 100 (الحالي ${tSum + cfg.practicalPoints}).`);
+  if (cfg.attendance.shareOfPractical < 0 || cfg.attendance.shareOfPractical > 1) errs.push('نسبة الحضور من الجزء العملي يجب أن تكون بين 0 و 1.');
+  if (!(cfg.grades.excellent > cfg.grades.veryGood && cfg.grades.veryGood > cfg.grades.good)) errs.push('حدود التقديرات غير متسلسلة.');
+  for (const [k, v] of Object.entries(cfg.attendance)) if (typeof v === 'number' && v < 0) errs.push(`قيمة سالبة غير مسموحة: ${k}`);
+  return errs;
+}

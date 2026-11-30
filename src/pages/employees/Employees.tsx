@@ -1,0 +1,189 @@
+import { useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { where } from 'firebase/firestore';
+import { Users, UserPlus, Mail, Pencil, Ban, RotateCcw, ArrowLeftRight, Copy } from 'lucide-react';
+import { useAuth } from '@/lib/auth';
+import { useCollection } from '@/lib/hooks';
+import { call, errorMessage } from '@/lib/firebase';
+import { Alert, Badge, Button, Card, Field, Input, Modal, PageHeader, Select, Table, Tabs, Textarea, useToast } from '@/components/ui';
+import { fmtDateTime } from '@/lib/format';
+import { ACCESS_ROLES, DEPARTMENTS, POSITIONS, positionById, type AccessRole } from '@shared/roles';
+import type { EmployeeDoc } from '@shared/types';
+
+type Emp = EmployeeDoc & { id: string; weeklyOffDays?: number[] };
+const STATUS: Record<string, [string, 'ok' | 'gold' | 'neutral' | 'crimson']> = { active: ['نشط', 'ok'], invited: ['مدعو', 'gold'], unlinked: ['بدون حساب', 'neutral'], suspended: ['موقوف', 'crimson'] };
+const DAYS = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
+
+function PositionSelect({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  return (
+    <Select value={value} onChange={(e) => onChange(e.target.value)}>
+      {Object.entries(DEPARTMENTS).map(([d, dl]) => <optgroup key={d} label={dl.ar}>{POSITIONS.filter((p) => p.department === d).map((p) => <option key={p.id} value={p.id}>{p.titleAr}</option>)}</optgroup>)}
+    </Select>
+  );
+}
+
+function EmployeeForm({ init, emps, onClose }: { init?: Emp; emps: Emp[]; onClose: () => void }) {
+  const { role } = useAuth();
+  const toast = useToast();
+  const shifts = useCollection<{ nameAr: string; start: string; end: string }>('shifts', [], 'sh');
+  const [f, setF] = useState({
+    fullName: init?.fullName ?? '', email: init?.email ?? '', positionId: init?.positionId ?? 'waiter', accessRole: (init?.accessRole ?? 'staff') as AccessRole,
+    employmentDate: init?.employmentDate ?? '', supervisorId: init?.supervisorId ?? '', shiftId: init?.shiftId ?? '', deviceUserId: init?.deviceUserId ?? '',
+    phone: init?.phone ?? '', notes: init?.notes ?? '', employeeCode: init?.employeeCode ?? '', weeklyOffDays: init?.weeklyOffDays ?? [] as number[], invite: true, photoURL: init?.photoURL ?? '',
+  });
+  const [busy, setBusy] = useState(false);
+  const roles = (Object.keys(ACCESS_ROLES) as AccessRole[]).filter((r) => role === 'gm' || r === 'staff' || r === 'supervisor');
+  async function save() {
+    setBusy(true);
+    try {
+      const data = { ...f, email: f.email || null, supervisorId: f.supervisorId || null, shiftId: f.shiftId || null, deviceUserId: f.deviceUserId || null, employmentDate: f.employmentDate || null, photoURL: f.photoURL || null };
+      if (init) {
+        const { invite: _i, employeeCode: _c, ...patch } = data;
+        await call('updateEmployee', { id: init.id, patch });
+        toast('ok', 'تم حفظ التعديلات');
+      } else {
+        const r = await call<{ employeeCode: string; inviteId?: string }>('createEmployee', data);
+        toast('ok', `تمت إضافة الموظف ${r.employeeCode}${r.inviteId ? ' وإرسال دعوة' : ''}`);
+      }
+      onClose();
+    } catch (e) { toast('error', errorMessage(e)); }
+    setBusy(false);
+  }
+  return (
+    <Modal open wide onClose={onClose} title={init ? `تعديل: ${init.fullName}` : 'إضافة موظف'} footer={<><Button variant="secondary" onClick={onClose}>إلغاء</Button><Button loading={busy} onClick={save} disabled={!f.fullName}>حفظ</Button></>}>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field label="الاسم بالكامل"><Input value={f.fullName} onChange={(e) => setF({ ...f, fullName: e.target.value })} /></Field>
+        {!init && <Field label="كود الموظف" hint="اتركه فارغًا للتوليد التلقائي"><Input dir="ltr" value={f.employeeCode} onChange={(e) => setF({ ...f, employeeCode: e.target.value })} /></Field>}
+        <Field label="بريد Google" hint="الدعوة تعمل فقط عند الدخول بنفس البريد الموثّق"><Input dir="ltr" type="email" value={f.email ?? ''} onChange={(e) => setF({ ...f, email: e.target.value })} disabled={!!init?.uid} /></Field>
+        <Field label="الوظيفة"><PositionSelect value={f.positionId} onChange={(v) => setF({ ...f, positionId: v, accessRole: init ? f.accessRole : positionById(v)!.defaultAccess === 'gm' ? 'manager' : positionById(v)!.defaultAccess })} /></Field>
+        <Field label="الصلاحية في النظام"><Select value={f.accessRole} onChange={(e) => setF({ ...f, accessRole: e.target.value as AccessRole })}>{roles.map((r) => <option key={r} value={r}>{ACCESS_ROLES[r].ar}</option>)}</Select></Field>
+        <Field label="المشرف / الكابتن المسؤول"><Select value={f.supervisorId ?? ''} onChange={(e) => setF({ ...f, supervisorId: e.target.value })}><option value="">—</option>{emps.filter((e) => e.id !== init?.id && ['supervisor', 'manager', 'gm'].includes(e.accessRole)).map((e) => <option key={e.id} value={e.id}>{e.fullName}</option>)}</Select></Field>
+        <Field label="تاريخ التعيين"><Input type="date" value={f.employmentDate ?? ''} onChange={(e) => setF({ ...f, employmentDate: e.target.value })} /></Field>
+        <Field label="الوردية الثابتة"><Select value={f.shiftId ?? ''} onChange={(e) => setF({ ...f, shiftId: e.target.value })}><option value="">بدون (مطابقة تلقائية)</option>{shifts.data.map((s) => <option key={s.id} value={s.id}>{s.nameAr} ({s.start}–{s.end})</option>)}</Select></Field>
+        <Field label="رقم الموظف على جهاز البصمة (PIN)"><Input dir="ltr" value={f.deviceUserId ?? ''} onChange={(e) => setF({ ...f, deviceUserId: e.target.value })} /></Field>
+        <Field label="الهاتف"><Input dir="ltr" value={f.phone ?? ''} onChange={(e) => setF({ ...f, phone: e.target.value })} /></Field>
+        <Field label="رابط الصورة الشخصية (https)"><Input dir="ltr" value={f.photoURL ?? ''} onChange={(e) => setF({ ...f, photoURL: e.target.value })} /></Field>
+        <div className="sm:col-span-2"><p className="mb-1 text-sm font-semibold">أيام الراحة الأسبوعية</p><div className="flex flex-wrap gap-2">{DAYS.map((d, i) => <button type="button" key={d} onClick={() => setF({ ...f, weeklyOffDays: f.weeklyOffDays.includes(i) ? f.weeklyOffDays.filter((x) => x !== i) : [...f.weeklyOffDays, i] })} className={`rounded-full border px-3 py-1 text-xs font-semibold ${f.weeklyOffDays.includes(i) ? 'bg-teal text-white border-teal dark:text-[#0f1716]' : 'border-line'}`}>{d}</button>)}</div></div>
+        <Field label="ملاحظات" className="sm:col-span-2"><Textarea value={f.notes ?? ''} onChange={(e) => setF({ ...f, notes: e.target.value })} /></Field>
+      </div>
+      {!init && f.email && <label className="mt-3 flex items-center gap-2 text-sm"><input type="checkbox" checked={f.invite} onChange={(e) => setF({ ...f, invite: e.target.checked })} className="accent-[var(--teal)]" />إنشاء دعوة لهذا البريد (صالحة 14 يومًا)</label>}
+    </Modal>
+  );
+}
+
+export default function Employees() {
+  const toast = useToast();
+  const [tab, setTab] = useState<'list' | 'requests' | 'invites'>('list');
+  const emps = useCollection<Emp>('employees', [], 'all');
+  const requests = useCollection<{ fullName: string; email: string; positionId: string; phone?: string; note?: string; status: string; createdAt: unknown }>('accessRequests', [where('status', '==', 'pending')], 'rq');
+  const invites = useCollection<{ email: string; employeeId: string; status: string; createdAt: unknown; expiresAtMs: number; createdByName: string }>('invites', [where('status', '==', 'pending')], 'iv');
+  const [q, setQ] = useState('');
+  const [status, setStatus] = useState('all');
+  const [form, setForm] = useState<{ init?: Emp } | null>(null);
+  const [action, setAction] = useState<null | { kind: 'suspend' | 'activate' | 'transfer' | 'career' | 'invite'; emp: Emp }>(null);
+  const [actForm, setActForm] = useState({ reason: '', positionId: '', supervisorId: '', level: 'trainee', email: '' });
+  const [approve, setApprove] = useState<null | { uid: string; positionId: string; accessRole: AccessRole; supervisorId: string; linkEmployeeId: string; reason: string }>(null);
+  const list = useMemo(() => emps.data.filter((e) => (status === 'all' || e.status === status) && (!q || e.fullName.includes(q) || e.employeeCode?.includes(q) || e.email?.includes(q))), [emps.data, q, status]);
+  const appUrl = typeof window !== 'undefined' ? window.location.origin : '';
+
+  async function runAction() {
+    if (!action) return;
+    try {
+      const { kind, emp } = action;
+      if (kind === 'suspend' || kind === 'activate') await call('setEmployeeStatus', { id: emp.id, status: kind === 'suspend' ? 'suspended' : 'active', reason: actForm.reason });
+      if (kind === 'transfer') await call('transferEmployee', { id: emp.id, positionId: actForm.positionId || emp.positionId, supervisorId: actForm.supervisorId || null, reason: actForm.reason });
+      if (kind === 'career') await call('setCareerLevel', { id: emp.id, level: actForm.level, reason: actForm.reason });
+      if (kind === 'invite') await call('inviteEmployee', { employeeId: emp.id, email: actForm.email });
+      toast('ok', 'تم التنفيذ وتسجيله في سجل التدقيق');
+      setAction(null);
+    } catch (e) { toast('error', errorMessage(e)); }
+  }
+
+  return (
+    <div>
+      <PageHeader title="إدارة الموظفين" subtitle="إضافة، دعوة، ربط الحسابات، تعديل، إيقاف، نقل، وسجل التغييرات" icon={<Users className="size-6" />} actions={<Button onClick={() => setForm({})}><UserPlus className="size-4" />إضافة موظف</Button>} />
+      <Tabs tabs={[{ id: 'list', label: 'الموظفون', count: emps.data.length }, { id: 'requests', label: 'طلبات الانضمام', count: requests.data.length }, { id: 'invites', label: 'الدعوات المعلقة', count: invites.data.length }]} value={tab} onChange={setTab} />
+      {tab === 'list' && (
+        <Card>
+          <div className="mb-3 grid gap-2 sm:grid-cols-[1fr_200px]"><Input placeholder="بحث بالاسم أو الكود أو البريد" value={q} onChange={(e) => setQ(e.target.value)} /><Select value={status} onChange={(e) => setStatus(e.target.value)}><option value="all">كل الحالات</option>{Object.entries(STATUS).map(([k, v]) => <option key={k} value={k}>{v[0]}</option>)}</Select></div>
+          <Table head={['الكود', 'الاسم', 'الوظيفة', 'الصلاحية', 'المشرف', 'الحالة', 'إجراءات']} empty={!list.length}>
+            {list.map((e) => (
+              <tr key={e.id}>
+                <td className="px-3 py-2 num">{e.employeeCode}</td>
+                <td className="px-3 py-2 font-semibold"><Link className="hover:text-teal" to={`/employees/${e.id}`}>{e.fullName}</Link>{e.isDemo && <Badge tone="gold" className="ms-1">تجريبي</Badge>}<span className="block text-xs text-muted" dir="ltr">{e.email}</span></td>
+                <td className="px-3 py-2">{positionById(e.positionId)?.titleAr}</td>
+                <td className="px-3 py-2">{ACCESS_ROLES[e.accessRole]?.ar}</td>
+                <td className="px-3 py-2">{emps.data.find((x) => x.id === e.supervisorId)?.fullName ?? '—'}</td>
+                <td className="px-3 py-2"><Badge tone={STATUS[e.status]?.[1]}>{STATUS[e.status]?.[0]}</Badge></td>
+                <td className="px-3 py-2">
+                  <div className="flex gap-1">
+                    <Button size="sm" variant="ghost" title="تعديل" onClick={() => setForm({ init: e })}><Pencil className="size-4" /></Button>
+                    {!e.uid && <Button size="sm" variant="ghost" title="دعوة" onClick={() => { setActForm({ ...actForm, email: e.email ?? '' }); setAction({ kind: 'invite', emp: e }); }}><Mail className="size-4" /></Button>}
+                    <Button size="sm" variant="ghost" title="نقل" onClick={() => { setActForm({ ...actForm, reason: '', positionId: e.positionId, supervisorId: e.supervisorId ?? '' }); setAction({ kind: 'transfer', emp: e }); }}><ArrowLeftRight className="size-4" /></Button>
+                    <Button size="sm" variant="ghost" title="المستوى الوظيفي" onClick={() => { setActForm({ ...actForm, reason: '', level: e.careerLevel ?? 'trainee' }); setAction({ kind: 'career', emp: e }); }}>⬆</Button>
+                    {e.status === 'suspended' ? <Button size="sm" variant="ghost" title="إعادة تفعيل" onClick={() => { setActForm({ ...actForm, reason: '' }); setAction({ kind: 'activate', emp: e }); }}><RotateCcw className="size-4" /></Button>
+                      : <Button size="sm" variant="ghost" title="إيقاف" onClick={() => { setActForm({ ...actForm, reason: '' }); setAction({ kind: 'suspend', emp: e }); }}><Ban className="size-4 text-crimson" /></Button>}
+                  </div>
+                </td>
+              </tr>
+            ))}
+          </Table>
+        </Card>
+      )}
+      {tab === 'requests' && (
+        <Card>
+          <Alert tone="info">كود الفرع وحده لا يمنح أي صلاحية؛ كل طلب يحتاج موافقة مدير وتحديد الوظيفة والصلاحية.</Alert>
+          <div className="mt-3"><Table head={['الاسم', 'البريد', 'الوظيفة المطلوبة', 'ملاحظة', 'التاريخ', '']} empty={!requests.data.length}>
+            {requests.data.map((r) => (
+              <tr key={r.id}>
+                <td className="px-3 py-2 font-semibold">{r.fullName}<span className="block text-xs text-muted">{r.phone}</span></td><td className="px-3 py-2" dir="ltr">{r.email}</td>
+                <td className="px-3 py-2">{positionById(r.positionId)?.titleAr}</td><td className="px-3 py-2 text-xs">{r.note}</td><td className="px-3 py-2 text-xs">{fmtDateTime(r.createdAt)}</td>
+                <td className="px-3 py-2"><Button size="sm" onClick={() => setApprove({ uid: r.id, positionId: r.positionId, accessRole: 'staff', supervisorId: '', linkEmployeeId: '', reason: '' })}>مراجعة</Button></td>
+              </tr>
+            ))}
+          </Table></div>
+        </Card>
+      )}
+      {tab === 'invites' && (
+        <Card>
+          <Alert tone="info">أرسل للموظف رابط النظام <b dir="ltr">{appUrl}</b> واطلب منه الدخول بنفس بريد Google المسجل في الدعوة. لا يوجد إرسال بريد آلي إلا إذا تم ربط خدمة بريد (انظر docs).</Alert>
+          <div className="mt-3"><Table head={['البريد', 'الموظف', 'بواسطة', 'تنتهي', '']} empty={!invites.data.length}>
+            {invites.data.map((i) => (
+              <tr key={i.id}>
+                <td className="px-3 py-2" dir="ltr">{i.email}</td><td className="px-3 py-2">{emps.data.find((e) => e.id === i.employeeId)?.fullName}</td><td className="px-3 py-2">{i.createdByName}</td>
+                <td className="px-3 py-2 text-xs">{fmtDateTime(i.expiresAtMs)}</td>
+                <td className="px-3 py-2 flex gap-1"><Button size="sm" variant="ghost" onClick={() => { navigator.clipboard?.writeText(`${appUrl} — ادخل بحساب Google: ${i.email}`); toast('ok', 'تم النسخ'); }}><Copy className="size-4" /></Button><Button size="sm" variant="secondary" onClick={() => call('revokeInvite', { inviteId: i.id }).catch((e) => toast('error', errorMessage(e)))}>إلغاء</Button></td>
+              </tr>
+            ))}
+          </Table></div>
+        </Card>
+      )}
+
+      {form && <EmployeeForm init={form.init} emps={emps.data} onClose={() => setForm(null)} />}
+      {action && (
+        <Modal open onClose={() => setAction(null)} title={{ suspend: 'إيقاف الحساب', activate: 'إعادة تفعيل', transfer: 'نقل الموظف', career: 'تحديث المستوى الوظيفي (قرار إداري)', invite: 'إرسال دعوة' }[action.kind] + ` — ${action.emp.fullName}`} footer={<Button variant={action.kind === 'suspend' ? 'danger' : 'primary'} onClick={runAction} disabled={action.kind === 'invite' ? !actForm.email : !actForm.reason}>تأكيد</Button>}>
+          <div className="space-y-3">
+            {action.kind === 'transfer' && <><Field label="الوظيفة الجديدة"><PositionSelect value={actForm.positionId} onChange={(v) => setActForm({ ...actForm, positionId: v })} /></Field>
+              <Field label="المشرف الجديد"><Select value={actForm.supervisorId} onChange={(e) => setActForm({ ...actForm, supervisorId: e.target.value })}><option value="">—</option>{emps.data.filter((e) => ['supervisor', 'manager', 'gm'].includes(e.accessRole) && e.id !== action.emp.id).map((e) => <option key={e.id} value={e.id}>{e.fullName}</option>)}</Select></Field></>}
+            {action.kind === 'career' && <><Alert tone="warn">الترقية قرار إداري يستند لمجموع الأدلة، ولا تتم تلقائيًا بناءً على درجة.</Alert><Field label="المستوى"><Select value={actForm.level} onChange={(e) => setActForm({ ...actForm, level: e.target.value })}>{[['trainee', 'متدرب'], ['junior', 'مبتدئ'], ['qualified', 'مؤهل'], ['advanced', 'متقدم'], ['senior', 'أول'], ['team_leader', 'قائد فريق']].map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select></Field></>}
+            {action.kind === 'invite' && <Field label="بريد Google"><Input dir="ltr" value={actForm.email} onChange={(e) => setActForm({ ...actForm, email: e.target.value })} /></Field>}
+            {action.kind === 'suspend' && <Alert tone="warn">سيتم تعطيل تسجيل الدخول وإلغاء الجلسات وإزالة الصلاحيات فورًا. تبقى كل السجلات محفوظة.</Alert>}
+            {action.kind !== 'invite' && <Field label="السبب / المبررات (إلزامي)"><Textarea value={actForm.reason} onChange={(e) => setActForm({ ...actForm, reason: e.target.value })} /></Field>}
+          </div>
+        </Modal>
+      )}
+      {approve && (
+        <Modal open onClose={() => setApprove(null)} title="مراجعة طلب الانضمام" footer={<><Button variant="danger" disabled={!approve.reason} onClick={async () => { try { await call('reviewAccessRequest', { uid: approve.uid, approve: false, reason: approve.reason }); toast('ok', 'تم الرفض'); setApprove(null); } catch (e) { toast('error', errorMessage(e)); } }}>رفض</Button>
+          <Button onClick={async () => { try { await call('reviewAccessRequest', { ...approve, approve: true, linkEmployeeId: approve.linkEmployeeId || null, supervisorId: approve.supervisorId || null }); toast('ok', 'تم القبول وتفعيل الحساب'); setApprove(null); } catch (e) { toast('error', errorMessage(e)); } }}>قبول</Button></>}>
+          <div className="space-y-3">
+            <Field label="ربط بسجل موظف موجود (اختياري)" hint="اختر إذا كان الموظف مضافًا يدويًا مسبقًا"><Select value={approve.linkEmployeeId} onChange={(e) => setApprove({ ...approve, linkEmployeeId: e.target.value })}><option value="">إنشاء سجل جديد</option>{emps.data.filter((e) => !e.uid).map((e) => <option key={e.id} value={e.id}>{e.fullName} ({e.employeeCode})</option>)}</Select></Field>
+            {!approve.linkEmployeeId && <Field label="الوظيفة"><PositionSelect value={approve.positionId} onChange={(v) => setApprove({ ...approve, positionId: v })} /></Field>}
+            <Field label="الصلاحية"><Select value={approve.accessRole} onChange={(e) => setApprove({ ...approve, accessRole: e.target.value as AccessRole })}><option value="staff">موظف</option><option value="supervisor">مشرف / كابتن</option></Select></Field>
+            <Field label="المشرف"><Select value={approve.supervisorId} onChange={(e) => setApprove({ ...approve, supervisorId: e.target.value })}><option value="">—</option>{emps.data.filter((e) => ['supervisor', 'manager', 'gm'].includes(e.accessRole)).map((e) => <option key={e.id} value={e.id}>{e.fullName}</option>)}</Select></Field>
+            <Field label="سبب الرفض (عند الرفض)"><Input value={approve.reason} onChange={(e) => setApprove({ ...approve, reason: e.target.value })} /></Field>
+          </div>
+        </Modal>
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,126 @@
+import { useMemo, useState } from 'react';
+import { where } from 'firebase/firestore';
+import { FileSpreadsheet, FileText, Printer, Download } from 'lucide-react';
+import { useAuth } from '@/lib/auth';
+import { useCollection } from '@/lib/hooks';
+import { Button, Card, Field, Input, PageHeader, Select, Table } from '@/components/ui';
+import { fmtMinutes, monthLabel } from '@/lib/format';
+import { localDate, monthKey, prevMonths } from '@shared/dates';
+import { toCsv, toTxtReport } from '@shared/csv';
+import { DEPARTMENTS, positionById, type DepartmentId } from '@shared/roles';
+import { summarizeMonth } from '@shared/attendance';
+import { masteryPercent } from '@shared/srs';
+import { MENU_ITEMS } from '@shared/data/menu2026';
+import { allLessons } from '@shared/academy';
+import type { EmployeeDoc, MonthlyKpiDoc, AttendanceDayDoc, TrainingProgressDoc } from '@shared/types';
+
+type ReportId = 'performance' | 'department' | 'attendance' | 'training' | 'trend';
+const REPORTS: Record<ReportId, string> = {
+  performance: 'تقرير الأداء الشهري للموظفين',
+  department: 'تقرير الأقسام',
+  attendance: 'تقرير الحضور والانصراف',
+  training: 'تقرير إكمال التدريب',
+  trend: 'مقارنة ثلاثة أشهر',
+};
+
+function download(name: string, content: string, type: string) {
+  const blob = new Blob([content], { type });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+export default function Reports() {
+  const { employee } = useAuth();
+  const [report, setReport] = useState<ReportId>('performance');
+  const [month, setMonth] = useState(monthKey(localDate()));
+  const months = prevMonths(month, 3).reverse();
+  const emps = useCollection<EmployeeDoc>('employees', [], 'e');
+  const kpis = useCollection<MonthlyKpiDoc>('monthlyKPI', [where('month', 'in', months)], `k${month}`);
+  const days = useCollection<AttendanceDayDoc>('attendanceDays', [where('month', '==', month)], `d${month}`);
+  const assigns = useCollection<{ employeeId: string; status: string }>('trainingAssignments', [where('month', '==', month)], `a${month}`);
+  const prog = useCollection<TrainingProgressDoc>('trainingProgress', [], 'p');
+
+  const staff = emps.data.filter((e) => e.accessRole !== 'gm');
+  const lessons = allLessons();
+  const mainIds = MENU_ITEMS.filter((i) => !i.isAddon).map((i) => i.id);
+  const k = (eid: string, m = month) => kpis.data.find((x) => x.employeeId === eid && x.month === m);
+  const comp = (x: MonthlyKpiDoc | undefined, key: string) => x?.result.components.find((c) => c.key === key)?.earnedPoints ?? null;
+  const n = (v: number | null | undefined) => (v == null ? '—' : String(Math.round(v * 10) / 10));
+
+  const table = useMemo<{ head: string[]; rows: (string | number)[][] }>(() => {
+    switch (report) {
+      case 'performance':
+        return {
+          head: ['الكود', 'الموظف', 'الوظيفة', 'المنيو /15', 'الاختبارات /10', 'الذروة /5', 'الأكاديمية /10', 'النهائي /10', 'نظري', 'التقييم العملي', 'الحضور', 'عملي', 'الإجمالي', 'التقدير', 'الحالة'],
+          rows: staff.map((e) => { const x = k(e.id); return [e.employeeCode, e.fullName, positionById(e.positionId)?.titleAr ?? '', n(comp(x, 'menuMastery')), n(comp(x, 'examAccuracy')), n(comp(x, 'rushHour')), n(comp(x, 'academy')), n(comp(x, 'finalExam')), n(x?.result.theoretical), n(comp(x, 'practicalEvaluations')), n(comp(x, 'attendance')), n(x?.result.practical), n(x?.result.total), x?.result.gradeAr ?? 'غير محسوب', x ? (x.locked ? 'معتمد' : 'مبدئي') : '—']; }),
+        };
+      case 'department':
+        return {
+          head: ['القسم', 'عدد الموظفين', 'محسوب', 'متوسط KPI', 'أعلى', 'أدنى', 'ممتاز', 'يحتاج تحسين'],
+          rows: (Object.keys(DEPARTMENTS) as DepartmentId[]).map((d) => {
+            const es = staff.filter((e) => e.department === d);
+            const ks = es.map((e) => k(e.id)).filter(Boolean) as MonthlyKpiDoc[];
+            const t = ks.map((x) => x.result.total);
+            return [DEPARTMENTS[d].ar, es.length, ks.length, t.length ? n(t.reduce((a, b) => a + b, 0) / t.length) : '—', t.length ? n(Math.max(...t)) : '—', t.length ? n(Math.min(...t)) : '—', ks.filter((x) => x.result.grade === 'excellent').length, ks.filter((x) => x.result.grade === 'needs_improvement').length];
+          }).filter((r) => Number(r[1]) > 0),
+        };
+      case 'attendance':
+        return {
+          head: ['الكود', 'الموظف', 'أيام مجدولة', 'حضور', 'غياب بدون إذن', 'أيام تأخير', 'دقائق التأخير', 'انصراف مبكر', 'بصمات ناقصة', 'ساعات العمل', 'الإضافي'],
+          rows: staff.map((e) => { const s = summarizeMonth(days.data.filter((d) => d.employeeId === e.id)); return [e.employeeCode, e.fullName, s.scheduledDays, s.presentDays, s.unexcusedAbsences, s.lateArrivals, s.lateMinutes, s.earlyDepartures, s.unresolvedMissingPunches, fmtMinutes(s.workedMinutes), fmtMinutes(s.overtimeMinutes)]; }),
+        };
+      case 'training':
+        return {
+          head: ['الكود', 'الموظف', 'مهام مُسندة', 'مكتملة', 'نسبة الإكمال', 'دروس الأكاديمية', 'إتقان المنيو (تدريب)'],
+          rows: staff.map((e) => { const a = assigns.data.filter((x) => x.employeeId === e.id); const done = a.filter((x) => x.status === 'completed').length; const p = prog.data.find((x) => x.id === e.id); return [e.employeeCode, e.fullName, a.length, done, a.length ? `${Math.round((done / a.length) * 100)}%` : '—', `${lessons.filter((l) => p?.lessonsDone?.[l.id]).length}/${lessons.length}`, `${masteryPercent(p?.cards ?? {}, mainIds)}%`]; }),
+        };
+      case 'trend':
+        return {
+          head: ['الكود', 'الموظف', ...months.map(monthLabel), 'التغير'],
+          rows: staff.map((e) => { const v = months.map((m) => k(e.id, m)?.result.total ?? null); const a = v.filter((x): x is number => x != null); return [e.employeeCode, e.fullName, ...v.map(n), a.length >= 2 ? n(a[a.length - 1] - a[a.length - 2]) : '—']; }),
+        };
+    }
+  }, [report, staff, kpis.data, days.data, assigns.data, prog.data, month]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const title = `${REPORTS[report]} — ${monthLabel(month)}`;
+  const generatedAt = new Date().toLocaleString('ar-EG-u-nu-latn');
+  const exportCsv = () => download(`${report}-${month}.csv`, toCsv([[title], [`صاحب السعادة – مسرح ومطعم · أُنشئ ${generatedAt}`], [], table.head, ...table.rows]), 'text/csv;charset=utf-8');
+  const exportTxt = () => download(`${report}-${month}.txt`, toTxtReport(`صاحب السعادة – ${title}`, [
+    { heading: 'بيانات التقرير', lines: [`تاريخ الإنشاء: ${generatedAt}`, `أنشأه: ${employee?.fullName ?? ''}`, 'التقديرات توصيات لمراجعة الإدارة وليست قرارات وظيفية تلقائية.'] },
+    { heading: 'البيانات', lines: table.rows.map((r) => r.map((c, i) => `${table.head[i]}: ${c}`).join(' | ')) },
+  ]), 'text/plain;charset=utf-8');
+
+  return (
+    <div>
+      <div className="no-print">
+        <PageHeader title="التقارير والتصدير" subtitle="نفس البيانات المعروضة في لوحات النظام — CSV بترميز UTF-8 BOM، TXT، وطباعة PDF (A4 أفقي)" icon={<FileSpreadsheet className="size-6" />} />
+        <Card>
+          <div className="grid gap-3 sm:grid-cols-[1fr_200px_auto]">
+            <Field label="نوع التقرير"><Select value={report} onChange={(e) => setReport(e.target.value as ReportId)}>{Object.entries(REPORTS).map(([k2, v]) => <option key={k2} value={k2}>{v}</option>)}</Select></Field>
+            <Field label="الشهر"><Input type="month" value={month} onChange={(e) => setMonth(e.target.value)} /></Field>
+            <div className="flex flex-wrap items-end gap-2"><Button onClick={exportCsv}><Download className="size-4" />CSV</Button><Button variant="secondary" onClick={exportTxt}><FileText className="size-4" />TXT</Button><Button variant="secondary" onClick={() => window.print()}><Printer className="size-4" />طباعة / PDF</Button></div>
+          </div>
+        </Card>
+      </div>
+      <div className="mt-4 print-area">
+        <div className="print-only mb-4">
+          <div className="flex items-center justify-between border-b-2 border-black pb-2">
+            <div><h1 className="text-2xl font-bold">صاحب السعادة – مسرح ومطعم</h1><p>{title}</p></div>
+            <img src="/logo.png" alt="" className="h-14" />
+          </div>
+          <p className="mt-1 text-xs">تاريخ الإنشاء: {generatedAt} · أنشأه: {employee?.fullName}</p>
+        </div>
+        <Table head={table.head}>
+          {table.rows.map((r, i) => <tr key={i}>{r.map((c, j) => <td key={j} className="px-3 py-1.5 num whitespace-nowrap">{c}</td>)}</tr>)}
+        </Table>
+        <p className="mt-2 text-xs text-muted">التقديرات توصيات لمراجعة الإدارة وليست قرارات وظيفية تلقائية.</p>
+        <div className="mt-10 grid gap-8 text-sm sm:grid-cols-3">
+          {['إعداد: ____________________', 'مراجعة مدير المطعم: ____________________', 'اعتماد المدير العام: ____________________'].map((s) => <div key={s} className="border-t border-line pt-2">{s}<p className="mt-4 text-xs text-muted">التاريخ: ____ / ____ / ________</p></div>)}
+        </div>
+      </div>
+    </div>
+  );
+}

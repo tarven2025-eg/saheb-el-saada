@@ -1,0 +1,176 @@
+import { useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { where } from 'firebase/firestore';
+import { BookOpen, GraduationCap, Trophy, Target, Bell, ClipboardList, Sprout, BarChart3, Sparkles, CheckCircle2, XCircle } from 'lucide-react';
+import { useAuth } from '@/lib/auth';
+import { useCollection, useProgress } from '@/lib/hooks';
+import { usePrefs } from '@/lib/prefs';
+import { Badge, Button, Card, Progress, Stat, cx } from '@/components/ui';
+import { fmtNum, fmtPct, monthLabel } from '@/lib/format';
+import { MENU_ITEMS } from '@shared/data/menu2026';
+import { masteryPercent, isWeak, buildQueue } from '@shared/srs';
+import { allLessons } from '@shared/academy';
+import { levelOf, XP_RULES, BADGES } from '@shared/gamification';
+import { localDate, monthKey, isoWeek, prevMonths } from '@shared/dates';
+import { mulberry32 } from '@shared/exam';
+import { practiceQuestion } from '@shared/menuQuestions';
+import { careerLabel } from '@shared/career';
+import { positionById, ACCESS_ROLES } from '@shared/roles';
+import { GRADE_LABELS, type GradeKey } from '@shared/kpi';
+import type { MonthlyKpiDoc } from '@shared/types';
+
+const MAIN_ITEMS = MENU_ITEMS.filter((i) => !i.isAddon).map((i) => i.id);
+
+function DailyChallenge() {
+  const today = localDate();
+  const { progress, update } = useProgress();
+  const { play } = usePrefs();
+  const seed = Number(today.replace(/-/g, ''));
+  const q = useMemo(() => practiceQuestion(mulberry32(seed)), [seed]);
+  const done = progress.exercisesDone?.[`daily_${today}`];
+  const [picked, setPicked] = useState<number | null>(null);
+  async function answer(i: number) {
+    if (done || picked != null) return;
+    setPicked(i);
+    const ok = i === q.correctIndex;
+    play(ok ? 'ok' : 'bad');
+    await update((p) => ({ exercisesDone: { ...p.exercisesDone, [`daily_${today}`]: { at: today, score: ok ? 1 : 0 } } }), ok ? XP_RULES.challengeCorrect * 2 : 2);
+  }
+  const shown = done ? (done.score ? q.correctIndex : -1) : picked;
+  return (
+    <Card title={<span className="flex items-center gap-2"><Target className="size-4 text-gold" />تحدي الوردية اليومي</span>} subtitle="سؤال واحد يوميًا من المنيو الرسمي — تدريب تحفيزي لا يدخل في التقييم الرسمي">
+      <p className="mb-3 font-semibold">{q.prompt}</p>
+      <div className="grid grid-cols-2 gap-2">
+        {q.choices.map((c, i) => (
+          <button key={i} disabled={!!done || picked != null} onClick={() => answer(i)}
+            className={cx('rounded-lg border px-3 py-2 text-sm font-semibold text-start transition',
+              shown != null && i === q.correctIndex ? 'border-ok bg-teal-soft text-ok' : shown === i ? 'border-crimson bg-crimson-soft text-crimson' : 'border-line hover:border-teal')}>
+            {c}
+          </button>
+        ))}
+      </div>
+      {(done || picked != null) && <p className="mt-3 text-sm text-muted">{(done?.score ?? (picked === q.correctIndex ? 1 : 0)) ? <span className="text-ok flex items-center gap-1"><CheckCircle2 className="size-4" />إجابة صحيحة! عد غدًا لتحدٍ جديد.</span> : <span className="text-crimson flex items-center gap-1"><XCircle className="size-4" />الإجابة الصحيحة: {q.choices[q.correctIndex]}</span>}</p>}
+    </Card>
+  );
+}
+
+export default function Home() {
+  const { employee, eid, role, can } = useAuth();
+  const { progress } = useProgress();
+  const today = localDate();
+  const month = monthKey(today);
+  const week = isoWeek(today);
+  const lvl = levelOf(progress.xp ?? 0);
+  const mastery = masteryPercent(progress.cards ?? {}, MAIN_ITEMS);
+  const due = buildQueue(MAIN_ITEMS, progress.cards ?? {}, today, { limit: 999, newLimit: 0 }).length;
+  const weak = Object.values(progress.cards ?? {}).filter(isWeak).length;
+  const lessons = allLessons();
+  const lessonsDone = lessons.filter((l) => progress.lessonsDone?.[l.id]).length;
+
+  const myKpi = useCollection<MonthlyKpiDoc>(eid ? 'monthlyKPI' : null, [where('employeeId', '==', eid ?? '')], `k${eid}`);
+  const assignments = useCollection<{ titleAr: string; status: string; week: string; link?: string; minutes: number }>(eid ? 'trainingAssignments' : null, [where('employeeId', '==', eid ?? '')], `a${eid}`);
+  const plans = useCollection<{ competencyLabel: string; status: string }>(eid ? 'developmentPlans' : null, [where('employeeId', '==', eid ?? '')], `p${eid}`);
+  const teamKpi = useCollection<MonthlyKpiDoc>(can('supervisor') ? 'monthlyKPI' : null, can('manager') ? [where('month', '==', month)] : [where('month', '==', month), where('supervisorId', '==', eid ?? '')], `tk${month}${role}`);
+  const teamAssess = useCollection<{ employeeId: string }>(can('supervisor') ? 'practicalAssessments' : null, can('manager') ? [where('month', '==', month)] : [where('month', '==', month), where('supervisorId', '==', eid ?? '')], `ta${month}${role}`);
+  const team = useCollection<{ fullName: string; status: string; accessRole: string }>(can('supervisor') ? 'employees' : null, can('manager') ? [] : [where('supervisorId', '==', eid ?? '')], `te${role}`);
+
+  const weekItems = assignments.data.filter((a) => a.week === week);
+  const weekDone = weekItems.filter((a) => a.status === 'completed').length;
+  const history = myKpi.data.filter((k) => prevMonths(month, 3).includes(k.month)).sort((a, b) => a.month.localeCompare(b.month));
+  const current = myKpi.data.find((k) => k.month === month);
+  const lastLocked = [...myKpi.data].filter((k) => k.locked).sort((a, b) => b.month.localeCompare(a.month))[0];
+  const evaluated = new Set(teamAssess.data.map((a) => a.employeeId));
+  const pendingEval = team.data.filter((e) => e.status === 'active' && e.accessRole !== 'gm' && e.id !== eid && !evaluated.has(e.id));
+  const dist = (['excellent', 'very_good', 'good', 'needs_improvement'] as GradeKey[]).map((g) => ({ g, n: teamKpi.data.filter((k) => k.result?.grade === g).length }));
+
+  return (
+    <div className="space-y-5">
+      <section className="rounded-2xl border border-line bg-surface p-5 sm:p-6">
+        <div className="flex flex-wrap items-center gap-4">
+          <div className="flex-1 min-w-60">
+            <p className="text-sm text-muted">أهلًا بك</p>
+            <h1 className="text-3xl font-bold">{employee?.fullName ?? ''}</h1>
+            <div className="mt-2 flex flex-wrap gap-2">
+              <Badge tone="teal">{positionById(employee?.positionId)?.titleAr}</Badge>
+              <Badge tone="neutral">{role ? ACCESS_ROLES[role].ar : ''}</Badge>
+              <Badge tone="gold">المسار الوظيفي: {careerLabel(employee?.careerLevel)}</Badge>
+            </div>
+          </div>
+          <div className="w-full sm:w-72">
+            <div className="flex items-center justify-between text-sm"><span className="font-semibold">{lvl.titleAr} · المستوى {lvl.level}</span><span className="num text-muted">{fmtNum(progress.xp)} XP</span></div>
+            <div className="mt-2"><Progress value={lvl.progress} tone="gold" label="تقدم المستوى" /></div>
+            <p className="mt-1 text-xs text-muted">النقاط والشارات تحفيزية فقط ولا تدخل في التقييم الرسمي.</p>
+            <div className="mt-2 flex flex-wrap gap-1">{(progress.badges ?? []).map((b) => <Badge key={b} tone="gold"><Trophy className="size-3" />{BADGES.find((x) => x.id === b)?.titleAr}</Badge>)}</div>
+          </div>
+        </div>
+      </section>
+
+      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+        <Card title={<span className="flex items-center gap-2"><BookOpen className="size-4 text-teal" />تعلم المنيو</span>} subtitle={`${MAIN_ITEMS.length} صنفًا من منيو 2026 الرسمي`}>
+          <div className="flex items-end justify-between"><p className="text-3xl font-extrabold num">{mastery}%</p><p className="text-sm text-muted">نسبة الإتقان</p></div>
+          <div className="my-3"><Progress value={mastery} /></div>
+          <div className="flex flex-wrap gap-2 text-xs"><Badge tone="teal">مستحق للمراجعة: <span className="num">{due}</span></Badge><Badge tone="crimson">أصناف ضعيفة: <span className="num">{weak}</span></Badge></div>
+          <Link to="/menu"><Button className="mt-4 w-full">ابدأ المراجعة</Button></Link>
+        </Card>
+        <Card title={<span className="flex items-center gap-2"><GraduationCap className="size-4 text-teal" />أكاديمية التدريب</span>} subtitle="4 مسارات: الخدمة، الضيف و LAST، المبيعات، HACCP">
+          <div className="flex items-end justify-between"><p className="text-3xl font-extrabold num">{lessonsDone}/{lessons.length}</p><p className="text-sm text-muted">دروس مكتملة</p></div>
+          <div className="my-3"><Progress value={(lessonsDone / lessons.length) * 100} /></div>
+          <Link to="/academy"><Button variant="secondary" className="mt-4 w-full">متابعة التعلم</Button></Link>
+        </Card>
+        <DailyChallenge />
+
+        <Card title={<span className="flex items-center gap-2"><BarChart3 className="size-4 text-teal" />ملخص أدائي الشهري</span>} subtitle={monthLabel(month)}>
+          {current ? (
+            <>
+              <div className="flex items-end justify-between"><p className="text-3xl font-extrabold num">{fmtNum(current.result.total, 1)}</p><Badge tone={current.result.total >= 80 ? 'ok' : current.result.total >= 70 ? 'gold' : 'crimson'}>{current.result.gradeAr}</Badge></div>
+              <p className="mt-1 text-xs text-muted">نظري {fmtNum(current.result.theoretical, 1)} / عملي {fmtNum(current.result.practical, 1)} · {current.locked ? 'معتمد' : 'مبدئي (غير مقفل)'}</p>
+            </>
+          ) : <p className="text-sm text-muted">لم يتم حساب تقييم هذا الشهر بعد.{lastLocked && <> آخر نتيجة معتمدة: <b className="num">{fmtNum(lastLocked.result.total, 1)}</b> ({monthLabel(lastLocked.month)})</>}</p>}
+          {history.length > 0 && <ul className="mt-3 space-y-1 text-sm">{history.map((h) => <li key={h.month} className="flex justify-between"><span className="text-muted">{monthLabel(h.month)}</span><span className="num font-semibold">{fmtNum(h.result.total, 1)}</span></li>)}</ul>}
+          <Link to="/profile"><Button variant="ghost" size="sm" className="mt-2">تفاصيل الحساب</Button></Link>
+        </Card>
+
+        <Card title={<span className="flex items-center gap-2"><Bell className="size-4 text-teal" />تدريب هذا الأسبوع</span>} subtitle={`${weekDone} من ${weekItems.length} مكتمل`}>
+          {weekItems.length ? (
+            <ul className="space-y-2">{weekItems.slice(0, 5).map((a) => (
+              <li key={a.id} className="flex items-center justify-between gap-2 text-sm">
+                <span className={cx('min-w-0 truncate', a.status === 'completed' && 'line-through text-muted')}>{a.titleAr}</span>
+                <Badge tone={a.status === 'completed' ? 'ok' : 'neutral'}>{a.status === 'completed' ? 'تم' : `${a.minutes} د`}</Badge>
+              </li>))}
+            </ul>
+          ) : <p className="text-sm text-muted">لا توجد أنشطة أسبوعية مُسندة بعد.</p>}
+          <Link to="/development"><Button variant="ghost" size="sm" className="mt-2">كل الأنشطة</Button></Link>
+        </Card>
+
+        <Card title={<span className="flex items-center gap-2"><Sprout className="size-4 text-teal" />حالة التطوير</span>}>
+          <div className="grid grid-cols-2 gap-3 text-center">
+            <div className="rounded-xl bg-surface-2 p-3"><p className="text-2xl font-extrabold num">{plans.data.filter((p) => p.status === 'active').length}</p><p className="text-xs text-muted">خطط تحسين نشطة</p></div>
+            <div className="rounded-xl bg-surface-2 p-3"><p className="text-2xl font-extrabold num">{assignments.data.filter((a) => a.status !== 'completed').length}</p><p className="text-xs text-muted">مهام تدريبية مفتوحة</p></div>
+          </div>
+          <p className="mt-3 text-xs text-muted">خطط التحسين أداة تطوير وليست إجراءً تأديبيًا.</p>
+        </Card>
+      </div>
+
+      {can('supervisor') && (
+        <div className="grid gap-4 lg:grid-cols-3">
+          <Stat label={can('manager') ? 'الموظفون' : 'فريقي'} value={team.data.filter((e) => e.accessRole !== 'gm').length} icon={<ClipboardList className="size-4" />} />
+          <Stat label="تقييمات عملية معلقة هذا الشهر" value={pendingEval.length} icon={<ClipboardList className="size-4" />} tone="gold" hint={pendingEval.slice(0, 3).map((e) => e.fullName).join('، ')} />
+          <Stat label="متوسط KPI الشهر" value={teamKpi.data.length ? fmtNum(teamKpi.data.reduce((s, k) => s + k.result.total, 0) / teamKpi.data.length, 1) : '—'} icon={<Sparkles className="size-4" />} hint={`${teamKpi.data.length} موظف محسوب`} />
+          <Card className="lg:col-span-3" title="لوحة مؤشرات الأداء" subtitle={`توزيع التقديرات – ${monthLabel(month)} (توصيات للمراجعة)`} actions={<Link to="/manager"><Button size="sm">فتح لوحة الأداء</Button></Link>}>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              {dist.map((d) => (
+                <div key={d.g} className="rounded-xl border border-line p-3">
+                  <p className="text-xs text-muted">{GRADE_LABELS[d.g]}</p>
+                  <p className="text-2xl font-extrabold num">{d.n}</p>
+                  <Progress value={teamKpi.data.length ? (d.n / teamKpi.data.length) * 100 : 0} />
+                </div>
+              ))}
+            </div>
+            {pendingEval.length > 0 && <p className="mt-3 text-sm">بانتظار تقييم عملي: {pendingEval.slice(0, 8).map((e) => <Link key={e.id} to={`/evaluate?employee=${e.id}`} className="ms-1 text-teal underline">{e.fullName}</Link>)}</p>}
+            <p className="mt-2 text-xs text-muted">{fmtPct(teamKpi.data.length ? (dist[0].n + dist[1].n) / teamKpi.data.length * 100 : null)} بتقدير جيد جدًا فأعلى.</p>
+          </Card>
+        </div>
+      )}
+    </div>
+  );
+}

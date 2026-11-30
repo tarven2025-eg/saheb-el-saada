@@ -1,0 +1,19 @@
+rules_version = '2';
+// Profile images and question images. No biometric data is ever stored.
+service firebase.storage {
+  match /b/{bucket}/o {
+    function role() { return request.auth != null && request.auth.token.role is string ? request.auth.token.role : ''; }
+    function isManager() { return role() in ['gm', 'manager']; }
+    function isImage() { return request.resource.size < 2 * 1024 * 1024 && request.resource.contentType.matches('image/(png|jpeg|webp)'); }
+
+    match /avatars/{employeeId}/{file} {
+      allow read: if role() != '';
+      allow write: if (isManager() || request.auth.token.eid == employeeId) && isImage();
+    }
+    match /questionImages/{file} {
+      allow read: if isManager() || role() != '';
+      allow write: if isManager() && isImage();
+    }
+    match /{all=**} { allow read, write: if false; }
+  }
+}

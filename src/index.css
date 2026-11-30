@@ -1,0 +1,72 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --canvas: #f4f1ea;
+  --surface: #fbfaf7;
+  --surface-2: #efebe1;
+  --ink: #1f2725;
+  --muted: #5c6865;
+  --line: #e2dccf;
+  --teal: #0e7874;
+  --teal-soft: #d8ecea;
+  --gold: #b8841e;
+  --gold-soft: #f4e6c8;
+  --crimson: #9e2228;
+  --crimson-soft: #f5dcdd;
+  --ok: #2f7d4f;
+}
+.dark {
+  --canvas: #0f1716;
+  --surface: #162120;
+  --surface-2: #1c2a28;
+  --ink: #e6eeec;
+  --muted: #9fb2ae;
+  --line: #273633;
+  --teal: #3fb3ac;
+  --teal-soft: #173a38;
+  --gold: #d9a845;
+  --gold-soft: #3a2f17;
+  --crimson: #e0666d;
+  --crimson-soft: #3b1d1f;
+  --ok: #5cc28a;
+}
+
+@theme inline {
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-teal: var(--teal);
+  --color-teal-soft: var(--teal-soft);
+  --color-gold: var(--gold);
+  --color-gold-soft: var(--gold-soft);
+  --color-crimson: var(--crimson);
+  --color-crimson-soft: var(--crimson-soft);
+  --color-ok: var(--ok);
+  --font-sans: 'Cairo', system-ui, sans-serif;
+  --font-display: 'Amiri', 'Cairo', serif;
+}
+
+html, body { background: var(--canvas); color: var(--ink); }
+body { font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
+.num, table td, input[type='number'] { font-variant-numeric: tabular-nums; }
+h1, h2, .font-display { font-family: var(--font-display); }
+:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
+::selection { background: var(--gold-soft); }
+
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+
+/* Print: A4 landscape reports */
+@page { size: A4 landscape; margin: 12mm; }
+@media print {
+  html, body { background: #fff !important; color: #000 !important; }
+  .no-print { display: none !important; }
+  .print-only { display: block !important; }
+  .print-area { box-shadow: none !important; border: 0 !important; }
+  table { font-size: 10pt; }
+  tr { break-inside: avoid; }
+}
+.print-only { display: none; }

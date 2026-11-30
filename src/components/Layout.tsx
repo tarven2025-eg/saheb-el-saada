@@ -1,0 +1,183 @@
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { where, orderBy, limit } from 'firebase/firestore';
+import {
+  Home, BookOpen, GraduationCap, Sprout, FileCheck2, UserRound, Bot, ClipboardCheck, LayoutDashboard, Users, Library, Settings2,
+  BarChart3, Fingerprint, FileSpreadsheet, ScrollText, Moon, Sun, Volume2, VolumeX, Search, Bell, LogOut, Menu as MenuIcon, X, Workflow, ListChecks,
+} from 'lucide-react';
+import { useAuth } from '@/lib/auth';
+import { usePrefs } from '@/lib/prefs';
+import { useCollection } from '@/lib/hooks';
+import { call } from '@/lib/firebase';
+import { fmtDateTime } from '@/lib/format';
+import { ACCESS_ROLES, positionById, type AccessRole } from '@shared/roles';
+import { cx } from './ui';
+import { SearchPalette } from './SearchPalette';
+import { ChatWidget } from './ChatWidget';
+
+interface NavItem { to: string; label: string; icon: ReactNode; min: AccessRole; group: 'learn' | 'team' | 'admin' }
+export const NAV: NavItem[] = [
+  { to: '/', label: 'الرئيسية', icon: <Home className="size-4" />, min: 'staff', group: 'learn' },
+  { to: '/menu', label: 'تعلم المنيو', icon: <BookOpen className="size-4" />, min: 'staff', group: 'learn' },
+  { to: '/academy', label: 'أكاديمية التدريب', icon: <GraduationCap className="size-4" />, min: 'staff', group: 'learn' },
+  { to: '/development', label: 'تطويري المستمر', icon: <Sprout className="size-4" />, min: 'staff', group: 'learn' },
+  { to: '/exams', label: 'الاختبارات', icon: <FileCheck2 className="size-4" />, min: 'staff', group: 'learn' },
+  { to: '/profile', label: 'ملفي الشخصي', icon: <UserRound className="size-4" />, min: 'staff', group: 'learn' },
+  { to: '/ai', label: 'المساعد الذكي', icon: <Bot className="size-4" />, min: 'staff', group: 'learn' },
+  { to: '/manager', label: 'لوحة الأداء', icon: <LayoutDashboard className="size-4" />, min: 'supervisor', group: 'team' },
+  { to: '/evaluate', label: 'تقييم عملي', icon: <ClipboardCheck className="size-4" />, min: 'supervisor', group: 'team' },
+  { to: '/development/manage', label: 'إدارة التطوير', icon: <Workflow className="size-4" />, min: 'supervisor', group: 'team' },
+  { to: '/exams/review', label: 'مراجعة الاختبارات', icon: <ListChecks className="size-4" />, min: 'supervisor', group: 'team' },
+  { to: '/employees', label: 'الموظفون', icon: <Users className="size-4" />, min: 'manager', group: 'admin' },
+  { to: '/questions', label: 'بنك الأسئلة', icon: <Library className="size-4" />, min: 'manager', group: 'admin' },
+  { to: '/exams/admin', label: 'إدارة الاختبارات', icon: <FileCheck2 className="size-4" />, min: 'manager', group: 'admin' },
+  { to: '/kpi', label: 'مؤشرات الأداء KPI', icon: <BarChart3 className="size-4" />, min: 'manager', group: 'admin' },
+  { to: '/attendance', label: 'الحضور والانصراف', icon: <Fingerprint className="size-4" />, min: 'manager', group: 'admin' },
+  { to: '/reports', label: 'التقارير والتصدير', icon: <FileSpreadsheet className="size-4" />, min: 'manager', group: 'admin' },
+  { to: '/audit', label: 'سجل التدقيق', icon: <ScrollText className="size-4" />, min: 'manager', group: 'admin' },
+  { to: '/settings', label: 'الإعدادات', icon: <Settings2 className="size-4" />, min: 'manager', group: 'admin' },
+];
+const GROUPS = { learn: 'التعلم', team: 'الفريق', admin: 'الإدارة' };
+
+function NavList({ onNavigate }: { onNavigate?: () => void }) {
+  const { can } = useAuth();
+  const items = NAV.filter((n) => can(n.min));
+  return (
+    <nav className="space-y-4">
+      {(Object.keys(GROUPS) as (keyof typeof GROUPS)[]).map((g) => {
+        const list = items.filter((i) => i.group === g);
+        if (!list.length) return null;
+        return (
+          <div key={g}>
+            <p className="px-3 pb-1 text-xs font-bold text-muted">{GROUPS[g]}</p>
+            {list.map((n) => (
+              <NavLink key={n.to} to={n.to} end={n.to === '/' || n.to === '/exams' || n.to === '/development'} onClick={onNavigate}
+                className={({ isActive }) => cx('flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-semibold', isActive ? 'bg-teal-soft text-teal' : 'text-ink/80 hover:bg-surface-2')}>
+                {n.icon}{n.label}
+              </NavLink>
+            ))}
+          </div>
+        );
+      })}
+    </nav>
+  );
+}
+
+function Notifications() {
+  const { user } = useAuth();
+  const [open, setOpen] = useState(false);
+  const nav = useNavigate();
+  const { data } = useCollection<{ titleAr: string; bodyAr: string; link: string; read: boolean; createdAt: unknown }>(
+    user ? 'notifications' : null, user ? [where('uid', '==', user.uid), orderBy('createdAt', 'desc'), limit(30)] : [], user?.uid ?? 'x');
+  const unread = data.filter((n) => !n.read).length;
+  return (
+    <div className="relative">
+      <button onClick={() => setOpen((o) => !o)} className="relative rounded-lg p-2 hover:bg-surface-2" aria-label="الإشعارات">
+        <Bell className="size-5" />
+        {unread > 0 && <span className="absolute -top-0.5 -end-0.5 grid min-w-5 h-5 place-items-center rounded-full bg-crimson px-1 text-[11px] font-bold text-white num">{unread}</span>}
+      </button>
+      {open && (
+        <div className="absolute end-0 z-50 mt-2 w-[min(92vw,22rem)] rounded-xl border border-line bg-surface shadow-xl">
+          <div className="flex items-center justify-between border-b border-line px-4 py-2">
+            <p className="font-bold">الإشعارات</p>
+            {unread > 0 && <button className="text-xs text-teal font-semibold" onClick={() => call('markNotificationsRead')}>تحديد الكل كمقروء</button>}
+          </div>
+          <ul className="max-h-96 overflow-y-auto divide-y divide-line">
+            {data.length === 0 && <li className="p-4 text-sm text-muted">لا توجد إشعارات</li>}
+            {data.map((n) => (
+              <li key={n.id}>
+                <button className={cx('w-full px-4 py-3 text-start hover:bg-surface-2', !n.read && 'bg-teal-soft/40')} onClick={() => { setOpen(false); call('markNotificationsRead', { ids: [n.id] }); nav(n.link || '/'); }}>
+                  <p className="text-sm font-semibold">{n.titleAr}</p>
+                  <p className="text-xs text-muted">{n.bodyAr}</p>
+                  <p className="mt-1 text-[11px] text-muted">{fmtDateTime(n.createdAt)}</p>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function Layout() {
+  const { employee, role, user, signOut, can } = useAuth();
+  const { dark, toggleDark, sound, toggleSound } = usePrefs();
+  const [drawer, setDrawer] = useState(false);
+  const [search, setSearch] = useState(false);
+  const loc = useLocation();
+  useEffect(() => setDrawer(false), [loc.pathname]);
+  useEffect(() => {
+    const h = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && (e.key === 'k' || e.key === 'K' || e.key === 'ن')) { e.preventDefault(); setSearch(true); } };
+    window.addEventListener('keydown', h);
+    return () => window.removeEventListener('keydown', h);
+  }, []);
+  const bottom = useMemo(() => NAV.filter((n) => ['/', '/menu', '/academy', '/exams', can('supervisor') ? '/manager' : '/development'].includes(n.to)), [can]);
+
+  return (
+    <div className="min-h-dvh">
+      <header className="sticky top-0 z-30 border-b border-line bg-surface/95 backdrop-blur no-print">
+        <div className="mx-auto flex h-16 max-w-[1500px] items-center gap-2 px-3 sm:px-4">
+          <button className="lg:hidden rounded-lg p-2 hover:bg-surface-2" onClick={() => setDrawer(true)} aria-label="القائمة"><MenuIcon className="size-5" /></button>
+          <NavLink to="/" className="flex items-center gap-2">
+            <img src="/logo.png" alt="صاحب السعادة" className="h-9 w-auto rounded-md" />
+            <span className="hidden sm:block leading-tight">
+              <span className="block font-display text-lg font-bold text-teal">صاحب السعادة</span>
+              <span className="block text-[11px] text-muted">نظام التدريب والأداء الذكي</span>
+            </span>
+          </NavLink>
+          <button onClick={() => setSearch(true)} className="ms-auto sm:ms-4 flex h-10 items-center gap-2 rounded-lg border border-line bg-canvas px-3 text-sm text-muted hover:border-teal sm:w-72">
+            <Search className="size-4" /><span className="hidden sm:inline">ابحث في المنيو والصفحات…</span>
+            <kbd className="ms-auto hidden sm:inline rounded border border-line px-1.5 text-[11px] num">Ctrl K</kbd>
+          </button>
+          <div className="flex items-center gap-1 sm:ms-auto">
+            <button onClick={toggleSound} className="rounded-lg p-2 hover:bg-surface-2" aria-label={sound ? 'كتم الأصوات' : 'تشغيل الأصوات'}>{sound ? <Volume2 className="size-5" /> : <VolumeX className="size-5" />}</button>
+            <button onClick={toggleDark} className="rounded-lg p-2 hover:bg-surface-2" aria-label="تبديل المظهر">{dark ? <Sun className="size-5" /> : <Moon className="size-5" />}</button>
+            <Notifications />
+            <div className="hidden md:flex items-center gap-2 border-s border-line ps-3 ms-1">
+              {user?.photoURL ? <img src={user.photoURL} alt="" className="size-8 rounded-full" referrerPolicy="no-referrer" /> : <div className="size-8 rounded-full bg-teal-soft" />}
+              <div className="leading-tight">
+                <p className="text-sm font-semibold max-w-40 truncate">{employee?.fullName ?? user?.displayName}</p>
+                <p className="text-[11px] text-muted">{role ? ACCESS_ROLES[role].ar : ''} · {positionById(employee?.positionId)?.titleAr ?? ''}</p>
+              </div>
+            </div>
+            <button onClick={signOut} className="rounded-lg p-2 hover:bg-surface-2" aria-label="تسجيل الخروج"><LogOut className="size-5" /></button>
+          </div>
+        </div>
+      </header>
+
+      <div className="mx-auto flex max-w-[1500px]">
+        <aside className="sticky top-16 hidden h-[calc(100dvh-4rem)] w-60 shrink-0 overflow-y-auto border-e border-line p-3 lg:block no-print"><NavList /></aside>
+        <main className="min-w-0 flex-1 px-3 py-5 pb-24 sm:px-6 lg:pb-8">
+          <Outlet />
+          <footer className="mt-10 border-t border-line pt-4 text-center text-xs text-muted no-print">
+            صاحب السعادة – مسرح ومطعم · نظام التدريب وإدارة الأداء · <span className="font-semibold">تحت تنفيذ / منيا</span>
+          </footer>
+        </main>
+      </div>
+
+      <nav className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-line bg-surface lg:hidden no-print" style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}>
+        {bottom.map((n) => (
+          <NavLink key={n.to} to={n.to} end={n.to === '/'} className={({ isActive }) => cx('flex flex-col items-center gap-0.5 py-2 text-[11px] font-semibold', isActive ? 'text-teal' : 'text-muted')}>
+            {n.icon}<span className="truncate max-w-full px-1">{n.label}</span>
+          </NavLink>
+        ))}
+      </nav>
+
+      {drawer && (
+        <div className="fixed inset-0 z-50 bg-black/40 lg:hidden" onClick={() => setDrawer(false)}>
+          <aside className="h-full w-72 max-w-[85vw] overflow-y-auto bg-surface p-3" onClick={(e) => e.stopPropagation()}>
+            <div className="mb-3 flex items-center justify-between">
+              <img src="/logo.png" alt="صاحب السعادة" className="h-9 rounded-md" />
+              <button onClick={() => setDrawer(false)} className="rounded-lg p-2 hover:bg-surface-2" aria-label="إغلاق"><X className="size-5" /></button>
+            </div>
+            <p className="mb-3 px-3 text-sm"><span className="font-semibold">{employee?.fullName}</span><br /><span className="text-xs text-muted">{role ? ACCESS_ROLES[role].ar : ''}</span></p>
+            <NavList onNavigate={() => setDrawer(false)} />
+          </aside>
+        </div>
+      )}
+      {search && <SearchPalette onClose={() => setSearch(false)} />}
+      {loc.pathname !== '/ai' && <ChatWidget />}
+    </div>
+  );
+}

@@ -1,0 +1,85 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { doc, onSnapshot, collection, query, type QueryConstraint, getDocs, setDoc, serverTimestamp } from 'firebase/firestore';
+import { db, errorMessage } from './firebase';
+import { useAuth } from './auth';
+import { mergeMenu, type MenuOverride, type MergedMenuItem } from '@shared/menuInsights';
+import { DEFAULT_BILLING_POLICY, type BillingPolicy } from '@shared/billing';
+import { DEFAULT_KPI_CONFIG, type KpiConfig } from '@shared/kpi';
+import type { TrainingProgressDoc } from '@shared/types';
+import { applyXp } from '@shared/gamification';
+import { localDate } from '@shared/dates';
+
+export type WithId<T> = T & { id: string };
+
+export function useDocData<T>(path: string | null) {
+  const [data, setData] = useState<WithId<T> | null>(null);
+  const [loading, setLoading] = useState(!!path);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    if (!path) { setData(null); setLoading(false); return; }
+    setLoading(true);
+    return onSnapshot(doc(db, path), (s) => { setData(s.exists() ? ({ id: s.id, ...(s.data() as T) }) : null); setLoading(false); setError(null); },
+      (e) => { setError(errorMessage(e)); setLoading(false); });
+  }, [path]);
+  return { data, loading, error };
+}
+
+/** Live collection query. `key` must change whenever constraints change. */
+export function useCollection<T>(path: string | null, constraints: QueryConstraint[], key: string) {
+  const [data, setData] = useState<WithId<T>[]>([]);
+  const [loading, setLoading] = useState(!!path);
+  const [error, setError] = useState<string | null>(null);
+  const cRef = useRef(constraints);
+  cRef.current = constraints;
+  useEffect(() => {
+    if (!path) { setData([]); setLoading(false); return; }
+    setLoading(true);
+    return onSnapshot(query(collection(db, path), ...cRef.current), (s) => { setData(s.docs.map((d) => ({ id: d.id, ...(d.data() as T) }))); setLoading(false); setError(null); },
+      (e) => { setError(errorMessage(e)); setLoading(false); });
+  }, [path, key]);
+  return { data, loading, error };
+}
+
+export async function fetchAll<T>(path: string, constraints: QueryConstraint[] = []): Promise<WithId<T>[]> {
+  const s = await getDocs(query(collection(db, path), ...constraints));
+  return s.docs.map((d) => ({ id: d.id, ...(d.data() as T) }));
+}
+
+export function useMenu(): { items: MergedMenuItem[]; overrides: Record<string, MenuOverride>; loading: boolean } {
+  const { data, loading } = useCollection<MenuOverride>('menuOverrides', [], 'all');
+  const overrides = useMemo(() => Object.fromEntries(data.map((d) => [d.id, d])), [data]);
+  const items = useMemo(() => mergeMenu(overrides), [overrides]);
+  return { items, overrides, loading };
+}
+
+export function useBillingPolicy(): BillingPolicy {
+  const { data } = useDocData<BillingPolicy>('systemSettings/billing');
+  return { ...DEFAULT_BILLING_POLICY, ...(data ?? {}) };
+}
+export function useKpiConfig(): KpiConfig {
+  const { data } = useDocData<KpiConfig>('systemSettings/kpi');
+  return { ...DEFAULT_KPI_CONFIG, ...(data ?? {}) } as KpiConfig;
+}
+
+const EMPTY: TrainingProgressDoc = { xp: 0, badges: [], cards: {}, lessonsDone: {}, exercisesDone: {} };
+
+/** Practice progress for the signed-in employee (motivational data only). */
+export function useProgress() {
+  const { eid } = useAuth();
+  const { data, loading } = useDocData<TrainingProgressDoc>(eid ? `trainingProgress/${eid}` : null);
+  const progress: TrainingProgressDoc = { ...EMPTY, ...(data ?? {}) };
+  const latest = useRef(progress);
+  latest.current = progress;
+  async function update(mut: (p: TrainingProgressDoc) => Partial<TrainingProgressDoc>, xp = 0) {
+    if (!eid) return { granted: 0 };
+    const cur = latest.current;
+    const patch = mut(cur);
+    const x = applyXp({ xp: cur.xp ?? 0, xpDay: cur.xpDay, xpToday: cur.xpToday }, xp, localDate());
+    const next = { ...cur, ...patch, xp: x.xp, xpDay: x.xpDay, xpToday: x.xpToday, updatedAt: serverTimestamp() } as Record<string, unknown>;
+    delete next.id;
+    latest.current = next as unknown as TrainingProgressDoc;
+    await setDoc(doc(db, 'trainingProgress', eid), next);
+    return { granted: x.granted };
+  }
+  return { progress, loading, update };
+}

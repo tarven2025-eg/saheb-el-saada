@@ -1,0 +1,430 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>stage</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=Cairo:wght@400;600;700;800;900&display=swap" rel="stylesheet">
+<style>
+  :root { --teal:#0e7874; --teal2:#0a5c59; --teal-soft:#d8ecea; --gold:#b8841e; --gold2:#e2b04a; --gold-soft:#f4e6c8; --crimson:#9e2228; --cream:#f7f2e8; --ink:#1f2725; --muted:#5c6865; --D: 10; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 1920px; height: 1080px; overflow: hidden; }
+  body { font-family: 'Cairo', sans-serif; color: var(--ink); background: var(--cream); }
+  .bg { position: absolute; inset: 0; background:
+      radial-gradient(1200px 700px at 85% -10%, rgba(14,120,116,.18), transparent 60%),
+      radial-gradient(900px 600px at -10% 110%, rgba(184,132,30,.18), transparent 60%), var(--cream); }
+  .bg.dark { background: radial-gradient(1200px 800px at 80% 0%, #13807b 0%, #0b4f4c 45%, #072f2d 100%); }
+  .pattern { position: absolute; inset: 0; opacity: .07; background-image: radial-gradient(circle at 1px 1px, #000 1.2px, transparent 0); background-size: 34px 34px; }
+  .bg.dark .pattern { background-image: radial-gradient(circle at 1px 1px, #fff 1.2px, transparent 0); opacity: .08; }
+  .scene { position: absolute; inset: 0; display: none; }
+  .scene.on { display: block; }
+  .display { font-family: 'Amiri', serif; }
+  /* timed reveal */
+  .in { opacity: 0; }
+  body.go .in { animation: rise .7s cubic-bezier(.2,.8,.2,1) both; animation-delay: calc(var(--t, 0) * var(--D) * 1s); }
+  body.go .pop { animation-name: pop; }
+  body.go .slide { animation-name: slideIn; }
+  body.go .fade { animation-name: fade; }
+  @keyframes rise { from { opacity: 0; transform: translateY(28px); } to { opacity: 1; transform: none; } }
+  @keyframes pop { 0% { opacity: 0; transform: scale(.8); } 70% { opacity: 1; transform: scale(1.04); } 100% { opacity: 1; transform: none; } }
+  @keyframes slideIn { from { opacity: 0; transform: translateX(-60px); } to { opacity: 1; transform: none; } }
+  @keyframes fade { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes floaty { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-10px); } }
+  @keyframes strike { from { width: 0; } to { width: 100%; } }
+  @keyframes grow { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+
+  /* brand header on every scene */
+  .brand { position: absolute; top: 34px; right: 48px; display: flex; align-items: center; gap: 14px; z-index: 5; }
+  .brand img { height: 54px; border-radius: 10px; }
+  .brand span { font-weight: 800; color: var(--teal); font-size: 22px; }
+  .dark .brand span, .bg.dark ~ .brand span { color: #fff; }
+  .chapter { position: absolute; top: 40px; left: 52px; z-index: 5; background: var(--teal); color: #fff; font-weight: 800; font-size: 22px; padding: 8px 22px; border-radius: 999px; }
+  .chapter.gold { background: var(--gold); }
+  .credit { position: absolute; bottom: 26px; left: 52px; font-size: 18px; color: var(--muted); font-weight: 600; z-index: 5; }
+
+  /* title scene */
+  .center { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; color: #fff; }
+  .center .logo { height: 190px; border-radius: 28px; box-shadow: 0 30px 80px rgba(0,0,0,.35); animation: floaty 6s ease-in-out infinite; }
+  .center h1 { font-family: 'Amiri', serif; font-size: 104px; margin-top: 40px; line-height: 1.15; }
+  .center p { font-size: 40px; font-weight: 600; opacity: .92; margin-top: 18px; }
+  .center .tags { display: flex; gap: 18px; margin-top: 42px; }
+  .tag { font-size: 30px; font-weight: 800; padding: 12px 28px; border-radius: 999px; background: rgba(255,255,255,.14); border: 2px solid rgba(255,255,255,.35); }
+  .tag.gold { background: var(--gold); border-color: var(--gold2); }
+
+  /* generic slide layout */
+  .wrap { position: absolute; inset: 140px 110px 90px 110px; }
+  .h { font-family: 'Amiri', serif; font-size: 78px; color: var(--teal2); line-height: 1.2; }
+  .sub { font-size: 34px; color: var(--muted); font-weight: 600; margin-top: 10px; }
+  .grid { display: grid; gap: 30px; }
+  .card { background: #fff; border-radius: 30px; padding: 34px 36px; box-shadow: 0 18px 50px rgba(31,39,37,.10); border: 2px solid #ece4d3; }
+  .card h3 { font-size: 40px; font-weight: 800; }
+  .card p { font-size: 28px; color: var(--muted); margin-top: 8px; font-weight: 600; line-height: 1.5; }
+  .ico { width: 84px; height: 84px; border-radius: 24px; display: grid; place-items: center; font-size: 46px; background: var(--teal-soft); margin-bottom: 18px; }
+  .ico.gold { background: var(--gold-soft); } .ico.red { background: #f5dcdd; }
+
+  /* problem → solution */
+  .prob { display: flex; align-items: center; gap: 22px; font-size: 42px; font-weight: 700; padding: 22px 30px; background: #fff; border-radius: 24px; border: 2px solid #ecd9d9; position: relative; }
+  .prob .x { width: 64px; height: 64px; border-radius: 50%; background: #f5dcdd; color: var(--crimson); display: grid; place-items: center; font-size: 36px; font-weight: 900; flex: none; }
+  .solution { margin-top: 36px; background: linear-gradient(135deg, var(--teal), var(--teal2)); color: #fff; border-radius: 34px; padding: 36px 44px; }
+  .solution h3 { font-size: 50px; font-weight: 900; }
+  .solution .row { display: flex; flex-wrap: wrap; gap: 16px; margin-top: 20px; }
+  .solution .pill { font-size: 34px; font-weight: 800; background: rgba(255,255,255,.16); padding: 10px 26px; border-radius: 999px; }
+
+  /* roles */
+  .roles { grid-template-columns: repeat(4, 1fr); margin-top: 44px; }
+  .roles .card { text-align: center; }
+  .roles .ico { margin: 0 auto 18px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 40px; justify-content: center; }
+  .chip { font-size: 25px; font-weight: 700; padding: 8px 20px; border-radius: 999px; background: #fff; border: 2px solid #e2dccf; }
+  .chip.hl { background: var(--gold-soft); border-color: var(--gold); }
+
+  /* device layouts: caption panel (right) + device (left) */
+  .panel { position: absolute; top: 150px; right: 80px; width: 640px; }
+  .panel .k { display: inline-block; font-size: 26px; font-weight: 800; color: var(--gold); letter-spacing: .5px; }
+  .panel h2 { font-family: 'Amiri', serif; font-size: 72px; color: var(--teal2); line-height: 1.15; margin-top: 6px; }
+  .points { margin-top: 30px; display: grid; gap: 18px; }
+  .pt { display: flex; gap: 18px; align-items: flex-start; font-size: 34px; font-weight: 700; line-height: 1.4; background: #fff; border-radius: 22px; padding: 18px 24px; border: 2px solid #ece4d3; }
+  .pt b { color: var(--teal); }
+  .pt .n { flex: none; width: 50px; height: 50px; border-radius: 14px; background: var(--teal); color: #fff; display: grid; place-items: center; font-size: 28px; font-weight: 900; }
+  .pt.gold .n { background: var(--gold); }
+  .quote { margin-top: 26px; font-size: 40px; font-weight: 800; background: var(--gold-soft); border: 3px solid var(--gold); border-radius: 26px; padding: 22px 30px; }
+
+  .phone { position: absolute; left: 260px; top: 70px; width: 446px; height: 940px; border-radius: 64px; background: #111; padding: 22px; box-shadow: 0 40px 90px rgba(0,0,0,.35); }
+  .phone::before { content: ''; position: absolute; top: 14px; left: 50%; transform: translateX(-50%); width: 150px; height: 26px; background: #111; border-radius: 0 0 18px 18px; z-index: 2; }
+  .phone .scr { width: 402px; height: 896px; border-radius: 46px; overflow: hidden; background: #fff; position: relative; }
+  .phone iframe { width: 390px; height: 868px; border: 0; transform: scale(1.0308); transform-origin: top left; }
+
+  .laptop { position: absolute; left: 60px; top: 150px; width: 1140px; border-radius: 22px; background: #fff; box-shadow: 0 40px 90px rgba(0,0,0,.25); overflow: hidden; border: 2px solid #ddd3bf; }
+  .laptop .bar { height: 48px; background: #efe8da; display: flex; align-items: center; gap: 10px; padding: 0 18px; direction: ltr; }
+  .laptop .bar i { width: 15px; height: 15px; border-radius: 50%; display: inline-block; }
+  .laptop .bar .url { margin-left: 18px; flex: 1; height: 30px; border-radius: 10px; background: #fff; font: 600 17px 'Cairo'; color: #777; display: flex; align-items: center; padding: 0 14px; }
+  .laptop .view { width: 1140px; height: 784px; overflow: hidden; direction: ltr; }
+  .laptop iframe { width: 1200px; height: 826px; border: 0; transform: scale(.95); transform-origin: top left; }
+
+  /* KPI infographic */
+  .kpi { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; margin-top: 50px; }
+  .half { border-radius: 34px; padding: 34px; color: #fff; }
+  .half.p { background: linear-gradient(135deg, var(--gold), #94661a); }
+  .half.t { background: linear-gradient(135deg, var(--teal), var(--teal2)); }
+  .half h3 { font-size: 54px; font-weight: 900; display: flex; justify-content: space-between; align-items: baseline; }
+  .half h3 span { font-size: 90px; }
+  .seg { margin-top: 26px; background: rgba(255,255,255,.14); border-radius: 22px; padding: 20px 26px; }
+  .seg .top { display: flex; justify-content: space-between; font-size: 34px; font-weight: 800; }
+  .seg .barb { height: 22px; border-radius: 999px; background: rgba(255,255,255,.25); margin-top: 14px; overflow: hidden; }
+  .seg .barb i { display: block; height: 100%; background: #fff; border-radius: 999px; transform-origin: right; transform: scaleX(0); }
+  body.go .seg .barb i { animation: grow 1.2s cubic-bezier(.2,.8,.2,1) both; animation-delay: calc(var(--t, 0) * var(--D) * 1s + .3s); }
+  .total { margin-top: 34px; text-align: center; font-size: 40px; font-weight: 800; color: var(--teal2); }
+
+  /* benefits */
+  .bens { grid-template-columns: repeat(5, 1fr); margin-top: 60px; }
+  .bens .card { text-align: center; padding: 30px 22px; }
+  .bens .ico { margin: 0 auto 16px; width: 100px; height: 100px; font-size: 54px; }
+  .bens h3 { font-size: 34px; }
+  .bens p { font-size: 25px; }
+
+  /* Q&A */
+  .qa { position: absolute; inset: 150px 140px 100px 140px; }
+  .qbox { background: linear-gradient(135deg, var(--teal), var(--teal2)); color: #fff; border-radius: 40px; padding: 44px 54px; display: flex; gap: 30px; align-items: center; box-shadow: 0 30px 70px rgba(14,120,116,.3); }
+  .qbox .q { flex: none; width: 110px; height: 110px; border-radius: 30px; background: var(--gold); font-size: 74px; font-weight: 900; display: grid; place-items: center; }
+  .qbox h2 { font-size: 56px; font-weight: 900; line-height: 1.35; }
+  .ans { margin-top: 40px; display: grid; gap: 20px; }
+  .ans .a { display: flex; gap: 22px; align-items: center; font-size: 40px; font-weight: 700; background: #fff; border-radius: 26px; padding: 22px 32px; border: 2px solid #ece4d3; }
+  .ans .a .m { flex: none; width: 58px; height: 58px; border-radius: 50%; background: var(--teal-soft); color: var(--teal); display: grid; place-items: center; font-size: 34px; font-weight: 900; }
+  .ans .big { font-size: 64px; font-weight: 900; color: var(--crimson); }
+  .ans .big.ok { color: var(--teal); }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; }
+  .two .qbox { padding: 34px 40px; }
+  .two .qbox h2 { font-size: 46px; }
+  .two .qbox .q { width: 90px; height: 90px; font-size: 60px; }
+
+  /* s17 return on the restaurant */
+  .chain { display: grid; gap: 22px; margin-top: 40px; }
+  .link { display: flex; align-items: center; gap: 18px; }
+  .node { font-size: 34px; font-weight: 800; background: #fff; border: 2px solid #ece4d3; border-radius: 22px; padding: 16px 26px; }
+  .node.end { background: var(--teal); color: #fff; border-color: var(--teal); }
+  .arrow { font-size: 40px; color: var(--gold); font-weight: 900; }
+  .crown { margin-top: 40px; background: linear-gradient(135deg, var(--gold), #8f6316); color: #fff; border-radius: 34px; padding: 30px 44px; text-align: center; box-shadow: 0 30px 70px rgba(184,132,30,.35); }
+  .crown h3 { font-size: 58px; font-weight: 900; }
+  .crown p { font-size: 30px; font-weight: 700; opacity: .95; margin-top: 6px; }
+</style>
+</head>
+<body>
+<div class="bg" id="bg"><div class="pattern"></div></div>
+
+<!-- s01 title -->
+<section class="scene" id="s01">
+  <div class="center">
+    <img class="logo in pop" style="--t:0" src="logo.png">
+    <h1 class="in" style="--t:.12">نظام صاحب السعادة<br>للتدريب والأداء</h1>
+    <p class="in" style="--t:.35">موقع معمول مخصوص لمطعمنا</p>
+    <div class="tags"><span class="tag in pop" style="--t:.5">نتعلم كل يوم</span><span class="tag gold in pop" style="--t:.62">أداء بالأرقام</span><span class="tag in pop" style="--t:.74">إدارة شايفة كل حاجة</span></div>
+  </div>
+</section>
+
+<!-- s02 problem -> solution -->
+<section class="scene" id="s02">
+  <div class="wrap">
+    <div class="h in" style="--t:0">قبل الموقع…</div>
+    <div class="grid" style="grid-template-columns:1fr 1fr; margin-top:34px; gap:24px">
+      <div class="prob in slide" style="--t:.06"><span class="x">✗</span>المنيو أكتر من 200 صنف</div>
+      <div class="prob in slide" style="--t:.2"><span class="x">✗</span>التدريب بيتعمل مرة وبيتنسي</div>
+      <div class="prob in slide" style="--t:.32"><span class="x">✗</span>التقييم بالإحساس مش بالأرقام</div>
+      <div class="prob in slide" style="--t:.45"><span class="x">✗</span>الحضور على ورق وبيتحسب بإيد</div>
+    </div>
+    <div class="solution in pop" style="--t:.6">
+      <h3>الموقع = مكان واحد لكل ده ✓</h3>
+      <div class="row"><span class="pill">تعلّم</span><span class="pill">تدريب يومي</span><span class="pill">حضور</span><span class="pill">تقييم عادل</span><span class="pill">حسابات تلقائية</span></div>
+    </div>
+  </div>
+</section>
+
+<!-- s03 roles -->
+<section class="scene" id="s03">
+  <div class="wrap">
+    <div class="h in" style="--t:0">مين بيستخدم الموقع؟</div>
+    <div class="grid roles">
+      <div class="card in pop" style="--t:.07"><div class="ico">🧑‍🍳</div><h3>الموظف</h3><p>بيتعلم ويتدرب كل يوم</p></div>
+      <div class="card in pop" style="--t:.17"><div class="ico gold">🧭</div><h3>المشرف / الكابتن</h3><p>بيتابع فريقه ويرفع الحضور</p></div>
+      <div class="card in pop" style="--t:.32"><div class="ico">📊</div><h3>مدير المطعم</h3><p>الأداء والتقارير والحضور</p></div>
+      <div class="card in pop" style="--t:.4"><div class="ico gold">⭐</div><h3>المدير العام</h3><p>شايف كل حاجة</p></div>
+    </div>
+    <div class="chips">
+      <span class="chip hl in fade" style="--t:.58">27 وظيفة</span>
+      <span class="chip in fade" style="--t:.62">الويتر</span><span class="chip in fade" style="--t:.64">الكابتن</span><span class="chip in fade" style="--t:.66">السوبرفايزر</span><span class="chip in fade" style="--t:.68">الهوست</span><span class="chip in fade" style="--t:.7">الكاشير</span><span class="chip in fade" style="--t:.72">الباسر</span><span class="chip in fade" style="--t:.74">الباريستا</span><span class="chip in fade" style="--t:.76">هيد الباريستا</span><span class="chip in fade" style="--t:.78">البارتندر</span><span class="chip in fade" style="--t:.8">الشيف</span><span class="chip in fade" style="--t:.82">السو شيف</span><span class="chip in fade" style="--t:.84">الستيورد</span><span class="chip in fade" style="--t:.86">الهاوس كيبينج</span><span class="chip in fade" style="--t:.88">أمين المخزن</span><span class="chip in fade" style="--t:.9">… وغيرهم</span>
+    </div>
+  </div>
+</section>
+
+<!-- s04 employee home (phone) -->
+<section class="scene" id="s04">
+  <div class="phone in pop" style="--t:0"><div class="scr"><iframe class="dev"></iframe></div></div>
+  <div class="panel">
+    <span class="k in" style="--t:0">الموظف</span>
+    <h2 class="in" style="--t:.04">من موبايله… أول ما يفتح</h2>
+    <div class="points">
+      <div class="pt in slide" style="--t:.18"><span class="n">1</span><span><b>رسالة النهارده</b> بالمصري تشجعه يدخل</span></div>
+      <div class="quote in pop" style="--t:.45">«افتح هتتشلوح 😂… كله لمصلحتك!»</div>
+      <div class="pt in slide" style="--t:.72"><span class="n">2</span><span>كل اللي محتاجه <b>بضغطة واحدة</b></span></div>
+    </div>
+  </div>
+</section>
+
+<!-- s05 daily training (phone) -->
+<section class="scene" id="s05">
+  <div class="phone in pop" style="--t:0"><div class="scr"><iframe class="dev"></iframe></div></div>
+  <div class="panel">
+    <span class="k in" style="--t:0">أهم حاجة في يومه</span>
+    <h2 class="in" style="--t:.03">تدريب النهارده ⚡</h2>
+    <div class="points">
+      <div class="pt in slide" style="--t:.06"><span class="n">5</span><span><b>خمس أسئلة</b> بس</span></div>
+      <div class="pt in slide" style="--t:.25"><span class="n">⏱</span><span><b>20 ثانية</b> لكل سؤال · حوالي دقيقتين</span></div>
+      <div class="pt in slide" style="--t:.42"><span class="n">🎯</span><span>منيو · خدمة · <b>وظيفته هو</b></span></div>
+      <div class="pt in slide" style="--t:.6"><span class="n">✓</span><span>الإجابة الصح <b>على طول</b></span></div>
+      <div class="pt gold in slide" style="--t:.78"><span class="n">🔀</span><span>أسئلة <b>مختلفة</b> كل يوم ولكل موظف</span></div>
+    </div>
+  </div>
+</section>
+
+<!-- s06 menu + academy (desktop) -->
+<section class="scene" id="s06">
+  <div class="laptop in pop" style="--t:0"><div class="bar"><i style="background:#e66"></i><i style="background:#eb4"></i><i style="background:#5b6"></i><div class="url">saheb-el-saada.web.app</div></div><div class="view"><iframe class="dev"></iframe></div></div>
+  <div class="panel" style="width:600px">
+    <span class="k in" style="--t:0">عشان يذاكر</span>
+    <h2 class="in" style="--t:.03">المنيو والأكاديمية</h2>
+    <div class="points">
+      <div class="pt in slide" style="--t:.08"><span class="n">📖</span><span>بطاقات <b>المنيو الرسمي</b>: الصنف وسعره ووصفه</span></div>
+      <div class="pt in slide" style="--t:.24"><span class="n">🔁</span><span>بتكرر <b>الأصناف اللي بيغلط فيها</b></span></div>
+      <div class="pt gold in slide" style="--t:.45"><span class="n">🎓</span><span><b>مسار وظيفتك</b>: مهامه ومهاراته ومؤشراته</span></div>
+      <div class="pt in slide" style="--t:.74"><span class="n">4</span><span>خدمة · ضيوف · مبيعات · سلامة غذاء</span></div>
+    </div>
+  </div>
+</section>
+
+<!-- s07 motivation (desktop) -->
+<section class="scene" id="s07">
+  <div class="laptop in pop" style="--t:0"><div class="bar"><i style="background:#e66"></i><i style="background:#eb4"></i><i style="background:#5b6"></i><div class="url">saheb-el-saada.web.app/leaderboard</div></div><div class="view"><iframe class="dev"></iframe></div></div>
+  <div class="panel" style="width:600px">
+    <span class="k in" style="--t:0">عشان يفضل متحمس</span>
+    <h2 class="in" style="--t:.03">نقاط وشارات 🏆</h2>
+    <div class="points">
+      <div class="pt in slide" style="--t:.1"><span class="n">⭐</span><span>نقاط وشارات</span></div>
+      <div class="pt in slide" style="--t:.2"><span class="n">🏆</span><span><b>لوحة الأبطال</b> كل شهر</span></div>
+      <div class="pt gold in slide" style="--t:.38"><span class="n">🏅</span><span><b>سفير السعادة</b>: 30 يوم بدقة 85%</span></div>
+      <div class="pt in slide" style="--t:.72"><span class="n">ℹ</span><span>النقاط للتحفيز بس… <b>مش في التقييم</b></span></div>
+    </div>
+  </div>
+</section>
+
+<!-- s08 supervisor attendance (desktop) -->
+<section class="scene" id="s08">
+  <div class="laptop in pop" style="--t:0"><div class="bar"><i style="background:#e66"></i><i style="background:#eb4"></i><i style="background:#5b6"></i><div class="url">saheb-el-saada.web.app/attendance</div></div><div class="view"><iframe class="dev"></iframe></div></div>
+  <div class="panel" style="width:600px">
+    <span class="k in" style="--t:0">المشرف</span>
+    <h2 class="in" style="--t:.02">رفع الحضور اليومي</h2>
+    <div class="points">
+      <div class="pt in slide" style="--t:.05"><span class="n">1</span><span>ملف إكسيل: <b>الكود · الوقت · إذن/أجازة</b></span></div>
+      <div class="pt in slide" style="--t:.3"><span class="n">2</span><span>الموقع يوريه النتيجة <b>قبل الحفظ</b></span></div>
+      <div class="pt in slide" style="--t:.5"><span class="n">⏱</span><span>التأخير بعد <b>10 دقايق سماح</b> لوحده</span></div>
+      <div class="pt gold in slide" style="--t:.66"><span class="n">✓</span><span>بإذن = <b>مفيش خصم</b></span></div>
+      <div class="pt in slide" style="--t:.84"><span class="n">✨</span><span><b>ملخص بالذكاء الاصطناعي</b></span></div>
+    </div>
+  </div>
+</section>
+
+<!-- s09 manager dashboard (desktop) -->
+<section class="scene" id="s09">
+  <div class="laptop in pop" style="--t:0"><div class="bar"><i style="background:#e66"></i><i style="background:#eb4"></i><i style="background:#5b6"></i><div class="url">saheb-el-saada.web.app/manager</div></div><div class="view"><iframe class="dev"></iframe></div></div>
+  <div class="panel" style="width:600px">
+    <span class="k in" style="--t:0">المدير</span>
+    <h2 class="in" style="--t:.03">لوحة الأداء</h2>
+    <div class="points">
+      <div class="pt in slide" style="--t:.12"><span class="n">👥</span><span>الموظفين · التأخير · الغياب</span></div>
+      <div class="pt in slide" style="--t:.4"><span class="n">⚡</span><span><b>مين اتدرب النهارده</b> ومين لأ</span></div>
+      <div class="pt gold in slide" style="--t:.65"><span class="n">🔔</span><span>زرار <b>تذكير</b> على موبايلاتهم</span></div>
+    </div>
+  </div>
+</section>
+
+<!-- s10 KPI -->
+<section class="scene" id="s10">
+  <div class="wrap">
+    <div class="h in" style="--t:0">الكي بي آي من 100 · بيتحسب لوحده كل يوم</div>
+    <div class="kpi">
+      <div class="half p in pop" style="--t:.12">
+        <h3>العملي <span>50</span></h3>
+        <div class="seg in fade" style="--t:.2"><div class="top"><span>تقييم الإدارة في الشغل</span><span>40</span></div><div class="barb"><i style="width:100%"></i></div></div>
+        <div class="seg in fade" style="--t:.28" ><div class="top"><span>الحضور</span><span>10</span></div><div class="barb"><i style="width:25%"></i></div></div>
+      </div>
+      <div class="half t in pop" style="--t:.4">
+        <h3>النظري <span>50</span></h3>
+        <div class="seg in fade" style="--t:.5"><div class="top"><span>صحة الإجابات في التدريب اليومي</span><span>35</span></div><div class="barb"><i style="width:100%"></i></div></div>
+        <div class="seg in fade" style="--t:.62"><div class="top"><span>الالتزام بالتدريب كل يوم</span><span>15</span></div><div class="barb"><i style="width:43%"></i></div></div>
+      </div>
+    </div>
+    <div class="total in" style="--t:.82">🔒 آخر الشهر: المدير بيراجع ويقفل الشهر</div>
+  </div>
+</section>
+
+<!-- s11 reports + assistant (desktop) -->
+<section class="scene" id="s11">
+  <div class="laptop in pop" style="--t:0"><div class="bar"><i style="background:#e66"></i><i style="background:#eb4"></i><i style="background:#5b6"></i><div class="url">saheb-el-saada.web.app</div></div><div class="view"><iframe class="dev"></iframe></div></div>
+  <div class="panel" style="width:600px">
+    <span class="k in" style="--t:0">جاهز بضغطة</span>
+    <h2 class="in" style="--t:.03">التقارير والمساعد الذكي</h2>
+    <div class="points">
+      <div class="pt in slide" style="--t:.06"><span class="n">📋</span><span><b>كشف الشهر</b>: حضور · تأخير · أجازات</span></div>
+      <div class="pt gold in slide" style="--t:.2"><span class="n">💰</span><span>الأجازة اللي ماخدهاش <b>في المرتب</b></span></div>
+      <div class="pt in slide" style="--t:.34"><span class="n">⬇</span><span>تصدير <b>إكسيل</b></span></div>
+      <div class="pt in slide" style="--t:.5"><span class="n">✨</span><span>المساعد: للمدير <b>يلخص ويقارن ويقترح</b></span></div>
+      <div class="pt in slide" style="--t:.78"><span class="n">🔒</span><span>للموظف: <b>شغله بس</b>… مش درجات حد</span></div>
+    </div>
+  </div>
+</section>
+
+<!-- s12 benefits -->
+<section class="scene" id="s12">
+  <div class="wrap">
+    <div class="h in" style="--t:0">طب ده هيفرق في إيه؟</div>
+    <div class="grid bens">
+      <div class="card in pop" style="--t:.07"><div class="ico">💬</div><h3>ترشيح صح</h3><p>بيبيع أكتر والضيف بيحس بالفرق</p></div>
+      <div class="card in pop" style="--t:.33"><div class="ico gold">✅</div><h3>أخطاء أقل</h3><p>في الأوردر</p></div>
+      <div class="card in pop" style="--t:.45"><div class="ico">⚖️</div><h3>تقييم عادل</h3><p>كل درجة معروفة جاية منين</p></div>
+      <div class="card in pop" style="--t:.65"><div class="ico gold">🚀</div><h3>تعلّم أسرع</h3><p>للموظف الجديد</p></div>
+      <div class="card in pop" style="--t:.78"><div class="ico">⏳</div><h3>وقت الإدارة</h3><p>الحسابات والتقارير لوحدها</p></div>
+    </div>
+  </div>
+</section>
+
+<!-- s13 Q: memorised everything -->
+<section class="scene" id="s13">
+  <div class="qa">
+    <div class="qbox in pop" style="--t:0"><span class="q">؟</span><h2>لو الموظفين حفظوا كل حاجة في أول شهر… الموقع كده ملوش لازمة؟</h2></div>
+    <div class="ans">
+      <div class="a in" style="--t:.24"><span class="big">لأ.</span></div>
+      <div class="a in slide" style="--t:.3"><span class="m">1</span>التدريب بيكبر معاه: اللي بيغلط فيه بيرجعله، والأسئلة بتصعب</div>
+      <div class="a in slide" style="--t:.55"><span class="m">2</span>الناس بتنسى… والمراجعة اليومية بتثبّت</div>
+      <div class="a in slide" style="--t:.72"><span class="m">3</span>المنيو بيتغير · موظفين جداد · نص الكي بي آي من التدريب</div>
+    </div>
+  </div>
+</section>
+
+<!-- s14 Q: cheating -->
+<section class="scene" id="s14">
+  <div class="qa">
+    <div class="qbox in pop" style="--t:0"><span class="q">؟</span><h2>طب الموظف ممكن يغش؟</h2></div>
+    <div class="ans">
+      <div class="a in" style="--t:.16"><span class="big ok">صعب جدًا.</span></div>
+      <div class="a in slide" style="--t:.24"><span class="m">⏱</span>20 ثانية بس لكل سؤال</div>
+      <div class="a in slide" style="--t:.36"><span class="m">🔀</span>أسئلة مختلفة لكل موظف</div>
+      <div class="a in slide" style="--t:.46"><span class="m">📅</span>الدرجة متوسط شهر كامل… مش امتحان واحد</div>
+      <div class="a in slide" style="--t:.66"><span class="m">👀</span>ولو مش عارف في الشغل… هيبان في التقييم العملي</div>
+    </div>
+  </div>
+</section>
+
+<!-- s15 quick questions -->
+<section class="scene" id="s15">
+  <div class="qa two">
+    <div>
+      <div class="qbox in pop" style="--t:0"><span class="q">؟</span><h2>هياخد من وقت الموظف قد إيه؟</h2></div>
+      <div class="ans">
+        <div class="a in pop" style="--t:.14"><span class="m">⏱</span><b>دقيقتين</b>&nbsp;في اليوم</div>
+        <div class="a in pop" style="--t:.24"><span class="m">📤</span>المشرف: دقايق يرفع الحضور</div>
+      </div>
+    </div>
+    <div>
+      <div class="qbox in pop" style="--t:.42"><span class="q">؟</span><h2>الموظف يشوف درجات زمايله؟</h2></div>
+      <div class="ans">
+        <div class="a in" style="--t:.58"><span class="big">لأ.</span></div>
+        <div class="a in slide" style="--t:.62"><span class="m">👤</span>كل واحد بيشوف نفسه</div>
+        <div class="a in slide" style="--t:.72"><span class="m">🧭</span>المشرف: فريقه</div>
+        <div class="a in slide" style="--t:.82"><span class="m">⭐</span>الإدارة: الكل</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+
+<!-- s17 what the restaurant gains -->
+<section class="scene" id="s17">
+  <div class="wrap">
+    <div class="h in" style="--t:0">ده هيرجع على المطعم بإيه؟</div>
+    <div class="chain">
+      <div class="link in slide" style="--t:.08"><span class="node">موظف عارف المنيو</span><span class="arrow">←</span><span class="node">بيرشّح صح</span><span class="arrow">←</span><span class="node end">فاتورة أكبر 💰</span></div>
+      <div class="link in slide" style="--t:.3"><span class="node">خدمة أسرع وأخطاء أقل</span><span class="arrow">←</span><span class="node">ضيف مبسوط</span><span class="arrow">←</span><span class="node end">بيرجع ويجيب غيره 🔁</span></div>
+      <div class="link in slide" style="--t:.5"><span class="node">تقييم عادل ومتابعة</span><span class="arrow">←</span><span class="node">موظف بيستقر</span><span class="arrow">←</span><span class="node end">تدريب ناس جديدة أقل ⏳</span></div>
+    </div>
+    <div class="crown in pop" style="--t:.7"><h3>فريقك = أشطر فريق في السوق 🏆</h3><p>وأي حد بيشتغل في صاحب السعادة… بيبان إنه مختلف</p></div>
+  </div>
+</section>
+
+<!-- s16 closing -->
+<section class="scene" id="s16">
+  <div class="center">
+    <img class="logo in pop" style="--t:0" src="logo.png">
+    <h1 class="in" style="--t:.1">دقيقتين كل يوم…<br>وفرق كبير في الشغل</h1>
+    <div class="tags"><span class="tag in pop" style="--t:.45">فريق بيتعلم كل يوم</span><span class="tag gold in pop" style="--t:.58">إدارة شايفة كل حاجة</span></div>
+    <p class="in" style="--t:.8; font-size:32px; margin-top:60px">تحت تنفيذ / منيا</p>
+  </div>
+</section>
+
+<div class="brand" id="brand"><img src="logo.png"><span>صاحب السعادة</span></div>
+<div class="chapter" id="chapter"></div>
+
+<script>
+  const q = new URLSearchParams(location.search);
+  const id = q.get('s') || 's01';
+  const D = Number(q.get('d') || 10);
+  const dark = ['s01', 's16'];
+  document.documentElement.style.setProperty('--D', D);
+  document.getElementById(id).classList.add('on');
+  if (dark.includes(id)) { document.getElementById('bg').classList.add('dark'); document.getElementById('brand').style.display = 'none'; }
+  const chapters = { s02: 'ليه الموقع؟', s03: 'مين بيستخدمه', s04: 'الموظف', s05: 'الموظف', s06: 'الموظف', s07: 'الموظف', s08: 'المشرف', s09: 'المدير', s10: 'المدير', s11: 'المدير', s12: 'الفايدة', s13: 'أسئلة وأجوبة', s14: 'أسئلة وأجوبة', s15: 'أسئلة وأجوبة', s17: 'العائد' };
+  const ch = document.getElementById('chapter');
+  if (chapters[id]) { ch.textContent = chapters[id]; if (['s13','s14','s15','s12','s17'].includes(id)) ch.classList.add('gold'); } else ch.style.display = 'none';
+  const dev = document.querySelector('#' + id + ' iframe.dev');
+  if (dev && q.get('src')) dev.src = q.get('src');
+  window.start = () => document.body.classList.add('go');
+</script>
+</body>
+</html>

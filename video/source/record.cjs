@@ -61,12 +61,13 @@ async function hiClick(f, sel) {
 (async () => {
   const b = await chromium.launch();
   const list = Object.keys(SCENES).sort().filter((s) => (!only || only.includes(s)) && fs.existsSync(`${V}/audio/${s}.mp3`));
-  fs.mkdirSync(`${V}/rec`, { recursive: true }); fs.mkdirSync(`${V}/clips`, { recursive: true });
+  const CLIPS = process.env.CLIPDIR || `${V}/clips`; const NOFADE = !!process.env.NOFADE;
+  fs.mkdirSync(`${V}/rec`, { recursive: true }); fs.mkdirSync(CLIPS, { recursive: true });
   for (const s of list) {
     const sc = SCENES[s];
     const A = dur(`${V}/audio/${s}.mp3`);
     const delay = sc.delay ?? 0.4;
-    const T = delay + A + 0.8 + (sc.extra || 0); // lead-in + voice + tail (+ hold for demos)
+    const T = delay + A + 0.8 + (sc.extra || 0) + (NOFADE ? 0.6 : 0); // lead-in + voice + tail (+ hold for demos)
     const ctx = await b.newContext({ viewport: { width: 1920, height: 1080 }, recordVideo: { dir: `${V}/rec/${s}`, size: { width: 1920, height: 1080 } } });
     const born = Date.now();
     await ctx.addInitScript((as) => {
@@ -94,9 +95,9 @@ async function hiClick(f, sel) {
     const left = t0 + T * 1000 + 600 - Date.now(); if (left > 0) await sleep(left);
     const vid = await page.video().path();
     await ctx.close();
-    const out = `${V}/clips/${s}.mp4`;
+    const out = `${CLIPS}/${s}.mp4`;
     execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-ss', offset.toFixed(2), '-i', vid, '-i', `${V}/audio/${s}.mp3`, '-filter_complex',
-      `[0:v]trim=duration=${T.toFixed(2)},setpts=PTS-STARTPTS,fps=30,scale=1920:1080,format=yuv420p,fade=t=in:st=0:d=0.35,fade=t=out:st=${(T - 0.45).toFixed(2)}:d=0.45[v];[1:a]adelay=${Math.round(delay * 1000)}|${Math.round(delay * 1000)},apad,atrim=duration=${T.toFixed(2)},afade=t=out:st=${(T - 0.3).toFixed(2)}:d=0.3[a]`,
+      `[0:v]trim=duration=${T.toFixed(2)},setpts=PTS-STARTPTS,fps=30,scale=1920:1080,format=yuv420p${NOFADE ? '' : `,fade=t=in:st=0:d=0.35,fade=t=out:st=${(T - 0.45).toFixed(2)}:d=0.45`}[v];[1:a]adelay=${Math.round(delay * 1000)}|${Math.round(delay * 1000)},apad,atrim=duration=${T.toFixed(2)},afade=t=out:st=${(T - 0.3).toFixed(2)}:d=0.3[a]`,
       '-map', '[v]', '-map', '[a]', '-c:v', 'libx264', '-preset', 'medium', '-crf', '20', '-r', '30', '-c:a', 'aac', '-b:a', '160k', '-ar', '44100', '-ac', '2', out]);
     console.log(s, 'audio', A.toFixed(1), 'offset', offset.toFixed(2), '->', out);
   }

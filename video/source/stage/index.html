@@ -146,6 +146,68 @@
   .crown { margin-top: 40px; background: linear-gradient(135deg, var(--gold), #8f6316); color: #fff; border-radius: 34px; padding: 30px 44px; text-align: center; box-shadow: 0 30px 70px rgba(184,132,30,.35); }
   .crown h3 { font-size: 58px; font-weight: 900; }
   .crown p { font-size: 30px; font-weight: 700; opacity: .95; margin-top: 6px; }
+
+  /* ───────── motion layer ───────── */
+  .blobs { position: absolute; inset: 0; overflow: hidden; }
+  .blobs i { position: absolute; border-radius: 50%; filter: blur(70px); opacity: .35; }
+  .blobs i:nth-child(1) { width: 720px; height: 720px; background: #9fd6d1; top: -220px; right: -160px; animation: drift1 18s ease-in-out infinite alternate; }
+  .blobs i:nth-child(2) { width: 620px; height: 620px; background: #f1d49a; bottom: -240px; left: -120px; animation: drift2 22s ease-in-out infinite alternate; }
+  .blobs i:nth-child(3) { width: 420px; height: 420px; background: #cfe9e6; top: 40%; left: 38%; animation: drift3 26s ease-in-out infinite alternate; opacity: .22; }
+  .bg.dark .blobs i { opacity: .28; } .bg.dark .blobs i:nth-child(1) { background: #1fa39b; } .bg.dark .blobs i:nth-child(2) { background: #b8841e; } .bg.dark .blobs i:nth-child(3) { background: #0e7874; }
+  @keyframes drift1 { to { transform: translate(-260px, 180px) scale(1.15); } }
+  @keyframes drift2 { to { transform: translate(300px, -160px) scale(1.2); } }
+  @keyframes drift3 { to { transform: translate(-220px, -120px) scale(.85); } }
+  .spark { position: absolute; bottom: -20px; width: 6px; height: 6px; border-radius: 50%; background: #f3d27a; box-shadow: 0 0 12px 3px rgba(243,210,122,.7); opacity: 0; animation: rise2 linear infinite; }
+  @keyframes rise2 { 0% { transform: translateY(0); opacity: 0; } 15% { opacity: .9; } 100% { transform: translateY(-1150px); opacity: 0; } }
+
+  /* words appear one by one */
+  .w { display: inline-block; opacity: 0; }
+  body.go .w { animation: wordIn .55s cubic-bezier(.2,.8,.2,1) both; animation-delay: calc(var(--t, 0) * var(--D) * 1s); }
+  @keyframes wordIn { from { opacity: 0; transform: translateY(22px) scale(.96); filter: blur(6px); } to { opacity: 1; transform: none; filter: none; } }
+
+  /* device frames: pop in, then a slow push-in */
+  body.go .phone.in, body.go .laptop.in { animation-name: pop, kb; animation-duration: .8s, calc(var(--D) * 1s + 3s); animation-timing-function: cubic-bezier(.2,.8,.2,1), linear; animation-fill-mode: both, both; animation-delay: calc(var(--t, 0) * var(--D) * 1s), 0s; }
+  @keyframes kb { from { scale: 1; } to { scale: 1.035; } }
+  .laptop { transform-origin: 60% 40%; } .phone { transform-origin: 50% 40%; }
+
+  /* points: icon bounce + light sweep */
+  .pt { position: relative; overflow: hidden; }
+  .pt::after { content: ''; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 30%, rgba(184,132,30,.22) 50%, transparent 70%); transform: translateX(130%); pointer-events: none; }
+  body.go .pt.in::after { animation: sweep 1.1s ease-out both; animation-delay: calc(var(--t, 0) * var(--D) * 1s + .35s); }
+  @keyframes sweep { to { transform: translateX(-130%); } }
+  body.go .pt.in .n { animation: iconPop .7s cubic-bezier(.2,1.6,.4,1) both; animation-delay: calc(var(--t, 0) * var(--D) * 1s + .2s); }
+  @keyframes iconPop { 0% { transform: scale(.2) rotate(-25deg); } 100% { transform: none; } }
+
+  /* chapter pill slides in */
+  body.go .chapter { animation: chip .7s cubic-bezier(.2,.8,.2,1) .15s both; }
+  @keyframes chip { from { opacity: 0; transform: translateX(-80px); } to { opacity: 1; transform: none; } }
+  body.go .brand { animation: fade .8s both; }
+
+  /* problems get crossed out when the solution arrives */
+  .prob .strike { position: absolute; right: 100px; left: 26px; top: 50%; height: 5px; border-radius: 3px; background: var(--crimson); transform: scaleX(0); transform-origin: right; }
+  body.go .prob .strike { animation: strikeX .5s ease-out both; animation-delay: calc(var(--st) * 1s); }
+  @keyframes strikeX { to { transform: scaleX(1); } }
+  body.go .prob.struck { animation: rise .7s both, dim .5s both; }
+
+  /* chain arrows keep flowing */
+  .arrow.flow { display: inline-block; }
+  body.go .arrow.flow { animation: pop .5s both, nudge 1.2s ease-in-out infinite; animation-delay: calc(var(--t, 0) * var(--D) * 1s), calc(var(--t, 0) * var(--D) * 1s + .5s); }
+  @keyframes nudge { 0%, 100% { translate: 0 0; } 50% { translate: -10px 0; } }
+
+  /* crown shine + confetti */
+  .crown { position: relative; overflow: hidden; }
+  .crown::after { content: ''; position: absolute; top: 0; bottom: 0; width: 220px; left: -260px; background: linear-gradient(100deg, transparent, rgba(255,255,255,.45), transparent); transform: skewX(-20deg); }
+  body.go .crown.in::after { animation: shine 2.4s ease-in-out infinite; animation-delay: calc(var(--t, 0) * var(--D) * 1s + .6s); }
+  @keyframes shine { 0% { left: -260px; } 60%, 100% { left: 110%; } }
+  .confetti { position: absolute; width: 12px; height: 18px; border-radius: 3px; opacity: 0; z-index: 20; }
+  @keyframes burst { 0% { opacity: 1; transform: translate(0, 0) rotate(0); } 100% { opacity: 0; transform: translate(var(--x), var(--y)) rotate(var(--r)); } }
+
+  /* logo light sweep */
+  .logo-wrap { position: relative; display: inline-block; border-radius: 28px; overflow: hidden; animation: floaty 6s ease-in-out infinite; }
+  .logo-wrap .logo { animation: none !important; display: block; }
+  .logo-wrap::after { content: ''; position: absolute; top: 0; bottom: 0; width: 160px; left: -200px; background: linear-gradient(100deg, transparent, rgba(255,255,255,.55), transparent); transform: skewX(-20deg); }
+  body.go .logo-wrap::after { animation: shine 3s ease-in-out .9s infinite; }
+  .count { font-variant-numeric: tabular-nums; }
 </style>
 </head>
 <body>
@@ -425,6 +487,69 @@
   const dev = document.querySelector('#' + id + ' iframe.dev');
   if (dev && q.get('src')) dev.src = q.get('src');
   window.start = () => document.body.classList.add('go');
+
+  // ───────── motion layer ─────────
+  (function () {
+    const bg = document.getElementById('bg');
+    const bl = document.createElement('div'); bl.className = 'blobs'; bl.innerHTML = '<i></i><i></i><i></i>'; bg.prepend(bl);
+    const sc = document.getElementById(id);
+    if (dark.includes(id)) {
+      for (let i = 0; i < 46; i++) { const p = document.createElement('i'); p.className = 'spark'; p.style.left = (Math.random() * 100) + '%'; p.style.animationDuration = (7 + Math.random() * 9) + 's'; p.style.animationDelay = (-Math.random() * 14) + 's'; const z = .5 + Math.random(); p.style.width = p.style.height = (4 * z) + 'px'; bg.appendChild(p); }
+      sc.querySelectorAll('img.logo').forEach((img) => { const w = document.createElement('span'); w.className = 'logo-wrap in pop'; w.style.setProperty('--t', img.style.getPropertyValue('--t') || '0'); img.classList.remove('in', 'pop'); img.parentNode.insertBefore(w, img); w.appendChild(img); });
+    }
+    // headings: word by word
+    sc.querySelectorAll('.h, .center h1, .panel h2, .qbox h2').forEach((el) => {
+      const t0 = parseFloat(el.style.getPropertyValue('--t') || '0');
+      el.classList.remove('in'); el.style.opacity = 1;
+      let i = 0;
+      [...el.childNodes].forEach((n) => {
+        if (n.nodeType !== 3) return;
+        const frag = document.createDocumentFragment();
+        n.nodeValue.split(/(\s+)/).forEach((part) => {
+          if (!part) return;
+          if (/^\s+$/.test(part)) { frag.appendChild(document.createTextNode(' ')); return; }
+          const w = document.createElement('span'); w.className = 'w'; w.textContent = part;
+          w.style.setProperty('--t', (t0 + (i++ * 0.09) / D).toFixed(4)); frag.appendChild(w);
+        });
+        el.replaceChild(frag, n);
+      });
+    });
+    // s02: cross out the problems when the solution appears
+    if (id === 's02') {
+      const solT = parseFloat(sc.querySelector('.solution').style.getPropertyValue('--t'));
+      sc.querySelectorAll('.prob').forEach((p, k) => { const st = document.createElement('i'); st.className = 'strike'; p.appendChild(st); p.style.setProperty('--st', (solT * D + .5 + k * .18).toFixed(2)); });
+    }
+    // s17: each chain builds node by node with flowing arrows
+    if (id === 's17') {
+      sc.querySelectorAll('.link').forEach((lk) => {
+        const t0 = parseFloat(lk.style.getPropertyValue('--t'));
+        lk.classList.remove('in', 'slide'); lk.style.opacity = 1;
+        [...lk.children].forEach((c, k) => { c.classList.add('in', c.classList.contains('arrow') ? 'flow' : 'pop'); c.style.setProperty('--t', (t0 + (k * 0.55) / D).toFixed(4)); });
+      });
+    }
+    window.start = () => {
+      document.body.classList.add('go');
+      // numbers count up when they appear
+      sc.querySelectorAll('.half h3 span, .seg .top span:last-child').forEach((el) => {
+        const target = parseInt(el.textContent, 10); if (!target) return;
+        const host = el.closest('[style*="--t"]'); const t = parseFloat(host ? host.style.getPropertyValue('--t') : '0') || 0;
+        el.classList.add('count'); el.textContent = '0';
+        setTimeout(() => { const t1 = performance.now(); const tick = (now) => { const k = Math.min(1, (now - t1) / 900); el.textContent = Math.round(target * (1 - Math.pow(1 - k, 3))); if (k < 1) requestAnimationFrame(tick); }; requestAnimationFrame(tick); }, t * D * 1000 + 250);
+      });
+      // confetti when the crown arrives
+      const crown = sc.querySelector('.crown');
+      if (crown) {
+        const t = parseFloat(crown.style.getPropertyValue('--t'));
+        setTimeout(() => {
+          const r = crown.getBoundingClientRect(); const cx = r.left + r.width / 2, cy = r.top + 20;
+          const colors = ['#b8841e', '#e2b04a', '#0e7874', '#3fb3ac', '#9e2228', '#ffffff'];
+          for (let i = 0; i < 90; i++) { const c = document.createElement('i'); c.className = 'confetti'; c.style.left = cx + 'px'; c.style.top = cy + 'px'; c.style.background = colors[i % colors.length];
+            c.style.setProperty('--x', ((Math.random() - .5) * 1500) + 'px'); c.style.setProperty('--y', (-200 - Math.random() * 500 + Math.random() * 900) + 'px'); c.style.setProperty('--r', (Math.random() * 900 - 450) + 'deg');
+            c.style.animation = `burst ${1.6 + Math.random() * 1.2}s cubic-bezier(.15,.7,.3,1) forwards`; document.body.appendChild(c); }
+        }, t * D * 1000 + 350);
+      }
+    };
+  })();
 </script>
 </body>
 </html>

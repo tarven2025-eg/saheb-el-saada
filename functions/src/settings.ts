@@ -45,6 +45,7 @@ export const updateSettings = callable<{ key: SettingKey; value: Record<string, 
       break;
     case 'kpi': {
       const cfg = { ...DEFAULT_KPI_CONFIG, ...(r.data.value as Partial<KpiConfig>) } as KpiConfig;
+      if (!['manual', 'assessments'].includes(cfg.practicalSource)) throw new HttpsError('invalid-argument', 'مصدر الدرجة العملية غير صحيح');
       const errs = validateKpiConfig(cfg);
       if (errs.length) throw new HttpsError('invalid-argument', errs.join('، '));
       value = cfg as unknown as Record<string, unknown>;

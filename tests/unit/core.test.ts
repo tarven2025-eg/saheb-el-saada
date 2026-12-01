@@ -147,7 +147,7 @@ describe('KPI engine', () => {
     attendance: { scheduledDays: 20, presentDays: 19, unexcusedAbsences: 1, lateArrivals: 2, earlyDepartures: 0, unresolvedMissingPunches: 0, lateMinutes: 30, workedMinutes: 9000, overtimeMinutes: 0 },
   };
   it('computes transparent components', () => {
-    const r = computeKpi(full);
+    const r = computeKpi(full, { ...DEFAULT_KPI_CONFIG, practicalSource: 'assessments' });
     const by = Object.fromEntries(r.components.map((c) => [c.key, c]));
     expect(by.menuMastery.earnedPoints).toBe(12); // 80% of 15
     expect(by.examAccuracy.earnedPoints).toBe(8);
@@ -165,15 +165,25 @@ describe('KPI engine', () => {
   });
   it('averages repeated assessments instead of summing (no double counting)', () => {
     const many = { ...full, practical: Array.from({ length: 10 }, (_, i) => ({ id: `p${i}`, percent: 70, byCategory: {}, countsTowardKpi: true, type: 'observation' })) };
-    const r = computeKpi(many);
+    const r = computeKpi(many, { ...DEFAULT_KPI_CONFIG, practicalSource: 'assessments' });
     expect(r.components.find((c) => c.key === 'practicalEvaluations')!.earnedPoints).toBe(28);
   });
   it('renormalizes when data is missing and flags it', () => {
-    const r = computeKpi({ exams: [], academy: { assignedModuleIds: [], results: [] }, practical: [{ id: 'p', percent: 100, byCategory: {}, countsTowardKpi: true, type: 'monthly' }], attendance: null });
+    const r = computeKpi({ exams: [], academy: { assignedModuleIds: [], results: [] }, practical: [{ id: 'p', percent: 100, byCategory: {}, countsTowardKpi: true, type: 'monthly' }], attendance: null }, { ...DEFAULT_KPI_CONFIG, practicalSource: 'assessments' });
     expect(r.incomplete).toBe(true);
     expect(r.total).toBe(100);
-    const z = computeKpi({ exams: [], academy: { assignedModuleIds: [], results: [] }, practical: [{ id: 'p', percent: 100, byCategory: {}, countsTowardKpi: true, type: 'monthly' }], attendance: null }, { ...DEFAULT_KPI_CONFIG, missingDataPolicy: 'zero' });
+    const z = computeKpi({ exams: [], academy: { assignedModuleIds: [], results: [] }, practical: [{ id: 'p', percent: 100, byCategory: {}, countsTowardKpi: true, type: 'monthly' }], attendance: null }, { ...DEFAULT_KPI_CONFIG, missingDataPolicy: 'zero', practicalSource: 'assessments' });
     expect(z.total).toBe(50);
+  });
+  it('uses the manually entered practical score (50% evaluated outside the site)', () => {
+    const r = computeKpi({ ...full, manualPractical: { id: 'm1', score: 40, maxPoints: 50 } });
+    const m = r.components.find((c) => c.key === 'practicalManual')!;
+    expect(m.earnedPoints).toBe(40);
+    expect(r.components.some((c) => c.key === 'practicalEvaluations' || c.key === 'attendance')).toBe(false);
+    expect(r.practical).toBe(40);
+    expect(r.total).toBe(77);
+    const none = computeKpi({ ...full, manualPractical: null });
+    expect(none.missing).toContain('التقييم العملي (يُسجَّل خارج الموقع)');
   });
   it('grades and validates config', () => {
     expect(gradeOf(95)).toBe('excellent');

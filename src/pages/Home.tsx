@@ -105,6 +105,25 @@ export default function Home() {
         </div>
       </section>
 
+      <section aria-label="وصول سريع" className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        {[
+          { to: '/menu/flashcards', icon: <BookOpen className="size-7" />, title: 'راجع المنيو', sub: due ? `${due} صنف مستني مراجعة` : 'ابدأ بطاقات اليوم' },
+          { to: '/development', icon: <Bell className="size-7" />, title: 'تدريب الأسبوع', sub: weekItems.length ? `${weekItems.length - weekDone} نشاط فاضل` : 'مفيش أنشطة' },
+          { to: '/exams', icon: <ClipboardList className="size-7" />, title: 'اختباراتي', sub: 'الاختبارات المتاحة ونتايجي' },
+          ...(can('manager')
+            ? [{ to: '/kpi', icon: <BarChart3 className="size-7" />, title: 'الدرجات والتقييم', sub: 'إدخال العملي وحساب الشهر' }]
+            : can('supervisor')
+              ? [{ to: '/evaluate', icon: <ClipboardList className="size-7" />, title: 'قيّم فريقك', sub: `${pendingEval.length} بانتظار تقييم` }]
+              : [{ to: '/academy', icon: <GraduationCap className="size-7" />, title: 'كمّل تعلمك', sub: `${lessonsDone}/${lessons.length} درس` }]),
+        ].map((t) => (
+          <Link key={t.to} to={t.to} className="flex flex-col items-center gap-2 rounded-2xl border border-line bg-surface p-4 text-center hover:border-teal active:scale-[0.98] transition">
+            <span className="grid size-14 place-items-center rounded-2xl bg-teal-soft text-teal">{t.icon}</span>
+            <span className="text-base font-bold">{t.title}</span>
+            <span className="text-xs text-muted">{t.sub}</span>
+          </Link>
+        ))}
+      </section>
+
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
         <Card title={<span className="flex items-center gap-2"><BookOpen className="size-4 text-teal" />تعلم المنيو</span>} subtitle={`${MAIN_ITEMS.length} صنفًا من منيو 2026 الرسمي`}>
           <div className="flex items-end justify-between"><p className="text-3xl font-extrabold num">{mastery}%</p><p className="text-sm text-muted">نسبة الإتقان</p></div>

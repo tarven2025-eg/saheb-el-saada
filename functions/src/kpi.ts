@@ -4,11 +4,12 @@ import { computeKpi, DEFAULT_KPI_CONFIG, validateKpiConfig, type KpiConfig, type
 import { summarizeMonth } from '../../shared/attendance';
 
 export async function gatherInputs(employeeId: string, month: string): Promise<KpiInputs> {
-  const [sessions, assessments, days, assignments] = await Promise.all([
+  const [sessions, assessments, days, assignments, manual] = await Promise.all([
     db.collection('examSessions').where('employeeId', '==', employeeId).where('month', '==', month).get(),
     db.collection('practicalAssessments').where('employeeId', '==', employeeId).where('month', '==', month).get(),
     db.collection('attendanceDays').where('employeeId', '==', employeeId).where('month', '==', month).get(),
     db.collection('trainingAssignments').where('employeeId', '==', employeeId).where('month', '==', month).where('kind', '==', 'exam').get(),
+    db.collection('practicalScores').doc(`${employeeId}_${month}`).get(),
   ]);
   const official = sessions.docs.filter((d) => d.get('mode') === 'official' && d.get('status') === 'graded');
   const exams: OfficialExamResult[] = official.map((d) => ({
@@ -30,7 +31,8 @@ export async function gatherInputs(employeeId: string, month: string): Promise<K
   }));
   const att = days.docs.map((d) => ({ id: d.id, ...(d.data() as any) }));
   const attendance = att.length ? summarizeMonth(att) : null;
-  return { exams: exams.filter((e) => e.kind !== 'academy'), academy, practical, attendance };
+  const manualPractical = manual.exists ? { id: manual.id, score: manual.get('score') as number, maxPoints: manual.get('maxPoints') as number, note: manual.get('note') ?? '' } : null;
+  return { exams: exams.filter((e) => e.kind !== 'academy'), academy, practical, attendance, manualPractical };
 }
 
 async function computeOne(c: Caller, employeeId: string, month: string, cfg: KpiConfig) {
@@ -91,5 +93,28 @@ export const reopenMonthlyKpi = callable<{ month: string; employeeId: string; re
   if (!s.exists || !s.get('locked')) throw new HttpsError('failed-precondition', 'السجل غير مقفل.');
   await ref.update({ locked: false, reopenHistory: FieldValue.arrayUnion({ by: c.name, byUid: c.uid, at: new Date().toISOString(), reason, previousTotal: s.get('result.total') }) });
   await audit(c, 'kpi.reopen', 'monthlyKPI', ref.id, { reason, previousTotal: s.get('result.total') });
+  return { ok: true };
+});
+
+/** The practical 50% is evaluated outside the system; managers type the score here. */
+export const setPracticalScore = callable<{ employeeId: string; month: string; score: number | null; note?: string }, { ok: true }>(async (r) => {
+  const c = callerOf(r, 'manager');
+  if (!isMonth(r.data.month)) throw new HttpsError('invalid-argument', 'الشهر غير صحيح');
+  const emp = await db.collection('employees').doc(req(r.data.employeeId, 'الموظف مطلوب')).get();
+  if (!emp.exists) throw new HttpsError('not-found', 'الموظف غير موجود');
+  if (emp.id === c.eid) throw new HttpsError('permission-denied', 'لا يمكنك إدخال درجتك بنفسك.');
+  const kpi = await db.collection('monthlyKPI').doc(`${emp.id}_${r.data.month}`).get();
+  if (kpi.exists && kpi.get('locked')) throw new HttpsError('failed-precondition', 'سجل الشهر مقفل.');
+  const cfg = await getSetting<KpiConfig>('kpi', DEFAULT_KPI_CONFIG);
+  const ref = db.collection('practicalScores').doc(`${emp.id}_${r.data.month}`);
+  const before = (await ref.get()).data() ?? null;
+  if (r.data.score === null || (r.data.score as unknown) === '') {
+    await ref.delete();
+  } else {
+    const score = Number(r.data.score);
+    if (!(score >= 0 && score <= cfg.practicalPoints)) throw new HttpsError('invalid-argument', `الدرجة يجب أن تكون بين 0 و ${cfg.practicalPoints}`);
+    await ref.set({ employeeId: emp.id, employeeName: emp.get('fullName'), supervisorId: emp.get('supervisorId') ?? null, month: r.data.month, score: Math.round(score * 10) / 10, maxPoints: cfg.practicalPoints, note: str(r.data.note, 500), enteredBy: c.uid, enteredByName: c.name, updatedAt: FieldValue.serverTimestamp() });
+  }
+  await audit(c, 'kpi.practical_score', 'practicalScore', ref.id, { before, score: r.data.score });
   return { ok: true };
 });

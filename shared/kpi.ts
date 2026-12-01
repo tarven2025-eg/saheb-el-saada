@@ -25,6 +25,8 @@ export interface KpiConfig {
   };
   /** 'renormalize' = missing components are excluded and the rest scaled to 100; 'zero' = missing counts as 0. */
   missingDataPolicy: 'renormalize' | 'zero';
+  /** 'manual' = the practical 50% is evaluated outside the system and typed in by a manager; 'assessments' = averaged from in-app practical assessments + attendance. */
+  practicalSource: 'manual' | 'assessments';
   grades: { excellent: number; veryGood: number; good: number };
 }
 
@@ -40,6 +42,7 @@ export const DEFAULT_KPI_CONFIG: KpiConfig = {
     deductPerUnresolvedMissingPunch: 0,
   },
   missingDataPolicy: 'renormalize',
+  practicalSource: 'manual',
   grades: { excellent: 90, veryGood: 80, good: 70 },
 };
 
@@ -81,6 +84,8 @@ export interface KpiInputs {
   academy: { assignedModuleIds: string[]; results: AcademyResult[] };
   practical: PracticalAssessmentInput[];
   attendance: AttendanceSummary | null;
+  /** Practical score entered by a manager (points out of `maxPoints`). */
+  manualPractical?: { id: string; score: number; maxPoints: number; note?: string } | null;
 }
 
 export interface KpiComponent {
@@ -187,21 +192,28 @@ export function computeKpi(inputs: KpiInputs, cfg: KpiConfig = DEFAULT_KPI_CONFI
     finals.length ? `أعلى نتيجة من ${finals.length} محاولة رسمية مسموحة: ${r1(finalBest!)}% × ${t.finalExam}` : 'لم يُؤدَّ الاختبار النهائي الرسمي',
     finals.map((e) => e.sessionId)));
 
-  // 6) Practical — average of official assessments (each counted once).
+  // 6) Practical
   const official = inputs.practical.filter((p) => p.countsTowardKpi);
-  const practicalPct = avg(official.map((p) => p.percent));
-  const attShare = cfg.attendance.enabled && inputs.attendance && inputs.attendance.scheduledDays > 0 ? cfg.attendance.shareOfPractical : 0;
-  const evalPoints = cfg.practicalPoints * (1 - attShare);
-  comps.push(mk('practicalEvaluations', 'practical', 'التقييمات العملية حسب الوظيفة', evalPoints, practicalPct,
-    official.length ? `متوسط ${official.length} تقييم رسمي (${official.map((p) => r1(p.percent) + '%').join('، ')}) × ${r1(evalPoints)}` : 'لا توجد تقييمات عملية رسمية هذا الشهر',
-    official.map((p) => p.id)));
-
-  if (attShare > 0 && inputs.attendance) {
-    const a = attendanceScore(inputs.attendance, cfg.attendance);
-    comps.push(mk('attendance', 'practical', 'الحضور والانضباط (من سجلات الحضور)', cfg.practicalPoints * attShare, a.percent,
-      `${a.formulaAr} × ${r1(cfg.practicalPoints * attShare)}`, inputs.attendance.dayIds ?? []));
-  } else if (cfg.attendance.enabled) {
-    notesAr.push('لا توجد سجلات حضور معتمدة لهذا الشهر؛ لم يُحتسب الحضور.');
+  if (cfg.practicalSource === 'manual') {
+    const m = inputs.manualPractical;
+    const pct = m && m.maxPoints > 0 ? (m.score / m.maxPoints) * 100 : null;
+    comps.push(mk('practicalManual', 'practical', 'التقييم العملي (يُسجَّل خارج الموقع)', cfg.practicalPoints, pct,
+      m ? `الدرجة المُدخلة ${r1(m.score)} من ${m.maxPoints}${m.note ? ` — ${m.note}` : ''}` : 'لم يتم إدخال الدرجة العملية لهذا الشهر بعد',
+      m ? [m.id] : []));
+  } else {
+    const practicalPct = avg(official.map((p) => p.percent));
+    const attShare = cfg.attendance.enabled && inputs.attendance && inputs.attendance.scheduledDays > 0 ? cfg.attendance.shareOfPractical : 0;
+    const evalPoints = cfg.practicalPoints * (1 - attShare);
+    comps.push(mk('practicalEvaluations', 'practical', 'التقييمات العملية حسب الوظيفة', evalPoints, practicalPct,
+      official.length ? `متوسط ${official.length} تقييم رسمي (${official.map((p) => r1(p.percent) + '%').join('، ')}) × ${r1(evalPoints)}` : 'لا توجد تقييمات عملية رسمية هذا الشهر',
+      official.map((p) => p.id)));
+    if (attShare > 0 && inputs.attendance) {
+      const a = attendanceScore(inputs.attendance, cfg.attendance);
+      comps.push(mk('attendance', 'practical', 'الحضور والانضباط (من سجلات الحضور)', cfg.practicalPoints * attShare, a.percent,
+        `${a.formulaAr} × ${r1(cfg.practicalPoints * attShare)}`, inputs.attendance.dayIds ?? []));
+    } else if (cfg.attendance.enabled) {
+      notesAr.push('لا توجد سجلات حضور معتمدة لهذا الشهر؛ لم يُحتسب الحضور.');
+    }
   }
 
   const practicalByCategory = (Object.keys(PRACTICAL_CATEGORIES) as PracticalCategory[]).map((category) => {

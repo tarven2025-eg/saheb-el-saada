@@ -8,7 +8,43 @@ import { Alert, Badge, Button, Card, Field, Input, PageHeader, SidePanel, Table,
 import { fmtDateTime, fmtNum, monthLabel } from '@/lib/format';
 import { localDate, monthKey, prevMonths } from '@shared/dates';
 import { positionById } from '@shared/roles';
-import type { MonthlyKpiDoc } from '@shared/types';
+import type { MonthlyKpiDoc, EmployeeDoc } from '@shared/types';
+
+function PracticalEntry({ month, max }: { month: string; max: number }) {
+  const toast = useToast();
+  const emps = useCollection<EmployeeDoc>('employees', [], 'pe');
+  const scores = useCollection<{ employeeId: string; score: number; note: string; enteredByName: string }>('practicalScores', [where('month', '==', month)], `ps${month}`);
+  const [draft, setDraft] = useState<Record<string, { score: string; note: string }>>({});
+  const [busy, setBusy] = useState<string | null>(null);
+  const list = emps.data.filter((e) => e.accessRole !== 'gm' && e.status !== 'suspended');
+  async function save(id: string) {
+    const d = draft[id]; if (!d) return;
+    setBusy(id);
+    try { await call('setPracticalScore', { employeeId: id, month, score: d.score === '' ? null : Number(d.score), note: d.note }); toast('ok', 'تم حفظ الدرجة'); setDraft((x) => { const n = { ...x }; delete n[id]; return n; }); }
+    catch (e) { toast('error', errorMessage(e)); }
+    setBusy(null);
+  }
+  const done = list.filter((e) => scores.data.some((s) => s.employeeId === e.id)).length;
+  return (
+    <Card className="mt-4" title={`إدخال الدرجة العملية (من ${max}) — ${monthLabel(month)}`} subtitle={`التقييم العملي بيتعمل بره الموقع؛ اكتب درجة كل موظف هنا ثم اضغط "حساب الكل". تم إدخال ${done} من ${list.length}`}>
+      <div className="space-y-2">
+        {list.map((e) => {
+          const cur = scores.data.find((s) => s.employeeId === e.id);
+          const d = draft[e.id] ?? { score: cur ? String(cur.score) : '', note: cur?.note ?? '' };
+          const dirty = !!draft[e.id];
+          return (
+            <div key={e.id} className="grid items-center gap-2 rounded-xl border border-line p-2 sm:grid-cols-[1fr_110px_1fr_auto]">
+              <div><p className="font-semibold text-sm">{e.fullName}</p><p className="text-xs text-muted">{positionById(e.positionId)?.titleAr}{cur ? ` · أدخلها ${cur.enteredByName}` : ''}</p></div>
+              <Input type="number" min={0} max={max} step="0.5" inputMode="decimal" placeholder={`0 – ${max}`} value={d.score} onChange={(ev) => setDraft({ ...draft, [e.id]: { ...d, score: ev.target.value } })} aria-label="الدرجة العملية" />
+              <Input placeholder="ملاحظة (اختياري)" value={d.note} onChange={(ev) => setDraft({ ...draft, [e.id]: { ...d, note: ev.target.value } })} />
+              <Button size="sm" disabled={!dirty} loading={busy === e.id} onClick={() => save(e.id)}>حفظ</Button>
+            </div>
+          );
+        })}
+      </div>
+    </Card>
+  );
+}
 
 type K = MonthlyKpiDoc & { id: string; employeeName: string; reopenHistory?: { by: string; at: string; reason: string }[]; lockedByName?: string; computedByName?: string };
 
@@ -24,17 +60,18 @@ export default function Kpi() {
   const cur = list.data.filter((k) => k.month === month).sort((a, b) => b.result.total - a.result.total);
   const run = async (fn: string, data: object, msg: string) => {
     setBusy(true);
-    try { const r = await call<Record<string, number>>(fn, data); toast('ok', `${msg} ${Object.entries(r).map(([k, v]) => `${k}: ${v}`).join(' · ')}`); } catch (e) { toast('error', errorMessage(e)); }
+    try { const r = await call<Record<string, number>>(fn, data); const L: Record<string, string> = { computed: 'محسوب', skippedLocked: 'مقفل (لم يتغير)', locked: 'تم قفله', ok: '' }; toast('ok', `${msg} ${Object.entries(r).filter(([k]) => L[k]).map(([k, v]) => `${L[k]}: ${v}`).join(' · ')}`); } catch (e) { toast('error', errorMessage(e)); }
     setBusy(false);
   };
   const hist = (eid: string) => prevMonths(month, 3).reverse().map((m) => list.data.find((k) => k.employeeId === eid && k.month === m));
 
   return (
     <div>
-      <PageHeader title="مؤشرات الأداء الشهرية (KPI)" subtitle={`نظري ${Object.values(cfg.theoretical).reduce((a, b) => a + b, 0)} + عملي ${cfg.practicalPoints} نقطة · سياسة البيانات الناقصة: ${cfg.missingDataPolicy === 'renormalize' ? 'استبعاد وإعادة تحجيم' : 'صفر'}`} icon={<BarChart3 className="size-6" />}
+      <PageHeader title="مؤشرات الأداء الشهرية (KPI)" subtitle={`نظري ${Object.values(cfg.theoretical).reduce((a, b) => a + b, 0)} (من الموقع) + عملي ${cfg.practicalPoints} ${cfg.practicalSource === 'manual' ? '(يُدخل يدويًا)' : '(من التقييمات)'} نقطة · سياسة البيانات الناقصة: ${cfg.missingDataPolicy === 'renormalize' ? 'استبعاد وإعادة تحجيم' : 'صفر'}`} icon={<BarChart3 className="size-6" />}
         actions={<><Input type="month" value={month} onChange={(e) => setMonth(e.target.value)} className="w-44" /><Button loading={busy} onClick={() => run('computeMonthlyKpi', { month }, 'تم الحساب.')}><Calculator className="size-4" />حساب الكل</Button><Button variant="secondary" loading={busy} onClick={() => run('lockMonthlyKpi', { month }, 'تم القفل.')}><Lock className="size-4" />قفل الشهر</Button></>} />
-      <Alert tone="info">يُحسب KPI على الخادم من البيانات الرسمية فقط: الاختبارات الرسمية، التقييمات العملية المقدّمة، وسجلات الحضور. نقاط XP والتدريب الحر لا تدخل. التقييمات المتكررة تُحسب بالمتوسط. التقدير توصية لمراجعة الإدارة.</Alert>
+      <Alert tone="info">يُحسب KPI على الخادم من البيانات الرسمية فقط: النظري من الاختبارات الرسمية داخل الموقع، والعملي من الدرجة اللي بتدخلها الإدارة (أو من التقييمات العملية حسب الإعدادات). نقاط XP والتدريب الحر لا تدخل. التقييمات المتكررة تُحسب بالمتوسط. التقدير توصية لمراجعة الإدارة.</Alert>
       {cur.some((k) => k.result.incomplete && !k.locked) && <div className="mt-3"><Alert tone="warn">{cur.filter((k) => k.result.incomplete).length} سجل ببيانات ناقصة — راجع "كيف حُسب؟" قبل القفل؛ قد يكون الموظف لم يؤدِ اختبارًا متاحًا.</Alert></div>}
+      {cfg.practicalSource === 'manual' && <PracticalEntry month={month} max={cfg.practicalPoints} />}
       <Card className="mt-4" title={monthLabel(month)} subtitle={`${cur.length} موظف · ${cur.filter((k) => k.locked).length} مقفل`}>
         <Table head={['الموظف', 'الوظيفة', 'الإجمالي', 'نظري', 'عملي', 'التقدير', 'بيانات', '3 أشهر', 'الحالة', '']} empty={!cur.length}>
           {cur.map((k) => (

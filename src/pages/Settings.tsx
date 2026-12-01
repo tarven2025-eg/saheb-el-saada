@@ -65,7 +65,8 @@ function KpiSettings() {
         <Field label="خصم الانصراف المبكر"><Input type="number" value={c.attendance.deductPerEarlyDeparture} onChange={(e) => setA('deductPerEarlyDeparture', Number(e.target.value))} /></Field>
         <Field label="خصم البصمة الناقصة غير المصححة" hint="افتراضيًا 0 لأنها قد تكون خطأ جهاز"><Input type="number" value={c.attendance.deductPerUnresolvedMissingPunch} onChange={(e) => setA('deductPerUnresolvedMissingPunch', Number(e.target.value))} /></Field>
       </div>
-      <div className="mt-4 grid gap-3 sm:grid-cols-4">
+      <div className="mt-4 grid gap-3 sm:grid-cols-5">
+        <Field label="مصدر الدرجة العملية"><Select value={c.practicalSource} onChange={(e) => setC({ ...c, practicalSource: e.target.value as KpiConfig['practicalSource'] })}><option value="manual">تُدخل يدويًا (التقييم بره الموقع)</option><option value="assessments">من التقييمات العملية داخل الموقع + الحضور</option></Select></Field>
         <Field label="البيانات الناقصة" hint="إعادة التحجيم قد ترفع درجة من لم يؤدِ اختبارًا متاحًا — راجع السجلات المعلّمة (ناقصة) قبل القفل"><Select value={c.missingDataPolicy} onChange={(e) => setC({ ...c, missingDataPolicy: e.target.value as KpiConfig['missingDataPolicy'] })}><option value="renormalize">استبعاد وإعادة التحجيم</option><option value="zero">احتسابها صفرًا</option></Select></Field>
         <Field label="ممتاز من"><Input type="number" value={c.grades.excellent} onChange={(e) => setC({ ...c, grades: { ...c.grades, excellent: Number(e.target.value) } })} /></Field>
         <Field label="جيد جدًا من"><Input type="number" value={c.grades.veryGood} onChange={(e) => setC({ ...c, grades: { ...c.grades, veryGood: Number(e.target.value) } })} /></Field>

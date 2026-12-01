@@ -4,6 +4,8 @@ import { buildExam, gradeSession, mulberry32, type Question, type SessionKeyEntr
 import { searchMenu } from '@shared/menuInsights';
 import { categoryById } from '@shared/data/menu2026';
 import { localDate, monthKey } from '@shared/dates';
+import { computeKpi, DEFAULT_KPI_CONFIG } from '@shared/kpi';
+import { summarizeMonth } from '@shared/attendance';
 
 export type Functions = { demo: true };
 export const getFunctions = (): Functions => ({ demo: true });
@@ -61,6 +63,36 @@ const handlers: Record<string, (d: any) => Promise<unknown>> = {
     });
     setDocData(`examSessions/${d.sessionId}`, { answers, status: g.pendingManual ? 'submitted' : 'graded', submittedAtMs: Date.now(), submittedAt: { seconds: Math.floor(Date.now() / 1000), nanoseconds: 0 }, review, graded: g.items, result: { percent: g.percent, correctCount: g.correctCount, total: g.total, pendingManual: g.pendingManual, passed: g.percent >= s.passingPercent, menuCorrect: g.menuCorrect, menuTotal: g.menuTotal, byCompetency: g.byCompetency } }, true);
     return { percent: g.percent, pendingManual: g.pendingManual };
+  },
+  async setPracticalScore(d) {
+    const emp = getDoc(`employees/${d.employeeId}`) as any;
+    const k = getDoc(`monthlyKPI/${d.employeeId}_${d.month}`) as any;
+    if (k?.locked) throw new Error('سجل الشهر مقفل.');
+    const score = Number(d.score);
+    if (!(score >= 0 && score <= 50)) throw new Error('الدرجة يجب أن تكون بين 0 و 50');
+    setDocData(`practicalScores/${d.employeeId}_${d.month}`, { employeeId: d.employeeId, employeeName: emp?.fullName, supervisorId: emp?.supervisorId ?? null, month: d.month, score, maxPoints: 50, note: d.note ?? '', enteredByName: demoCurrent()?.displayName });
+    return { ok: true };
+  },
+  async computeMonthlyKpi(d) {
+    let computed = 0, skippedLocked = 0;
+    for (const [p, v] of listDocs('employees')) {
+      const eid = p.split('/')[1];
+      if ((v as any).accessRole === 'gm' || (d.employeeId && d.employeeId !== eid)) continue;
+      const prev = getDoc(`monthlyKPI/${eid}_${d.month}`) as any;
+      if (prev?.locked) { skippedLocked++; continue; }
+      const exams = listDocs('examSessions').filter(([, s]: any) => s.employeeId === eid && s.month === d.month && s.mode === 'official' && s.status === 'graded').map(([sp, s]: any) => ({ sessionId: sp.split('/')[1], kind: s.kind, percent: s.result.percent, menuCorrect: s.result.menuCorrect, menuTotal: s.result.menuTotal, submittedAt: String(s.submittedAtMs) }));
+      const att = listDocs('attendanceDays').filter(([, a]: any) => a.employeeId === eid && a.month === d.month).map(([ap, a]: any) => ({ id: ap.split('/')[1], ...a }));
+      const ps = getDoc(`practicalScores/${eid}_${d.month}`) as any;
+      const result = computeKpi({ exams, academy: { assignedModuleIds: [], results: [] }, practical: [], attendance: att.length ? summarizeMonth(att) : null, manualPractical: ps ? { id: `${eid}_${d.month}`, score: ps.score, maxPoints: 50, note: ps.note } : null }, DEFAULT_KPI_CONFIG);
+      setDocData(`monthlyKPI/${eid}_${d.month}`, { ...(prev ?? {}), employeeId: eid, month: d.month, result, employeeName: (v as any).fullName, positionId: (v as any).positionId, department: (v as any).department, supervisorId: (v as any).supervisorId ?? null, computedBy: 'demo', computedByName: demoCurrent()?.displayName, computedAt: { seconds: Math.floor(Date.now() / 1000), nanoseconds: 0 }, locked: false });
+      computed++;
+    }
+    return { computed, skippedLocked };
+  },
+  async lockMonthlyKpi(d) {
+    let locked = 0;
+    for (const [p, v] of listDocs('monthlyKPI')) if ((v as any).month === d.month && (!d.employeeId || (v as any).employeeId === d.employeeId) && !(v as any).locked) { setDocData(p, { locked: true, lockedByName: demoCurrent()?.displayName }, true); locked++; }
+    return { locked };
   },
   async aiAssistant(d) {
     const turns = (d.messages ?? []) as { role: string; content: string }[];

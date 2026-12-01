@@ -5,6 +5,7 @@
 import { callable, callerOf, db, auth, FieldValue, HttpsError, audit, notify, notifyRole, getEmployee, addHistory, str, req, type Caller } from './common';
 import { BOOTSTRAP_ADMIN_EMAIL, DEFAULT_BRANCH, positionById, isAccessRole, atLeast, type AccessRole } from '../../shared/roles';
 import { CAREER_LEVELS } from '../../shared/career';
+import { DEFAULT_SHIFTS } from '../../shared/attendance';
 
 const lower = (e: unknown) => (typeof e === 'string' ? e.trim().toLowerCase() : '');
 
@@ -59,6 +60,8 @@ export const syncAccount = callable<void, { status: 'active' | 'pending' | 'susp
     }
     await emp.ref.update({ uid, status: 'active', accessRole: 'gm', updatedAt: FieldValue.serverTimestamp() });
     await db.collection('branches').doc(DEFAULT_BRANCH.id).set({ code: DEFAULT_BRANCH.code, nameAr: DEFAULT_BRANCH.nameAr, active: true }, { merge: true });
+    const shifts = await db.collection('shifts').limit(1).get();
+    if (shifts.empty) for (const { id, ...sh } of DEFAULT_SHIFTS) await db.collection('shifts').doc(id).set({ ...sh, updatedAt: FieldValue.serverTimestamp() });
     await audit({ uid, email, role: 'gm' }, 'admin.bootstrap', 'employee', emp.id);
     emp = await emp.ref.get() as any;
   }

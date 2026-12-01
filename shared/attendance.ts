@@ -296,4 +296,8 @@ export function parseAttendanceCsv(text: string, fallbackDeviceId = 'csv'): { pu
   return { punches, errors, columns: col };
 }
 
-export const DEFAULT_SHIFTS: ShiftDef[] = [];
+/** The restaurant's shifts (created automatically on first GM sign-in; editable from the Attendance page). */
+export const DEFAULT_SHIFTS: ShiftDef[] = [
+  { id: 'morning', nameAr: 'الشيفت الصباحي', start: '08:00', end: '18:00', graceMinutes: 10, earlyLeaveGraceMinutes: 5, breakMinutes: 0, overtimeAfterMinutes: 15 },
+  { id: 'night', nameAr: 'الشيفت الليلي', start: '17:00', end: '02:00', graceMinutes: 10, earlyLeaveGraceMinutes: 5, breakMinutes: 0, overtimeAfterMinutes: 15 },
+];

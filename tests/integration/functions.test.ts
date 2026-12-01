@@ -172,6 +172,7 @@ describe('backend end-to-end (emulators)', () => {
   }, 60000);
 
   it('computes a transparent KPI, locks it, blocks edits, and allows audited GM reopen', async () => {
+    await gm.call('updateSettings', { key: 'kpi', value: { practicalSource: 'assessments' } });
     await gm.call('computeMonthlyKpi', { month, employeeId: waiterId });
     const k = await getDoc(doc(waiter.db, 'monthlyKPI', `${waiterId}_${month}`));
     const result = k.get('result');

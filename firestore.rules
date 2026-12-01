@@ -79,6 +79,7 @@ service cloud.firestore {
     match /developmentPlans/{id} { allow read: if canReadScoped(resource.data); allow write: if false; }
     match /trainingAssignments/{id} { allow read: if canReadScoped(resource.data); allow write: if false; }
     match /monthlyKPI/{id} { allow read: if canReadScoped(resource.data); allow write: if false; }
+    match /practicalScores/{id} { allow read: if canReadScoped(resource.data); allow write: if false; }
     match /practiceAttempts/{id} { allow read: if canReadScoped(resource.data); allow write: if false; }
 
     // Attendance

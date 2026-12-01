@@ -42,6 +42,12 @@ function Guard({ min, children }: { min: AccessRole; children: ReactNode }) {
   return can(min) ? <>{children}</> : <Empty title="غير مصرح">هذه الصفحة غير متاحة لصلاحيتك.</Empty>;
 }
 
+/** Training pages are for staff/captains; management (GM / restaurant manager) is sent to the follow-up dashboard. */
+function Learner({ children }: { children: ReactNode }) {
+  const { can } = useAuth();
+  return can('manager') ? <Navigate to="/manager" replace /> : <>{children}</>;
+}
+
 function Routed() {
   const { status } = useAuth();
   if (status === 'loading') return <div className="min-h-dvh grid place-items-center"><Spinner label="جارٍ التحقق من الحساب…" /></div>;
@@ -53,23 +59,23 @@ function Routed() {
     <Suspense fallback={<Spinner />}>
       <Routes>
         <Route element={<Layout />}>
-          <Route index element={<Home />} />
-          <Route path="menu" element={<MenuHub />} />
-          <Route path="menu/flashcards" element={<Flashcards />} />
-          <Route path="menu/captain" element={<CaptainChallenge />} />
-          <Route path="menu/rush" element={<RushHour />} />
-          <Route path="menu/traps" element={<Traps />} />
-          <Route path="menu/pos" element={<PosSimulator />} />
-          <Route path="menu/reference" element={<MenuReference />} />
-          <Route path="academy" element={<Academy />} />
-          <Route path="academy/jobs" element={<JobDescriptions />} />
-          <Route path="academy/jobs/:jobId" element={<JobDescriptions />} />
-          <Route path="academy/:pathId" element={<PathPage />} />
-          <Route path="academy/:pathId/:lessonId" element={<LessonPage />} />
-          <Route path="development" element={<MyDevelopment />} />
+          <Route index element={<Learner><Home /></Learner>} />
+          <Route path="menu" element={<Learner><MenuHub /></Learner>} />
+          <Route path="menu/flashcards" element={<Learner><Flashcards /></Learner>} />
+          <Route path="menu/captain" element={<Learner><CaptainChallenge /></Learner>} />
+          <Route path="menu/rush" element={<Learner><RushHour /></Learner>} />
+          <Route path="menu/traps" element={<Learner><Traps /></Learner>} />
+          <Route path="menu/pos" element={<Learner><PosSimulator /></Learner>} />
+          <Route path="menu/reference" element={<Learner><MenuReference /></Learner>} />
+          <Route path="academy" element={<Learner><Academy /></Learner>} />
+          <Route path="academy/jobs" element={<Learner><JobDescriptions /></Learner>} />
+          <Route path="academy/jobs/:jobId" element={<Learner><JobDescriptions /></Learner>} />
+          <Route path="academy/:pathId" element={<Learner><PathPage /></Learner>} />
+          <Route path="academy/:pathId/:lessonId" element={<Learner><LessonPage /></Learner>} />
+          <Route path="development" element={<Learner><MyDevelopment /></Learner>} />
           <Route path="development/manage" element={<Guard min="supervisor"><ManageDevelopment /></Guard>} />
-          <Route path="exams" element={<Exams />} />
-          <Route path="exams/take/:sessionId" element={<TakeExam />} />
+          <Route path="exams" element={<Learner><Exams /></Learner>} />
+          <Route path="exams/take/:sessionId" element={<Learner><TakeExam /></Learner>} />
           <Route path="exams/review" element={<Guard min="supervisor"><ExamReview /></Guard>} />
           <Route path="exams/review/:sessionId" element={<Guard min="supervisor"><ExamReview /></Guard>} />
           <Route path="exams/admin" element={<Guard min="manager"><ExamAdmin /></Guard>} />
@@ -78,7 +84,7 @@ function Routed() {
           <Route path="manager" element={<Guard min="supervisor"><ManagerDashboard /></Guard>} />
           <Route path="employees" element={<Guard min="manager"><Employees /></Guard>} />
           <Route path="employees/:id" element={<Guard min="supervisor"><EmployeeProfile /></Guard>} />
-          <Route path="profile" element={<EmployeeProfile self />} />
+          <Route path="profile" element={<Learner><EmployeeProfile self /></Learner>} />
           <Route path="kpi" element={<Guard min="manager"><Kpi /></Guard>} />
           <Route path="attendance" element={<Guard min="manager"><Attendance /></Guard>} />
           <Route path="reports" element={<Guard min="manager"><Reports /></Guard>} />

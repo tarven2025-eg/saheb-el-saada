@@ -15,15 +15,16 @@ import { cx } from './ui';
 import { SearchPalette } from './SearchPalette';
 import { ChatWidget } from './ChatWidget';
 
-interface NavItem { to: string; label: string; icon: ReactNode; min: AccessRole; group: 'learn' | 'team' | 'admin' }
+/** learnerOnly: training pages — hidden for management (GM / restaurant manager), who follow up instead of studying. */
+interface NavItem { to: string; label: string; icon: ReactNode; min: AccessRole; group: 'learn' | 'team' | 'admin'; learnerOnly?: true }
 export const NAV: NavItem[] = [
-  { to: '/', label: 'الرئيسية', icon: <Home className="size-4" />, min: 'staff', group: 'learn' },
-  { to: '/menu', label: 'تعلم المنيو', icon: <BookOpen className="size-4" />, min: 'staff', group: 'learn' },
-  { to: '/academy', label: 'أكاديمية التدريب', icon: <GraduationCap className="size-4" />, min: 'staff', group: 'learn' },
-  { to: '/development', label: 'تطويري المستمر', icon: <Sprout className="size-4" />, min: 'staff', group: 'learn' },
-  { to: '/exams', label: 'الاختبارات', icon: <FileCheck2 className="size-4" />, min: 'staff', group: 'learn' },
-  { to: '/leaderboard', label: 'لوحة الأبطال', icon: <Trophy className="size-4" />, min: 'staff', group: 'learn' },
-  { to: '/profile', label: 'ملفي الشخصي', icon: <UserRound className="size-4" />, min: 'staff', group: 'learn' },
+  { to: '/', label: 'الرئيسية', icon: <Home className="size-4" />, min: 'staff', group: 'learn', learnerOnly: true },
+  { to: '/menu', label: 'تعلم المنيو', icon: <BookOpen className="size-4" />, min: 'staff', group: 'learn', learnerOnly: true },
+  { to: '/academy', label: 'أكاديمية التدريب', icon: <GraduationCap className="size-4" />, min: 'staff', group: 'learn', learnerOnly: true },
+  { to: '/development', label: 'تطويري المستمر', icon: <Sprout className="size-4" />, min: 'staff', group: 'learn', learnerOnly: true },
+  { to: '/exams', label: 'الاختبارات', icon: <FileCheck2 className="size-4" />, min: 'staff', group: 'learn', learnerOnly: true },
+  { to: '/leaderboard', label: 'لوحة الأبطال', icon: <Trophy className="size-4" />, min: 'staff', group: 'team' },
+  { to: '/profile', label: 'ملفي الشخصي', icon: <UserRound className="size-4" />, min: 'staff', group: 'learn', learnerOnly: true },
   { to: '/ai', label: 'المساعد الذكي', icon: <Bot className="size-4" />, min: 'staff', group: 'learn' },
   { to: '/manager', label: 'لوحة الأداء', icon: <LayoutDashboard className="size-4" />, min: 'supervisor', group: 'team' },
   { to: '/evaluate', label: 'تقييم عملي', icon: <ClipboardCheck className="size-4" />, min: 'supervisor', group: 'team' },
@@ -38,11 +39,14 @@ export const NAV: NavItem[] = [
   { to: '/audit', label: 'سجل التدقيق', icon: <ScrollText className="size-4" />, min: 'manager', group: 'admin' },
   { to: '/settings', label: 'الإعدادات', icon: <Settings2 className="size-4" />, min: 'manager', group: 'admin' },
 ];
+const SHORT: Record<string, string> = { '/kpi': 'KPI', '/attendance': 'الحضور', '/reports': 'التقارير', '/manager': 'لوحة الأداء' };
 const GROUPS = { learn: 'التعلم', team: 'الفريق', admin: 'الإدارة' };
+const isManagement = (can: (r: AccessRole) => boolean) => can('manager');
+const navFor = (can: (r: AccessRole) => boolean) => NAV.filter((n) => can(n.min) && !(n.learnerOnly && isManagement(can)));
 
 function NavList({ onNavigate }: { onNavigate?: () => void }) {
   const { can } = useAuth();
-  const items = NAV.filter((n) => can(n.min));
+  const items = navFor(can);
   return (
     <nav className="space-y-4">
       {(Object.keys(GROUPS) as (keyof typeof GROUPS)[]).map((g) => {
@@ -50,7 +54,7 @@ function NavList({ onNavigate }: { onNavigate?: () => void }) {
         if (!list.length) return null;
         return (
           <div key={g}>
-            <p className="px-3 pb-1 text-xs font-bold text-muted">{GROUPS[g]}</p>
+            <p className="px-3 pb-1 text-xs font-bold text-muted">{(g === 'learn' && isManagement(can) ? 'المساعد' : GROUPS[g])}</p>
             {list.map((n) => (
               <NavLink key={n.to} to={n.to} end={n.to === '/' || n.to === '/exams' || n.to === '/development'} onClick={onNavigate}
                 className={({ isActive }) => cx('flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-semibold', isActive ? 'bg-teal-soft text-teal' : 'text-ink/80 hover:bg-surface-2')}>
@@ -129,7 +133,10 @@ export function Layout() {
     window.addEventListener('keydown', h);
     return () => window.removeEventListener('keydown', h);
   }, []);
-  const bottom = useMemo(() => NAV.filter((n) => ['/', '/menu', '/academy', '/exams', can('supervisor') ? '/manager' : '/development'].includes(n.to)), [can]);
+  const bottom = useMemo(() => {
+    const want = isManagement(can) ? ['/manager', '/kpi', '/attendance', '/reports', '/employees'] : ['/', '/menu', '/academy', '/exams', can('supervisor') ? '/manager' : '/development'];
+    return want.map((t) => navFor(can).find((n) => n.to === t)).filter((n): n is NavItem => !!n);
+  }, [can]);
 
   return (
     <div className="min-h-dvh">
@@ -177,7 +184,7 @@ export function Layout() {
       <nav className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-line bg-surface lg:hidden no-print" style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}>
         {bottom.map((n) => (
           <NavLink key={n.to} to={n.to} end={n.to === '/'} className={({ isActive }) => cx('flex flex-col items-center gap-0.5 py-2 text-[11px] font-semibold', isActive ? 'text-teal' : 'text-muted')}>
-            {n.icon}<span className="truncate max-w-full px-1">{n.label}</span>
+            {n.icon}<span className="truncate max-w-full px-1">{SHORT[n.to] ?? n.label}</span>
           </NavLink>
         ))}
       </nav>

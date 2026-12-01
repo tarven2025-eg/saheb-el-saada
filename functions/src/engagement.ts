@@ -24,7 +24,7 @@ export const registerPushToken = callable<{ token: string; enabled?: boolean }, 
 
 async function buildLeaderboard(month: string) {
   const [emps, progs] = await Promise.all([db.collection('employees').where('status', '==', 'active').get(), db.collection('trainingProgress').get()]);
-  const rows = emps.docs.filter((e) => e.get('accessRole') !== 'gm').map((e) => {
+  const rows = emps.docs.filter((e) => !['gm', 'manager'].includes(e.get('accessRole'))).map((e) => {
     const p = progs.docs.find((x) => x.id === e.id);
     const xp = p && p.get('xpMonth') === month ? (p.get('xpThisMonth') as number) ?? 0 : 0;
     return { eid: e.id, name: shortName(e.get('fullName') ?? ''), position: positionById(e.get('positionId'))?.titleAr ?? '', xp, streak: (p?.get('streak') as number) ?? 0, badges: ((p?.get('badges') as string[]) ?? []).length };
@@ -50,7 +50,7 @@ export const dailyNudges = onSchedule({ schedule: '0 13 * * *', timeZone: 'Afric
   const messaging = getMessaging();
   let sent = 0;
   for (const e of emps.docs) {
-    if (!e.get('uid')) continue;
+    if (!e.get('uid') || ['gm', 'manager'].includes(e.get('accessRole'))) continue; // management follows up, doesn't study
     const [user, prog, assigns] = await Promise.all([
       db.collection('users').doc(e.get('uid')).get(),
       db.collection('trainingProgress').doc(e.id).get(),

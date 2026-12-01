@@ -59,7 +59,7 @@ export const computeMonthlyKpi = callable<{ month: string; employeeId?: string }
   const cfg = await getSetting<KpiConfig>('kpi', DEFAULT_KPI_CONFIG);
   const errs = validateKpiConfig(cfg);
   if (errs.length) throw new HttpsError('failed-precondition', `إعدادات KPI غير صالحة: ${errs.join('، ')}`);
-  const ids = r.data.employeeId ? [r.data.employeeId] : (await db.collection('employees').where('status', 'in', ['active', 'invited', 'unlinked']).get()).docs.filter((d) => d.get('accessRole') !== 'gm').map((d) => d.id);
+  const ids = r.data.employeeId ? [r.data.employeeId] : (await db.collection('employees').where('status', 'in', ['active', 'invited', 'unlinked']).get()).docs.filter((d) => !['gm', 'manager'].includes(d.get('accessRole'))).map((d) => d.id);
   let computed = 0, skippedLocked = 0;
   for (const id of ids) {
     const res = await computeOne(c, id, r.data.month, cfg);
@@ -129,7 +129,7 @@ const SYSTEM: Caller = { uid: 'system', email: '', role: 'gm', eid: 'system', na
 async function computeAll(month: string) {
   const cfg = await getSetting<KpiConfig>('kpi', DEFAULT_KPI_CONFIG);
   if (validateKpiConfig(cfg).length) return 0;
-  const emps = (await db.collection('employees').where('status', 'in', ['active', 'invited', 'unlinked']).get()).docs.filter((d) => d.get('accessRole') !== 'gm');
+  const emps = (await db.collection('employees').where('status', 'in', ['active', 'invited', 'unlinked']).get()).docs.filter((d) => !['gm', 'manager'].includes(d.get('accessRole')));
   let n = 0;
   for (const e of emps) { const r = await computeOne(SYSTEM, e.id, month, cfg); if (!('skipped' in r)) n++; }
   return n;

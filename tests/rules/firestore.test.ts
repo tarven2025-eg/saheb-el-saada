@@ -96,6 +96,15 @@ describe('official records are server-written only', () => {
 });
 
 describe('exam integrity', () => {
+  it('daily training: own (even missing) stats readable, others and answer keys hidden', async () => {
+    await assertSucceeds(getDoc(doc(ctx(W1), 'dailyStats/e_w1_2026-12')));
+    await assertSucceeds(getDoc(doc(ctx(W1), 'dailyTotals/e_w1')));
+    await assertFails(getDoc(doc(ctx(W1), 'dailyStats/e_w2_2026-12')));
+    await assertFails(getDoc(doc(ctx(W1), 'dailyTotals/e_w2')));
+    await assertFails(getDoc(doc(ctx(W1), 'dailyDrillKeys/e_w1_2026-12-01')));
+    await assertFails(setDoc(doc(ctx(W1), 'dailyStats/e_w1_2026-12'), { days: 30, correct: 150, total: 150 }));
+    await assertSucceeds(getDoc(doc(ctx(MGR), 'dailyTotals/e_w2')));
+  });
   it('answer keys and the question bank are hidden from employees', async () => {
     await assertFails(getDoc(doc(ctx(W1), 'questionBank/q1')));
     await assertFails(getDoc(doc(ctx(W1), 'examKeys/s1')));

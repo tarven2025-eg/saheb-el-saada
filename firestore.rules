@@ -83,10 +83,12 @@ service cloud.firestore {
     match /monthlyKPI/{id} { allow read: if canReadScoped(resource.data); allow write: if false; }
     match /practicalScores/{id} { allow read: if canReadScoped(resource.data); allow write: if false; }
     // Daily training: written only by Cloud Functions; answer keys are never readable.
-    match /dailyDrills/{id} { allow read: if canReadScoped(resource.data); allow write: if false; }
+    // Ids start with the employee id, so an employee may also check that his own (not yet created) doc is missing.
+    function ownOrScoped(id) { return active() && (resource == null ? (isManager() || id == eid() || id.matches(eid() + '_.*')) : canReadScoped(resource.data)); }
+    match /dailyDrills/{id} { allow read: if ownOrScoped(id); allow write: if false; }
     match /dailyDrillKeys/{id} { allow read, write: if false; }
-    match /dailyStats/{id} { allow read: if canReadScoped(resource.data); allow write: if false; }
-    match /dailyTotals/{id} { allow read: if canReadScoped(resource.data); allow write: if false; }
+    match /dailyStats/{id} { allow read: if ownOrScoped(id); allow write: if false; }
+    match /dailyTotals/{id} { allow read: if ownOrScoped(id); allow write: if false; }
     match /practiceAttempts/{id} { allow read: if canReadScoped(resource.data); allow write: if false; }
 
     // Attendance

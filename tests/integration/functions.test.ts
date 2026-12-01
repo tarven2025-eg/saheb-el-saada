@@ -133,7 +133,7 @@ describe('backend end-to-end (emulators)', () => {
     expect(p.saved).toBe(0);
     expect(p.rows[0]).toMatchObject({ employeeId: waiterId, lateMinutes: 25, excused: false });
     expect(p.rows[1].problem).toBeTruthy();
-    expect((await getDoc(doc(waiter.db, 'attendanceDays', `${waiterId}_${today}`))).exists()).toBe(false);
+    expect((await getDoc(doc(gm.db, 'attendanceDays', `${waiterId}_${today}`))).exists()).toBe(false);
     const s = await cap.call<any>('uploadDailyAttendance', { date: today, rows, fileName: 'today.xlsx' });
     expect(s.saved).toBe(1);
     let day = await getDoc(doc(waiter.db, 'attendanceDays', `${waiterId}_${today}`));
@@ -148,6 +148,30 @@ describe('backend end-to-end (emulators)', () => {
     expect(await errCode(cap.call('uploadDailyAttendance', { date: '2999-01-01', rows }))).toContain('invalid-argument');
     expect(await errCode(waiter.call('attendanceTemplate', {}))).toContain('permission-denied');
     expect((await cap.call<any>('attendanceTemplate', {})).employees.some((e: any) => e.code === code)).toBe(true);
+  }, 60000);
+
+  it('daily training: one question at a time, graded on the server, counted once a day', async () => {
+    const peek = await waiter.call<any>('getDailyDrill', { peek: true });
+    expect(peek.status).toBe('not_started');
+    let v = await waiter.call<any>('getDailyDrill', {});
+    expect(v.total).toBe(5);
+    expect(v.question.prompt).toBeTruthy();
+    expect(v.question).not.toHaveProperty('correct'); // the answer key never reaches the phone
+    expect(v.question).not.toHaveProperty('explanation');
+    expect(await errCode(cap.call('answerDailyQuestion', { drillId: v.drillId, index: 0, answer: 0 }))).toContain('permission-denied');
+    for (let i = 0; i < 5; i++) {
+      const a = await waiter.call<any>('answerDailyQuestion', { drillId: v.drillId, index: i, answer: v.question.type === 'tf' ? true : 0 });
+      expect(typeof a.correct).toBe('boolean');
+      if (i === 0) expect(await errCode(waiter.call('answerDailyQuestion', { drillId: v.drillId, index: 0, answer: 0 }))).toContain('failed-precondition');
+      if (!a.done) v = await waiter.call<any>('getDailyDrill', {});
+      else expect(i).toBe(4);
+    }
+    const again = await waiter.call<any>('getDailyDrill', {});
+    expect(again.status).toBe('done');
+    const stats = await getDoc(doc(waiter.db, 'dailyStats', `${waiterId}_${month}`));
+    expect(stats.get('days')).toBe(1);
+    expect(stats.get('total')).toBe(5);
+    expect((await getDoc(doc(waiter.db, 'dailyTotals', waiterId))).get('days')).toBe(1);
   }, 60000);
 
   it('imports employees from a sheet without duplicating codes', async () => {

@@ -35,7 +35,7 @@ export default function EmployeeProfile({ self }: { self?: boolean }) {
   const exams = useCollection<ExamSessionDoc>(id ? 'examSessions' : null, eq, `x${id}`);
   const assess = useCollection<{ templateTitle: string; date: string; percent: number; evaluatorName: string; type: string; ratings: { competencyId: string; rating: number | null }[]; status: string }>(id ? 'practicalAssessments' : null, eq, `p${id}`);
   const [month, setMonth] = useState(monthKey(localDate()));
-  const days = useCollection<AttendanceDayDoc>(id ? 'attendanceDays' : null, [...eq, where('month', '==', month)], `d${id}`);
+  const days = useCollection<AttendanceDayDoc>(id ? 'attendanceDays' : null, [...eq, where('month', '==', month)], `d${id}${month}`);
   const plans = useCollection<{ status: string }>(id ? 'developmentPlans' : null, eq, `pl${id}`);
   const assignments = useCollection<{ status: string }>(id ? 'trainingAssignments' : null, eq, `as${id}`);
   const history = useCollection<{ type: string; detailsAr: string; byName: string; at: unknown }>(id && (self || can('manager')) ? `employees/${id}/history` : null, [orderBy('at', 'desc'), limit(50)], `h${id}`);
@@ -147,20 +147,19 @@ export default function EmployeeProfile({ self }: { self?: boolean }) {
 
       <Card title={self ? 'حضوري يوم بيوم' : 'الحضور يوم بيوم'} subtitle="من ملف الحضور اللي بيرفعه المشرف كل يوم" actions={<input type="month" value={month} max={monthKey(localDate())} onChange={(e) => e.target.value && setMonth(e.target.value)} className="h-9 rounded-lg border border-line bg-canvas px-2 text-sm" aria-label="الشهر" />}>
         {days.data.length ? (
-          <Table head={['التاريخ', 'اليوم', 'وقت الحضور', 'الحالة', 'ملاحظات']}>
+          <div className="divide-y divide-line rounded-xl border border-line">
             {[...days.data].sort((a, b) => b.date.localeCompare(a.date)).map((d) => {
-              const [label, tone] = d.status === 'off' ? ['أجازة', 'neutral'] : d.status === 'absent' ? (d.excused ? ['غياب بإذن', 'teal'] : ['غياب بدون إذن', 'crimson']) : d.lateMinutes > 0 ? (d.excused ? [`متأخر ${d.lateMinutes} دقيقة بإذن`, 'teal'] : [`متأخر ${d.lateMinutes} دقيقة`, 'gold']) : ['حاضر', 'ok'];
+              const [label, tone] = d.status === 'off' ? ['أجازة', 'neutral'] : d.status === 'absent' ? (d.excused ? ['غياب بإذن', 'teal'] : ['غياب بدون إذن', 'crimson']) : d.lateMinutes > 0 ? (d.excused ? [`متأخر ${d.lateMinutes} د بإذن`, 'teal'] : [`متأخر ${d.lateMinutes} د`, 'gold']) : ['حاضر', 'ok'];
+              const note = (d as { note?: string | null }).note;
               return (
-                <tr key={d.id}>
-                  <td className="px-3 py-2 num">{d.date}</td>
-                  <td className="px-3 py-2">{new Date(`${d.date}T12:00:00`).toLocaleDateString('ar-EG', { weekday: 'long' })}</td>
-                  <td className="px-3 py-2 num font-semibold">{d.firstIn ? d.firstIn.slice(11, 16) : '—'}</td>
-                  <td className="px-3 py-2"><Badge tone={tone as 'ok' | 'gold' | 'crimson' | 'neutral' | 'teal'}>{label}</Badge></td>
-                  <td className="px-3 py-2 text-xs text-muted">{(d as { note?: string | null }).note ?? ''}</td>
-                </tr>
+                <div key={d.id} className="flex items-center gap-3 px-3 py-2.5">
+                  <div className="min-w-0 flex-1"><p className="font-semibold">{new Date(`${d.date}T12:00:00`).toLocaleDateString('ar-EG', { weekday: 'long' })}</p><p className="text-xs text-muted num">{d.date}{note ? ` · ${note}` : ''}</p></div>
+                  <p className="w-14 text-center num text-base font-bold">{d.firstIn ? d.firstIn.slice(11, 16) : '—'}</p>
+                  <Badge tone={tone as 'ok' | 'gold' | 'crimson' | 'neutral' | 'teal'}>{label}</Badge>
+                </div>
               );
             })}
-          </Table>
+          </div>
         ) : <p className="text-sm text-muted">مفيش حضور متسجل للشهر ده لسه.</p>}
       </Card>
 

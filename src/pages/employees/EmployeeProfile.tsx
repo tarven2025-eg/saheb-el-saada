@@ -34,7 +34,7 @@ export default function EmployeeProfile({ self }: { self?: boolean }) {
   const kpis = useCollection<MonthlyKpiDoc>(id ? 'monthlyKPI' : null, eq, `k${id}`);
   const exams = useCollection<ExamSessionDoc>(id ? 'examSessions' : null, eq, `x${id}`);
   const assess = useCollection<{ templateTitle: string; date: string; percent: number; evaluatorName: string; type: string; ratings: { competencyId: string; rating: number | null }[]; status: string }>(id ? 'practicalAssessments' : null, eq, `p${id}`);
-  const month = monthKey(localDate());
+  const [month, setMonth] = useState(monthKey(localDate()));
   const days = useCollection<AttendanceDayDoc>(id ? 'attendanceDays' : null, [...eq, where('month', '==', month)], `d${id}`);
   const plans = useCollection<{ status: string }>(id ? 'developmentPlans' : null, eq, `pl${id}`);
   const assignments = useCollection<{ status: string }>(id ? 'trainingAssignments' : null, eq, `as${id}`);
@@ -144,6 +144,25 @@ export default function EmployeeProfile({ self }: { self?: boolean }) {
           </div>
         </Card>
       </div>
+
+      <Card title={self ? 'حضوري يوم بيوم' : 'الحضور يوم بيوم'} subtitle="من ملف الحضور اللي بيرفعه المشرف كل يوم" actions={<input type="month" value={month} max={monthKey(localDate())} onChange={(e) => e.target.value && setMonth(e.target.value)} className="h-9 rounded-lg border border-line bg-canvas px-2 text-sm" aria-label="الشهر" />}>
+        {days.data.length ? (
+          <Table head={['التاريخ', 'اليوم', 'وقت الحضور', 'الحالة', 'ملاحظات']}>
+            {[...days.data].sort((a, b) => b.date.localeCompare(a.date)).map((d) => {
+              const [label, tone] = d.status === 'off' ? ['أجازة', 'neutral'] : d.status === 'absent' ? (d.excused ? ['غياب بإذن', 'teal'] : ['غياب بدون إذن', 'crimson']) : d.lateMinutes > 0 ? (d.excused ? [`متأخر ${d.lateMinutes} دقيقة بإذن`, 'teal'] : [`متأخر ${d.lateMinutes} دقيقة`, 'gold']) : ['حاضر', 'ok'];
+              return (
+                <tr key={d.id}>
+                  <td className="px-3 py-2 num">{d.date}</td>
+                  <td className="px-3 py-2">{new Date(`${d.date}T12:00:00`).toLocaleDateString('ar-EG', { weekday: 'long' })}</td>
+                  <td className="px-3 py-2 num font-semibold">{d.firstIn ? d.firstIn.slice(11, 16) : '—'}</td>
+                  <td className="px-3 py-2"><Badge tone={tone as 'ok' | 'gold' | 'crimson' | 'neutral' | 'teal'}>{label}</Badge></td>
+                  <td className="px-3 py-2 text-xs text-muted">{(d as { note?: string | null }).note ?? ''}</td>
+                </tr>
+              );
+            })}
+          </Table>
+        ) : <p className="text-sm text-muted">مفيش حضور متسجل للشهر ده لسه.</p>}
+      </Card>
 
       <Card title="سجل KPI الشهري" subtitle="آخر 3 أشهر للاتجاه">
         {kpiHist.length ? (

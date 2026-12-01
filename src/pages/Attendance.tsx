@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { where, orderBy, limit } from 'firebase/firestore';
-import { Fingerprint, Upload, RefreshCw, Plus, Pencil, Wrench } from 'lucide-react';
+import { Fingerprint, Upload, RefreshCw, Plus, Pencil, Wrench, FileSpreadsheet } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
 import { fetchAll, useCollection } from '@/lib/hooks';
 import { call, errorMessage } from '@/lib/firebase';
@@ -8,7 +8,10 @@ import { Alert, Badge, Button, Card, Checkbox, Field, Input, Modal, PageHeader, 
 import { fmtDateTime, fmtMinutes, monthLabel } from '@/lib/format';
 import { localDate, monthKey } from '@shared/dates';
 import { addDays } from '@shared/srs';
-import type { AttendanceDayDoc, EmployeeDoc } from '@shared/types';
+import type { AttendanceDayDoc, EmployeeDoc, MonthlyKpiDoc } from '@shared/types';
+import { summarizeMonth } from '@shared/attendance';
+import { toCsv } from '@shared/csv';
+import { positionById } from '@shared/roles';
 import type { ShiftDef } from '@shared/attendance';
 
 type Day = AttendanceDayDoc & { id: string; employeeName: string; offDay?: boolean };
@@ -170,13 +173,44 @@ function Devices() {
   );
 }
 
+/** Monthly sheet: each employee with days attended / days off, and the KPI that is computed automatically from it. */
+function Sheet() {
+  const [month, setMonth] = useState(monthKey(localDate()));
+  const emps = useCollection<EmployeeDoc>('employees', [], 'sheet-e');
+  const days = useCollection<Day>('attendanceDays', [where('month', '==', month)], `sheet-d${month}`);
+  const kpis = useCollection<MonthlyKpiDoc>('monthlyKPI', [where('month', '==', month)], `sheet-k${month}`);
+  const head = ['الكود', 'الموظف', 'الوظيفة', 'أيام الحضور', 'أيام الأجازة', 'غياب بعذر', 'غياب بدون إذن', 'أيام التأخير', 'ساعات العمل', 'الإضافي', 'KPI من 100', 'التقدير'];
+  const rows = emps.data.filter((e) => e.accessRole !== 'gm' && e.status !== 'suspended').map((e) => {
+    const ds = days.data.filter((d) => d.employeeId === e.id);
+    const s = summarizeMonth(ds);
+    const k = kpis.data.find((x) => x.employeeId === e.id);
+    return [e.employeeCode, e.fullName, positionById(e.positionId)?.titleAr ?? '', s.presentDays, ds.filter((d) => d.status === 'off').length, ds.filter((d) => d.status === 'absent' && d.excused).length, s.unexcusedAbsences, s.lateArrivals, fmtMinutes(s.workedMinutes), fmtMinutes(s.overtimeMinutes), k ? k.result.total : '—', k ? k.result.gradeAr : 'لسه بيتحسب'];
+  });
+  const exportFile = () => {
+    const blob = new Blob([toCsv([[`كشف الحضور والأجازات — ${monthLabel(month)}`], ['صاحب السعادة – مسرح ومطعم'], [], head, ...rows])], { type: 'text/csv;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `كشف-الحضور-${month}.csv`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  };
+  return (
+    <Card title={`كشف ${monthLabel(month)}`} subtitle="الـKPI بيتحسب لوحده كل يوم الصبح من الحضور والدرجات" actions={<><Input type="month" value={month} onChange={(e) => setMonth(e.target.value)} className="w-44" /><Button onClick={exportFile} disabled={!rows.length}><FileSpreadsheet className="size-4" />تصدير Excel</Button></>}>
+      <Table head={head} empty={!rows.length}>
+        {rows.map((r) => <tr key={String(r[0]) + r[1]}>{r.map((c, j) => <td key={j} className={`px-3 py-2 num whitespace-nowrap ${j === 1 ? 'font-semibold' : ''}`}>{c}</td>)}</tr>)}
+      </Table>
+    </Card>
+  );
+}
+
 export default function Attendance() {
-  const [tab, setTab] = useState<'records' | 'import' | 'shifts' | 'devices'>('records');
+  const [tab, setTab] = useState<'sheet' | 'records' | 'import' | 'shifts' | 'devices'>('sheet');
   const emps = useCollection<EmployeeDoc>('employees', [where('deviceUserId', '!=', null)], 'dev');
   return (
     <div>
       <PageHeader title="الحضور والانصراف" subtitle={`${emps.data.length} موظف مرتبط برقم بصمة · الحضور مدخل شفاف في KPI وليس عقوبة تلقائية`} icon={<Fingerprint className="size-6" />} />
-      <Tabs tabs={[{ id: 'records', label: 'السجلات اليومية' }, { id: 'import', label: 'استيراد يدوي' }, { id: 'shifts', label: 'الورديات' }, { id: 'devices', label: 'أجهزة ZKTeco والتكامل' }]} value={tab} onChange={setTab} />
+      <Tabs tabs={[{ id: 'sheet', label: 'كشف الشهر (Excel)' }, { id: 'records', label: 'السجلات اليومية' }, { id: 'import', label: 'استيراد يدوي' }, { id: 'shifts', label: 'الورديات' }, { id: 'devices', label: 'أجهزة ZKTeco والتكامل' }]} value={tab} onChange={setTab} />
+      {tab === 'sheet' && <Sheet />}
       {tab === 'records' && <Records />}
       {tab === 'import' && <Import />}
       {tab === 'shifts' && <Shifts />}

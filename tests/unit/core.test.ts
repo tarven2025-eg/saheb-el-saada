@@ -175,13 +175,17 @@ describe('KPI engine', () => {
     const z = computeKpi({ exams: [], academy: { assignedModuleIds: [], results: [] }, practical: [{ id: 'p', percent: 100, byCategory: {}, countsTowardKpi: true, type: 'monthly' }], attendance: null }, { ...DEFAULT_KPI_CONFIG, missingDataPolicy: 'zero', practicalSource: 'assessments' });
     expect(z.total).toBe(50);
   });
-  it('uses the manually entered practical score (50% evaluated outside the site)', () => {
-    const r = computeKpi({ ...full, manualPractical: { id: 'm1', score: 40, maxPoints: 50 } });
-    const m = r.components.find((c) => c.key === 'practicalManual')!;
+  it('uses the manually entered practical score + attendance from the device', () => {
+    const noAtt = computeKpi({ ...full, attendance: null, manualPractical: { id: 'm1', score: 40, maxPoints: 50 } });
+    const m = noAtt.components.find((c) => c.key === 'practicalManual')!;
+    expect(m.maxPoints).toBe(50);
     expect(m.earnedPoints).toBe(40);
-    expect(r.components.some((c) => c.key === 'practicalEvaluations' || c.key === 'attendance')).toBe(false);
-    expect(r.practical).toBe(40);
-    expect(r.total).toBe(77);
+    expect(noAtt.components.some((c) => c.key === 'practicalEvaluations' || c.key === 'attendance')).toBe(false);
+    const withAtt = computeKpi({ ...full, manualPractical: { id: 'm1', score: 40, maxPoints: 50 } });
+    expect(withAtt.components.find((c) => c.key === 'practicalManual')!.maxPoints).toBe(40);
+    expect(withAtt.components.find((c) => c.key === 'attendance')!.maxPoints).toBe(10);
+    const onlyAtt = computeKpi({ exams: [], academy: { assignedModuleIds: [], results: [] }, practical: [], attendance: full.attendance, manualPractical: null });
+    expect(onlyAtt.total).toBeLessThanOrEqual(10);
     const none = computeKpi({ ...full, manualPractical: null });
     expect(none.missing).toContain('التقييم العملي (يُسجَّل خارج الموقع)');
   });

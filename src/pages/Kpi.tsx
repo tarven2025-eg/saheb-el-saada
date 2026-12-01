@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { where } from 'firebase/firestore';
-import { BarChart3, Calculator, Lock, Unlock } from 'lucide-react';
+import { BarChart3, Calculator, Lock, Unlock, Sparkles } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
 import { useCollection, useKpiConfig } from '@/lib/hooks';
 import { call, errorMessage } from '@/lib/firebase';
@@ -63,13 +63,24 @@ export default function Kpi() {
     try { const r = await call<Record<string, number>>(fn, data); const L: Record<string, string> = { computed: 'محسوب', skippedLocked: 'مقفل (لم يتغير)', locked: 'تم قفله', ok: '' }; toast('ok', `${msg} ${Object.entries(r).filter(([k]) => L[k]).map(([k, v]) => `${L[k]}: ${v}`).join(' · ')}`); } catch (e) { toast('error', errorMessage(e)); }
     setBusy(false);
   };
+  const [summary, setSummary] = useState<string | null>(null);
+  const [sumBusy, setSumBusy] = useState(false);
+  const summarize = async () => {
+    setSumBusy(true); setSummary(null);
+    try {
+      const r = await call<{ answer: string }>('aiAssistant', { month, messages: [{ role: 'user', content: `لخّصلي KPI كل الموظفين لشهر ${monthLabel(month)}: درجة وتقدير كل موظف، أهم نقطة قوة وأهم حاجة محتاج يحسنها، الحضور والأجازات، وفي الآخر ملخص عام للفريق ومين محتاج متابعة.` }] });
+      setSummary(r.answer);
+    } catch (e) { toast('error', errorMessage(e)); }
+    setSumBusy(false);
+  };
   const hist = (eid: string) => prevMonths(month, 3).reverse().map((m) => list.data.find((k) => k.employeeId === eid && k.month === m));
 
   return (
     <div>
       <PageHeader title="مؤشرات الأداء الشهرية (KPI)" subtitle={`نظري ${Object.values(cfg.theoretical).reduce((a, b) => a + b, 0)} (من الموقع) + عملي ${cfg.practicalPoints} ${cfg.practicalSource === 'manual' ? '(يُدخل يدويًا)' : '(من التقييمات)'} نقطة · سياسة البيانات الناقصة: ${cfg.missingDataPolicy === 'renormalize' ? 'استبعاد وإعادة تحجيم' : 'صفر'}`} icon={<BarChart3 className="size-6" />}
-        actions={<><Input type="month" value={month} onChange={(e) => setMonth(e.target.value)} className="w-44" /><Button loading={busy} onClick={() => run('computeMonthlyKpi', { month }, 'تم الحساب.')}><Calculator className="size-4" />حساب الكل</Button><Button variant="secondary" loading={busy} onClick={() => run('lockMonthlyKpi', { month }, 'تم القفل.')}><Lock className="size-4" />قفل الشهر</Button></>} />
-      <Alert tone="info">يُحسب KPI على الخادم من البيانات الرسمية فقط: النظري من الاختبارات الرسمية داخل الموقع، والعملي من الدرجة اللي بتدخلها الإدارة (أو من التقييمات العملية حسب الإعدادات). نقاط XP والتدريب الحر لا تدخل. التقييمات المتكررة تُحسب بالمتوسط. التقدير توصية لمراجعة الإدارة.</Alert>
+        actions={<><Input type="month" value={month} onChange={(e) => setMonth(e.target.value)} className="w-44" /><Button loading={busy} onClick={() => run('computeMonthlyKpi', { month }, 'تم الحساب.')}><Calculator className="size-4" />حساب الكل</Button><Button variant="secondary" loading={busy} onClick={() => run('lockMonthlyKpi', { month }, 'تم القفل.')}><Lock className="size-4" />قفل الشهر</Button><Button variant="secondary" loading={sumBusy} onClick={summarize}><Sparkles className="size-4" />ملخص بالذكاء الاصطناعي</Button></>} />
+      {summary && <Card className="mb-4" title={`ملخص الذكاء الاصطناعي — ${monthLabel(month)}`} actions={<Button size="sm" variant="ghost" onClick={() => setSummary(null)}>إخفاء</Button>}><div className="whitespace-pre-wrap text-sm leading-7">{summary}</div></Card>}
+      <Alert tone="info">الـKPI بيتحسب لوحده كل يوم الصبح: النظري من اختبارات الموقع، والعملي من الدرجة اللي بتدخلها الإدارة + الحضور من جهاز البصمة. نقاط XP والتدريب الحر لا تدخل. التقييمات المتكررة تُحسب بالمتوسط. التقدير توصية لمراجعة الإدارة.</Alert>
       {cur.some((k) => k.result.incomplete && !k.locked) && <div className="mt-3"><Alert tone="warn">{cur.filter((k) => k.result.incomplete).length} سجل ببيانات ناقصة — راجع "كيف حُسب؟" قبل القفل؛ قد يكون الموظف لم يؤدِ اختبارًا متاحًا.</Alert></div>}
       {cfg.practicalSource === 'manual' && <PracticalEntry month={month} max={cfg.practicalPoints} />}
       <Card className="mt-4" title={monthLabel(month)} subtitle={`${cur.length} موظف · ${cur.filter((k) => k.locked).length} مقفل`}>

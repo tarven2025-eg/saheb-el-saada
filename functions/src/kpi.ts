@@ -2,6 +2,9 @@
 import { callable, callerOf, db, FieldValue, HttpsError, audit, notify, getSetting, str, req, isMonth, type Caller } from './common';
 import { computeKpi, DEFAULT_KPI_CONFIG, validateKpiConfig, type KpiConfig, type KpiInputs, type OfficialExamResult } from '../../shared/kpi';
 import { summarizeMonth } from '../../shared/attendance';
+import { onSchedule } from 'firebase-functions/v2/scheduler';
+import { localDate, monthKey } from '../../shared/dates';
+import { addDays } from '../../shared/srs';
 
 export async function gatherInputs(employeeId: string, month: string): Promise<KpiInputs> {
   const [sessions, assessments, days, assignments, manual] = await Promise.all([
@@ -116,5 +119,30 @@ export const setPracticalScore = callable<{ employeeId: string; month: string; s
     await ref.set({ employeeId: emp.id, employeeName: emp.get('fullName'), supervisorId: emp.get('supervisorId') ?? null, month: r.data.month, score: Math.round(score * 10) / 10, maxPoints: cfg.practicalPoints, note: str(r.data.note, 500), enteredBy: c.uid, enteredByName: c.name, updatedAt: FieldValue.serverTimestamp() });
   }
   await audit(c, 'kpi.practical_score', 'practicalScore', ref.id, { before, score: r.data.score });
+  // KPI updates by itself as soon as the practical score changes.
+  if (cfg.practicalSource === 'manual' && !validateKpiConfig(cfg).length) await computeOne(c, emp.id, r.data.month, cfg);
   return { ok: true };
+});
+
+const SYSTEM: Caller = { uid: 'system', email: '', role: 'gm', eid: 'system', name: 'النظام (تلقائي)' };
+
+async function computeAll(month: string) {
+  const cfg = await getSetting<KpiConfig>('kpi', DEFAULT_KPI_CONFIG);
+  if (validateKpiConfig(cfg).length) return 0;
+  const emps = (await db.collection('employees').where('status', 'in', ['active', 'invited', 'unlinked']).get()).docs.filter((d) => d.get('accessRole') !== 'gm');
+  let n = 0;
+  for (const e of emps) { const r = await computeOne(SYSTEM, e.id, month, cfg); if (!('skipped' in r)) n++; }
+  return n;
+}
+
+/** KPI computes itself every morning (after the attendance day closes) — no button needed. */
+export const autoComputeKpi = onSchedule({ schedule: '0 7 * * *', timeZone: 'Africa/Cairo' }, async () => {
+  const today = localDate();
+  const months = [monthKey(today)];
+  // First days of a new month: keep finishing last month too (until the manager locks it).
+  if (Number(today.slice(8, 10)) <= 5) months.push(monthKey(addDays(today, -7)));
+  for (const m of months) {
+    const n = await computeAll(m);
+    await audit('system', 'kpi.auto_compute', 'monthlyKPI', m, { computed: n });
+  }
 });

@@ -101,6 +101,26 @@ const handlers: Record<string, (d: any) => Promise<unknown>> = {
     const q = turns[turns.length - 1]?.content ?? '';
     const first = String(demoCurrent()?.displayName ?? '').split(/\s|–/)[0];
     const words = q.replace(/[؟?!.,]/g, ' ').split(/\s+/).filter((w) => w.length > 2 && !['سعر', 'كام', 'ايه', 'إيه', 'عايز', 'اعرف', 'اللي', 'بتاع'].includes(w));
+    const c = await claims();
+    const isMgr = ['gm', 'manager', 'supervisor'].includes(c.role);
+    const aboutOthers = /kpi|كي بي|درجات|درجة|حضور|غياب|تقييم|الموظفين|زمايلي|زميلي|مين/i.test(q);
+    if (!isMgr && aboutOthers && !/بتاعي|درجتي|نتيجتي|أنا|انا/.test(q)) {
+      return { answer: `معلش يا ${first || 'باشا'} 🙏 بيانات ودرجات زمايلك مش متاحة ليا أقولها. لكن أقدر أساعدك في نتيجتك إنت وإزاي ترفعها، أو أراجع معاك المنيو 💪`, model: 'preview' };
+    }
+    if (isMgr && /kpi|كي بي|لخص|لخّص|ملخص|الموظفين|الفريق/i.test(q)) {
+      const month = d.month ?? monthKey(localDate());
+      const ks = listDocs('monthlyKPI').map(([, v]) => v as any).filter((k) => k.month === month).sort((a, b) => b.result.total - a.result.total);
+      if (!ks.length) return { answer: 'لسه مفيش KPI محسوب للشهر ده.', model: 'preview' };
+      const lines = ks.map((k) => {
+        const comps = (k.result.components ?? []).filter((x: any) => x.earnedPoints != null);
+        const best = [...comps].sort((a: any, b: any) => b.earnedPoints / b.maxPoints - a.earnedPoints / a.maxPoints)[0];
+        const worst = [...comps].sort((a: any, b: any) => a.earnedPoints / a.maxPoints - b.earnedPoints / b.maxPoints)[0];
+        return `• ${k.employeeName}: ${k.result.total}/100 (${k.result.gradeAr})${best ? `\n  قوي في: ${best.labelAr}` : ''}${worst && worst !== best ? `\n  محتاج يحسّن: ${worst.labelAr}` : ''}`;
+      });
+      const avgT = Math.round((ks.reduce((a, k) => a + k.result.total, 0) / ks.length) * 10) / 10;
+      const weak = ks.filter((k) => k.result.total < 70).map((k) => k.employeeName);
+      return { answer: `ملخص KPI الفريق 📊\n\n${lines.join('\n')}\n\nمتوسط الفريق: ${avgT}/100\nالأعلى: ${ks[0].employeeName}${weak.length ? `\nمحتاجين متابعة: ${weak.join('، ')}` : '\nمفيش حد تحت 70 👏'}\n\n(في النسخة الكاملة Claude بيكتب تحليل أعمق ويرد على أي سؤال.)`, model: 'preview' };
+    }
     const hits = words.length ? searchMenu(words.join(' ')).slice(0, 4) : [];
     const loose = hits.length ? hits : words.flatMap((w) => searchMenu(w)).filter((v, i, a) => a.indexOf(v) === i).slice(0, 4);
     if (loose.length) {

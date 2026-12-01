@@ -22,7 +22,10 @@ for (const [k, v] of emps) {
     const days = monthDays(m).filter((x) => x <= '2026-12-01');
     for (const date of days) {
       const wd = new Date(date + 'T00:00:00Z').getUTCDay();
-      if (wd === 5) continue;
+      if (wd === 5) {
+        d[`attendanceDays/${eid}_${date}`] = { ...computeDay(date, null, []), employeeId: eid, employeeName: v.fullName, supervisorId: v.supervisorId ?? null, month: date.slice(0, 7), excused: false, corrected: false, correctionIds: [] };
+        continue;
+      }
       n++;
       const punches: Punch[] = [];
       const absent = (n * 7 + eid.length) % 23 === 0;

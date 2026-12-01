@@ -25,7 +25,7 @@ export interface KpiConfig {
   };
   /** 'renormalize' = missing components are excluded and the rest scaled to 100; 'zero' = missing counts as 0. */
   missingDataPolicy: 'renormalize' | 'zero';
-  /** 'manual' = the practical 50% is evaluated outside the system and typed in by a manager; 'assessments' = averaged from in-app practical assessments + attendance. */
+  /** 'manual' = the practical score is evaluated outside the system and typed in by a manager; 'assessments' = averaged from in-app practical assessments. Attendance is added in both modes. */
   practicalSource: 'manual' | 'assessments';
   grades: { excellent: number; veryGood: number; good: number };
 }
@@ -194,26 +194,27 @@ export function computeKpi(inputs: KpiInputs, cfg: KpiConfig = DEFAULT_KPI_CONFI
 
   // 6) Practical
   const official = inputs.practical.filter((p) => p.countsTowardKpi);
+  // Attendance (from the fingerprint device) is part of the practical half in both modes.
+  const attShare = cfg.attendance.enabled && inputs.attendance && inputs.attendance.scheduledDays > 0 ? cfg.attendance.shareOfPractical : 0;
+  const evalPoints = cfg.practicalPoints * (1 - attShare);
   if (cfg.practicalSource === 'manual') {
     const m = inputs.manualPractical;
     const pct = m && m.maxPoints > 0 ? (m.score / m.maxPoints) * 100 : null;
-    comps.push(mk('practicalManual', 'practical', 'التقييم العملي (يُسجَّل خارج الموقع)', cfg.practicalPoints, pct,
-      m ? `الدرجة المُدخلة ${r1(m.score)} من ${m.maxPoints}${m.note ? ` — ${m.note}` : ''}` : 'لم يتم إدخال الدرجة العملية لهذا الشهر بعد',
+    comps.push(mk('practicalManual', 'practical', 'التقييم العملي (يُسجَّل خارج الموقع)', evalPoints, pct,
+      m ? `الدرجة المُدخلة ${r1(m.score)} من ${m.maxPoints} = ${r1(pct!)}% × ${r1(evalPoints)}${m.note ? ` — ${m.note}` : ''}` : 'لم يتم إدخال الدرجة العملية لهذا الشهر بعد',
       m ? [m.id] : []));
   } else {
     const practicalPct = avg(official.map((p) => p.percent));
-    const attShare = cfg.attendance.enabled && inputs.attendance && inputs.attendance.scheduledDays > 0 ? cfg.attendance.shareOfPractical : 0;
-    const evalPoints = cfg.practicalPoints * (1 - attShare);
     comps.push(mk('practicalEvaluations', 'practical', 'التقييمات العملية حسب الوظيفة', evalPoints, practicalPct,
       official.length ? `متوسط ${official.length} تقييم رسمي (${official.map((p) => r1(p.percent) + '%').join('، ')}) × ${r1(evalPoints)}` : 'لا توجد تقييمات عملية رسمية هذا الشهر',
       official.map((p) => p.id)));
-    if (attShare > 0 && inputs.attendance) {
-      const a = attendanceScore(inputs.attendance, cfg.attendance);
-      comps.push(mk('attendance', 'practical', 'الحضور والانضباط (من سجلات الحضور)', cfg.practicalPoints * attShare, a.percent,
-        `${a.formulaAr} × ${r1(cfg.practicalPoints * attShare)}`, inputs.attendance.dayIds ?? []));
-    } else if (cfg.attendance.enabled) {
-      notesAr.push('لا توجد سجلات حضور معتمدة لهذا الشهر؛ لم يُحتسب الحضور.');
-    }
+  }
+  if (attShare > 0 && inputs.attendance) {
+    const a = attendanceScore(inputs.attendance, cfg.attendance);
+    comps.push(mk('attendance', 'practical', 'الحضور والانضباط (من جهاز البصمة)', cfg.practicalPoints * attShare, a.percent,
+      `${a.formulaAr} × ${r1(cfg.practicalPoints * attShare)}`, inputs.attendance.dayIds ?? []));
+  } else if (cfg.attendance.enabled) {
+    notesAr.push('لا توجد سجلات حضور لهذا الشهر؛ لم يُحتسب الحضور.');
   }
 
   const practicalByCategory = (Object.keys(PRACTICAL_CATEGORIES) as PracticalCategory[]).map((category) => {
@@ -227,7 +228,10 @@ export function computeKpi(inputs: KpiInputs, cfg: KpiConfig = DEFAULT_KPI_CONFI
   const maxAll = comps.reduce((s, x) => s + x.maxPoints, 0);
   const maxAvailable = comps.filter((x) => x.status === 'ok').reduce((s, x) => s + x.maxPoints, 0);
   let scaleFactor = 1;
-  if (cfg.missingDataPolicy === 'renormalize' && maxAvailable > 0 && maxAvailable < maxAll) {
+  // Attendance alone must never be scaled up to a full score.
+  const onlyAttendance = comps.every((x) => x.status === 'missing' || x.key === 'attendance');
+  if (onlyAttendance && maxAvailable > 0) notesAr.push('لا توجد درجات اختبارات أو تقييم عملي بعد؛ المحسوب هو الحضور فقط.');
+  if (cfg.missingDataPolicy === 'renormalize' && !onlyAttendance && maxAvailable > 0 && maxAvailable < maxAll) {
     scaleFactor = maxAll / maxAvailable;
     notesAr.push(`تم استبعاد مكونات بلا بيانات (${missing.join('، ')}) وإعادة التحجيم بمعامل ${r1(scaleFactor * 100) / 100}.`);
   }

@@ -7,7 +7,6 @@ import { Card, Empty, PageHeader, cx } from '@/components/ui';
 import { KotaAvatar } from '@/components/Kota';
 import { monthLabel } from '@/lib/format';
 import { localDate, monthKey } from '@shared/dates';
-import { MASCOT } from '@shared/nudges';
 
 type Row = { eid: string; name: string; position: string; xp: number; streak: number; badges: number };
 
@@ -25,7 +24,7 @@ export default function Leaderboard() {
       <Card className="mb-4">
         <div className="flex items-center gap-3">
           <KotaAvatar size={48} />
-          <p className="text-sm">{me === 0 ? `إنت الأول يا بطل! ${MASCOT} مبسوط بيك 🏆` : me > 0 ? `إنت رقم ${me + 1}. ${rows[me - 1].name} قدامك بـ ${rows[me - 1].xp - rows[me].xp} نقطة بس… هتسيبه؟ 😏` : `ابدأ تدريب النهارده وادخل الترتيب! ${MASCOT} مستنيك 💪`}</p>
+          <p className="text-sm">{me === 0 ? 'إنت الأول يا بطل! كمّل كده 🏆' : me > 0 ? `إنت رقم ${me + 1}. ${rows[me - 1].name} قدامك بـ ${rows[me - 1].xp - rows[me].xp} نقطة بس… هتسيبه؟ 😏` : 'ابدأ تدريب النهارده وادخل الترتيب 💪'}</p>
         </div>
       </Card>
       {rows.length === 0 ? <Empty title="لسه محدش بدأ الشهر ده" /> : (

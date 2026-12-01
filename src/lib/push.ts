@@ -1,6 +1,6 @@
 import { app, call, IS_DEMO } from './firebase';
 
-/** Enables "كوته" reminders as phone/desktop notifications (Firebase Cloud Messaging). */
+/** Enables daily reminders as phone/desktop notifications (Firebase Cloud Messaging). */
 export async function enablePush(): Promise<void> {
   if (IS_DEMO) throw new Error('التذكيرات على الموبايل بتشتغل في النسخة الكاملة. هنا بتشوفها جوه الموقع بس.');
   const vapidKey = import.meta.env.VITE_FCM_VAPID_KEY;

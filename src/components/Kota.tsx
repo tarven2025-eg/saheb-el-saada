@@ -48,15 +48,15 @@ export function KotaCard({ weekLeft }: { weekLeft: number }) {
     <section className="flex items-start gap-3 rounded-2xl border border-teal/30 bg-teal-soft/40 p-4">
       <KotaAvatar />
       <div className="flex-1 min-w-0">
-        <p className="text-xs font-bold text-teal">{MASCOT} بيقولك:</p>
+        <p className="text-xs font-bold text-teal">{MASCOT} 👋</p>
         <p className="font-bold">{nudge.title}</p>
         <p className="text-sm leading-6">{nudge.body}</p>
         <div className="mt-2 flex flex-wrap gap-2">
           <Link to={nudge.link}><Button size="sm">يلا بينا</Button></Link>
           {(progress.streak ?? 0) > 0 && <span className="rounded-full bg-gold-soft px-3 py-1 text-xs font-bold text-gold">🔥 {progress.streak} يوم ورا بعض</span>}
           {perm !== 'granted' && perm !== 'unsupported' && (
-            <Button size="sm" variant="secondary" loading={busy} onClick={async () => { setBusy(true); try { await enablePush(); setPerm('granted'); toast('ok', `تمام! ${MASCOT} هيفكرك كل يوم 😄`); } catch (e) { toast('error', errorMessage(e)); } setBusy(false); }}>
-              <BellRing className="size-4" />خلّي {MASCOT} يفكرني على الموبايل
+            <Button size="sm" variant="secondary" loading={busy} onClick={async () => { setBusy(true); try { await enablePush(); setPerm('granted'); toast('ok', 'تمام! هنفكرك كل يوم 😄'); } catch (e) { toast('error', errorMessage(e)); } setBusy(false); }}>
+              <BellRing className="size-4" />فكّرني كل يوم على الموبايل
             </Button>
           )}
         </div>

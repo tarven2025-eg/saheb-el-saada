@@ -1,4 +1,4 @@
-/** Engagement: "كوته" daily nudges (web push), monthly leaderboard, monthly manager report e-mail. */
+/** Engagement: daily nudges (web push), monthly leaderboard, monthly manager report e-mail. */
 import { getMessaging } from 'firebase-admin/messaging';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
 import { callable, callerOf, db, FieldValue, HttpsError, audit, notify, str, today, type Caller } from './common';
@@ -39,7 +39,7 @@ export const refreshLeaderboardNow = callable<void, { count: number }>(async (r)
   return { count: (await buildLeaderboard(monthKey(today()))).length };
 });
 
-/** Once a day: a friendly nudge from "كوته" to everyone who hasn't practised yet today. */
+/** Once a day: a friendly nudge to everyone who hasn't practised yet today. */
 export const dailyNudges = onSchedule({ schedule: '0 13 * * *', timeZone: 'Africa/Cairo' }, async () => {
   const day = today();
   const month = monthKey(day);

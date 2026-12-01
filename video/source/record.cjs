@@ -10,10 +10,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const SCENES = {
   s01: {}, s02: {}, s03: {}, s10: {}, s12: {}, s13: {}, s14: {}, s15: {}, s16: {},
-  // the chain builds up silently, then the voice lands the punchline as the banner appears
-  s17: { delay: 6.8, visual: 9.5 },
+  s17: {},
   s04: { as: 'waiter', src: '/', run: async (f, T) => { await at(T, .45); await f.evaluate(() => window.scrollTo({ top: 330, behavior: 'smooth' })); await at(T, .8); await f.evaluate(() => window.scrollTo({ top: 120, behavior: 'smooth' })); } },
-  s05: { as: 'waiter', src: '/daily', extra: 3.5, run: async (f, T) => {
+  s05: { as: 'waiter', src: '/daily', run: async (f, T) => {
     await at(T, .12); await hiClick(f, 'button:has-text("يلا نبدأ")');
     await at(T, .38); await hiClick(f, 'main .grid.gap-2 > button >> nth=0');
     await at(T, .62); await hiClick(f, 'button:has-text("السؤال اللي بعده")');

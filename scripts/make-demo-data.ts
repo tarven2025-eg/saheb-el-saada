@@ -10,8 +10,25 @@ const d: Record<string, any> = JSON.parse(readFileSync(file, 'utf8'));
 for (const k of Object.keys(d)) if (/^(shifts|attendanceDays|attendancePunches|devices|deviceSyncLogs|practicalScores|leaderboard|dailyStats|dailyTotals|dailyDrills|attendanceUploads)\//.test(k)) delete d[k];
 const ts = (s: string) => ({ seconds: Math.floor(Date.parse(s + 'Z') / 1000), nanoseconds: 0 });
 for (const s of DEFAULT_SHIFTS) { const { id, ...rest } = s; d[`shifts/${id}`] = rest; }
+// Extra sample people so every kind of job can be previewed (supervisor, barista, head barista, steward).
+const gmUid = (Object.values(d).find((v: any) => v?.accessRole === 'gm' && v?.uid) as any)?.uid ?? 'demo-gm';
+const EXTRA = [
+  { id: 'demo_sup', code: 'SS-0008', name: 'سوبرفايزر تجريبي – ياسر', email: 'demo.supervisor@example.com', positionId: 'supervisor', department: 'management', family: 'captain', accessRole: 'supervisor', shiftId: 'morning', supervisorId: null },
+  { id: 'demo_hbar', code: 'SS-0009', name: 'هيد باريستا تجريبي – نور', email: 'demo.headbarista@example.com', positionId: 'head_barista', department: 'barista', family: 'bar', accessRole: 'supervisor', shiftId: 'morning', supervisorId: null },
+  { id: 'demo_bar', code: 'SS-0010', name: 'باريستا تجريبي – عمر', email: 'demo.barista@example.com', positionId: 'barista', department: 'barista', family: 'bar', accessRole: 'staff', shiftId: 'night', supervisorId: 'demo_hbar' },
+  { id: 'demo_stw', code: 'SS-0011', name: 'ستيورد تجريبي – سيد', email: 'demo.steward@example.com', positionId: 'steward', department: 'steward', family: 'busboy', accessRole: 'staff', shiftId: 'night', supervisorId: 'demo_sup' },
+];
+for (const e of EXTRA) {
+  d[`employees/${e.id}`] = {
+    employeeCode: e.code, photoURL: null, email: e.email, employmentDate: '2025-09-01', supervisorId: e.supervisorId, shiftId: e.shiftId, weeklyOffDays: [5],
+    deviceUserId: null, branchId: 'saada-main', careerLevel: 'trainee', phone: null, notes: null, fullName: e.name, positionId: e.positionId,
+    department: e.department, family: e.family, accessRole: e.accessRole, isDemo: true, createdBy: gmUid, uid: `uid_${e.id}`, status: 'active',
+  };
+  d[`users/uid_${e.id}`] = { photoURL: null, uid: `uid_${e.id}`, displayName: e.name, email: e.email, role: e.accessRole, employeeId: e.id, status: 'active' };
+  d[`trainingProgress/${e.id}`] = d[`trainingProgress/${e.id}`] ?? { xp: 120, badges: [], cards: {}, lessonsDone: {}, exercisesDone: {} };
+}
 const emps = Object.entries(d).filter(([k, v]) => k.startsWith('employees/') && k.split('/').length === 2 && v.accessRole !== 'gm');
-const night = (v: any) => /كابتن|سارة/.test(v.fullName);
+const night = (v: any) => /كابتن|سارة|عمر|سيد/.test(v.fullName);
 const months = ['2026-11', '2026-12'];
 let n = 0;
 for (const [k, v] of emps) {

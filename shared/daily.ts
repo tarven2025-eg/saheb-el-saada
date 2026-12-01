@@ -20,7 +20,7 @@ export const DAILY_GRACE_MS = 4000;
 export const AMBASSADOR_DAYS = 30;
 export const AMBASSADOR_ACCURACY = 85;
 
-const OTHER_COMPETENCIES = ['service', 'guest_last', 'sales', 'haccp', 'pos', 'operations', 'kitchen', 'bar', 'leadership'];
+const OTHER_COMPETENCIES = ['role', 'service', 'guest_last', 'sales', 'haccp', 'pos', 'operations', 'kitchen', 'bar', 'leadership'];
 
 /** Only questions the server can grade instantly (choices or true/false). */
 export function isAutoGradable(q: Question): boolean {
@@ -29,21 +29,38 @@ export function isAutoGradable(q: Question): boolean {
   return typeof q.correct === 'number' && !!q.choices && q.choices.length >= 2;
 }
 
-const roleOk = (q: Question, fam: RoleFamily) => q.roles.includes('all') || q.roles.includes(fam);
+const roleOk = (q: Question, fam: RoleFamily, positionId?: string) => (q.roles.includes('all') || q.roles.includes(fam)) && (!q.positions?.length || (!!positionId && q.positions.includes(positionId)));
+
+export interface PickOptions {
+  /** The employee's position: questions from his own job description are included. */
+  positionId?: string;
+  /** Questions he answered wrong lately — up to 2 come back so he really learns them. */
+  retry?: string[];
+  /** He is already very good (high accuracy): prefer medium/hard questions. */
+  harder?: boolean;
+}
 
 /**
- * Picks today's questions: mostly menu, plus a couple from the academy topics.
- * Questions seen in the last days are avoided when there are enough others.
+ * Picks today's questions: mostly menu, one from his own job description, one academy topic,
+ * plus up to 2 he got wrong before. Recently seen questions are avoided when possible.
+ * Once his accuracy is high, harder questions come first — the training keeps up with him.
  */
-export function pickDaily(bank: Question[], fam: RoleFamily, recent: Set<string>, rand: () => number, n = DAILY_QUESTIONS): { questions: SessionQuestion[]; key: SessionKeyEntry[] } {
-  const ok = bank.filter((q) => isAutoGradable(q) && roleOk(q, fam));
-  const freshFirst = (arr: Question[]) => [...shuffle(arr.filter((q) => !recent.has(q.id)), rand), ...shuffle(arr.filter((q) => recent.has(q.id)), rand)];
-  const menu = freshFirst(ok.filter((q) => q.competency === 'menu'));
-  const other = freshFirst(ok.filter((q) => OTHER_COMPETENCIES.includes(q.competency)));
-  const wantOther = Math.min(2, other.length);
-  const picked: Question[] = [...menu.slice(0, n - wantOther), ...other.slice(0, wantOther)];
-  // Fill any shortage from whatever is left.
-  for (const q of freshFirst(ok)) { if (picked.length >= n) break; if (!picked.includes(q)) picked.push(q); }
+export function pickDaily(bank: Question[], fam: RoleFamily, recent: Set<string>, rand: () => number, n = DAILY_QUESTIONS, opts: PickOptions = {}): { questions: SessionQuestion[]; key: SessionKeyEntry[] } {
+  const ok = bank.filter((q) => isAutoGradable(q) && roleOk(q, fam, opts.positionId));
+  const level = (q: Question) => (opts.harder ? (q.difficulty >= 2 ? 0 : 1) : 0);
+  const freshFirst = (arr: Question[]) => {
+    const fresh = shuffle(arr.filter((q) => !recent.has(q.id)), rand).sort((x, y) => level(x) - level(y));
+    const seen = shuffle(arr.filter((q) => recent.has(q.id)), rand).sort((x, y) => level(x) - level(y));
+    return [...fresh, ...seen];
+  };
+  const picked: Question[] = [];
+  const add = (q?: Question) => { if (q && picked.length < n && !picked.some((p) => p.id === q.id)) picked.push(q); };
+  const byId = new Map(ok.map((q) => [q.id, q]));
+  shuffle(opts.retry ?? [], rand).slice(0, 2).forEach((id) => add(byId.get(id)));
+  add(freshFirst(ok.filter((q) => q.competency === 'role'))[0]);
+  add(freshFirst(ok.filter((q) => q.competency !== 'menu' && q.competency !== 'role' && OTHER_COMPETENCIES.includes(q.competency)))[0]);
+  for (const q of freshFirst(ok.filter((q) => q.competency === 'menu'))) { if (picked.length >= n) break; add(q); }
+  for (const q of freshFirst(ok)) { if (picked.length >= n) break; add(q); }
   const questions: SessionQuestion[] = [];
   const key: SessionKeyEntry[] = [];
   for (const q of shuffle(picked, rand)) {

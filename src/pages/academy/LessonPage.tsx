@@ -3,7 +3,8 @@ import { CheckCircle2, Lightbulb } from 'lucide-react';
 import { useProgress } from '@/lib/hooks';
 import { usePrefs } from '@/lib/prefs';
 import { Alert, Button, Card, Empty, PageHeader, useToast } from '@/components/ui';
-import { LEARNING_PATHS, type Block } from '@shared/academy';
+import type { Block } from '@shared/academy';
+import { findPath } from '@shared/jobTrack';
 import { XP_RULES } from '@shared/gamification';
 import { localDate } from '@shared/dates';
 import { Exercise } from './Exercises';
@@ -21,7 +22,7 @@ function RenderBlock({ b }: { b: Block }) {
 
 export default function LessonPage() {
   const { pathId, lessonId } = useParams();
-  const path = LEARNING_PATHS.find((p) => p.id === pathId);
+  const path = findPath(pathId);
   const lesson = path?.lessons.find((l) => l.id === lessonId);
   const { progress, update } = useProgress();
   const { play } = usePrefs();

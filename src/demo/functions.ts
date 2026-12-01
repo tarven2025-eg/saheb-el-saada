@@ -8,6 +8,7 @@ import { computeKpi, DEFAULT_KPI_CONFIG } from '@shared/kpi';
 import { summarizeMonth } from '@shared/attendance';
 import { gradeOne, type Answer } from '@shared/exam';
 import { pickDaily, correctText, DAILY_SECONDS } from '@shared/daily';
+import { jobQuestions } from '@shared/jobTrack';
 import { evaluateRow, pickShift, normCode, normName, type SheetRow } from '@shared/dailySheet';
 import { DEFAULT_SHIFTS, type ShiftDef } from '@shared/attendance';
 import { POSITIONS } from '@shared/roles';
@@ -139,7 +140,7 @@ const handlers: Record<string, (d: any) => Promise<unknown>> = {
       else {
         const emp = getDoc(`employees/${c.eid}`) as any;
         const bank = listDocs('questionBank').map(([p, v]) => ({ id: p.split('/')[1], ...(v as any) })).filter((q) => q.status === 'approved');
-        drillKeys.set(id, pickDaily(bank, familyOfPosition(emp?.positionId), new Set(), mulberry32(Date.now() % 2 ** 31)));
+        drillKeys.set(id, pickDaily([...bank, ...jobQuestions()], familyOfPosition(emp?.positionId), new Set(), mulberry32(Date.now() % 2 ** 31), 5, { positionId: emp?.positionId }));
         setDocData(`dailyDrills/${id}`, { employeeId: c.eid, supervisorId: emp?.supervisorId ?? null, date, month: monthKey(date), status: 'in_progress', total: drillKeys.get(id)!.questions.length, served: [], results: [], servedAtMs: null });
       }
       cur = getDoc(`dailyDrills/${id}`);
@@ -242,6 +243,14 @@ const handlers: Record<string, (d: any) => Promise<unknown>> = {
     }
     if (!d.dryRun) for (const e of toAdd) { const pos = POSITIONS.find((x) => x.id === e.positionId)!; setDocData(`employees/${newId()}`, { employeeCode: e.code, fullName: e.name, positionId: e.positionId, department: pos.department, family: pos.family, accessRole: 'staff', status: 'unlinked', supervisorId: null, shiftId: null, careerLevel: 'trainee', branchId: 'saada-main' }); }
     return { added: d.dryRun ? 0 : toAdd.length, skipped, toAdd };
+  },
+  async remindUntrained() {
+    const c = await claims();
+    const day = localDate();
+    const n = listDocs('employees').map(([p, v]) => ({ id: p.split('/')[1], ...(v as any) }))
+      .filter((e) => e.status === 'active' && !['gm', 'manager'].includes(e.accessRole) && (c.role !== 'supervisor' || e.supervisorId === c.eid))
+      .filter((e) => (getDoc(`dailyDrills/${e.id}_${day}`) as any)?.status !== 'done').length;
+    return { reminded: n };
   },
   async refreshLeaderboardNow() { return { count: 6 }; },
   async sendMonthlyReportNow() { return { recipients: 1, employees: 6 }; },

@@ -1,8 +1,10 @@
 import { Link } from 'react-router-dom';
-import { GraduationCap, FileText, CheckCircle2 } from 'lucide-react';
+import { GraduationCap, FileText, CheckCircle2, BadgeCheck } from 'lucide-react';
 import { useProgress, useCollection } from '@/lib/hooks';
 import { Alert, Badge, Card, PageHeader, Progress } from '@/components/ui';
 import { LEARNING_PATHS } from '@shared/academy';
+import { jobTrack } from '@shared/jobTrack';
+import { useAuth } from '@/lib/auth';
 import { BADGES } from '@shared/gamification';
 import { JOB_DESCRIPTIONS } from '@shared/roles';
 
@@ -10,10 +12,27 @@ const COLORS = { teal: 'bg-teal-soft text-teal', gold: 'bg-gold-soft text-gold',
 
 export default function Academy() {
   const { progress } = useProgress();
+  const { employee } = useAuth();
+  const mine = jobTrack(employee?.positionId);
+  const mineDone = mine ? mine.lessons.filter((l) => progress.lessonsDone?.[l.id]).length : 0;
   const approvals = useCollection<{ approved: boolean }>('learningModules', [], 'lm');
   return (
     <div>
-      <PageHeader title="أكاديمية التدريب" subtitle="أربعة مسارات تعليمية + الدليل الوظيفي الكامل لكل وظيفة" icon={<GraduationCap className="size-6" />} />
+      <PageHeader title="أكاديمية التدريب" subtitle="مسار وظيفتك + أربعة مسارات عامة + الدليل الوظيفي الكامل لكل وظيفة" icon={<GraduationCap className="size-6" />} />
+      {mine && (
+        <Link to={`/academy/${mine.id}`} className="mb-4 block rounded-2xl border-2 border-gold bg-surface p-5 hover:border-teal">
+          <div className="flex items-start gap-3">
+            <span className="grid size-12 shrink-0 place-items-center rounded-xl bg-gold-soft text-gold"><BadgeCheck className="size-6" /></span>
+            <div className="flex-1">
+              <p className="text-xs font-bold text-gold">ابدأ من هنا</p>
+              <p className="text-lg font-bold">{mine.titleAr}</p>
+              <p className="text-sm text-muted">{mine.descAr}</p>
+              <div className="mt-3 flex items-center gap-2"><div className="flex-1"><Progress value={(mineDone / mine.lessons.length) * 100} tone="gold" /></div><span className="text-xs num text-muted">{mineDone}/{mine.lessons.length}</span></div>
+              <div className="mt-2"><Badge tone={progress.badges?.includes('role_pro') ? 'gold' : 'neutral'}>{progress.badges?.includes('role_pro') && <CheckCircle2 className="size-3" />}شارة: محترف وظيفتي</Badge></div>
+            </div>
+          </div>
+        </Link>
+      )}
       <div className="grid gap-4 md:grid-cols-2">
         {LEARNING_PATHS.map((p) => {
           const done = p.lessons.filter((l) => progress.lessonsDone?.[l.id]).length;

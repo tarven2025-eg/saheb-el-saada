@@ -27,6 +27,10 @@ export const DEMO_USERS = {
   gm: { email: 'tarven1900@gmail.com', name: 'المدير العام', role: 'gm' },
   captain: { email: 'demo.captain@example.com', name: 'كابتن تجريبي – أحمد', role: 'supervisor' },
   waiter: { email: 'demo.waiter1@example.com', name: 'ويتر تجريبي – محمود', role: 'staff' },
+  supervisor: { email: 'demo.supervisor@example.com', name: 'سوبرفايزر تجريبي – ياسر', role: 'supervisor' },
+  headBarista: { email: 'demo.headbarista@example.com', name: 'هيد باريستا تجريبي – نور', role: 'supervisor' },
+  barista: { email: 'demo.barista@example.com', name: 'باريستا تجريبي – عمر', role: 'staff' },
+  steward: { email: 'demo.steward@example.com', name: 'ستيورد تجريبي – سيد', role: 'staff' },
 } as const;
 export type DemoUserKey = keyof typeof DEMO_USERS;
 export function demoIdentity(key: DemoUserKey) {

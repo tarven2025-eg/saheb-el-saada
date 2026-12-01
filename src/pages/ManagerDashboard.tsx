@@ -1,10 +1,11 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { where } from 'firebase/firestore';
-import { LayoutDashboard, Users, UserCheck, Clock3, UserX, ClipboardList, TrendingUp, LayoutGrid, Rows3 } from 'lucide-react';
+import { LayoutDashboard, Users, UserCheck, Clock3, UserX, ClipboardList, TrendingUp, LayoutGrid, Rows3, Zap, BellRing } from 'lucide-react';
+import { call, errorMessage } from '@/lib/firebase';
 import { useAuth } from '@/lib/auth';
 import { useCollection } from '@/lib/hooks';
-import { Badge, BarList, Button, Card, Input, PageHeader, Select, SidePanel, Stat, Table, Empty, cx } from '@/components/ui';
+import { Badge, BarList, Button, Card, Input, PageHeader, Select, SidePanel, Stat, Table, Empty, Progress, cx, useToast } from '@/components/ui';
 import { fmtNum, monthLabel } from '@/lib/format';
 import { localDate, monthKey, prevMonths } from '@shared/dates';
 import { DEPARTMENTS, POSITIONS, positionById, type DepartmentId } from '@shared/roles';
@@ -26,6 +27,11 @@ export default function ManagerDashboard() {
   const assess = useCollection<{ employeeId: string; status: string }>('practicalAssessments', [...scope, where('month', '==', month)], `a${k}`);
   const days = useCollection<{ employeeId: string; lateMinutes: number; status: string; excused?: boolean; corrected?: boolean }>('attendanceDays', [...scope, where('month', '==', month)], `d${k}`);
   const progress = useCollection<{ cards: Record<string, CardState> }>(can('manager') ? 'trainingProgress' : null, [], `tp${k}`);
+  const todayStr = localDate();
+  const drills = useCollection<{ employeeId: string; status: string; correct?: number }>('dailyDrills', [...scope, where('date', '==', todayStr)], `dr${k}${todayStr}`);
+  const dstats = useCollection<{ employeeId: string; days: number; correct: number; total: number }>('dailyStats', [...scope, where('month', '==', month)], `ds${k}`);
+  const toast = useToast();
+  const [reminding, setReminding] = useState(false);
   const [view, setView] = useState<'table' | 'cards'>('table');
   const [f, setF] = useState({ q: '', dept: 'all', pos: 'all', status: 'active', grade: 'all' });
   const [open, setOpen] = useState<Row | null>(null);
@@ -73,6 +79,19 @@ export default function ManagerDashboard() {
         <Stat label="أداء في تحسن" value={improving.length} icon={<TrendingUp className="size-4" />} />
       </div>
 
+      {(() => {
+        const learners = rows.filter((r) => r.emp.status === 'active' && !['gm', 'manager'].includes(r.emp.accessRole));
+        const done = new Set(drills.data.filter((x) => x.status === 'done').map((x) => x.employeeId));
+        const notYet = learners.filter((r) => !done.has(r.emp.id));
+        return (
+          <Card className="mt-4" title={<span className="flex items-center gap-2"><Zap className="size-4 text-teal" />تدريب النهارده</span>} subtitle="مين دخل اتدرب النهارده ومين لأ — والتذكير بيروح على موبايلاتهم"
+            actions={<Button size="sm" loading={reminding} disabled={!notYet.length} onClick={async () => { setReminding(true); try { const r = await call<{ reminded: number }>('remindUntrained', {}); toast('ok', `اتبعت تذكير لـ ${r.reminded} موظف`); } catch (e) { toast('error', errorMessage(e)); } setReminding(false); }}><BellRing className="size-4" />فكّر اللي متدربوش</Button>}>
+            <div className="flex items-center gap-3"><span className="text-2xl font-extrabold num">{learners.length - notYet.length}<span className="text-base font-normal text-muted">/{learners.length}</span></span><div className="flex-1"><Progress value={learners.length ? ((learners.length - notYet.length) / learners.length) * 100 : 0} label="نسبة اللي اتدربوا النهارده" /></div></div>
+            {notYet.length > 0 ? <p className="mt-2 text-sm text-muted">لسه متدربوش: {notYet.map((r) => r.emp.fullName.split(/\s–\s|–/).pop()?.trim() ?? r.emp.fullName).join('، ')}</p> : learners.length > 0 && <p className="mt-2 text-sm text-ok">الكل اتدرب النهارده 👏</p>}
+            <p className="mt-1 text-xs text-muted">الموقع بيبعت تذكير لوحده الساعة 1 الضهر و9:30 بالليل للي لسه متدربش، والالتزام بالتدريب داخل في الـKPI.</p>
+          </Card>
+        );
+      })()}
       <div className="mt-4 grid gap-4 lg:grid-cols-3">
         <Card title="توزيع تقديرات KPI" subtitle={`${withKpi.length} موظف محسوب`}>
           <BarList rows={grades.map((g) => ({ label: GRADE_LABELS[g], value: withKpi.filter((r) => r.kpi!.result.grade === g).length }))} />
@@ -103,7 +122,7 @@ export default function ManagerDashboard() {
           <Select value={f.grade} onChange={(e) => setF({ ...f, grade: e.target.value })}><option value="all">كل التقديرات</option>{grades.map((g) => <option key={g} value={g}>{GRADE_LABELS[g]}</option>)}<option value="none">غير محسوب</option></Select>
         </div>
         {filtered.length === 0 ? <Empty title="لا توجد نتائج" /> : view === 'table' ? (
-          <Table head={['الموظف', 'الوظيفة', 'KPI', 'التقدير', 'نظري/عملي', 'الاتجاه', 'تقييمات', 'تأخير', '']}>
+          <Table head={['الموظف', 'الوظيفة', 'KPI', 'التقدير', 'نظري/عملي', 'الاتجاه', 'أيام التدريب', 'تقييمات', 'تأخير', '']}>
             {filtered.map((r) => (
               <tr key={r.emp.id} className="hover:bg-surface-2 cursor-pointer" onClick={() => setOpen(r)}>
                 <td className="px-3 py-2 font-semibold">{r.emp.fullName}<span className="block text-xs text-muted num">{r.emp.employeeCode}</span></td>
@@ -112,6 +131,7 @@ export default function ManagerDashboard() {
                 <td className="px-3 py-2">{r.kpi ? <Badge tone={r.kpi.result.total >= 80 ? 'ok' : r.kpi.result.total >= 70 ? 'gold' : 'crimson'}>{r.kpi.result.gradeAr}</Badge> : '—'}</td>
                 <td className="px-3 py-2 num text-xs">{r.kpi ? `${fmtNum(r.kpi.result.theoretical, 1)} / ${fmtNum(r.kpi.result.practical, 1)}` : '—'}</td>
                 <td className={cx('px-3 py-2 num', r.trend.direction === 'up' ? 'text-ok' : r.trend.direction === 'down' ? 'text-crimson' : 'text-muted')}>{r.trend.direction === 'none' ? '—' : `${r.trend.delta > 0 ? '+' : ''}${fmtNum(r.trend.delta, 1)}`}</td>
+                <td className="px-3 py-2 num">{dstats.data.find((x) => x.employeeId === r.emp.id)?.days ?? 0}</td>
                 <td className="px-3 py-2 num">{r.assessments}</td><td className="px-3 py-2 num">{r.late}</td>
                 <td className="px-3 py-2 text-teal text-xs">التفاصيل</td>
               </tr>

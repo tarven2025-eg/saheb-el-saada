@@ -111,18 +111,20 @@ function Notifications() {
   );
 }
 
+const DEMO_BUTTONS: [string, string][] = [['gm', 'المدير العام'], ['supervisor', 'سوبرفايزر'], ['captain', 'كابتن'], ['headBarista', 'هيد باريستا'], ['waiter', 'ويتر'], ['barista', 'باريستا'], ['steward', 'ستيورد']];
+
 function DemoBanner() {
   const nav = useNavigate();
-  const { role } = useAuth();
-  const sw = async (k: 'gm' | 'captain' | 'waiter') => { const m = await import('@/demo/auth'); await m.demoSwitchUser(k); nav('/'); };
-  const btn = (k: 'gm' | 'captain' | 'waiter', label: string, r: string) => (
-    <button onClick={() => sw(k)} className={cx('rounded-full px-3 py-0.5 font-bold', role === r ? 'bg-white text-[#9e2228]' : 'bg-white/20')}>{label}</button>
-  );
+  const { employee, role } = useAuth();
+  const sw = async (k: string) => { const m = await import('@/demo/auth'); await m.demoSwitchUser(k as never); nav('/'); };
+  const [emails, setEmails] = useState<Record<string, string>>({});
+  useEffect(() => { import('@/demo/store').then((m) => setEmails(Object.fromEntries(Object.entries(m.DEMO_USERS).map(([k, v]) => [k, v.email])))); }, []);
+  const active = (k: string) => (k === 'gm' ? role === 'gm' : !!employee?.email && emails[k] === employee.email);
   return (
-    <div className="no-print flex flex-wrap items-center justify-center gap-2 bg-[#9e2228] px-3 py-1.5 text-xs text-white">
+    <div className="no-print flex flex-wrap items-center justify-center gap-1.5 bg-[#9e2228] px-3 py-1.5 text-xs text-white">
       <span className="font-bold">نسخة تجريبية للعرض — بيانات وهمية ومحدش بيتحفظ</span>
       <span className="opacity-80">جرّب كـ:</span>
-      {btn('gm', 'المدير العام', 'gm')}{btn('captain', 'كابتن', 'supervisor')}{btn('waiter', 'ويتر', 'staff')}
+      {DEMO_BUTTONS.map(([k, label]) => <button key={k} onClick={() => sw(k)} className={cx('rounded-full px-3 py-0.5 font-bold', active(k) ? 'bg-white text-[#9e2228]' : 'bg-white/20')}>{label}</button>)}
     </div>
   );
 }

@@ -60,7 +60,7 @@ export const dailyNudges = onSchedule({ schedule: '0 13 * * *', timeZone: 'Afric
     const nudge = pickNudge({
       firstName: String(e.get('fullName') ?? '').split(/\s+/)[0],
       streak: (prog.get('streak') as number) ?? 0,
-      studiedToday: prog.get('lastActiveDay') === day,
+      studiedToday: (await db.collection('dailyDrills').doc(`${e.id}_${day}`).get()).get('status') === 'done',
       dueCards: buildQueue(MAIN_IDS, (prog.get('cards') ?? {}) as never, day, { limit: 999, newLimit: 0 }).length,
       weekLeft: assigns.docs.filter((a) => a.get('status') !== 'completed').length,
       rankAhead: idx > 0 ? lb![idx - 1].name : null,
@@ -105,4 +105,54 @@ export const sendMonthlyReportNow = callable<{ month: string }, { recipients: nu
   const c = callerOf(r, 'manager');
   if (!/^\d{4}-\d{2}$/.test(r.data.month)) throw new HttpsError('invalid-argument', 'الشهر غير صحيح');
   return sendMonthlyReport(c, r.data.month);
+});
+
+/** In-app notification + phone push (if the employee turned it on). */
+async function nudgeOne(e: FirebaseFirestore.DocumentSnapshot, title: string, body: string, link: string) {
+  await notify(e.get('uid'), title, body, link, 'nudge');
+  const user = await db.collection('users').doc(e.get('uid')).get();
+  const tokens = (user.get('fcmTokens') ?? []) as string[];
+  if (!tokens.length) return 0;
+  const res = await getMessaging().sendEachForMulticast({ tokens, notification: { title, body }, webpush: { fcmOptions: { link }, notification: { icon: '/icon-192.png', dir: 'rtl', lang: 'ar' } } });
+  const bad = res.responses.map((x, i) => (!x.success && /registration-token-not-registered|invalid-argument/.test(x.error?.code ?? '') ? tokens[i] : null)).filter(Boolean) as string[];
+  if (bad.length) await user.ref.update({ fcmTokens: FieldValue.arrayRemove(...bad) });
+  return res.successCount;
+}
+
+/** Staff (not management) in the caller's scope who have not finished today's training. */
+async function untrainedToday(scopeSupervisor: string | null) {
+  const day = today();
+  let q: FirebaseFirestore.Query = db.collection('employees').where('status', '==', 'active');
+  if (scopeSupervisor) q = q.where('supervisorId', '==', scopeSupervisor);
+  const emps = (await q.get()).docs.filter((e) => e.get('uid') && !['gm', 'manager'].includes(e.get('accessRole')));
+  if (!emps.length) return { emps: [], day };
+  const drills = await db.getAll(...emps.map((e) => db.collection('dailyDrills').doc(`${e.id}_${day}`)));
+  return { emps: emps.filter((_, i) => drills[i].get('status') !== 'done'), day };
+}
+
+const EVENING = [
+  { title: 'لسه فاضل النهارده ⏰', body: 'دقيقتين بس قبل ما اليوم يخلص… 5 أسئلة وخلاص 💪' },
+  { title: 'السلسلة مستنياك 🔥', body: 'متضيعش يومك… تدريب النهارده دقيقتين بس 😉' },
+];
+
+/** Second (and last) reminder of the day, at night, only for who hasn't trained yet. */
+export const eveningNudge = onSchedule({ schedule: '30 21 * * *', timeZone: 'Africa/Cairo' }, async () => {
+  const { emps, day } = await untrainedToday(null);
+  const pick = EVENING[Number(day.slice(8, 10)) % EVENING.length];
+  let sent = 0;
+  for (const e of emps) sent += await nudgeOne(e, pick.title, pick.body, '/daily');
+  await audit('system', 'engagement.evening_nudge', 'notifications', day, { employees: emps.length, pushed: sent });
+});
+
+/** A supervisor/manager reminds everyone in his scope who hasn't trained today (once every 3 hours). */
+export const remindUntrained = callable<Record<string, never>, { reminded: number }>(async (r) => {
+  const c = callerOf(r, 'supervisor');
+  const lockRef = db.collection('reminderLocks').doc(c.eid);
+  const last = (await lockRef.get()).get('atMs') as number | undefined;
+  if (last && Date.now() - last < 3 * 3600_000) throw new HttpsError('resource-exhausted', 'بعت تذكير من شوية. استنى 3 ساعات بين كل تذكير والتاني.');
+  const { emps, day } = await untrainedToday(c.role === 'supervisor' ? c.eid : null);
+  for (const e of emps) await nudgeOne(e, `${c.name.split(/\s|–/)[0]} بيفكرك 👀`, 'لسه معملتش تدريب النهارده… دقيقتين بس يا بطل 💪', '/daily');
+  await lockRef.set({ atMs: Date.now(), day });
+  await audit(c, 'engagement.remind_untrained', 'notifications', day, { reminded: emps.length });
+  return { reminded: emps.length };
 });

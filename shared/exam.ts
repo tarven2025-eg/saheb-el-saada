@@ -29,6 +29,7 @@ export const COMPETENCIES: Record<string, string> = {
   leadership: 'القيادة والإشراف',
   kitchen: 'معايير المطبخ',
   bar: 'البار والمشروبات',
+  role: 'مهام الوظيفة (الوصف الوظيفي)',
 };
 
 export interface Question {
@@ -49,7 +50,9 @@ export interface Question {
   lastReviewedAt: string | null;
   approvedBy?: string | null;
   menuItemId?: string | null;
-  source?: 'manual' | 'menu_generator' | 'academy_seed' | 'ai_draft';
+  /** Only for these positions (e.g. questions from one job description). */
+  positions?: string[];
+  source?: 'manual' | 'menu_generator' | 'academy_seed' | 'ai_draft' | 'job_description';
   stats?: { attempts: number; correct: number; choiceCounts?: number[] | Record<string, number> };
 }
 

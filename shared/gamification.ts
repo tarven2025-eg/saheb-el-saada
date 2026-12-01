@@ -37,6 +37,7 @@ export const BADGES: BadgeDef[] = [
   { id: 'service_star', titleAr: 'نجم الخدمة', descAr: 'إكمال مسار الخدمة والخطوات الخمس عشرة', icon: 'ConciergeBell' },
   { id: 'guest_whisperer', titleAr: 'صديق الضيوف', descAr: 'إكمال مسار سيكولوجية الضيف و LAST', icon: 'HeartHandshake' },
   { id: 'sales_maker', titleAr: 'صانع المبيعات', descAr: 'إكمال مسار المبيعات وشخصيات الضيوف', icon: 'TrendingUp' },
+  { id: 'role_pro', titleAr: 'محترف وظيفتي', descAr: 'إكمال مسار وظيفتك في الأكاديمية', icon: 'BadgeCheck' },
   { id: 'ambassador_of_happiness', titleAr: 'سفير السعادة', descAr: 'اجتياز الاختبار النهائي الرسمي (يُمنح من الخادم فقط)', icon: 'Award', official: true },
 ];
 

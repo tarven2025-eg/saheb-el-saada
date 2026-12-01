@@ -2,11 +2,11 @@ import { Link, useParams } from 'react-router-dom';
 import { CheckCircle2, Circle, Clock } from 'lucide-react';
 import { useProgress } from '@/lib/hooks';
 import { Button, Card, Empty, PageHeader } from '@/components/ui';
-import { LEARNING_PATHS } from '@shared/academy';
+import { findPath } from '@shared/jobTrack';
 
 export default function PathPage() {
   const { pathId } = useParams();
-  const path = LEARNING_PATHS.find((p) => p.id === pathId);
+  const path = findPath(pathId);
   const { progress } = useProgress();
   if (!path) return <Empty title="المسار غير موجود" />;
   return (

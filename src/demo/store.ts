@@ -1,0 +1,37 @@
+/* In-browser data store for the offline PREVIEW build only (sample data, nothing is saved). */
+type Data = Record<string, unknown>;
+const docs = new Map<string, Data>();
+const listeners = new Set<() => void>();
+let ready: Promise<void> | null = null;
+
+export function loadStore(): Promise<void> {
+  ready ??= fetch(`${import.meta.env.BASE_URL}demo/data.json`).then((r) => r.json()).then((j: Record<string, Data>) => {
+    for (const [k, v] of Object.entries(j)) docs.set(k, v);
+  });
+  return ready;
+}
+export const storeReady = () => loadStore();
+export const getDoc = (path: string) => docs.get(path);
+export function setDocData(path: string, data: Data, merge = false) {
+  docs.set(path, merge ? { ...(docs.get(path) ?? {}), ...data } : data);
+  queueMicrotask(() => listeners.forEach((l) => l()));
+}
+export function listDocs(colPath: string) {
+  const depth = colPath.split('/').length + 1;
+  return [...docs.entries()].filter(([k]) => k.startsWith(colPath + '/') && k.split('/').length === depth);
+}
+export function subscribe(fn: () => void) { listeners.add(fn); return () => { listeners.delete(fn); }; }
+export const newId = () => Math.random().toString(36).slice(2, 12) + Date.now().toString(36);
+
+export const DEMO_USERS = {
+  gm: { email: 'tarven1900@gmail.com', name: 'المدير العام', role: 'gm' },
+  captain: { email: 'demo.captain@example.com', name: 'كابتن تجريبي – أحمد', role: 'supervisor' },
+  waiter: { email: 'demo.waiter1@example.com', name: 'ويتر تجريبي – محمود', role: 'staff' },
+} as const;
+export type DemoUserKey = keyof typeof DEMO_USERS;
+export function demoIdentity(key: DemoUserKey) {
+  const u = DEMO_USERS[key];
+  const emp = [...docs.entries()].find(([k, v]) => k.startsWith('employees/') && k.split('/').length === 2 && (v.email === u.email || (key === 'gm' && v.accessRole === 'gm')));
+  const eid = emp ? emp[0].split('/')[1] : 'gm';
+  return { uid: String(emp?.[1].uid ?? `demo-${key}`), eid, ...u };
+}

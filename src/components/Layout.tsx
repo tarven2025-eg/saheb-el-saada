@@ -8,7 +8,7 @@ import {
 import { useAuth } from '@/lib/auth';
 import { usePrefs } from '@/lib/prefs';
 import { useCollection } from '@/lib/hooks';
-import { call } from '@/lib/firebase';
+import { call, IS_DEMO } from '@/lib/firebase';
 import { fmtDateTime } from '@/lib/format';
 import { ACCESS_ROLES, positionById, type AccessRole } from '@shared/roles';
 import { cx } from './ui';
@@ -100,6 +100,22 @@ function Notifications() {
   );
 }
 
+function DemoBanner() {
+  const nav = useNavigate();
+  const { role } = useAuth();
+  const sw = async (k: 'gm' | 'captain' | 'waiter') => { const m = await import('@/demo/auth'); await m.demoSwitchUser(k); nav('/'); };
+  const btn = (k: 'gm' | 'captain' | 'waiter', label: string, r: string) => (
+    <button onClick={() => sw(k)} className={cx('rounded-full px-3 py-0.5 font-bold', role === r ? 'bg-white text-[#9e2228]' : 'bg-white/20')}>{label}</button>
+  );
+  return (
+    <div className="no-print flex flex-wrap items-center justify-center gap-2 bg-[#9e2228] px-3 py-1.5 text-xs text-white">
+      <span className="font-bold">نسخة تجريبية للعرض — بيانات وهمية ومحدش بيتحفظ</span>
+      <span className="opacity-80">جرّب كـ:</span>
+      {btn('gm', 'المدير العام', 'gm')}{btn('captain', 'كابتن', 'supervisor')}{btn('waiter', 'ويتر', 'staff')}
+    </div>
+  );
+}
+
 export function Layout() {
   const { employee, role, user, signOut, can } = useAuth();
   const { dark, toggleDark, sound, toggleSound } = usePrefs();
@@ -116,6 +132,7 @@ export function Layout() {
 
   return (
     <div className="min-h-dvh">
+      {IS_DEMO && <DemoBanner />}
       <header className="sticky top-0 z-30 border-b border-line bg-surface/95 backdrop-blur no-print">
         <div className="mx-auto flex h-16 max-w-[1500px] items-center gap-2 px-3 sm:px-4">
           <button className="lg:hidden rounded-lg p-2 hover:bg-surface-2" onClick={() => setDrawer(true)} aria-label="القائمة"><MenuIcon className="size-5" /></button>

@@ -19,7 +19,8 @@ const config = {
 };
 
 /** True when the app has enough configuration to talk to Firebase (real project or emulators). */
-export const firebaseConfigured = USE_EMULATORS || Boolean(config.apiKey && config.projectId && config.appId);
+export const IS_DEMO = env.VITE_DEMO === 'true';
+export const firebaseConfigured = IS_DEMO || USE_EMULATORS || Boolean(config.apiKey && config.projectId && config.appId);
 
 let app: FirebaseApp, auth: Auth, db: Firestore, functions: Functions, storage: FirebaseStorage;
 

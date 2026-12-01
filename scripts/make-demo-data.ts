@@ -1,13 +1,13 @@
 // Builds extra PREVIEW sample data (shifts, attendance, practical scores, KPI) into public/demo/data.json.
 import { readFileSync, writeFileSync } from 'node:fs';
-import { DEFAULT_SHIFTS, computeDay, summarizeMonth, type Punch } from '../shared/attendance';
+import { DEFAULT_SHIFTS, summarizeMonth } from '../shared/attendance';
+import { evaluateRow, type SheetStatus } from '../shared/dailySheet';
 import { computeKpi, DEFAULT_KPI_CONFIG } from '../shared/kpi';
 import { monthDays } from '../shared/dates';
-import { addDays } from '../shared/srs';
 
 const file = process.argv[2];
 const d: Record<string, any> = JSON.parse(readFileSync(file, 'utf8'));
-for (const k of Object.keys(d)) if (/^(shifts|attendanceDays|practicalScores|leaderboard|dailyStats|dailyTotals|dailyDrills)\//.test(k)) delete d[k];
+for (const k of Object.keys(d)) if (/^(shifts|attendanceDays|attendancePunches|devices|deviceSyncLogs|practicalScores|leaderboard|dailyStats|dailyTotals|dailyDrills|attendanceUploads)\//.test(k)) delete d[k];
 const ts = (s: string) => ({ seconds: Math.floor(Date.parse(s + 'Z') / 1000), nanoseconds: 0 });
 for (const s of DEFAULT_SHIFTS) { const { id, ...rest } = s; d[`shifts/${id}`] = rest; }
 const emps = Object.entries(d).filter(([k, v]) => k.startsWith('employees/') && k.split('/').length === 2 && v.accessRole !== 'gm');
@@ -19,28 +19,23 @@ for (const [k, v] of emps) {
   const shift = DEFAULT_SHIFTS[night(v) ? 1 : 0];
   d[k].shiftId = shift.id; d[k].weeklyOffDays = [5];
   for (const m of months) {
-    const days = monthDays(m).filter((x) => x <= '2026-12-01');
+    const days = monthDays(m).filter((x) => x <= '2026-11-30');
     for (const date of days) {
+      // Same shape the supervisor's daily Excel sheet produces.
       const wd = new Date(date + 'T00:00:00Z').getUTCDay();
-      if (wd === 5) {
-        d[`attendanceDays/${eid}_${date}`] = { ...computeDay(date, null, []), employeeId: eid, employeeName: v.fullName, supervisorId: v.supervisorId ?? null, month: date.slice(0, 7), excused: false, corrected: false, correctionIds: [] };
-        continue;
-      }
       n++;
-      const punches: Punch[] = [];
-      const absent = (n * 7 + eid.length) % 23 === 0;
-      if (!absent) {
-        const late = (n * 13) % 11 === 0 ? 25 : (n % 4) * 2;
-        const [h] = shift.start.split(':').map(Number);
-        punches.push({ deviceId: 'DEMO', deviceUserId: String(v.deviceUserId), ts: `${date}T${String(h).padStart(2, '0')}:${String(late).padStart(2, '0')}:00`, type: 'in', source: 'csv_import' });
-        if ((n * 3) % 29 !== 0) {
-          const outDate = shift.id === 'night' ? addDays(date, 1) : date;
-          const [eh] = shift.end.split(':').map(Number);
-          punches.push({ deviceId: 'DEMO', deviceUserId: String(v.deviceUserId), ts: `${outDate}T${String(eh).padStart(2, '0')}:${String((n * 7) % 20).padStart(2, '0')}:00`, type: 'out', source: 'csv_import' });
-        }
-      }
-      const day = computeDay(date, shift, punches);
-      d[`attendanceDays/${eid}_${date}`] = { ...day, employeeId: eid, employeeName: v.fullName, supervisorId: v.supervisorId ?? null, month: date.slice(0, 7), excused: false, corrected: false, correctionIds: [] };
+      const roll = (n * 7 + eid.length * 3) % 41;
+      const status: SheetStatus = wd === 5 ? 'off' : roll === 0 ? 'absent' : roll === 1 || roll === 2 ? 'permission' : 'normal';
+      const lateBy = (n * 13) % 11 === 0 ? 25 : (n % 4) * 2;
+      const [h] = shift.start.split(':').map(Number);
+      const time = status === 'absent' || status === 'off' || roll === 1 ? null : `${String(h).padStart(2, '0')}:${String(status === 'permission' ? 40 : lateBy).padStart(2, '0')}`;
+      const day = evaluateRow(date, { time, status }, shift);
+      d[`attendanceDays/${eid}_${date}`] = {
+        date, employeeId: eid, employeeName: v.fullName, supervisorId: v.supervisorId ?? null, month: date.slice(0, 7),
+        shiftId: day.shiftId, scheduledStart: day.scheduledStart, scheduledEnd: null, firstIn: day.firstIn, lastOut: null, punches: [],
+        workedMinutes: 0, lateMinutes: day.lateMinutes, earlyLeaveMinutes: 0, overtimeMinutes: 0, status: day.status, flags: day.flags,
+        excused: day.excused, corrected: false, correctionIds: [], note: status === 'permission' ? 'استأذن من المشرف' : null, source: 'daily_sheet', uploadedByName: 'كابتن تجريبي – أحمد',
+      };
     }
   }
 }

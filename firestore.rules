@@ -91,6 +91,7 @@ service cloud.firestore {
 
     // Attendance
     match /attendanceDays/{id} { allow read: if canReadScoped(resource.data); allow write: if false; }
+    match /attendanceUploads/{id} { allow read: if active() && (isManager() || isSupervisor()); allow write: if false; }
     match /attendancePunches/{id} { allow read: if isManager(); allow write: if false; }
     match /attendanceCorrections/{id} { allow read: if isManager(); allow write: if false; }
     match /devices/{id} { allow read: if isManager(); allow write: if false; }

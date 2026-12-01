@@ -7,7 +7,7 @@ import { useAuth } from '@/lib/auth';
 import { useCollection, useDocData } from '@/lib/hooks';
 import { call, errorMessage, storage } from '@/lib/firebase';
 import { Badge, BarList, Button, Card, Empty, PageHeader, Progress, Spinner, Table, cx, useToast } from '@/components/ui';
-import { fmtDate, fmtDateTime, fmtMinutes, fmtNum, fmtPct, monthLabel } from '@/lib/format';
+import { fmtDate, fmtDateTime, fmtNum, fmtPct, monthLabel } from '@/lib/format';
 import { ACCESS_ROLES, DEPARTMENTS, positionById } from '@shared/roles';
 import { CAREER_LEVELS, careerLabel, readinessIndicators } from '@shared/career';
 import { masteryPercent } from '@shared/srs';
@@ -114,7 +114,6 @@ export default function EmployeeProfile({ self }: { self?: boolean }) {
           <p><b>الفرع:</b> {emp.branchId}</p>
           <p><b>المشرف:</b> {sup.data?.fullName ?? (emp.supervisorId ? '—' : 'لا يوجد')}</p>
           <p><b>الوردية:</b> {shift.data ? `${shift.data.nameAr} (${shift.data.start}–${shift.data.end})` : 'غير محددة'}</p>
-          <p><b>رقم البصمة:</b> <span className="num">{emp.deviceUserId ?? '—'}</span></p>
           <p><b>الحالة:</b> {emp.status}</p>
         </div>
       </Card>
@@ -141,9 +140,8 @@ export default function EmployeeProfile({ self }: { self?: boolean }) {
         </Card>
         <Card title={`الحضور – ${monthLabel(month)}`}>
           <div className="grid grid-cols-3 gap-2 text-center text-sm">
-            {[['أيام مجدولة', att.scheduledDays], ['حضور', att.presentDays], ['غياب بدون إذن', att.unexcusedAbsences], ['أيام تأخير', att.lateArrivals], ['انصراف مبكر', att.earlyDepartures], ['بصمات ناقصة', att.unresolvedMissingPunches]].map(([l, v]) => <div key={l as string} className="rounded-xl bg-surface-2 p-2"><p className="text-xl font-extrabold num">{v}</p><p className="text-xs text-muted">{l}</p></div>)}
+            {[['حضور', att.presentDays], ['أيام تأخير', att.lateArrivals], ['غياب بدون إذن', att.unexcusedAbsences], ['أجازات', att.offDays], ['أجازات مش مأخوذة', att.offUnused]].map(([l, v]) => <div key={l as string} className="rounded-xl bg-surface-2 p-2"><p className="text-xl font-extrabold num">{v}</p><p className="text-xs text-muted">{l}</p></div>)}
           </div>
-          <p className="mt-2 text-xs text-muted">ساعات العمل: {fmtMinutes(att.workedMinutes)} · إضافي: {fmtMinutes(att.overtimeMinutes)}</p>
         </Card>
       </div>
 

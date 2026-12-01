@@ -88,7 +88,7 @@ function Routed() {
           <Route path="employees/:id" element={<Guard min="supervisor"><EmployeeProfile /></Guard>} />
           <Route path="profile" element={<Learner><EmployeeProfile self /></Learner>} />
           <Route path="kpi" element={<Guard min="manager"><Kpi /></Guard>} />
-          <Route path="attendance" element={<Guard min="manager"><Attendance /></Guard>} />
+          <Route path="attendance" element={<Guard min="supervisor"><Attendance /></Guard>} />
           <Route path="reports" element={<Guard min="manager"><Reports /></Guard>} />
           <Route path="settings" element={<Guard min="manager"><Settings /></Guard>} />
           <Route path="ai" element={<Assistant />} />

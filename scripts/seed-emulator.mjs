@@ -69,24 +69,19 @@ const monthly = await gm.call('upsertExamTemplate', { template: { titleAr: 'ال
 await gm.call('upsertExamTemplate', { template: { titleAr: 'تحدي ساعة الذروة الرسمي', kind: 'rush', mode: 'official', roleFamilies: ['all'], pools: [{ competency: 'menu', difficulty: 1, count: 10 }, { competency: 'menu', difficulty: 2, count: 10 }], durationSeconds: 60, passingPercent: 50, maxAttempts: 1, oralFollowUps: 0 } });
 await gm.call('upsertExamTemplate', { template: { titleAr: 'الاختبار النهائي – سفير السعادة', kind: 'final', mode: 'official', roleFamilies: ['all'], supervisedOnly: true, pools: [{ competency: 'menu', count: 8 }, { competency: 'service', count: 4 }, { competency: 'guest_last', count: 4 }, { competency: 'sales', count: 4 }, { competency: 'haccp', count: 5 }], durationSeconds: 1800, passingPercent: 80, maxAttempts: 2, oralFollowUps: 2 } });
 
-// Attendance (manual-import mode) for the current month so far
-const lines = ['AC-No.,Name,Time,State'];
-for (const p of people) {
-  for (let d = 1; d < today; d++) {
-    const wd = new Date(`${date(d)}T00:00:00Z`).getUTCDay();
-    if (wd === 5) continue;
-    if ((d * p.deviceUserId.length + Number(p.deviceUserId)) % 13 === 0) continue; // a few absences
+// Attendance: one daily sheet per day, as a supervisor would upload it
+for (let d = 1; d < today; d++) {
+  const rows = [];
+  const wd = new Date(`${date(d)}T00:00:00Z`).getUTCDay();
+  for (const [i, p] of people.entries()) {
     const night = p.key === 'w2' || p.key === 'cap';
-    const lateMin = (d + Number(p.deviceUserId)) % 7 === 0 ? 25 : (d % 3);
-    const inT = night ? `18:${pad(lateMin)}` : `10:${pad(lateMin)}`;
-    lines.push(`${p.deviceUserId},${p.key},${date(d)} ${inT}:00,C/In`);
-    if ((d + Number(p.deviceUserId)) % 11 === 0) continue; // missing out punch
-    if (night) { const next = new Date(`${date(d)}T00:00:00Z`); next.setUTCDate(next.getUTCDate() + 1); lines.push(`${p.deviceUserId},${p.key},${next.toISOString().slice(0, 10)} 02:0${d % 9}:00,C/Out`); }
-    else lines.push(`${p.deviceUserId},${p.key},${date(d)} 18:${pad((d * 7) % 50)}:00,C/Out`);
+    const lateMin = (d + i) % 7 === 0 ? 25 : (d % 3);
+    const status = wd === 5 ? 'off' : (d * 3 + i) % 13 === 0 ? 'absent' : (d + i) % 17 === 0 ? 'permission' : 'normal';
+    const time = status === 'off' || status === 'absent' ? null : night ? `18:${pad(lateMin)}` : `10:${pad(lateMin)}`;
+    rows.push({ line: i + 2, code: '', name: p.fullName, time, status, note: '' });
   }
+  await gm.call('uploadDailyAttendance', { date: date(d), rows });
 }
-if (lines.length > 1) console.log('Attendance import', await gm.call('importAttendanceCsv', { csvText: lines.join('\n'), fileName: 'demo.csv', deviceId: 'DEMO-CSV' }));
-
 // Captain observations
 const cap = await as('demo.captain@example.com', 'كابتن تجريبي');
 const waiterComps = ['guest_greeting', 'menu_knowledge', 'order_accuracy', 'service_sequence', 'complaint_handling', 'communication', 'teamwork', 'appearance_hygiene'];

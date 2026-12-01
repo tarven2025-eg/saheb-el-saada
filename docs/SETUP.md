@@ -50,7 +50,7 @@ firebase deploy --only firestore:rules,firestore:indexes,storage,functions,hosti
 4. **إدارة الاختبارات:** أنشئ الاختبار الشهري، تحدي الذروة الرسمي، والاختبار النهائي (يوجد قوالب جاهزة).
 5. **الحضور → الورديات:** أضف الورديات الفعلية.
 6. **الموظفون:** أضف الموظفين ودعوتهم (يدخل كل موظف بنفس بريد Google في الدعوة)، وحدد المشرف ورقم البصمة.
-7. **الحضور → الأجهزة:** سجّل جهاز ZKTeco بعد التحقق من الموديل (راجع ZKTECO_INTEGRATION.md).
+7. **الحضور:** استورد الموظفين من Excel (الموظفين ← استيراد من Excel)، وبعدين المشرف يرفع ملف الحضور كل يوم (راجع ATTENDANCE.md).
 8. **App Check (موصى به):** أنشئ مفتاح reCAPTCHA Enterprise، ضعه في `VITE_APPCHECK_SITE_KEY`، فعّل App Check في الكونسول، ثم `ENFORCE_APP_CHECK=true` في `functions/.env` وأعد النشر.
 
 ## 7) المهام المجدولة (Cloud Scheduler)

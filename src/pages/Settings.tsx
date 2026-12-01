@@ -71,8 +71,6 @@ function KpiSettings() {
         <Field label="حصة الحضور من العملي (0–1)"><Input type="number" step="0.05" value={c.attendance.shareOfPractical} onChange={(e) => setA('shareOfPractical', Number(e.target.value))} /></Field>
         <Field label="خصم الغياب بدون إذن (نقاط من 100)"><Input type="number" value={c.attendance.deductPerUnexcusedAbsence} onChange={(e) => setA('deductPerUnexcusedAbsence', Number(e.target.value))} /></Field>
         <Field label="خصم يوم التأخير"><Input type="number" value={c.attendance.deductPerLateArrival} onChange={(e) => setA('deductPerLateArrival', Number(e.target.value))} /></Field>
-        <Field label="خصم الانصراف المبكر"><Input type="number" value={c.attendance.deductPerEarlyDeparture} onChange={(e) => setA('deductPerEarlyDeparture', Number(e.target.value))} /></Field>
-        <Field label="خصم البصمة الناقصة غير المصححة" hint="افتراضيًا 0 لأنها قد تكون خطأ جهاز"><Input type="number" value={c.attendance.deductPerUnresolvedMissingPunch} onChange={(e) => setA('deductPerUnresolvedMissingPunch', Number(e.target.value))} /></Field>
       </div>
       <div className="mt-4 grid gap-3 sm:grid-cols-5">
         <Field label="مصدر الدرجة العملية"><Select value={c.practicalSource} onChange={(e) => setC({ ...c, practicalSource: e.target.value as KpiConfig['practicalSource'] })}><option value="manual">تُدخل يدويًا (التقييم بره الموقع)</option><option value="assessments">من التقييمات العملية داخل الموقع + الحضور</option></Select></Field>
@@ -119,24 +117,13 @@ function Templates() {
 }
 
 function SystemSettings() {
-  const att = useDocData<{ admsEnabled: boolean; allowedIps: string[]; doubleTapMinutes: number }>('systemSettings/attendance');
   const gen = useDocData<{ aiEnabled: boolean; restaurantNameAr: string }>('systemSettings/general');
   const branches = useCollection<{ code: string; nameAr: string; active: boolean }>('branches', [], 'br');
-  const [a, setA] = useState({ admsEnabled: false, allowedIps: '', doubleTapMinutes: 2 });
   const [g, setG] = useState({ aiEnabled: true, restaurantNameAr: 'صاحب السعادة – مسرح ومطعم' });
-  useEffect(() => { if (att.data) setA({ admsEnabled: att.data.admsEnabled, allowedIps: (att.data.allowedIps ?? []).join(', '), doubleTapMinutes: att.data.doubleTapMinutes ?? 2 }); }, [att.data]);
   useEffect(() => { if (gen.data) setG({ aiEnabled: gen.data.aiEnabled !== false, restaurantNameAr: gen.data.restaurantNameAr }); }, [gen.data]);
   const { busy, save } = useSave();
   return (
     <div className="grid gap-4 lg:grid-cols-2">
-      <Card title="تكامل الحضور (ADMS)">
-        <Alert tone="warn">فعّل ADMS فقط بعد التحقق من دعم موديل الجهاز ووضع بوابة آمنة. قيّد عناوين IP المسموحة.</Alert>
-        <div className="mt-3 space-y-3">
-          <Checkbox checked={a.admsEnabled} onChange={(v) => setA({ ...a, admsEnabled: v })} label="تفعيل استقبال ADMS Push" />
-          <Field label="عناوين IP المسموحة (افصل بفاصلة)"><Input dir="ltr" value={a.allowedIps} onChange={(e) => setA({ ...a, allowedIps: e.target.value })} /></Field>
-          <Button loading={busy} onClick={() => save('attendance', { ...a, allowedIps: a.allowedIps.split(',').map((x) => x.trim()).filter(Boolean) })}>حفظ</Button>
-        </div>
-      </Card>
       <Card title="عام">
         <div className="space-y-3">
           <Field label="اسم المنشأة"><Input value={g.restaurantNameAr} onChange={(e) => setG({ ...g, restaurantNameAr: e.target.value })} /></Field>

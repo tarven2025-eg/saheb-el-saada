@@ -124,51 +124,40 @@ describe('backend end-to-end (emulators)', () => {
     expect(plans.docs[0].get('status')).toBe('proposed');
   });
 
-  it('imports attendance (duplicate-safe) and computes late arrivals', async () => {
+  it('takes the daily attendance sheet: preview, save, late/permission rules and scope', async () => {
     const { id: shiftId } = await gm.call<{ id: string }>('upsertShift', { shift: { nameAr: 'صباحي', start: '09:00', end: '17:00', graceMinutes: 10, earlyLeaveGraceMinutes: 5, breakMinutes: 30, overtimeAfterMinutes: 15 } });
     await gm.call('updateEmployee', { id: waiterId, patch: { shiftId } });
-    const d = today;
-    const csv = `AC-No.,Name,Time,State\n7,W,${d} 09:25:00,C/In\n7,W,${d} 17:00:00,C/Out\n99,Unknown,${d} 09:00:00,C/In`;
-    const a = await gm.call<any>('importAttendanceCsv', { csvText: csv, fileName: 'test.csv' });
-    expect(a.inserted).toBe(3);
-    expect(a.unmatched).toBe(1);
-    const b = await gm.call<any>('importAttendanceCsv', { csvText: csv, fileName: 'test.csv' });
-    expect(b.duplicates).toBe(3);
-    const day = await getDoc(doc(waiter.db, 'attendanceDays', `${waiterId}_${d}`));
+    const code = (await getDoc(doc(gm.db, 'employees', waiterId))).get('employeeCode');
+    const rows = [{ line: 2, code, name: '', time: '09:25', status: 'normal', note: '' }, { line: 3, code: 'NOPE-1', name: 'مش موجود', time: '09:00', status: 'normal', note: '' }];
+    const p = await cap.call<any>('uploadDailyAttendance', { date: today, rows, dryRun: true });
+    expect(p.saved).toBe(0);
+    expect(p.rows[0]).toMatchObject({ employeeId: waiterId, lateMinutes: 25, excused: false });
+    expect(p.rows[1].problem).toBeTruthy();
+    expect((await getDoc(doc(waiter.db, 'attendanceDays', `${waiterId}_${today}`))).exists()).toBe(false);
+    const s = await cap.call<any>('uploadDailyAttendance', { date: today, rows, fileName: 'today.xlsx' });
+    expect(s.saved).toBe(1);
+    let day = await getDoc(doc(waiter.db, 'attendanceDays', `${waiterId}_${today}`));
     expect(day.get('lateMinutes')).toBe(25);
-    expect(day.get('status')).toBe('present');
+    expect(day.get('excused')).toBe(false);
+    expect(day.get('source')).toBe('daily_sheet');
+    // Permission told verbally → the supervisor marks it; no deduction.
+    await cap.call('editAttendanceDay', { employeeId: waiterId, date: today, time: '09:25', status: 'permission', note: 'دكتور' });
+    day = await getDoc(doc(waiter.db, 'attendanceDays', `${waiterId}_${today}`));
+    expect(day.get('excused')).toBe(true);
+    expect(await errCode(waiter.call('uploadDailyAttendance', { date: today, rows }))).toContain('permission-denied');
+    expect(await errCode(cap.call('uploadDailyAttendance', { date: '2999-01-01', rows }))).toContain('invalid-argument');
+    expect(await errCode(waiter.call('attendanceTemplate', {}))).toContain('permission-denied');
+    expect((await cap.call<any>('attendanceTemplate', {})).employees.some((e: any) => e.code === code)).toBe(true);
   }, 60000);
 
-  it('accepts ADMS push only from registered, verified, enabled devices', async () => {
-    const base = 'http://127.0.0.1:5001/demo-saheb/europe-west1/zkAdms/iclock/cdata';
-    const body = `7\t${today} 18:00:00\t1\t1\t0\n`;
-    expect((await fetch(`${base}?SN=ZK1&table=ATTLOG`, { method: 'POST', body })).status).toBe(503); // disabled by default
-    await gm.call('updateSettings', { key: 'attendance', value: { admsEnabled: true, allowedIps: [] } });
-    expect((await fetch(`${base}?SN=ZK1&table=ATTLOG`, { method: 'POST', body })).status).toBe(403); // unknown device
-    expect(await errCode(gm.call('upsertDevice', { device: { id: 'ZK1', nameAr: 'جهاز', protocol: 'adms', model: 'TEST', enabled: true, modelVerified: false } }))).toContain('failed-precondition');
-    await gm.call('upsertDevice', { device: { id: 'ZK1', nameAr: 'جهاز', protocol: 'adms', model: 'TEST', enabled: true, modelVerified: true } });
-    const r = await fetch(`${base}?SN=ZK1&table=ATTLOG`, { method: 'POST', headers: { 'content-type': 'text/plain' }, body });
-    expect(r.status).toBe(200);
-    expect(await r.text()).toContain('OK: 1');
-    expect((await fetch(`${base}?SN=ZK1&table=ATTLOG`, { method: 'POST', headers: { 'content-type': 'text/plain' }, body })).status).toBe(200);
-    const punches = await getDocs(query(collection(gm.db, 'attendancePunches'), where('deviceId', '==', 'ZK1')));
-    expect(punches.size).toBe(1); // re-sent log did not duplicate
-  }, 60000);
-
-  it('verifies HMAC signatures on the local connector endpoint', async () => {
-    const { secret } = await gm.call<{ secret: string }>('upsertDevice', { device: { id: 'CONN1', nameAr: 'موصل', protocol: 'connector', model: 'TEST', enabled: true, modelVerified: true } });
-    const url = 'http://127.0.0.1:5001/demo-saheb/europe-west1/zkConnectorIngest';
-    const body = JSON.stringify({ punches: [{ deviceUserId: '7', ts: `${today}T19:00:00`, type: 'in' }] });
-    const ts = String(Date.now());
-    const bad = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', 'x-device-id': 'CONN1', 'x-timestamp': ts, 'x-signature': 'deadbeef' }, body });
-    expect(bad.status).toBe(401);
-    const sig = createHmac('sha256', secret).update(`${ts}.${body}`).digest('hex');
-    const ok = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', 'x-device-id': 'CONN1', 'x-timestamp': ts, 'x-signature': sig }, body });
-    expect(ok.status).toBe(200);
-    expect((await ok.json()).inserted).toBe(1);
-    const stale = String(Date.now() - 10 * 60_000);
-    const sig2 = createHmac('sha256', secret).update(`${stale}.${body}`).digest('hex');
-    expect((await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json', 'x-device-id': 'CONN1', 'x-timestamp': stale, 'x-signature': sig2 }, body })).status).toBe(401);
+  it('imports employees from a sheet without duplicating codes', async () => {
+    const rows = [{ code: 'IMP-1', name: 'موظف مستورد', position: 'الكاشير' }, { code: 'IMP-1', name: 'تكرار' }];
+    const dry = await gm.call<any>('importEmployees', { rows, dryRun: true });
+    expect(dry.toAdd.length).toBe(1);
+    expect(dry.skipped.length).toBe(1);
+    expect(await errCode(cap.call('importEmployees', { rows }))).toContain('permission-denied');
+    expect((await gm.call<any>('importEmployees', { rows })).added).toBe(1);
+    expect((await gm.call<any>('importEmployees', { rows, dryRun: true })).toAdd.length).toBe(0);
   }, 60000);
 
   it('computes a transparent KPI, locks it, blocks edits, and allows audited GM reopen', async () => {

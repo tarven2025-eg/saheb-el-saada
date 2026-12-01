@@ -6,7 +6,7 @@ Browser (React, RTL) ──Auth (Google)──▶ Firebase Auth ──custom cla
         ▼                                          │ setCustomUserClaims
    Cloud Firestore ◀──── Admin SDK writes ──── Cloud Functions (callables + HTTP + schedulers)
                                                    ▲            ▲
-                         ZKTeco ADMS / local connector    Claude API (secret)
+                         Daily attendance sheet (Excel)      Claude API (secret)
 ```
 
 ## مبادئ

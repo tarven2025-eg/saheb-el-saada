@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { where } from 'firebase/firestore';
-import { LayoutDashboard, Users, UserCheck, Clock3, Fingerprint, ClipboardList, TrendingUp, LayoutGrid, Rows3 } from 'lucide-react';
+import { LayoutDashboard, Users, UserCheck, Clock3, UserX, ClipboardList, TrendingUp, LayoutGrid, Rows3 } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
 import { useCollection } from '@/lib/hooks';
 import { Badge, BarList, Button, Card, Input, PageHeader, Select, SidePanel, Stat, Table, Empty, cx } from '@/components/ui';
@@ -68,7 +68,7 @@ export default function ManagerDashboard() {
         <Stat label="عدد الموظفين" value={rows.length} icon={<Users className="size-4" />} />
         <Stat label="النشطون" value={active.length} icon={<UserCheck className="size-4" />} />
         <Stat label="أيام تأخير" value={rows.reduce((s, r) => s + r.late, 0)} icon={<Clock3 className="size-4" />} tone="gold" />
-        <Stat label="بصمات ناقصة" value={rows.reduce((s, r) => s + r.missing, 0)} icon={<Fingerprint className="size-4" />} tone="crimson" hint={`غياب بدون إذن: ${rows.reduce((s, r) => s + r.absent, 0)}`} />
+        <Stat label="غياب بدون إذن" value={rows.reduce((s, r) => s + r.absent, 0)} icon={<UserX className="size-4" />} tone="crimson" />
         <Stat label="تقييمات عملية معلقة" value={pendingEval.length} icon={<ClipboardList className="size-4" />} tone="gold" />
         <Stat label="أداء في تحسن" value={improving.length} icon={<TrendingUp className="size-4" />} />
       </div>

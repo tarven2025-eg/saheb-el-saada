@@ -152,8 +152,8 @@ export function attendanceScore(s: AttendanceSummary, cfg: KpiConfig['attendance
     s.unresolvedMissingPunches * cfg.deductPerUnresolvedMissingPunch;
   const percent = clampPct(100 - d);
   const formulaAr =
-    `100 − (${s.unexcusedAbsences} غياب بدون إذن × ${cfg.deductPerUnexcusedAbsence}) − (${s.lateArrivals} تأخير × ${cfg.deductPerLateArrival})` +
-    ` − (${s.earlyDepartures} انصراف مبكر × ${cfg.deductPerEarlyDeparture}) − (${s.unresolvedMissingPunches} بصمة ناقصة × ${cfg.deductPerUnresolvedMissingPunch}) = ${r1(percent)}%`;
+    `100 − (${s.unexcusedAbsences} غياب بدون إذن × ${cfg.deductPerUnexcusedAbsence}) − (${s.lateArrivals} تأخير بدون إذن × ${cfg.deductPerLateArrival})` +
+    (s.earlyDepartures ? ` − (${s.earlyDepartures} انصراف مبكر × ${cfg.deductPerEarlyDeparture})` : '') + ` = ${r1(percent)}%`;
   return { percent, formulaAr };
 }
 
@@ -236,7 +236,7 @@ export function computeKpi(inputs: KpiInputs, cfg: KpiConfig = DEFAULT_KPI_CONFI
   }
   if (attShare > 0 && inputs.attendance) {
     const a = attendanceScore(inputs.attendance, cfg.attendance);
-    comps.push(mk('attendance', 'practical', 'الحضور والانضباط (من جهاز البصمة)', cfg.practicalPoints * attShare, a.percent,
+    comps.push(mk('attendance', 'practical', 'الحضور والانضباط (من ملف الحضور اليومي)', cfg.practicalPoints * attShare, a.percent,
       `${a.formulaAr} × ${r1(cfg.practicalPoints * attShare)}`, inputs.attendance.dayIds ?? []));
   } else if (cfg.attendance.enabled) {
     notesAr.push('لا توجد سجلات حضور لهذا الشهر؛ لم يُحتسب الحضور.');

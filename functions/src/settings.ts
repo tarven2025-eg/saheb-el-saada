@@ -1,6 +1,6 @@
 /** System settings, menu verification overrides, learning-module approval, AI assistant. */
 import Anthropic from '@anthropic-ai/sdk';
-import { callable, callerOf, db, FieldValue, HttpsError, audit, str, req, isMonth, type Caller } from './common';
+import { callable, callerOf, db, FieldValue, HttpsError, audit, str, req, isMonth, isDate, type Caller } from './common';
 import { DEFAULT_BILLING_POLICY, type BillingPolicy } from '../../shared/billing';
 import { withKpiDefaults, validateKpiConfig, type KpiConfig } from '../../shared/kpi';
 import { summarizeMonth } from '../../shared/attendance';
@@ -134,7 +134,7 @@ export const approveLearningModule = callable<{ pathId: string; approved: boolea
 const ANTHROPIC_SECRET = 'ANTHROPIC_API_KEY';
 const CHAT_MODEL = 'claude-opus-5-5';
 
-async function contextFor(c: Caller, month: string) {
+async function contextFor(c: Caller, month: string, date?: string) {
   const lines: string[] = [];
   lines.push(`# المنيو الرسمي 2026 (المصدر الوحيد لأسماء وأسعار وأوصاف الأصناف؛ الحساسية والمكونات الكاملة غير متوفرة)`);
   for (const i of MENU_ITEMS) lines.push(`- ${i.nameAr} | ${i.nameEn} | ${i.price} ج.م | ${categoryById(i.categoryId)?.nameAr}${i.descAr ? ' | ' + i.descAr : ''}${i.serves ? ' | يكفي فردين' : ''}`);
@@ -145,6 +145,7 @@ async function contextFor(c: Caller, month: string) {
       : [await db.collection('employees').doc(c.eid).get()];
   lines.push(`\n# بيانات الموظفين المصرح بها لهذا المستخدم (${scopeEmployees.length}) — شهر ${month}`);
   const catWeak = new Map<string, number>();
+  const dayLines: string[] = [];
   const offAllowance = withKpiDefaults((await db.collection('systemSettings').doc('kpi').get()).data() as Partial<KpiConfig> | undefined).attendance.monthlyOffDays;
   for (const e of scopeEmployees) {
     if (!e.exists) continue;
@@ -157,6 +158,12 @@ async function contextFor(c: Caller, month: string) {
     const cards = (prog.get('cards') ?? {}) as Record<string, CardState>;
     const weakItems = Object.entries(cards).filter(([, cc]) => isWeak(cc)).map(([id]) => MENU_ITEMS.find((i) => i.id === id)).filter(Boolean);
     weakItems.forEach((i) => catWeak.set(i!.categoryId, (catWeak.get(i!.categoryId) ?? 0) + 1));
+    const dd = date ? att.docs.find((d) => d.get('date') === date) : undefined;
+    if (date) {
+      const late = dd?.get('lateMinutes') ?? 0;
+      const st = !dd ? 'مش في ملف اليوم' : dd.get('status') === 'off' ? 'أجازة' : dd.get('status') === 'absent' ? (dd.get('excused') ? 'غياب بإذن' : 'غياب بدون إذن') : late ? `متأخر ${late} دقيقة${dd.get('excused') ? ' بإذن' : ''}` : 'حاضر';
+      dayLines.push(`- ${e.get('fullName')}: ${st}${dd?.get('firstIn') ? ` (حضر ${String(dd.get('firstIn')).slice(11, 16)})` : ''}${dd?.get('note') ? ` — ${dd.get('note')}` : ''}`);
+    }
     const sm = summarizeMonth(att.docs.map((d) => ({ id: d.id, ...(d.data() as any) })), offAllowance);
     const late = sm.lateArrivals;
     const absent = sm.unexcusedAbsences;
@@ -167,6 +174,7 @@ async function contextFor(c: Caller, month: string) {
     const comps = kpi.exists ? ((kpi.get('result.components') ?? []) as { labelAr: string; earnedPoints: number | null; maxPoints: number }[]).map((x) => `${x.labelAr} ${x.earnedPoints ?? '—'}/${x.maxPoints}`).join('، ') : '';
     lines.push(`- ${e.get('fullName')} | ${e.get('positionId')} | قسم ${e.get('department')} | KPI: ${kpi.exists ? `${kpi.get('result.total')}/100 (${kpi.get('result.gradeAr')}) — نظري ${kpi.get('result.theoretical')} + عملي ${kpi.get('result.practical')}${comps ? ` [${comps}]` : ''}` : 'غير محسوب'} | أيام حضور: ${present} | أيام أجازة: ${off} (غير مأخوذة: ${sm.offUnused}) | ${dailyTxt} | تأخير: ${late} يوم | غياب بدون إذن: ${absent} | أصناف ضعيفة بالمنيو: ${weakItems.slice(0, 5).map((i) => i!.nameAr).join('، ') || 'لا يوجد'} | خطط تطوير مفتوحة: ${plans.docs.filter((p) => ['proposed', 'active'].includes(p.get('status'))).length}`);
   }
+  if (date) lines.push(`\n# حضور يوم ${date} (من ملف المشرف)`, ...dayLines);
   if (catWeak.size) lines.push(`\n# أقسام المنيو الأضعف (عدد الأصناف الضعيفة): ${[...catWeak.entries()].sort((a, b) => b[1] - a[1]).map(([k, v]) => `${MENU_CATEGORIES.find((x) => x.id === k)?.nameAr}: ${v}`).join('، ')}`);
   lines.push(`\n# مسارات الأكاديمية: ${LEARNING_PATHS.map((p) => `${p.titleAr} (${p.lessons.map((l) => l.titleAr).join('، ')})`).join(' | ')}`);
   return lines.join('\n');
@@ -174,7 +182,7 @@ async function contextFor(c: Caller, month: string) {
 
 type ChatTurn = { role: 'user' | 'assistant'; content: string };
 
-export const aiAssistant = callable<{ messages?: ChatTurn[]; prompt?: string; month?: string }, { answer: string; model: string }>(async (r) => {
+export const aiAssistant = callable<{ messages?: ChatTurn[]; prompt?: string; month?: string; date?: string }, { answer: string; model: string }>(async (r) => {
   const c = callerOf(r, 'staff');
   const general = await db.collection('systemSettings').doc('general').get();
   if (general.exists && general.get('aiEnabled') === false) throw new HttpsError('failed-precondition', 'المساعد معطّل من الإعدادات.');
@@ -187,7 +195,7 @@ export const aiAssistant = callable<{ messages?: ChatTurn[]; prompt?: string; mo
   while (turns.length && turns[0].role !== 'user') turns = turns.slice(1);
   if (!turns.length || turns[turns.length - 1].role !== 'user') throw new HttpsError('invalid-argument', 'اكتب سؤالك');
   const month = isMonth(r.data.month) ? r.data.month : monthKey(localDate());
-  const ctx = await contextFor(c, month);
+  const ctx = await contextFor(c, month, isDate(r.data.date) ? r.data.date : undefined);
   const emp = await db.collection('employees').doc(c.eid).get();
   const isManager = atLeast(c.role, 'supervisor'); // supervisors only receive their own team in the context above
   const common = [
@@ -199,6 +207,7 @@ export const aiAssistant = callable<{ messages?: ChatTurn[]; prompt?: string; mo
   const persona = (isManager ? [
     ...common,
     'المستخدم الحالي مدير، وإنت مساعده الشخصي الكامل في كل ما يخص الموظفين والمطعم.',
+    'الحضور بيتسجل من ملف Excel يومي بيرفعه المشرف (وقت الحضور + إذن/أجازة/غياب)، والموقع بيحسب التأخير بعد 10 دقايق سماح من ميعاد الوردية.',
     'تقدر تلخص الـKPI لكل الموظفين أو لموظف معين، تقارن بينهم، تحدد الأقوى والأضعف، تحلل الحضور والأجازات والتأخير، تقترح خطط تدريب، تكتب رسايل أو تنبيهات للموظفين، تجهز تقارير وجداول، وتجاوب على أي سؤال إداري.',
     'لما تلخص KPI اذكر الدرجة والتقدير وأهم نقطة قوة وأهم نقطة محتاجة تحسين لكل موظف، وبعدين ملخص عام للفريق.',
     'توصياتك (زي مكافأة أو إنذار أو ترقية) اكتبها كاقتراح والقرار النهائي للمدير.',

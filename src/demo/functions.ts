@@ -8,6 +8,9 @@ import { computeKpi, DEFAULT_KPI_CONFIG } from '@shared/kpi';
 import { summarizeMonth } from '@shared/attendance';
 import { gradeOne, type Answer } from '@shared/exam';
 import { pickDaily, correctText, DAILY_SECONDS } from '@shared/daily';
+import { evaluateRow, pickShift, normCode, normName, type SheetRow } from '@shared/dailySheet';
+import { DEFAULT_SHIFTS, type ShiftDef } from '@shared/attendance';
+import { POSITIONS } from '@shared/roles';
 import { familyOfPosition } from '@shared/roles';
 import { nextStreak } from '@shared/nudges';
 import { addDays } from '@shared/srs';
@@ -191,6 +194,55 @@ const handlers: Record<string, (d: any) => Promise<unknown>> = {
     setDocData(`systemSettings/${d.key}`, d.value, true);
     return { ok: true };
   },
+  async attendanceTemplate() {
+    return { employees: listDocs('employees').map(([, v]) => v as any).filter((e) => e.accessRole !== 'gm').map((e) => ({ code: e.employeeCode, name: e.fullName })) };
+  },
+  async uploadDailyAttendance(d) {
+    const c = await claims();
+    if (!['gm', 'manager', 'supervisor'].includes(c.role)) throw new Error('غير مصرح');
+    const shifts = (listDocs('shifts').map(([p, v]) => ({ id: p.split('/')[1], ...(v as any) })) as ShiftDef[]);
+    const sh = shifts.length ? shifts : DEFAULT_SHIFTS;
+    const emps = listDocs('employees').map(([p, v]) => ({ id: p.split('/')[1], ...(v as any) })).filter((e) => e.accessRole !== 'gm' && e.status !== 'suspended');
+    const seen = new Set<string>();
+    const rows = (d.rows as SheetRow[]).map((row) => {
+      const emp = emps.find((e) => (row.code && normCode(e.employeeCode) === normCode(row.code))) ?? (row.name ? emps.filter((e) => normName(e.fullName) === normName(row.name)).at(0) : undefined);
+      const base = { line: row.line, code: row.code, name: row.name, time: row.time, status: row.status, note: row.note };
+      if (!emp) return { ...base, employeeId: null, employeeName: null, labelAr: '—', lateMinutes: 0, excused: false, problem: 'مش متسجل في الموقع' };
+      if (seen.has(emp.id)) return { ...base, employeeId: emp.id, employeeName: emp.fullName, labelAr: '—', lateMinutes: 0, excused: false, problem: 'متكرر في الملف (اتحسب أول سطر بس)' };
+      seen.add(emp.id);
+      const day = evaluateRow(d.date, row, pickShift(row.time, sh.find((x) => x.id === emp.shiftId) ?? null, sh));
+      if (!d.dryRun) setDocData(`attendanceDays/${emp.id}_${d.date}`, { date: d.date, month: monthKey(d.date), employeeId: emp.id, employeeName: emp.fullName, supervisorId: emp.supervisorId ?? null, shiftId: day.shiftId, scheduledStart: day.scheduledStart, scheduledEnd: null, firstIn: day.firstIn, lastOut: null, punches: [], workedMinutes: 0, lateMinutes: day.lateMinutes, earlyLeaveMinutes: 0, overtimeMinutes: 0, status: day.status, flags: day.flags, excused: day.excused, note: row.note || null, source: 'daily_sheet', uploadedByName: demoCurrent()?.displayName });
+      return { ...base, employeeId: emp.id, employeeName: emp.fullName, labelAr: day.labelAr, lateMinutes: day.lateMinutes, excused: day.excused, problem: null };
+    });
+    const counts: Record<string, number> = {};
+    for (const r of rows) { const k = r.problem ? 'مشكلة' : r.labelAr; counts[k] = (counts[k] ?? 0) + 1; }
+    const saved = d.dryRun ? 0 : rows.filter((r) => !r.problem).length;
+    if (!d.dryRun) setDocData(`attendanceUploads/${d.date}`, { date: d.date, saved, uploadedByName: demoCurrent()?.displayName, uploadedAt: { seconds: Math.floor(Date.now() / 1000), nanoseconds: 0 } });
+    return { rows, missing: emps.filter((e) => !seen.has(e.id)).map((e) => ({ id: e.id, name: e.fullName, code: e.employeeCode })), saved, counts };
+  },
+  async editAttendanceDay(d) {
+    const emp = getDoc(`employees/${d.employeeId}`) as any;
+    const day = evaluateRow(d.date, { time: d.time, status: d.status }, pickShift(d.time, DEFAULT_SHIFTS.find((x) => x.id === emp?.shiftId) ?? null, DEFAULT_SHIFTS));
+    setDocData(`attendanceDays/${d.employeeId}_${d.date}`, { date: d.date, month: monthKey(d.date), employeeId: d.employeeId, employeeName: emp?.fullName, supervisorId: emp?.supervisorId ?? null, shiftId: day.shiftId, firstIn: day.firstIn, lastOut: null, workedMinutes: 0, lateMinutes: day.lateMinutes, earlyLeaveMinutes: 0, overtimeMinutes: 0, status: day.status, flags: day.flags, excused: day.excused, note: d.note || null, source: 'daily_sheet', uploadedByName: demoCurrent()?.displayName }, true);
+    return { ok: true };
+  },
+  async importEmployees(d) {
+    const c = await claims();
+    if (!['gm', 'manager'].includes(c.role)) throw new Error('غير مصرح');
+    const codes = new Set(listDocs('employees').map(([, v]) => normCode((v as any).employeeCode)));
+    const skipped: { code: string; name: string; reason: string }[] = [];
+    const toAdd: { code: string; name: string; positionId: string }[] = [];
+    for (const r of d.rows as { code: string; name: string; position?: string }[]) {
+      if (!r.code || !r.name) { skipped.push({ code: r.code, name: r.name, reason: 'ناقص كود أو اسم' }); continue; }
+      if (codes.has(normCode(r.code))) { skipped.push({ code: r.code, name: r.name, reason: 'الكود متسجل قبل كده' }); continue; }
+      codes.add(normCode(r.code));
+      const p = normName(r.position ?? '');
+      const pos = p ? POSITIONS.find((x) => normName(x.titleAr) === p || normName(x.titleAr).includes(p)) : undefined;
+      toAdd.push({ code: r.code, name: r.name, positionId: pos?.id ?? 'waiter' });
+    }
+    if (!d.dryRun) for (const e of toAdd) { const pos = POSITIONS.find((x) => x.id === e.positionId)!; setDocData(`employees/${newId()}`, { employeeCode: e.code, fullName: e.name, positionId: e.positionId, department: pos.department, family: pos.family, accessRole: 'staff', status: 'unlinked', supervisorId: null, shiftId: null, careerLevel: 'trainee', branchId: 'saada-main' }); }
+    return { added: d.dryRun ? 0 : toAdd.length, skipped, toAdd };
+  },
   async refreshLeaderboardNow() { return { count: 6 }; },
   async sendMonthlyReportNow() { return { recipients: 1, employees: 6 }; },
   async aiAssistant(d) {
@@ -203,6 +255,22 @@ const handlers: Record<string, (d: any) => Promise<unknown>> = {
     const aboutOthers = /kpi|كي بي|درجات|درجة|حضور|غياب|تقييم|الموظفين|زمايلي|زميلي|مين/i.test(q);
     if (!isMgr && aboutOthers && !/بتاعي|درجتي|نتيجتي|أنا|انا/.test(q)) {
       return { answer: `معلش يا ${first || 'باشا'} 🙏 بيانات ودرجات زمايلك مش متاحة ليا أقولها. لكن أقدر أساعدك في نتيجتك إنت وإزاي ترفعها، أو أراجع معاك المنيو 💪`, model: 'preview' };
+    }
+    if (isMgr && d.date) {
+      const days = listDocs('attendanceDays').map(([, v]) => v as any);
+      const today = days.filter((x) => x.date === d.date);
+      const by = (f: (x: any) => boolean) => today.filter(f).map((x) => `${x.employeeName}${x.firstIn ? ` (${x.firstIn.slice(11, 16)})` : ''}${x.note ? ` — ${x.note}` : ''}`);
+      const lateNo = by((x) => x.status === 'present' && x.lateMinutes > 0 && !x.excused);
+      const lateOk = by((x) => x.status === 'present' && x.lateMinutes > 0 && x.excused);
+      const absNo = by((x) => x.status === 'absent' && !x.excused);
+      const absOk = by((x) => x.status === 'absent' && x.excused);
+      const off = by((x) => x.status === 'off');
+      const month = days.filter((x) => x.month === monthKey(d.date) && x.status === 'present' && x.lateMinutes > 0 && !x.excused);
+      const count = new Map<string, number>();
+      month.forEach((x) => count.set(x.employeeName, (count.get(x.employeeName) ?? 0) + 1));
+      const repeat = [...count.entries()].filter(([, n]) => n >= 3).sort((a, b) => b[1] - a[1]);
+      const sec = (t: string, xs: string[]) => (xs.length ? `${t} (${xs.length}):\n${xs.map((x) => `• ${x}`).join('\n')}` : `${t}: مفيش 👍`);
+      return { answer: [`ملخص حضور يوم ${d.date} 📋`, sec('متأخر من غير إذن', lateNo), sec('متأخر بإذن', lateOk), sec('غياب بدون إذن', absNo), sec('غياب بإذن', absOk), sec('أجازة', off), repeat.length ? `بيتكرر تأخيرهم الشهر ده: ${repeat.map(([n, c]) => `${n} (${c} مرات)`).join('، ')} — يستاهلوا كلمة 👀` : 'مفيش حد بيتكرر تأخيره الشهر ده 👏', '(في النسخة الكاملة Claude بيحلل أعمق وبيرد على أي سؤال.)'].join('\n\n'), model: 'preview' };
     }
     if (isMgr && /kpi|كي بي|لخص|لخّص|ملخص|الموظفين|الفريق/i.test(q)) {
       const month = d.month ?? monthKey(localDate());

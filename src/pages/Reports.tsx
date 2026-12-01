@@ -5,7 +5,7 @@ import { call, errorMessage } from '@/lib/firebase';
 import { useAuth } from '@/lib/auth';
 import { useCollection, useKpiConfig } from '@/lib/hooks';
 import { Button, Card, Field, Input, PageHeader, Select, Table, useToast } from '@/components/ui';
-import { fmtMinutes, monthLabel } from '@/lib/format';
+import { monthLabel } from '@/lib/format';
 import { localDate, monthKey, prevMonths } from '@shared/dates';
 import { toCsv, toTxtReport } from '@shared/csv';
 import { DEPARTMENTS, positionById, type DepartmentId } from '@shared/roles';
@@ -72,8 +72,8 @@ export default function Reports() {
         };
       case 'attendance':
         return {
-          head: ['الكود', 'الموظف', 'أيام مجدولة', 'حضور', 'أجازات', 'أجازات مش مأخوذة (بتتحسب في المرتب)', 'غياب بدون إذن', 'أيام تأخير', 'دقائق التأخير', 'انصراف مبكر', 'بصمات ناقصة', 'ساعات العمل', 'الإضافي'],
-          rows: staff.map((e) => { const s = summarizeMonth(days.data.filter((d) => d.employeeId === e.id), cfg.attendance.monthlyOffDays); return [e.employeeCode, e.fullName, s.scheduledDays, s.presentDays, s.offDays, s.offUnused, s.unexcusedAbsences, s.lateArrivals, s.lateMinutes, s.earlyDepartures, s.unresolvedMissingPunches, fmtMinutes(s.workedMinutes), fmtMinutes(s.overtimeMinutes)]; }),
+          head: ['الكود', 'الموظف', 'حضور', 'أيام تأخير', 'دقائق التأخير', 'أجازات', 'أجازات مش مأخوذة (بتتحسب في المرتب)', 'غياب بإذن', 'غياب بدون إذن'],
+          rows: staff.map((e) => { const ds = days.data.filter((d) => d.employeeId === e.id); const s = summarizeMonth(ds, cfg.attendance.monthlyOffDays); return [e.employeeCode, e.fullName, s.presentDays, s.lateArrivals, s.lateMinutes, s.offDays, s.offUnused, ds.filter((d) => d.status === 'absent' && d.excused).length, s.unexcusedAbsences]; }),
         };
       case 'training':
         return {

@@ -2,7 +2,9 @@ export { syncAccount, requestAccess, reviewAccessRequest, createEmployee, invite
 export { upsertQuestion, setQuestionStatus, generateQuestionDrafts, upsertExamTemplate, startExam, saveExamAnswers, submitExam, expireExamSessions, logIntegrityEvent, reviewExamSession, voidExamSession, recordPaperExam, createExamEvent, manageExamEvent } from './exams';
 export { submitPracticalAssessment, amendPracticalAssessment, assignSurpriseAssessment, cancelSurpriseAssessment, saveDevelopmentMeeting, acknowledgeMeeting, upsertDevelopmentPlan, assignTraining, completeTrainingAssignment, weeklyMicroTraining, runWeeklyTrainingNow, recordPracticeActivity } from './development';
 export { computeMonthlyKpi, lockMonthlyKpi, reopenMonthlyKpi, setPracticalScore, autoComputeKpi } from './kpi';
-export { zkAdms, zkConnectorIngest, importAttendanceCsv, recomputeAttendance, correctAttendance, upsertShift, upsertDevice, dailyAttendanceClose } from './attendance';
+// The fingerprint device integration was removed: attendance now comes from a daily sheet uploaded by a supervisor.
+export { upsertShift } from './attendance';
+export { uploadDailyAttendance, editAttendanceDay, attendanceTemplate, importEmployees } from './attendanceSheet';
 export { updateSettings, setMenuOverride, approveLearningModule, aiAssistant, saveAiDraft, reviewAiDraft } from './settings';
 export { registerPushToken, refreshLeaderboard, refreshLeaderboardNow, dailyNudges, monthlyManagerReport, sendMonthlyReportNow } from './engagement';
 export { getDailyDrill, answerDailyQuestion } from './daily';

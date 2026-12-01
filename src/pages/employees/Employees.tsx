@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { where } from 'firebase/firestore';
-import { Users, UserPlus, Mail, Pencil, Ban, RotateCcw, ArrowLeftRight, Copy, ShieldCheck, ArrowUpCircle, ArrowDownCircle } from 'lucide-react';
+import { Users, UserPlus, Mail, Pencil, Ban, RotateCcw, ArrowLeftRight, Copy, ShieldCheck, ArrowUpCircle, ArrowDownCircle, FileSpreadsheet } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
 import { useCollection } from '@/lib/hooks';
 import { call, errorMessage } from '@/lib/firebase';
@@ -9,6 +9,8 @@ import { Alert, Badge, Button, Card, Field, Input, Modal, PageHeader, Select, Ta
 import { fmtDateTime } from '@/lib/format';
 import { ACCESS_ROLES, DEPARTMENTS, POSITIONS, positionById, type AccessRole } from '@shared/roles';
 import type { EmployeeDoc } from '@shared/types';
+import { parseEmployeeSheet } from '@shared/dailySheet';
+import { readRows } from '@/lib/sheetFile';
 
 type Emp = EmployeeDoc & { id: string; weeklyOffDays?: number[] };
 const STATUS: Record<string, [string, 'ok' | 'gold' | 'neutral' | 'crimson']> = { active: ['نشط', 'ok'], invited: ['مدعو', 'gold'], unlinked: ['بدون حساب', 'neutral'], suspended: ['موقوف', 'crimson'] };
@@ -60,13 +62,52 @@ function EmployeeForm({ init, preset, emps, onClose }: { init?: Emp; preset?: { 
         <Field label="المشرف / الكابتن المسؤول"><Select value={f.supervisorId ?? ''} onChange={(e) => setF({ ...f, supervisorId: e.target.value })}><option value="">—</option>{emps.filter((e) => e.id !== init?.id && ['supervisor', 'manager', 'gm'].includes(e.accessRole)).map((e) => <option key={e.id} value={e.id}>{e.fullName}</option>)}</Select></Field>
         <Field label="تاريخ التعيين"><Input type="date" value={f.employmentDate ?? ''} onChange={(e) => setF({ ...f, employmentDate: e.target.value })} /></Field>
         <Field label="الوردية الثابتة"><Select value={f.shiftId ?? ''} onChange={(e) => setF({ ...f, shiftId: e.target.value })}><option value="">بدون (مطابقة تلقائية)</option>{shifts.data.map((s) => <option key={s.id} value={s.id}>{s.nameAr} ({s.start}–{s.end})</option>)}</Select></Field>
-        <Field label="رقم الموظف على جهاز البصمة (PIN)"><Input dir="ltr" value={f.deviceUserId ?? ''} onChange={(e) => setF({ ...f, deviceUserId: e.target.value })} /></Field>
         <Field label="الهاتف"><Input dir="ltr" value={f.phone ?? ''} onChange={(e) => setF({ ...f, phone: e.target.value })} /></Field>
         <Field label="رابط الصورة الشخصية (https)"><Input dir="ltr" value={f.photoURL ?? ''} onChange={(e) => setF({ ...f, photoURL: e.target.value })} /></Field>
         <div className="sm:col-span-2"><p className="text-sm font-semibold">يوم الأجازة الثابت (اختياري)</p><p className="mb-1 text-xs text-muted">لو سبته فاضي، أول 4 أيام غياب في الشهر بتتحسب أجازة، واللي مياخدهاش بتتحسبله في المرتب.</p><div className="flex flex-wrap gap-2">{DAYS.map((d, i) => <button type="button" key={d} onClick={() => setF({ ...f, weeklyOffDays: f.weeklyOffDays.includes(i) ? f.weeklyOffDays.filter((x) => x !== i) : [...f.weeklyOffDays, i] })} className={`rounded-full border px-3 py-1 text-xs font-semibold ${f.weeklyOffDays.includes(i) ? 'bg-teal text-white border-teal dark:text-[#0f1716]' : 'border-line'}`}>{d}</button>)}</div></div>
         <Field label="ملاحظات" className="sm:col-span-2"><Textarea value={f.notes ?? ''} onChange={(e) => setF({ ...f, notes: e.target.value })} /></Field>
       </div>
       {!init && f.email && <label className="mt-3 flex items-center gap-2 text-sm"><input type="checkbox" checked={f.invite} onChange={(e) => setF({ ...f, invite: e.target.checked })} className="accent-[var(--teal)]" />إنشاء دعوة لهذا البريد (صالحة 14 يومًا)</label>}
+    </Modal>
+  );
+}
+
+/** One-time import of the employees list from Excel (code + name, optional job title). */
+function ImportEmployees({ onClose }: { onClose: () => void }) {
+  const toast = useToast();
+  const [rows, setRows] = useState<{ code: string; name: string; position: string }[] | null>(null);
+  const [res, setRes] = useState<{ toAdd: { code: string; name: string; positionId: string }[]; skipped: { code: string; name: string; reason: string }[] } | null>(null);
+  const [err, setErr] = useState<string[]>([]);
+  const [busy, setBusy] = useState(false);
+  async function pick(f: File) {
+    setBusy(true); setErr([]); setRes(null);
+    try {
+      const p = parseEmployeeSheet(await readRows(f));
+      setErr(p.errors); setRows(p.rows);
+      if (p.rows.length) setRes(await call('importEmployees', { rows: p.rows, dryRun: true }));
+    } catch (e) { setErr([errorMessage(e)]); }
+    setBusy(false);
+  }
+  async function save() {
+    setBusy(true);
+    try { const r = await call<{ added: number }>('importEmployees', { rows }); toast('ok', `اتضاف ${r.added} موظف`); onClose(); } catch (e) { toast('error', errorMessage(e)); }
+    setBusy(false);
+  }
+  return (
+    <Modal open wide onClose={onClose} title="استيراد الموظفين من Excel" footer={<><Button variant="secondary" onClick={onClose}>إلغاء</Button><Button loading={busy} disabled={!res?.toAdd.length} onClick={save}>إضافة {res?.toAdd.length ?? 0} موظف</Button></>}>
+      <div className="space-y-3">
+        <p className="text-sm">الملف لازم يكون فيه عمود <b>الكود</b> وعمود <b>الاسم</b>، وعمود <b>الوظيفة</b> لو موجود. الكود ده هو اللي هيتكتب في ملف الحضور اليومي.</p>
+        <Input type="file" accept=".xlsx,.csv,.xls" onChange={(e) => { const f = e.target.files?.[0]; if (f) pick(f); e.target.value = ''; }} />
+        {err.length > 0 && <Alert tone="warn">{err.map((x) => <p key={x}>{x}</p>)}</Alert>}
+        {res && (
+          <>
+            <p className="text-sm">هيتضاف <b className="num">{res.toAdd.length}</b> موظف{res.skipped.length ? <> · هيتساب <b className="num">{res.skipped.length}</b> (متسجلين قبل كده أو ناقصين)</> : null}. الوظيفة لو مش واضحة بتتحط "ويتر" وتقدر تعدلها بعدين.</p>
+            <Table head={['الكود', 'الاسم', 'الوظيفة']} empty={!res.toAdd.length}>
+              {res.toAdd.slice(0, 200).map((e) => <tr key={e.code}><td className="px-3 py-1.5 num">{e.code}</td><td className="px-3 py-1.5">{e.name}</td><td className="px-3 py-1.5">{positionById(e.positionId)?.titleAr}</td></tr>)}
+            </Table>
+          </>
+        )}
+      </div>
     </Modal>
   );
 }
@@ -133,6 +174,7 @@ export default function Employees() {
   const [q, setQ] = useState('');
   const [status, setStatus] = useState('all');
   const [form, setForm] = useState<{ init?: Emp; preset?: { accessRole: AccessRole; positionId?: string } } | null>(null);
+  const [importing, setImporting] = useState(false);
   const [action, setAction] = useState<null | { kind: 'suspend' | 'activate' | 'transfer' | 'career' | 'invite'; emp: Emp }>(null);
   const [actForm, setActForm] = useState({ reason: '', positionId: '', supervisorId: '', level: 'trainee', email: '' });
   const [approve, setApprove] = useState<null | { uid: string; positionId: string; accessRole: AccessRole; supervisorId: string; linkEmployeeId: string; reason: string }>(null);
@@ -154,7 +196,8 @@ export default function Employees() {
 
   return (
     <div>
-      <PageHeader title="إدارة الموظفين" subtitle="إضافة، دعوة، ربط الحسابات، تعديل، إيقاف، نقل، وسجل التغييرات" icon={<Users className="size-6" />} actions={<><Button onClick={() => setForm({})}><UserPlus className="size-4" />إضافة موظف</Button><Button variant="secondary" onClick={() => setForm({ preset: { accessRole: 'supervisor', positionId: 'supervisor' } })}><ShieldCheck className="size-4" />إضافة مشرف</Button></>} />
+      <PageHeader title="إدارة الموظفين" subtitle="إضافة، دعوة، ربط الحسابات، تعديل، إيقاف، نقل، وسجل التغييرات" icon={<Users className="size-6" />} actions={<><Button onClick={() => setForm({})}><UserPlus className="size-4" />إضافة موظف</Button><Button variant="secondary" onClick={() => setForm({ preset: { accessRole: 'supervisor', positionId: 'supervisor' } })}><ShieldCheck className="size-4" />إضافة مشرف</Button><Button variant="secondary" onClick={() => setImporting(true)}><FileSpreadsheet className="size-4" />استيراد من Excel</Button></>} />
+      {importing && <ImportEmployees onClose={() => setImporting(false)} />}
       <Tabs tabs={[{ id: 'list', label: 'الموظفون', count: emps.data.length }, { id: 'team', label: 'المديرين والمشرفين', count: emps.data.filter((e) => e.accessRole !== 'staff').length }, { id: 'requests', label: 'طلبات الانضمام', count: requests.data.length }, { id: 'invites', label: 'الدعوات المعلقة', count: invites.data.length }]} value={tab} onChange={setTab} />
       {tab === 'team' && <TeamAdmins emps={emps.data} onAdd={(preset) => setForm({ preset })} />}
       {tab === 'list' && (

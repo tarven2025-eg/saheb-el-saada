@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { where } from 'firebase/firestore';
-import { Users, UserPlus, Mail, Pencil, Ban, RotateCcw, ArrowLeftRight, Copy } from 'lucide-react';
+import { Users, UserPlus, Mail, Pencil, Ban, RotateCcw, ArrowLeftRight, Copy, ShieldCheck, ArrowUpCircle, ArrowDownCircle } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
 import { useCollection } from '@/lib/hooks';
 import { call, errorMessage } from '@/lib/firebase';
@@ -22,12 +22,12 @@ function PositionSelect({ value, onChange }: { value: string; onChange: (v: stri
   );
 }
 
-function EmployeeForm({ init, emps, onClose }: { init?: Emp; emps: Emp[]; onClose: () => void }) {
+function EmployeeForm({ init, preset, emps, onClose }: { init?: Emp; preset?: { accessRole: AccessRole; positionId?: string }; emps: Emp[]; onClose: () => void }) {
   const { role } = useAuth();
   const toast = useToast();
   const shifts = useCollection<{ nameAr: string; start: string; end: string }>('shifts', [], 'sh');
   const [f, setF] = useState({
-    fullName: init?.fullName ?? '', email: init?.email ?? '', positionId: init?.positionId ?? 'waiter', accessRole: (init?.accessRole ?? 'staff') as AccessRole,
+    fullName: init?.fullName ?? '', email: init?.email ?? '', positionId: init?.positionId ?? preset?.positionId ?? 'waiter', accessRole: (init?.accessRole ?? preset?.accessRole ?? 'staff') as AccessRole,
     employmentDate: init?.employmentDate ?? '', supervisorId: init?.supervisorId ?? '', shiftId: init?.shiftId ?? '', deviceUserId: init?.deviceUserId ?? '',
     phone: init?.phone ?? '', notes: init?.notes ?? '', employeeCode: init?.employeeCode ?? '', weeklyOffDays: init?.weeklyOffDays ?? [] as number[], invite: true, photoURL: init?.photoURL ?? '',
   });
@@ -50,7 +50,7 @@ function EmployeeForm({ init, emps, onClose }: { init?: Emp; emps: Emp[]; onClos
     setBusy(false);
   }
   return (
-    <Modal open wide onClose={onClose} title={init ? `تعديل: ${init.fullName}` : 'إضافة موظف'} footer={<><Button variant="secondary" onClick={onClose}>إلغاء</Button><Button loading={busy} onClick={save} disabled={!f.fullName}>حفظ</Button></>}>
+    <Modal open wide onClose={onClose} title={init ? `تعديل: ${init.fullName}` : preset?.accessRole === 'supervisor' ? 'إضافة مشرف' : preset?.accessRole === 'manager' ? 'إضافة مدير' : 'إضافة موظف'} footer={<><Button variant="secondary" onClick={onClose}>إلغاء</Button><Button loading={busy} onClick={save} disabled={!f.fullName}>حفظ</Button></>}>
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="الاسم بالكامل"><Input value={f.fullName} onChange={(e) => setF({ ...f, fullName: e.target.value })} /></Field>
         {!init && <Field label="كود الموظف" hint="اتركه فارغًا للتوليد التلقائي"><Input dir="ltr" value={f.employeeCode} onChange={(e) => setF({ ...f, employeeCode: e.target.value })} /></Field>}
@@ -63,7 +63,7 @@ function EmployeeForm({ init, emps, onClose }: { init?: Emp; emps: Emp[]; onClos
         <Field label="رقم الموظف على جهاز البصمة (PIN)"><Input dir="ltr" value={f.deviceUserId ?? ''} onChange={(e) => setF({ ...f, deviceUserId: e.target.value })} /></Field>
         <Field label="الهاتف"><Input dir="ltr" value={f.phone ?? ''} onChange={(e) => setF({ ...f, phone: e.target.value })} /></Field>
         <Field label="رابط الصورة الشخصية (https)"><Input dir="ltr" value={f.photoURL ?? ''} onChange={(e) => setF({ ...f, photoURL: e.target.value })} /></Field>
-        <div className="sm:col-span-2"><p className="mb-1 text-sm font-semibold">أيام الراحة الأسبوعية</p><div className="flex flex-wrap gap-2">{DAYS.map((d, i) => <button type="button" key={d} onClick={() => setF({ ...f, weeklyOffDays: f.weeklyOffDays.includes(i) ? f.weeklyOffDays.filter((x) => x !== i) : [...f.weeklyOffDays, i] })} className={`rounded-full border px-3 py-1 text-xs font-semibold ${f.weeklyOffDays.includes(i) ? 'bg-teal text-white border-teal dark:text-[#0f1716]' : 'border-line'}`}>{d}</button>)}</div></div>
+        <div className="sm:col-span-2"><p className="text-sm font-semibold">يوم الأجازة الثابت (اختياري)</p><p className="mb-1 text-xs text-muted">لو سبته فاضي، أول 4 أيام غياب في الشهر بتتحسب أجازة، واللي مياخدهاش بتتحسبله في المرتب.</p><div className="flex flex-wrap gap-2">{DAYS.map((d, i) => <button type="button" key={d} onClick={() => setF({ ...f, weeklyOffDays: f.weeklyOffDays.includes(i) ? f.weeklyOffDays.filter((x) => x !== i) : [...f.weeklyOffDays, i] })} className={`rounded-full border px-3 py-1 text-xs font-semibold ${f.weeklyOffDays.includes(i) ? 'bg-teal text-white border-teal dark:text-[#0f1716]' : 'border-line'}`}>{d}</button>)}</div></div>
         <Field label="ملاحظات" className="sm:col-span-2"><Textarea value={f.notes ?? ''} onChange={(e) => setF({ ...f, notes: e.target.value })} /></Field>
       </div>
       {!init && f.email && <label className="mt-3 flex items-center gap-2 text-sm"><input type="checkbox" checked={f.invite} onChange={(e) => setF({ ...f, invite: e.target.checked })} className="accent-[var(--teal)]" />إنشاء دعوة لهذا البريد (صالحة 14 يومًا)</label>}
@@ -71,15 +71,68 @@ function EmployeeForm({ init, emps, onClose }: { init?: Emp; emps: Emp[]; onClos
   );
 }
 
+const ROLE_HELP: { role: AccessRole; text: string }[] = [
+  { role: 'manager', text: 'يشوف كل حاجة: الموظفين، الـKPI، الحضور، التقارير، ويدخل الدرجات. (المدير العام بس اللي يضيفه)' },
+  { role: 'supervisor', text: 'يتابع فريقه بس: يقيّم عملي، يشوف أداءهم وحضورهم، ويتعلم ويتدرب زي الموظفين.' },
+];
+
+/** Who helps the GM run the system: add a supervisor, promote an existing employee, or remove the role. */
+function TeamAdmins({ emps, onAdd }: { emps: Emp[]; onAdd: (preset: { accessRole: AccessRole; positionId?: string }) => void }) {
+  const { role, eid } = useAuth();
+  const toast = useToast();
+  const [pick, setPick] = useState('');
+  const [to, setTo] = useState<AccessRole>('supervisor');
+  const [busy, setBusy] = useState(false);
+  const admins = emps.filter((e) => e.accessRole !== 'staff' && e.status !== 'suspended');
+  const staff = emps.filter((e) => e.accessRole === 'staff' && e.status !== 'suspended');
+  const grantable: AccessRole[] = role === 'gm' ? ['supervisor', 'manager'] : ['supervisor'];
+  const setRole = async (id: string, accessRole: AccessRole) => {
+    setBusy(true);
+    try { await call('updateEmployee', { id, patch: { accessRole } }); toast('ok', 'تم تغيير الصلاحية'); setPick(''); } catch (e) { toast('error', errorMessage(e)); }
+    setBusy(false);
+  };
+  return (
+    <div className="space-y-4">
+      <Card title="مين يقدر يساعدك في الإدارة؟">
+        <ul className="space-y-2 text-sm">{ROLE_HELP.map((h) => <li key={h.role}><Badge tone="teal">{ACCESS_ROLES[h.role].ar}</Badge> <span className="text-muted">{h.text}</span></li>)}</ul>
+        <div className="mt-4 flex flex-wrap gap-2">
+          <Button onClick={() => onAdd({ accessRole: 'supervisor', positionId: 'supervisor' })}><ShieldCheck className="size-4" />إضافة مشرف جديد</Button>
+          {role === 'gm' && <Button variant="secondary" onClick={() => onAdd({ accessRole: 'manager', positionId: 'restaurant_manager' })}><ShieldCheck className="size-4" />إضافة مدير جديد</Button>}
+        </div>
+      </Card>
+      <Card title="ترقية موظف موجود" subtitle="لو الشخص متسجل أصلًا كموظف، اختاره وحدد صلاحيته الجديدة">
+        <div className="grid gap-2 sm:grid-cols-[1fr_200px_auto]">
+          <Select value={pick} onChange={(e) => setPick(e.target.value)}><option value="">اختار الموظف…</option>{staff.map((e) => <option key={e.id} value={e.id}>{e.fullName} — {positionById(e.positionId)?.titleAr}</option>)}</Select>
+          <Select value={to} onChange={(e) => setTo(e.target.value as AccessRole)}>{grantable.map((r) => <option key={r} value={r}>{ACCESS_ROLES[r].ar}</option>)}</Select>
+          <Button loading={busy} disabled={!pick} onClick={() => setRole(pick, to)}><ArrowUpCircle className="size-4" />ترقية</Button>
+        </div>
+      </Card>
+      <Card title="فريق الإدارة الحالي">
+        <Table head={['الاسم', 'الوظيفة', 'الصلاحية', 'الحالة', '']} empty={!admins.length}>
+          {admins.map((e) => (
+            <tr key={e.id}>
+              <td className="px-3 py-2 font-semibold">{e.fullName}<span className="block text-xs text-muted" dir="ltr">{e.email}</span></td>
+              <td className="px-3 py-2">{positionById(e.positionId)?.titleAr}</td>
+              <td className="px-3 py-2"><Badge tone={e.accessRole === 'gm' ? 'gold' : 'teal'}>{ACCESS_ROLES[e.accessRole]?.ar}</Badge></td>
+              <td className="px-3 py-2"><Badge tone={STATUS[e.status]?.[1]}>{STATUS[e.status]?.[0]}</Badge></td>
+              <td className="px-3 py-2">{e.accessRole !== 'gm' && e.id !== eid && (role === 'gm' || e.accessRole === 'supervisor') && <Button size="sm" variant="ghost" loading={busy} onClick={() => setRole(e.id, 'staff')}><ArrowDownCircle className="size-4" />شيل الصلاحية</Button>}</td>
+            </tr>
+          ))}
+        </Table>
+      </Card>
+    </div>
+  );
+}
+
 export default function Employees() {
   const toast = useToast();
-  const [tab, setTab] = useState<'list' | 'requests' | 'invites'>('list');
+  const [tab, setTab] = useState<'list' | 'team' | 'requests' | 'invites'>('list');
   const emps = useCollection<Emp>('employees', [], 'all');
   const requests = useCollection<{ fullName: string; email: string; positionId: string; phone?: string; note?: string; status: string; createdAt: unknown }>('accessRequests', [where('status', '==', 'pending')], 'rq');
   const invites = useCollection<{ email: string; employeeId: string; status: string; createdAt: unknown; expiresAtMs: number; createdByName: string }>('invites', [where('status', '==', 'pending')], 'iv');
   const [q, setQ] = useState('');
   const [status, setStatus] = useState('all');
-  const [form, setForm] = useState<{ init?: Emp } | null>(null);
+  const [form, setForm] = useState<{ init?: Emp; preset?: { accessRole: AccessRole; positionId?: string } } | null>(null);
   const [action, setAction] = useState<null | { kind: 'suspend' | 'activate' | 'transfer' | 'career' | 'invite'; emp: Emp }>(null);
   const [actForm, setActForm] = useState({ reason: '', positionId: '', supervisorId: '', level: 'trainee', email: '' });
   const [approve, setApprove] = useState<null | { uid: string; positionId: string; accessRole: AccessRole; supervisorId: string; linkEmployeeId: string; reason: string }>(null);
@@ -101,8 +154,9 @@ export default function Employees() {
 
   return (
     <div>
-      <PageHeader title="إدارة الموظفين" subtitle="إضافة، دعوة، ربط الحسابات، تعديل، إيقاف، نقل، وسجل التغييرات" icon={<Users className="size-6" />} actions={<Button onClick={() => setForm({})}><UserPlus className="size-4" />إضافة موظف</Button>} />
-      <Tabs tabs={[{ id: 'list', label: 'الموظفون', count: emps.data.length }, { id: 'requests', label: 'طلبات الانضمام', count: requests.data.length }, { id: 'invites', label: 'الدعوات المعلقة', count: invites.data.length }]} value={tab} onChange={setTab} />
+      <PageHeader title="إدارة الموظفين" subtitle="إضافة، دعوة، ربط الحسابات، تعديل، إيقاف، نقل، وسجل التغييرات" icon={<Users className="size-6" />} actions={<><Button onClick={() => setForm({})}><UserPlus className="size-4" />إضافة موظف</Button><Button variant="secondary" onClick={() => setForm({ preset: { accessRole: 'supervisor', positionId: 'supervisor' } })}><ShieldCheck className="size-4" />إضافة مشرف</Button></>} />
+      <Tabs tabs={[{ id: 'list', label: 'الموظفون', count: emps.data.length }, { id: 'team', label: 'المديرين والمشرفين', count: emps.data.filter((e) => e.accessRole !== 'staff').length }, { id: 'requests', label: 'طلبات الانضمام', count: requests.data.length }, { id: 'invites', label: 'الدعوات المعلقة', count: invites.data.length }]} value={tab} onChange={setTab} />
+      {tab === 'team' && <TeamAdmins emps={emps.data} onAdd={(preset) => setForm({ preset })} />}
       {tab === 'list' && (
         <Card>
           <div className="mb-3 grid gap-2 sm:grid-cols-[1fr_200px]"><Input placeholder="بحث بالاسم أو الكود أو البريد" value={q} onChange={(e) => setQ(e.target.value)} /><Select value={status} onChange={(e) => setStatus(e.target.value)}><option value="all">كل الحالات</option>{Object.entries(STATUS).map(([k, v]) => <option key={k} value={k}>{v[0]}</option>)}</Select></div>
@@ -159,7 +213,7 @@ export default function Employees() {
         </Card>
       )}
 
-      {form && <EmployeeForm init={form.init} emps={emps.data} onClose={() => setForm(null)} />}
+      {form && <EmployeeForm init={form.init} preset={form.preset} emps={emps.data} onClose={() => setForm(null)} />}
       {action && (
         <Modal open onClose={() => setAction(null)} title={{ suspend: 'إيقاف الحساب', activate: 'إعادة تفعيل', transfer: 'نقل الموظف', career: 'تحديث المستوى الوظيفي (قرار إداري)', invite: 'إرسال دعوة' }[action.kind] + ` — ${action.emp.fullName}`} footer={<Button variant={action.kind === 'suspend' ? 'danger' : 'primary'} onClick={runAction} disabled={action.kind === 'invite' ? !actForm.email : !actForm.reason}>تأكيد</Button>}>
           <div className="space-y-3">

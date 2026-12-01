@@ -4,7 +4,7 @@ import { db, errorMessage } from './firebase';
 import { useAuth } from './auth';
 import { mergeMenu, type MenuOverride, type MergedMenuItem } from '@shared/menuInsights';
 import { DEFAULT_BILLING_POLICY, type BillingPolicy } from '@shared/billing';
-import { DEFAULT_KPI_CONFIG, type KpiConfig } from '@shared/kpi';
+import { withKpiDefaults, type KpiConfig } from '@shared/kpi';
 import type { TrainingProgressDoc } from '@shared/types';
 import { applyXp } from '@shared/gamification';
 import { localDate, monthKey } from '@shared/dates';
@@ -60,7 +60,7 @@ export function useBillingPolicy(): BillingPolicy {
 }
 export function useKpiConfig(): KpiConfig {
   const { data } = useDocData<KpiConfig>('systemSettings/kpi');
-  return { ...DEFAULT_KPI_CONFIG, ...(data ?? {}) } as KpiConfig;
+  return withKpiDefaults(data);
 }
 
 const EMPTY: TrainingProgressDoc = { xp: 0, badges: [], cards: {}, lessonsDone: {}, exercisesDone: {} };

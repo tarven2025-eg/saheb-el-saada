@@ -2,7 +2,8 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { callable, callerOf, db, FieldValue, HttpsError, audit, str, req, isMonth, type Caller } from './common';
 import { DEFAULT_BILLING_POLICY, type BillingPolicy } from '../../shared/billing';
-import { DEFAULT_KPI_CONFIG, validateKpiConfig, type KpiConfig } from '../../shared/kpi';
+import { withKpiDefaults, validateKpiConfig, type KpiConfig } from '../../shared/kpi';
+import { summarizeMonth } from '../../shared/attendance';
 import { MENU_ITEMS, MENU_CATEGORIES, categoryById } from '../../shared/data/menu2026';
 import { LEARNING_PATHS } from '../../shared/academy';
 import { PRACTICAL_TEMPLATES, type Competency, PRACTICAL_CATEGORIES } from '../../shared/practical';
@@ -44,7 +45,9 @@ export const updateSettings = callable<{ key: SettingKey; value: Record<string, 
       value = validateBilling(r.data.value as Partial<BillingPolicy>, c, { ...DEFAULT_BILLING_POLICY, ...(prev as Partial<BillingPolicy>) }) as unknown as Record<string, unknown>;
       break;
     case 'kpi': {
-      const cfg = { ...DEFAULT_KPI_CONFIG, ...(r.data.value as Partial<KpiConfig>) } as KpiConfig;
+      const cfg = withKpiDefaults(r.data.value as Partial<KpiConfig>);
+      if (!['daily', 'exams'].includes(cfg.theoreticalSource)) throw new HttpsError('invalid-argument', 'مصدر الجزء النظري غير صحيح');
+      if (!(cfg.attendance.monthlyOffDays >= 0 && cfg.attendance.monthlyOffDays <= 10)) throw new HttpsError('invalid-argument', 'أيام الأجازة الشهرية يجب أن تكون بين 0 و 10');
       if (!['manual', 'assessments'].includes(cfg.practicalSource)) throw new HttpsError('invalid-argument', 'مصدر الدرجة العملية غير صحيح');
       const errs = validateKpiConfig(cfg);
       if (errs.length) throw new HttpsError('invalid-argument', errs.join('، '));
@@ -142,6 +145,7 @@ async function contextFor(c: Caller, month: string) {
       : [await db.collection('employees').doc(c.eid).get()];
   lines.push(`\n# بيانات الموظفين المصرح بها لهذا المستخدم (${scopeEmployees.length}) — شهر ${month}`);
   const catWeak = new Map<string, number>();
+  const offAllowance = withKpiDefaults((await db.collection('systemSettings').doc('kpi').get()).data() as Partial<KpiConfig> | undefined).attendance.monthlyOffDays;
   for (const e of scopeEmployees) {
     if (!e.exists) continue;
     const [kpi, prog, att, plans] = await Promise.all([
@@ -153,12 +157,15 @@ async function contextFor(c: Caller, month: string) {
     const cards = (prog.get('cards') ?? {}) as Record<string, CardState>;
     const weakItems = Object.entries(cards).filter(([, cc]) => isWeak(cc)).map(([id]) => MENU_ITEMS.find((i) => i.id === id)).filter(Boolean);
     weakItems.forEach((i) => catWeak.set(i!.categoryId, (catWeak.get(i!.categoryId) ?? 0) + 1));
-    const late = att.docs.filter((d) => (d.get('lateMinutes') ?? 0) > 0).length;
-    const absent = att.docs.filter((d) => d.get('status') === 'absent' && !d.get('excused')).length;
-    const present = att.docs.filter((d) => ['present', 'missing_out', 'missing_in', 'unscheduled_work'].includes(d.get('status'))).length;
-    const off = att.docs.filter((d) => d.get('status') === 'off').length;
+    const sm = summarizeMonth(att.docs.map((d) => ({ id: d.id, ...(d.data() as any) })), offAllowance);
+    const late = sm.lateArrivals;
+    const absent = sm.unexcusedAbsences;
+    const present = sm.presentDays;
+    const off = sm.offDays;
+    const daily = await db.collection('dailyStats').doc(`${e.id}_${month}`).get();
+    const dailyTxt = daily.exists ? `تدريب يومي: ${daily.get('days')} يوم بدقة ${Math.round(((daily.get('correct') ?? 0) / Math.max(1, daily.get('total') ?? 0)) * 100)}%` : 'تدريب يومي: لم يتدرب';
     const comps = kpi.exists ? ((kpi.get('result.components') ?? []) as { labelAr: string; earnedPoints: number | null; maxPoints: number }[]).map((x) => `${x.labelAr} ${x.earnedPoints ?? '—'}/${x.maxPoints}`).join('، ') : '';
-    lines.push(`- ${e.get('fullName')} | ${e.get('positionId')} | قسم ${e.get('department')} | KPI: ${kpi.exists ? `${kpi.get('result.total')}/100 (${kpi.get('result.gradeAr')}) — نظري ${kpi.get('result.theoretical')} + عملي ${kpi.get('result.practical')}${comps ? ` [${comps}]` : ''}` : 'غير محسوب'} | أيام حضور: ${present} | أيام أجازة: ${off} | تأخير: ${late} يوم | غياب بدون إذن: ${absent} | أصناف ضعيفة بالمنيو: ${weakItems.slice(0, 5).map((i) => i!.nameAr).join('، ') || 'لا يوجد'} | خطط تطوير مفتوحة: ${plans.docs.filter((p) => ['proposed', 'active'].includes(p.get('status'))).length}`);
+    lines.push(`- ${e.get('fullName')} | ${e.get('positionId')} | قسم ${e.get('department')} | KPI: ${kpi.exists ? `${kpi.get('result.total')}/100 (${kpi.get('result.gradeAr')}) — نظري ${kpi.get('result.theoretical')} + عملي ${kpi.get('result.practical')}${comps ? ` [${comps}]` : ''}` : 'غير محسوب'} | أيام حضور: ${present} | أيام أجازة: ${off} (غير مأخوذة: ${sm.offUnused}) | ${dailyTxt} | تأخير: ${late} يوم | غياب بدون إذن: ${absent} | أصناف ضعيفة بالمنيو: ${weakItems.slice(0, 5).map((i) => i!.nameAr).join('، ') || 'لا يوجد'} | خطط تطوير مفتوحة: ${plans.docs.filter((p) => ['proposed', 'active'].includes(p.get('status'))).length}`);
   }
   if (catWeak.size) lines.push(`\n# أقسام المنيو الأضعف (عدد الأصناف الضعيفة): ${[...catWeak.entries()].sort((a, b) => b[1] - a[1]).map(([k, v]) => `${MENU_CATEGORIES.find((x) => x.id === k)?.nameAr}: ${v}`).join('، ')}`);
   lines.push(`\n# مسارات الأكاديمية: ${LEARNING_PATHS.map((p) => `${p.titleAr} (${p.lessons.map((l) => l.titleAr).join('، ')})`).join(' | ')}`);

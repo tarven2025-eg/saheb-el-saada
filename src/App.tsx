@@ -28,6 +28,7 @@ const QuestionBank = lazy(() => import('./pages/QuestionBank'));
 const Evaluate = lazy(() => import('./pages/Evaluate'));
 const ManagerDashboard = lazy(() => import('./pages/ManagerDashboard'));
 const Employees = lazy(() => import('./pages/employees/Employees'));
+const Daily = lazy(() => import('./pages/Daily'));
 const EmployeeProfile = lazy(() => import('./pages/employees/EmployeeProfile'));
 const Kpi = lazy(() => import('./pages/Kpi'));
 const Attendance = lazy(() => import('./pages/Attendance'));
@@ -74,6 +75,7 @@ function Routed() {
           <Route path="academy/:pathId/:lessonId" element={<Learner><LessonPage /></Learner>} />
           <Route path="development" element={<Learner><MyDevelopment /></Learner>} />
           <Route path="development/manage" element={<Guard min="supervisor"><ManageDevelopment /></Guard>} />
+          <Route path="daily" element={<Learner><Daily /></Learner>} />
           <Route path="exams" element={<Learner><Exams /></Learner>} />
           <Route path="exams/take/:sessionId" element={<Learner><TakeExam /></Learner>} />
           <Route path="exams/review" element={<Guard min="supervisor"><ExamReview /></Guard>} />

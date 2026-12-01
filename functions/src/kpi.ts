@@ -1,18 +1,20 @@
 /** Monthly KPI computation, locking and audited reopening. */
 import { callable, callerOf, db, FieldValue, HttpsError, audit, notify, getSetting, str, req, isMonth, type Caller } from './common';
-import { computeKpi, DEFAULT_KPI_CONFIG, validateKpiConfig, type KpiConfig, type KpiInputs, type OfficialExamResult } from '../../shared/kpi';
+import { computeKpi, withKpiDefaults, validateKpiConfig, type KpiConfig, type KpiInputs, type OfficialExamResult } from '../../shared/kpi';
 import { summarizeMonth } from '../../shared/attendance';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
-import { localDate, monthKey } from '../../shared/dates';
+import { localDate, monthKey, monthDays } from '../../shared/dates';
+import { expectedTrainingDays } from '../../shared/daily';
 import { addDays } from '../../shared/srs';
 
-export async function gatherInputs(employeeId: string, month: string): Promise<KpiInputs> {
-  const [sessions, assessments, days, assignments, manual] = await Promise.all([
+export async function gatherInputs(employeeId: string, month: string, cfg: KpiConfig): Promise<KpiInputs> {
+  const [sessions, assessments, days, assignments, manual, daily] = await Promise.all([
     db.collection('examSessions').where('employeeId', '==', employeeId).where('month', '==', month).get(),
     db.collection('practicalAssessments').where('employeeId', '==', employeeId).where('month', '==', month).get(),
     db.collection('attendanceDays').where('employeeId', '==', employeeId).where('month', '==', month).get(),
     db.collection('trainingAssignments').where('employeeId', '==', employeeId).where('month', '==', month).where('kind', '==', 'exam').get(),
     db.collection('practicalScores').doc(`${employeeId}_${month}`).get(),
+    db.collection('dailyStats').doc(`${employeeId}_${month}`).get(),
   ]);
   const official = sessions.docs.filter((d) => d.get('mode') === 'official' && d.get('status') === 'graded');
   const exams: OfficialExamResult[] = official.map((d) => ({
@@ -33,9 +35,15 @@ export async function gatherInputs(employeeId: string, month: string): Promise<K
     id: d.id, percent: d.get('percent'), byCategory: d.get('byCategory') ?? {}, countsTowardKpi: d.get('countsTowardKpi') !== false, type: d.get('type'),
   }));
   const att = days.docs.map((d) => ({ id: d.id, ...(d.data() as any) }));
-  const attendance = att.length ? summarizeMonth(att) : null;
+  const attendance = att.length ? summarizeMonth(att, cfg.attendance.monthlyOffDays) : null;
+  // Days he was expected to train = days he actually worked (or, without attendance, working days so far).
+  const dim = monthDays(month).length;
+  const t = localDate();
+  const elapsed = month < monthKey(t) ? dim : month === monthKey(t) ? Number(t.slice(8, 10)) : 0;
+  const expectedDays = attendance ? attendance.presentDays : expectedTrainingDays(elapsed, dim, cfg.attendance.monthlyOffDays);
+  const dailyIn = { days: (daily.get('days') as number) ?? 0, correct: (daily.get('correct') as number) ?? 0, total: (daily.get('total') as number) ?? 0, expectedDays, ids: ((daily.get('dayIds') as string[]) ?? []).slice(-40) };
   const manualPractical = manual.exists ? { id: manual.id, score: manual.get('score') as number, maxPoints: manual.get('maxPoints') as number, note: manual.get('note') ?? '' } : null;
-  return { exams: exams.filter((e) => e.kind !== 'academy'), academy, practical, attendance, manualPractical };
+  return { exams: exams.filter((e) => e.kind !== 'academy'), academy, practical, attendance, manualPractical, daily: dailyIn };
 }
 
 async function computeOne(c: Caller, employeeId: string, month: string, cfg: KpiConfig) {
@@ -43,7 +51,7 @@ async function computeOne(c: Caller, employeeId: string, month: string, cfg: Kpi
   const prev = await ref.get();
   if (prev.exists && prev.get('locked')) return { employeeId, skipped: 'locked' as const };
   const emp = await db.collection('employees').doc(employeeId).get();
-  const inputs = await gatherInputs(employeeId, month);
+  const inputs = await gatherInputs(employeeId, month, cfg);
   const result = computeKpi(inputs, cfg);
   await ref.set({
     employeeId, month, result, employeeName: emp.get('fullName'), positionId: emp.get('positionId'), department: emp.get('department'),
@@ -56,7 +64,7 @@ async function computeOne(c: Caller, employeeId: string, month: string, cfg: Kpi
 export const computeMonthlyKpi = callable<{ month: string; employeeId?: string }, { computed: number; skippedLocked: number }>(async (r) => {
   const c = callerOf(r, 'manager');
   if (!isMonth(r.data.month)) throw new HttpsError('invalid-argument', 'الشهر غير صحيح');
-  const cfg = await getSetting<KpiConfig>('kpi', DEFAULT_KPI_CONFIG);
+  const cfg = withKpiDefaults(await getSetting<Partial<KpiConfig>>('kpi', {}));
   const errs = validateKpiConfig(cfg);
   if (errs.length) throw new HttpsError('failed-precondition', `إعدادات KPI غير صالحة: ${errs.join('، ')}`);
   const ids = r.data.employeeId ? [r.data.employeeId] : (await db.collection('employees').where('status', 'in', ['active', 'invited', 'unlinked']).get()).docs.filter((d) => !['gm', 'manager'].includes(d.get('accessRole'))).map((d) => d.id);
@@ -108,7 +116,7 @@ export const setPracticalScore = callable<{ employeeId: string; month: string; s
   if (emp.id === c.eid) throw new HttpsError('permission-denied', 'لا يمكنك إدخال درجتك بنفسك.');
   const kpi = await db.collection('monthlyKPI').doc(`${emp.id}_${r.data.month}`).get();
   if (kpi.exists && kpi.get('locked')) throw new HttpsError('failed-precondition', 'سجل الشهر مقفل.');
-  const cfg = await getSetting<KpiConfig>('kpi', DEFAULT_KPI_CONFIG);
+  const cfg = withKpiDefaults(await getSetting<Partial<KpiConfig>>('kpi', {}));
   const ref = db.collection('practicalScores').doc(`${emp.id}_${r.data.month}`);
   const before = (await ref.get()).data() ?? null;
   if (r.data.score === null || (r.data.score as unknown) === '') {
@@ -127,7 +135,7 @@ export const setPracticalScore = callable<{ employeeId: string; month: string; s
 const SYSTEM: Caller = { uid: 'system', email: '', role: 'gm', eid: 'system', name: 'النظام (تلقائي)' };
 
 async function computeAll(month: string) {
-  const cfg = await getSetting<KpiConfig>('kpi', DEFAULT_KPI_CONFIG);
+  const cfg = withKpiDefaults(await getSetting<Partial<KpiConfig>>('kpi', {}));
   if (validateKpiConfig(cfg).length) return 0;
   const emps = (await db.collection('employees').where('status', 'in', ['active', 'invited', 'unlinked']).get()).docs.filter((d) => !['gm', 'manager'].includes(d.get('accessRole')));
   let n = 0;

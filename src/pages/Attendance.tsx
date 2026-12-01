@@ -1,10 +1,10 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { where, orderBy, limit } from 'firebase/firestore';
-import { Fingerprint, Upload, RefreshCw, Plus, Pencil, Wrench, FileSpreadsheet } from 'lucide-react';
+import { Fingerprint, Upload, RefreshCw, Plus, Pencil, Wrench, FileSpreadsheet, Copy, CheckCircle2, Link2 } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
-import { fetchAll, useCollection } from '@/lib/hooks';
+import { fetchAll, useCollection, useDocData, useKpiConfig } from '@/lib/hooks';
 import { call, errorMessage } from '@/lib/firebase';
-import { Alert, Badge, Button, Card, Checkbox, Field, Input, Modal, PageHeader, Select, Table, Tabs, Textarea, useToast } from '@/components/ui';
+import { Alert, Badge, Button, Card, Checkbox, Field, Input, Modal, PageHeader, Select, Table, Tabs, Textarea, cx, useToast } from '@/components/ui';
 import { fmtDateTime, fmtMinutes, monthLabel } from '@/lib/format';
 import { localDate, monthKey } from '@shared/dates';
 import { addDays } from '@shared/srs';
@@ -15,7 +15,7 @@ import { positionById } from '@shared/roles';
 import type { ShiftDef } from '@shared/attendance';
 
 type Day = AttendanceDayDoc & { id: string; employeeName: string; offDay?: boolean };
-const ST: Record<string, [string, 'ok' | 'gold' | 'crimson' | 'neutral']> = { present: ['حاضر', 'ok'], absent: ['غائب', 'crimson'], missing_in: ['بصمة حضور ناقصة', 'gold'], missing_out: ['بصمة انصراف ناقصة', 'gold'], off: ['راحة', 'neutral'], unscheduled_work: ['عمل بدون وردية', 'gold'] };
+const ST: Record<string, [string, 'ok' | 'gold' | 'crimson' | 'neutral']> = { present: ['حاضر', 'ok'], absent: ['غياب', 'crimson'], missing_in: ['بصمة حضور ناقصة', 'gold'], missing_out: ['بصمة انصراف ناقصة', 'gold'], off: ['أجازة', 'neutral'], unscheduled_work: ['عمل بدون وردية', 'gold'] };
 
 function Correction({ day, onClose }: { day: Day; onClose: () => void }) {
   const toast = useToast();
@@ -45,6 +45,9 @@ function Records() {
   const [fix, setFix] = useState<Day | null>(null);
   const [busy, setBusy] = useState(false);
   const names = useMemo(() => Array.from(new Map(days.data.map((d) => [d.employeeId, d.employeeName])).entries()), [days.data]);
+  const cfg = useKpiConfig();
+  // Absences covered by the monthly day-off allowance are shown as the employee's day off.
+  const asOff = useMemo(() => new Set(names.flatMap(([id]) => summarizeMonth(days.data.filter((d) => d.employeeId === id), cfg.attendance.monthlyOffDays).offFromAbsenceIds)), [names, days.data, cfg.attendance.monthlyOffDays]);
   const list = days.data.filter((d) => (emp === 'all' || d.employeeId === emp) && (!onlyIssues || d.flags.length || d.status === 'absent')).sort((a, b) => b.date.localeCompare(a.date) || a.employeeName.localeCompare(b.employeeName));
   return (
     <Card title={`سجلات ${monthLabel(month)}`} actions={<><Input type="month" value={month} onChange={(e) => setMonth(e.target.value)} className="w-44" /><Button size="sm" variant="secondary" loading={busy} onClick={async () => { setBusy(true); try { const r = await call<{ days: number }>('recomputeAttendance', { month }); toast('ok', `تمت إعادة حساب ${r.days} يوم`); } catch (e) { toast('error', errorMessage(e)); } setBusy(false); }}><RefreshCw className="size-4" />إعادة الحساب</Button></>}>
@@ -55,7 +58,7 @@ function Records() {
             <td className="px-3 py-2 num">{d.date}</td><td className="px-3 py-2 font-semibold">{d.employeeName}</td>
             <td className="px-3 py-2 num">{d.firstIn?.slice(11, 16) ?? '—'}</td><td className="px-3 py-2 num">{d.lastOut ? `${d.lastOut.slice(11, 16)}${d.lastOut.slice(0, 10) !== d.date ? ' (+1)' : ''}` : '—'}</td>
             <td className="px-3 py-2 num">{fmtMinutes(d.workedMinutes)}</td><td className="px-3 py-2 num">{d.lateMinutes ? `${d.lateMinutes} د` : '—'}</td><td className="px-3 py-2 num">{d.earlyLeaveMinutes ? `${d.earlyLeaveMinutes} د` : '—'}</td><td className="px-3 py-2 num">{d.overtimeMinutes ? fmtMinutes(d.overtimeMinutes) : '—'}</td>
-            <td className="px-3 py-2"><Badge tone={ST[d.status]?.[1]}>{ST[d.status]?.[0]}</Badge>{d.excused && <Badge tone="teal" className="ms-1">بعذر</Badge>}{d.corrected && <Badge className="ms-1">مُصحَّح</Badge>}</td>
+            <td className="px-3 py-2">{asOff.has(d.id) ? <Badge tone="neutral">أجازة</Badge> : <Badge tone={ST[d.status]?.[1]}>{ST[d.status]?.[0]}</Badge>}{d.excused && <Badge tone="teal" className="ms-1">بعذر</Badge>}{d.corrected && <Badge className="ms-1">مُصحَّح</Badge>}</td>
             <td className="px-3 py-2 text-xs text-muted">{d.flags.join('، ')}</td>
             <td className="px-3 py-2"><Button size="sm" variant="ghost" onClick={() => setFix(d)}><Wrench className="size-4" /></Button></td>
           </tr>
@@ -115,6 +118,134 @@ function Shifts() {
         </Modal>
       )}
     </Card>
+  );
+}
+
+const PUBLIC_HOST = `${import.meta.env.VITE_FIREBASE_PROJECT_ID ?? 'saheb-el-saada'}.web.app`;
+const ago = (t: unknown) => {
+  const ms = t && typeof t === 'object' && 'seconds' in (t as object) ? (t as { seconds: number }).seconds * 1000 : typeof t === 'number' ? t : null;
+  return ms ? Date.now() - ms : null;
+};
+
+function CopyRow({ label, value }: { label: string; value: string }) {
+  const toast = useToast();
+  return (
+    <div className="flex items-center justify-between gap-2 rounded-xl border border-line px-3 py-2">
+      <span className="text-sm text-muted">{label}</span>
+      <button className="flex items-center gap-1 font-bold num" dir="ltr" onClick={() => { navigator.clipboard?.writeText(value); toast('ok', 'اتنسخ'); }}>{value}<Copy className="size-3.5 text-muted" /></button>
+    </div>
+  );
+}
+
+function Step({ n, title, done, children }: { n: number; title: string; done?: boolean; children: ReactNode }) {
+  return (
+    <Card>
+      <div className="mb-3 flex items-center gap-3">
+        <span className={cx('grid size-9 shrink-0 place-items-center rounded-full font-bold', done ? 'bg-teal text-white dark:text-[#0f1716]' : 'bg-surface-2')}>{done ? <CheckCircle2 className="size-5" /> : n}</span>
+        <h3 className="text-lg font-bold">{title}</h3>
+      </div>
+      {children}
+    </Card>
+  );
+}
+
+/** Step-by-step: register the device, type the server address into it, match employees to their device numbers, check it works. */
+function LinkDevice() {
+  const { role } = useAuth();
+  const toast = useToast();
+  const devices = useCollection<{ nameAr: string; protocol: string; enabled: boolean; lastSeenAt?: unknown; lastIp?: string }>('devices', [], 'lk-dv');
+  const emps = useCollection<EmployeeDoc>('employees', [], 'lk-e');
+  const att = useDocData<{ admsEnabled: boolean; allowedIps: string[]; doubleTapMinutes: number }>('systemSettings/attendance');
+  const [sn, setSn] = useState('');
+  const [found, setFound] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [pins, setPins] = useState<Record<string, string>>({});
+  const dev = devices.data.find((d) => d.protocol === 'adms');
+  const since = dev ? ago(dev.lastSeenAt) : null;
+  const online = since != null && since < 10 * 60_000;
+  const staff = emps.data.filter((e) => e.status !== 'suspended');
+  const linked = staff.filter((e) => e.deviceUserId).length;
+
+  async function register() {
+    setBusy(true);
+    try {
+      await call('upsertDevice', { device: { id: sn.trim(), nameAr: 'جهاز البصمة', protocol: 'adms', model: 'ZKTeco', firmware: '', location: 'المطعم', enabled: true, modelVerified: true } });
+      await call('updateSettings', { key: 'attendance', value: { admsEnabled: true, allowedIps: att.data?.allowedIps ?? [], doubleTapMinutes: att.data?.doubleTapMinutes ?? 2 } });
+      toast('ok', 'تمام! الجهاز اتسجل');
+    } catch (e) { toast('error', errorMessage(e)); }
+    setBusy(false);
+  }
+  async function lockIp() {
+    if (!dev?.lastIp) return;
+    try { await call('updateSettings', { key: 'attendance', value: { admsEnabled: true, allowedIps: [dev.lastIp], doubleTapMinutes: att.data?.doubleTapMinutes ?? 2 } }); toast('ok', 'الموقع بقى يقبل البصمات من نت المطعم بس'); } catch (e) { toast('error', errorMessage(e)); }
+  }
+  async function savePins() {
+    setBusy(true);
+    try {
+      for (const [id, v] of Object.entries(pins)) await call('updateEmployee', { id, patch: { deviceUserId: v.trim() || null } });
+      setPins({}); toast('ok', 'اتحفظ');
+    } catch (e) { toast('error', errorMessage(e)); }
+    setBusy(false);
+  }
+
+  return (
+    <div className="space-y-4">
+      <Step n={1} title="سجّل الجهاز في الموقع" done={!!dev}>
+        {dev ? (
+          <p className="text-sm">الجهاز متسجل: <b className="num" dir="ltr">{dev.id}</b></p>
+        ) : role !== 'gm' ? (
+          <Alert tone="info">المدير العام بس اللي يقدر يسجل الجهاز.</Alert>
+        ) : (
+          <div className="space-y-3 text-sm">
+            <p>على جهاز البصمة: دوس <b>M/OK</b> ← <b>System Info</b> (أو <b>Device Info</b>) ← هتلاقي <b>Serial Number</b>. اكتبه هنا:</p>
+            <Input dir="ltr" placeholder="مثال: CQZ7201360012" value={sn} onChange={(e) => setSn(e.target.value)} />
+            <Checkbox checked={found} onChange={setFound} label="دخلت على M/OK ← COMM ولقيت فيها Cloud Server Setting (أو ADMS)" />
+            <Button loading={busy} disabled={sn.trim().length < 5 || !found} onClick={register}>سجّل الجهاز</Button>
+            <p className="text-xs text-muted">مش لاقي Cloud Server Setting؟ يبقى الجهاز محتاج كمبيوتر في المطعم يوصّله، أو ترفع ملف البصمة يدوي من تبويب "استيراد يدوي".</p>
+          </div>
+        )}
+      </Step>
+
+      <Step n={2} title="اكتب عنوان الموقع على الجهاز" done={online}>
+        <p className="mb-3 text-sm">على الجهاز: <b>M/OK</b> ← <b>COMM</b> ← <b>Cloud Server Setting</b>، واكتب القيم دي (دوس على أي قيمة تتنسخ):</p>
+        <div className="grid gap-2 sm:grid-cols-2">
+          <CopyRow label="Server Mode" value="ADMS" />
+          <CopyRow label="Enable Domain Name" value="ON" />
+          <CopyRow label="Server Address" value={PUBLIC_HOST} />
+          <CopyRow label="Server Port" value="443" />
+          <CopyRow label="HTTPS" value="ON" />
+          <CopyRow label="Enable Proxy Server" value="OFF" />
+        </div>
+        <p className="mt-3 text-xs text-muted">بعد ما تحفظ، اقفل الجهاز وافتحه تاني. لازم يكون متوصل بالنت (كابل أو واي فاي).</p>
+      </Step>
+
+      <Step n={3} title="اربط كل موظف برقمه على الجهاز" done={linked > 0 && linked === staff.length}>
+        <p className="mb-3 text-sm">رقم الموظف على الجهاز هو الـ<b>User ID</b> اللي اتسجلت بيه بصمته (تلاقيه من M/OK ← User Mgt). <span className="text-muted">مربوط: <span className="num">{linked}/{staff.length}</span></span></p>
+        <Table head={['الموظف', 'الوظيفة', 'رقمه على الجهاز']} empty={!staff.length}>
+          {staff.map((e) => (
+            <tr key={e.id}>
+              <td className="px-3 py-2 font-semibold">{e.fullName}</td>
+              <td className="px-3 py-2">{positionById(e.positionId)?.titleAr}</td>
+              <td className="px-3 py-2"><Input dir="ltr" className="w-28" value={pins[e.id] ?? e.deviceUserId ?? ''} onChange={(ev) => setPins({ ...pins, [e.id]: ev.target.value })} /></td>
+            </tr>
+          ))}
+        </Table>
+        <Button className="mt-3" loading={busy} disabled={!Object.keys(pins).length} onClick={savePins}>حفظ الأرقام</Button>
+      </Step>
+
+      <Step n={4} title="اتأكد إنه شغال" done={online}>
+        {!dev ? <p className="text-sm text-muted">سجّل الجهاز الأول.</p> : online ? (
+          <div className="space-y-2 text-sm">
+            <Alert tone="ok">الجهاز متصل بالموقع ✅ أي بصمة دلوقتي هتظهر في "السجلات اليومية" على طول.</Alert>
+            {dev.lastIp && !(att.data?.allowedIps ?? []).includes(dev.lastIp) && role === 'gm' && (
+              <div className="flex flex-wrap items-center gap-2"><span>للأمان: خلّي الموقع يقبل البصمات من نت المطعم بس.</span><Button size="sm" variant="secondary" onClick={lockIp}>تأمين</Button></div>
+            )}
+          </div>
+        ) : (
+          <Alert tone="warn">الجهاز لسه موصلش للموقع. اتأكد من الخطوة 2، وإن الجهاز متوصل بالنت، واستنى دقيقتين.{since != null && ` آخر اتصال من ${Math.round(since / 60000)} دقيقة.`}</Alert>
+        )}
+      </Step>
+    </div>
   );
 }
 
@@ -179,12 +310,14 @@ function Sheet() {
   const emps = useCollection<EmployeeDoc>('employees', [], 'sheet-e');
   const days = useCollection<Day>('attendanceDays', [where('month', '==', month)], `sheet-d${month}`);
   const kpis = useCollection<MonthlyKpiDoc>('monthlyKPI', [where('month', '==', month)], `sheet-k${month}`);
-  const head = ['الكود', 'الموظف', 'الوظيفة', 'أيام الحضور', 'أيام الأجازة', 'غياب بعذر', 'غياب بدون إذن', 'أيام التأخير', 'ساعات العمل', 'الإضافي', 'KPI من 100', 'التقدير'];
+  const cfg = useKpiConfig();
+  const allow = cfg.attendance.monthlyOffDays;
+  const head = ['الكود', 'الموظف', 'الوظيفة', 'أيام الحضور', `الأجازات (من ${allow})`, 'أجازات مش مأخوذة (بتتحسب في المرتب)', 'غياب بعذر', 'غياب بدون إذن', 'أيام التأخير', 'ساعات العمل', 'الإضافي', 'KPI من 100', 'التقدير'];
   const rows = emps.data.filter((e) => e.accessRole !== 'gm' && e.status !== 'suspended').map((e) => {
     const ds = days.data.filter((d) => d.employeeId === e.id);
-    const s = summarizeMonth(ds);
+    const s = summarizeMonth(ds, allow);
     const k = kpis.data.find((x) => x.employeeId === e.id);
-    return [e.employeeCode, e.fullName, positionById(e.positionId)?.titleAr ?? '', s.presentDays, ds.filter((d) => d.status === 'off').length, ds.filter((d) => d.status === 'absent' && d.excused).length, s.unexcusedAbsences, s.lateArrivals, fmtMinutes(s.workedMinutes), fmtMinutes(s.overtimeMinutes), k ? k.result.total : '—', k ? k.result.gradeAr : 'لسه بيتحسب'];
+    return [e.employeeCode, e.fullName, positionById(e.positionId)?.titleAr ?? '', s.presentDays, s.offDays, s.offUnused, ds.filter((d) => d.status === 'absent' && d.excused).length, s.unexcusedAbsences, s.lateArrivals, fmtMinutes(s.workedMinutes), fmtMinutes(s.overtimeMinutes), k ? k.result.total : '—', k ? k.result.gradeAr : 'لسه بيتحسب'];
   });
   const exportFile = () => {
     const blob = new Blob([toCsv([[`كشف الحضور والأجازات — ${monthLabel(month)}`], ['صاحب السعادة – مسرح ومطعم'], [], head, ...rows])], { type: 'text/csv;charset=utf-8' });
@@ -195,7 +328,7 @@ function Sheet() {
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   };
   return (
-    <Card title={`كشف ${monthLabel(month)}`} subtitle="الـKPI بيتحسب لوحده كل يوم الصبح من الحضور والدرجات" actions={<><Input type="month" value={month} onChange={(e) => setMonth(e.target.value)} className="w-44" /><Button onClick={exportFile} disabled={!rows.length}><FileSpreadsheet className="size-4" />تصدير Excel</Button></>}>
+    <Card title={`كشف ${monthLabel(month)}`} subtitle={`لكل موظف ${allow} أيام أجازة في الشهر (يوم كل أسبوع). أول ${allow} أيام غياب بتتحسب أجازة، واللي مخدهاش بتتحسبله في المرتب. الـKPI بيتحسب لوحده كل يوم الصبح.`} actions={<><Input type="month" value={month} onChange={(e) => setMonth(e.target.value)} className="w-44" /><Button onClick={exportFile} disabled={!rows.length}><FileSpreadsheet className="size-4" />تصدير Excel</Button></>}>
       <Table head={head} empty={!rows.length}>
         {rows.map((r) => <tr key={String(r[0]) + r[1]}>{r.map((c, j) => <td key={j} className={`px-3 py-2 num whitespace-nowrap ${j === 1 ? 'font-semibold' : ''}`}>{c}</td>)}</tr>)}
       </Table>
@@ -204,13 +337,14 @@ function Sheet() {
 }
 
 export default function Attendance() {
-  const [tab, setTab] = useState<'sheet' | 'records' | 'import' | 'shifts' | 'devices'>('sheet');
+  const [tab, setTab] = useState<'sheet' | 'link' | 'records' | 'import' | 'shifts' | 'devices'>('sheet');
   const emps = useCollection<EmployeeDoc>('employees', [where('deviceUserId', '!=', null)], 'dev');
   return (
     <div>
-      <PageHeader title="الحضور والانصراف" subtitle={`${emps.data.length} موظف مرتبط برقم بصمة · الحضور مدخل شفاف في KPI وليس عقوبة تلقائية`} icon={<Fingerprint className="size-6" />} />
-      <Tabs tabs={[{ id: 'sheet', label: 'كشف الشهر (Excel)' }, { id: 'records', label: 'السجلات اليومية' }, { id: 'import', label: 'استيراد يدوي' }, { id: 'shifts', label: 'الورديات' }, { id: 'devices', label: 'أجهزة ZKTeco والتكامل' }]} value={tab} onChange={setTab} />
+      <PageHeader title="الحضور والانصراف" subtitle={`${emps.data.length} موظف مرتبط برقم بصمة · الحضور مدخل شفاف في KPI وليس عقوبة تلقائية`} icon={<Fingerprint className="size-6" />} actions={<Button variant="secondary" onClick={() => setTab('link')}><Link2 className="size-4" />ربط جهاز البصمة</Button>} />
+      <Tabs tabs={[{ id: 'sheet', label: 'كشف الشهر (Excel)' }, { id: 'link', label: 'ربط جهاز البصمة' }, { id: 'records', label: 'السجلات اليومية' }, { id: 'import', label: 'استيراد يدوي' }, { id: 'shifts', label: 'الورديات' }, { id: 'devices', label: 'إعدادات متقدمة' }]} value={tab} onChange={setTab} />
       {tab === 'sheet' && <Sheet />}
+      {tab === 'link' && <LinkDevice />}
       {tab === 'records' && <Records />}
       {tab === 'import' && <Import />}
       {tab === 'shifts' && <Shifts />}

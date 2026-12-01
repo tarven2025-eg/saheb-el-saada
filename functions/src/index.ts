@@ -5,3 +5,4 @@ export { computeMonthlyKpi, lockMonthlyKpi, reopenMonthlyKpi, setPracticalScore,
 export { zkAdms, zkConnectorIngest, importAttendanceCsv, recomputeAttendance, correctAttendance, upsertShift, upsertDevice, dailyAttendanceClose } from './attendance';
 export { updateSettings, setMenuOverride, approveLearningModule, aiAssistant, saveAiDraft, reviewAiDraft } from './settings';
 export { registerPushToken, refreshLeaderboard, refreshLeaderboardNow, dailyNudges, monthlyManagerReport, sendMonthlyReportNow } from './engagement';
+export { getDailyDrill, answerDailyQuestion } from './daily';

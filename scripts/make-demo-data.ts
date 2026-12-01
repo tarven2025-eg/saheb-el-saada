@@ -7,7 +7,7 @@ import { addDays } from '../shared/srs';
 
 const file = process.argv[2];
 const d: Record<string, any> = JSON.parse(readFileSync(file, 'utf8'));
-for (const k of Object.keys(d)) if (/^(shifts|attendanceDays|practicalScores|leaderboard)\//.test(k)) delete d[k];
+for (const k of Object.keys(d)) if (/^(shifts|attendanceDays|practicalScores|leaderboard|dailyStats|dailyTotals|dailyDrills)\//.test(k)) delete d[k];
 const ts = (s: string) => ({ seconds: Math.floor(Date.parse(s + 'Z') / 1000), nanoseconds: 0 });
 for (const s of DEFAULT_SHIFTS) { const { id, ...rest } = s; d[`shifts/${id}`] = rest; }
 const emps = Object.entries(d).filter(([k, v]) => k.startsWith('employees/') && k.split('/').length === 2 && v.accessRole !== 'gm');
@@ -56,7 +56,17 @@ for (const m of months) {
       : [{ sessionId: 'nov', kind: 'monthly' as const, percent: 55 + (eid.charCodeAt(2) % 35), menuCorrect: 6 + (eid.charCodeAt(3) % 5), menuTotal: 10, submittedAt: '1' }];
     const ps = d[`practicalScores/${eid}_${m}`];
     const att = Object.entries(d).filter(([p, a]) => p.startsWith('attendanceDays/') && a.employeeId === eid && a.month === m).map(([p, a]) => ({ id: p.split('/')[1], ...a }));
-    const result = computeKpi({ exams, academy: { assignedModuleIds: [], results: [] }, practical: [], attendance: att.length ? summarizeMonth(att) : null, manualPractical: ps ? { id: `${eid}_${m}`, score: ps.score, maxPoints: 50 } : null }, DEFAULT_KPI_CONFIG);
+    const attendance = att.length ? summarizeMonth(att) : null;
+    // Daily training sample: how many worked days he trained and how many answers were right.
+    const seedN = eid.charCodeAt(0) + eid.charCodeAt(eid.length - 1);
+    const worked = attendance?.presentDays ?? 0;
+    const days = Math.max(0, Math.min(worked, Math.round(worked * (0.55 + (seedN % 40) / 100))));
+    const total = days * 5;
+    const correct = Math.round(total * (0.6 + (seedN % 35) / 100));
+    if (days) d[`dailyStats/${eid}_${m}`] = { employeeId: eid, employeeName: v.fullName, supervisorId: v.supervisorId ?? null, month: m, days, correct, total };
+    const tot = d[`dailyTotals/${eid}`] ?? { employeeId: eid, supervisorId: v.supervisorId ?? null, days: 0, correct: 0, total: 0 };
+    d[`dailyTotals/${eid}`] = { ...tot, days: tot.days + days, correct: tot.correct + correct, total: tot.total + total };
+    const result = computeKpi({ exams, academy: { assignedModuleIds: [], results: [] }, practical: [], attendance, daily: { days, correct, total, expectedDays: worked }, manualPractical: ps ? { id: `${eid}_${m}`, score: ps.score, maxPoints: 50 } : null }, DEFAULT_KPI_CONFIG);
     d[`monthlyKPI/${eid}_${m}`] = { employeeId: eid, month: m, result, employeeName: v.fullName, positionId: v.positionId, department: v.department, supervisorId: v.supervisorId ?? null, computedBy: 'demo', computedByName: 'المدير العام', computedAt: ts(`${m}-01T10:00:00`), locked: m === '2026-11', lockedByName: 'المدير العام' };
   }
 }

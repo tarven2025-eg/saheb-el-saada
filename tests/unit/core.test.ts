@@ -131,6 +131,7 @@ describe('Spaced repetition', () => {
 });
 
 describe('KPI engine', () => {
+  const EX = { ...DEFAULT_KPI_CONFIG, theoreticalSource: 'exams' as const };
   const full: KpiInputs = {
     exams: [
       { sessionId: 'm1', kind: 'monthly', percent: 80, menuCorrect: 8, menuTotal: 10, submittedAt: '2026-11-10' },
@@ -146,8 +147,18 @@ describe('KPI engine', () => {
     ],
     attendance: { scheduledDays: 20, presentDays: 19, unexcusedAbsences: 1, lateArrivals: 2, earlyDepartures: 0, unresolvedMissingPunches: 0, lateMinutes: 30, workedMinutes: 9000, overtimeMinutes: 0 },
   };
+  it('uses the short daily training for the theoretical half (default)', () => {
+    const r = computeKpi({ ...full, daily: { days: 15, correct: 60, total: 75, expectedDays: 20 }, manualPractical: { id: 'm', score: 40, maxPoints: 50 } });
+    const by = Object.fromEntries(r.components.map((c) => [c.key, c]));
+    expect(by.dailyAccuracy.earnedPoints).toBe(28); // 80% × 35
+    expect(by.dailyCommitment.earnedPoints).toBe(11.3); // 75% × 15
+    expect(by.examAccuracy).toBeUndefined();
+    expect(r.theoretical).toBe(39.3);
+    const capped = computeKpi({ ...full, daily: { days: 25, correct: 5, total: 5, expectedDays: 20 } });
+    expect(capped.components.find((c) => c.key === 'dailyCommitment')!.rawPercent).toBe(100);
+  });
   it('computes transparent components', () => {
-    const r = computeKpi(full, { ...DEFAULT_KPI_CONFIG, practicalSource: 'assessments' });
+    const r = computeKpi(full, { ...EX, practicalSource: 'assessments' });
     const by = Object.fromEntries(r.components.map((c) => [c.key, c]));
     expect(by.menuMastery.earnedPoints).toBe(12); // 80% of 15
     expect(by.examAccuracy.earnedPoints).toBe(8);
@@ -165,14 +176,14 @@ describe('KPI engine', () => {
   });
   it('averages repeated assessments instead of summing (no double counting)', () => {
     const many = { ...full, practical: Array.from({ length: 10 }, (_, i) => ({ id: `p${i}`, percent: 70, byCategory: {}, countsTowardKpi: true, type: 'observation' })) };
-    const r = computeKpi(many, { ...DEFAULT_KPI_CONFIG, practicalSource: 'assessments' });
+    const r = computeKpi(many, { ...EX, practicalSource: 'assessments' });
     expect(r.components.find((c) => c.key === 'practicalEvaluations')!.earnedPoints).toBe(28);
   });
   it('renormalizes when data is missing and flags it', () => {
-    const r = computeKpi({ exams: [], academy: { assignedModuleIds: [], results: [] }, practical: [{ id: 'p', percent: 100, byCategory: {}, countsTowardKpi: true, type: 'monthly' }], attendance: null }, { ...DEFAULT_KPI_CONFIG, practicalSource: 'assessments' });
+    const r = computeKpi({ exams: [], academy: { assignedModuleIds: [], results: [] }, practical: [{ id: 'p', percent: 100, byCategory: {}, countsTowardKpi: true, type: 'monthly' }], attendance: null }, { ...EX, practicalSource: 'assessments' });
     expect(r.incomplete).toBe(true);
     expect(r.total).toBe(100);
-    const z = computeKpi({ exams: [], academy: { assignedModuleIds: [], results: [] }, practical: [{ id: 'p', percent: 100, byCategory: {}, countsTowardKpi: true, type: 'monthly' }], attendance: null }, { ...DEFAULT_KPI_CONFIG, missingDataPolicy: 'zero', practicalSource: 'assessments' });
+    const z = computeKpi({ exams: [], academy: { assignedModuleIds: [], results: [] }, practical: [{ id: 'p', percent: 100, byCategory: {}, countsTowardKpi: true, type: 'monthly' }], attendance: null }, { ...EX, missingDataPolicy: 'zero', practicalSource: 'assessments' });
     expect(z.total).toBe(50);
   });
   it('uses the manually entered practical score + attendance from the device', () => {
@@ -236,14 +247,26 @@ describe('Attendance engine', () => {
   });
   it('matches shifts and summarizes the month', () => {
     expect(matchShift('2026-11-10', [P('2026-11-10T17:50:00')], [day, night])?.id).toBe('n');
-    const s = summarizeMonth([
+    const days = [
       computeDay('2026-11-10', day, [P('2026-11-10T09:30:00'), P('2026-11-10T17:00:00')]),
       { ...computeDay('2026-11-11', day, []), excused: true },
-      computeDay('2026-11-12', day, []),
-    ]);
+      { ...computeDay('2026-11-12', day, []), id: 'd12' },
+      { ...computeDay('2026-11-13', day, []), id: 'd13' },
+    ];
+    const s = summarizeMonth(days, 0);
     expect(s.lateArrivals).toBe(1);
-    expect(s.unexcusedAbsences).toBe(1);
-    expect(s.scheduledDays).toBe(3);
+    expect(s.unexcusedAbsences).toBe(2);
+    expect(s.scheduledDays).toBe(4);
+    // Monthly day-off allowance: the first absences count as the day off, unused days are paid.
+    const w = summarizeMonth(days, 1);
+    expect(w.offDays).toBe(1);
+    expect(w.offFromAbsenceIds).toEqual(['d12']);
+    expect(w.unexcusedAbsences).toBe(1);
+    expect(w.offUnused).toBe(0);
+    const four = summarizeMonth(days);
+    expect(four.unexcusedAbsences).toBe(0);
+    expect(four.offDays).toBe(2);
+    expect(four.offUnused).toBe(2);
   });
   it('parses ADMS ATTLOG and CSV exports', () => {
     const a = parseAttlog('7\t2026-11-10 09:00:12\t0\t1\t0\n8\t2026-11-10 09:05:00\t1\t1\t0\nbad line', 'SN123');

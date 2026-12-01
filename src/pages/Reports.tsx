@@ -3,7 +3,7 @@ import { where } from 'firebase/firestore';
 import { FileSpreadsheet, FileText, Printer, Download, Mail } from 'lucide-react';
 import { call, errorMessage } from '@/lib/firebase';
 import { useAuth } from '@/lib/auth';
-import { useCollection } from '@/lib/hooks';
+import { useCollection, useKpiConfig } from '@/lib/hooks';
 import { Button, Card, Field, Input, PageHeader, Select, Table, useToast } from '@/components/ui';
 import { fmtMinutes, monthLabel } from '@/lib/format';
 import { localDate, monthKey, prevMonths } from '@shared/dates';
@@ -36,6 +36,7 @@ function download(name: string, content: string, type: string) {
 export default function Reports() {
   const { employee } = useAuth();
   const toast = useToast();
+  const cfg = useKpiConfig();
   const [report, setReport] = useState<ReportId>('performance');
   const [month, setMonth] = useState(monthKey(localDate()));
   const months = prevMonths(month, 3).reverse();
@@ -56,8 +57,8 @@ export default function Reports() {
     switch (report) {
       case 'performance':
         return {
-          head: ['الكود', 'الموظف', 'الوظيفة', 'المنيو /15', 'الاختبارات /10', 'الذروة /5', 'الأكاديمية /10', 'النهائي /10', 'نظري', 'التقييم العملي', 'الحضور', 'عملي', 'الإجمالي', 'التقدير', 'الحالة'],
-          rows: staff.map((e) => { const x = k(e.id); return [e.employeeCode, e.fullName, positionById(e.positionId)?.titleAr ?? '', n(comp(x, 'menuMastery')), n(comp(x, 'examAccuracy')), n(comp(x, 'rushHour')), n(comp(x, 'academy')), n(comp(x, 'finalExam')), n(x?.result.theoretical), n(comp(x, 'practicalEvaluations')), n(comp(x, 'attendance')), n(x?.result.practical), n(x?.result.total), x?.result.gradeAr ?? 'غير محسوب', x ? (x.locked ? 'معتمد' : 'مبدئي') : '—']; }),
+          head: ['الكود', 'الموظف', 'الوظيفة', `دقة التدريب اليومي /${cfg.daily.accuracy}`, `الالتزام بالتدريب /${cfg.daily.commitment}`, 'نظري', 'التقييم العملي', 'الحضور', 'عملي', 'الإجمالي', 'التقدير', 'الحالة'],
+          rows: staff.map((e) => { const x = k(e.id); return [e.employeeCode, e.fullName, positionById(e.positionId)?.titleAr ?? '', n(comp(x, 'dailyAccuracy')), n(comp(x, 'dailyCommitment')), n(x?.result.theoretical), n(comp(x, 'practicalManual') ?? comp(x, 'practicalEvaluations')), n(comp(x, 'attendance')), n(x?.result.practical), n(x?.result.total), x?.result.gradeAr ?? 'غير محسوب', x ? (x.locked ? 'معتمد' : 'مبدئي') : '—']; }),
         };
       case 'department':
         return {
@@ -71,8 +72,8 @@ export default function Reports() {
         };
       case 'attendance':
         return {
-          head: ['الكود', 'الموظف', 'أيام مجدولة', 'حضور', 'غياب بدون إذن', 'أيام تأخير', 'دقائق التأخير', 'انصراف مبكر', 'بصمات ناقصة', 'ساعات العمل', 'الإضافي'],
-          rows: staff.map((e) => { const s = summarizeMonth(days.data.filter((d) => d.employeeId === e.id)); return [e.employeeCode, e.fullName, s.scheduledDays, s.presentDays, s.unexcusedAbsences, s.lateArrivals, s.lateMinutes, s.earlyDepartures, s.unresolvedMissingPunches, fmtMinutes(s.workedMinutes), fmtMinutes(s.overtimeMinutes)]; }),
+          head: ['الكود', 'الموظف', 'أيام مجدولة', 'حضور', 'أجازات', 'أجازات مش مأخوذة (بتتحسب في المرتب)', 'غياب بدون إذن', 'أيام تأخير', 'دقائق التأخير', 'انصراف مبكر', 'بصمات ناقصة', 'ساعات العمل', 'الإضافي'],
+          rows: staff.map((e) => { const s = summarizeMonth(days.data.filter((d) => d.employeeId === e.id), cfg.attendance.monthlyOffDays); return [e.employeeCode, e.fullName, s.scheduledDays, s.presentDays, s.offDays, s.offUnused, s.unexcusedAbsences, s.lateArrivals, s.lateMinutes, s.earlyDepartures, s.unresolvedMissingPunches, fmtMinutes(s.workedMinutes), fmtMinutes(s.overtimeMinutes)]; }),
         };
       case 'training':
         return {
@@ -85,7 +86,7 @@ export default function Reports() {
           rows: staff.map((e) => { const v = months.map((m) => k(e.id, m)?.result.total ?? null); const a = v.filter((x): x is number => x != null); return [e.employeeCode, e.fullName, ...v.map(n), a.length >= 2 ? n(a[a.length - 1] - a[a.length - 2]) : '—']; }),
         };
     }
-  }, [report, staff, kpis.data, days.data, assigns.data, prog.data, month]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [report, staff, kpis.data, days.data, assigns.data, prog.data, month, cfg]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const title = `${REPORTS[report]} — ${monthLabel(month)}`;
   const generatedAt = new Date().toLocaleString('ar-EG-u-nu-latn');

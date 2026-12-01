@@ -29,19 +29,19 @@ export function pickNudge(c: NudgeCtx, daySeed: number): Nudge {
   }
   // The "افتح هتتشلوح" line is the signature one, so it is listed twice (shows up more often).
   // "كوته" appears in exactly two messages.
-  const hatshloh: Nudge = { title: 'افتح هتتشلوح 😂', body: `يا ${n}، افتح وراجع دقيقتين… وإلا كوته هيشلوحك! كله لمصلحتك 😉`, link: '/menu/flashcards', mood: 'tease' };
+  const hatshloh: Nudge = { title: 'افتح هتتشلوح 😂', body: `يا ${n}، افتح وراجع دقيقتين… وإلا كوته هيشلوحك! كله لمصلحتك 😉`, link: '/daily', mood: 'tease' };
   const options: Nudge[] = [
     hatshloh,
     hatshloh,
-    { title: 'كوته عدّى وسأل عليك 👀', body: `يا ${n} ادخل راجع المنيو قبل ما يشوفك 😅`, link: '/menu/flashcards', mood: 'tease' },
+    { title: 'كوته عدّى وسأل عليك 👀', body: `يا ${n} ادخل اعمل تدريب النهارده قبل ما يشوفك 😅`, link: '/daily', mood: 'tease' },
     { title: 'سؤال سريع ⚡', body: `إنت نسيت أم علي بكام؟ 😏 تعالى نراجع 3 أصناف بس`, link: '/menu/flashcards', mood: 'tease' },
     { title: 'الضيف مش هيستنى 😅', body: `يا ${n} لو ضيف سألك عن صوص صدور الدجاج هتقوله إيه؟ ادخل جاوب`, link: '/menu/captain', mood: 'tease' },
     { title: 'البقشيش بيحب الشاطر 😉', body: `اللي عارف المنيو كويس بيرشّح أحسن وبيبيع أكتر. دقيقتين يا ${n}`, link: '/menu/flashcards', mood: 'cheer' },
-    { title: 'قبل الشيفت 🍽️', body: `خمس دقايق دلوقتي = ولا غلطة في الأوردر بالليل. يلا يا ${n}`, link: '/menu/flashcards', mood: 'cheer' },
-    { title: 'إنت أشطر من كده 💪', body: `يا ${n} ورّينا الشطارة… بطاقتين وخلاص`, link: '/menu/flashcards', mood: 'cheer' },
+    { title: 'قبل الشيفت 🍽️', body: `دقيقتين تدريب دلوقتي = ولا غلطة في الأوردر بالليل. يلا يا ${n}`, link: '/daily', mood: 'cheer' },
+    { title: 'إنت أشطر من كده 💪', body: `يا ${n} ورّينا الشطارة… 5 أسئلة وخلاص`, link: '/daily', mood: 'cheer' },
     { title: 'الشيف بيسأل 👨‍🍳', body: `مين عارف الفتة بالضلوع بكام؟ ادخل وريه إنك عارف يا ${n}`, link: '/menu/flashcards', mood: 'tease' },
   ];
-  if (c.streak >= 2) options.push({ title: 'السلسلة هتقطع 🔥', body: `يا ${n} بقالك ${c.streak} يوم ورا بعض… هتسيبهم يضيعوا؟ 😤`, link: '/menu/flashcards', mood: 'tease' });
+  if (c.streak >= 2) options.push({ title: 'السلسلة هتقطع 🔥', body: `يا ${n} بقالك ${c.streak} يوم ورا بعض… هتسيبهم يضيعوا؟ 😤`, link: '/daily', mood: 'tease' });
   if (c.dueCards > 0) options.push({ title: `${c.dueCards} صنف مستنيين 📚`, body: `في ${c.dueCards} صنف لازم تراجعهم النهارده يا ${n}. يلا بسرعة 😄`, link: '/menu/flashcards', mood: 'tease' });
   if (c.weekLeft > 0) options.push({ title: 'تدريب الأسبوع 💪', body: `فاضلك ${c.weekLeft} نشاط صغيرين. كل واحد 10 دقايق بس يا ${n}`, link: '/development', mood: 'cheer' });
   if (c.rankAhead) options.push({ title: 'في حد سابقك 👀', body: `${c.rankAhead} سبقك في لوحة الأبطال! هتسيبه كده؟`, link: '/leaderboard', mood: 'tease' });

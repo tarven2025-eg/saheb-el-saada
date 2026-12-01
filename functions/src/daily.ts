@@ -1,0 +1,170 @@
+/**
+ * Daily training ("تدريب النهارده") — replaces long strict exams.
+ * The server serves ONE question at a time and times it; answer keys never reach the client.
+ */
+import { randomInt } from 'node:crypto';
+import { callable, callerOf, db, FieldValue, HttpsError, audit, notify, getEmployee, req, today } from './common';
+import { gradeOne, mulberry32, type Question, type SessionKeyEntry, type SessionQuestion, type Answer } from '../../shared/exam';
+import { generateMenuQuestions } from '../../shared/menuQuestions';
+import { academySeedQuestions } from '../../shared/academy';
+import { familyOfPosition } from '../../shared/roles';
+import { monthKey } from '../../shared/dates';
+import { addDays } from '../../shared/srs';
+import { nextStreak } from '../../shared/nudges';
+import { pickDaily, correctText, isAutoGradable, DAILY_QUESTIONS, DAILY_SECONDS, DAILY_GRACE_MS, AMBASSADOR_DAYS, AMBASSADOR_ACCURACY } from '../../shared/daily';
+
+interface Result { qid: string; correct: boolean; timedOut: boolean; answer: Answer }
+interface DrillView {
+  drillId: string; date: string; status: 'in_progress' | 'done'; index: number; total: number;
+  question: SessionQuestion | null; deadlineMs: number | null; serverNowMs: number;
+  results: Result[]; correct: number;
+}
+
+const XP_PER_CORRECT = 10;
+const XP_FINISH = 10;
+
+/** Approved bank + (while the bank is still small) questions generated from the official menu and academy. */
+async function loadBank(): Promise<Question[]> {
+  const snap = await db.collection('questionBank').get();
+  const all = snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Question, 'id'>) })) as Question[];
+  const approved = all.filter((q) => q.status === 'approved' && isAutoGradable(q));
+  if (approved.length >= 40) return approved;
+  const blocked = new Set(all.filter((q) => q.status === 'archived').map((q) => q.id));
+  const have = new Set(approved.map((q) => q.id));
+  const generated = [...generateMenuQuestions(), ...academySeedQuestions()].filter((q) => !blocked.has(q.id) && !have.has(q.id) && isAutoGradable(q));
+  return [...approved, ...generated];
+}
+
+function view(id: string, d: FirebaseFirestore.DocumentData): DrillView {
+  const served = (d.served ?? []) as SessionQuestion[];
+  const results = (d.results ?? []) as Result[];
+  const waiting = d.status === 'in_progress' && served.length > results.length;
+  return {
+    drillId: id, date: d.date, status: d.status, index: results.length, total: d.total,
+    question: waiting ? served[served.length - 1] : null,
+    deadlineMs: waiting ? (d.servedAtMs as number) + DAILY_SECONDS * 1000 : null,
+    serverNowMs: Date.now(), results, correct: results.filter((r) => r.correct).length,
+  };
+}
+
+/** Starts today's training, or resumes it and serves the next question (its timer starts now). */
+export const getDailyDrill = callable<{ peek?: boolean }, DrillView | { drillId: null; date: string; status: 'not_started' }>(async (r) => {
+  const c = callerOf(r, 'staff');
+  const date = today();
+  const id = `${c.eid}_${date}`;
+  const ref = db.collection('dailyDrills').doc(id);
+  const keyRef = db.collection('dailyDrillKeys').doc(id);
+  const snap = await ref.get();
+  if (!snap.exists && r.data?.peek) return { drillId: null, date, status: 'not_started' as const };
+
+  if (!snap.exists) {
+    const emp = await getEmployee(c.eid);
+    const prev = await db.getAll(...Array.from({ length: 7 }, (_, i) => db.collection('dailyDrillKeys').doc(`${c.eid}_${addDays(date, -(i + 1))}`)));
+    const recent = new Set<string>(prev.flatMap((p) => ((p.get('questions') ?? []) as SessionQuestion[]).map((q) => q.qid)));
+    const { questions, key } = pickDaily(await loadBank(), familyOfPosition(emp.positionId), recent, mulberry32(randomInt(2 ** 31)));
+    if (questions.length < DAILY_QUESTIONS) throw new HttpsError('failed-precondition', 'مفيش أسئلة كفاية في بنك الأسئلة لسه. كلّم المدير.');
+    await db.runTransaction(async (tx) => {
+      const again = await tx.get(ref);
+      if (again.exists) return;
+      tx.set(keyRef, { employeeId: c.eid, date, questions, key });
+      tx.set(ref, {
+        employeeId: c.eid, employeeName: emp.fullName, supervisorId: emp.supervisorId ?? null, uid: c.uid, date, month: monthKey(date),
+        status: 'in_progress', total: questions.length, served: [], results: [], servedAtMs: null, startedAt: FieldValue.serverTimestamp(),
+      });
+    });
+  }
+
+  // Serve the next question only when the previous one is answered (or ran out of time).
+  await db.runTransaction(async (tx) => {
+    const [d, k] = await Promise.all([tx.get(ref), tx.get(keyRef)]);
+    const data = d.data()!;
+    if (data.status !== 'in_progress') return;
+    const served = (data.served ?? []) as SessionQuestion[];
+    const results = (data.results ?? []) as Result[];
+    if (served.length > results.length) {
+      // A question is open: if its time is over (app closed, looked away…), it counts as wrong.
+      if (Date.now() <= (data.servedAtMs as number) + DAILY_SECONDS * 1000 + DAILY_GRACE_MS) return;
+      results.push({ qid: served[served.length - 1].qid, correct: false, timedOut: true, answer: null });
+      tx.update(ref, { results });
+      return; // the employee sees that the time ran out, then asks for the next question
+    }
+    if (r.data?.peek || results.length >= data.total) return;
+    const q = (k.get('questions') as SessionQuestion[])[served.length];
+    tx.update(ref, { served: [...served, q], servedAtMs: Date.now() });
+  });
+  const fresh = await ref.get();
+  if (fresh.get('status') === 'in_progress' && (fresh.get('results') ?? []).length >= fresh.get('total')) await finish(id);
+  return view(id, (await ref.get()).data()!);
+});
+
+/** Grades the current question. Late answers count as wrong. */
+export const answerDailyQuestion = callable<{ drillId: string; index: number; answer: Answer }, { correct: boolean; timedOut: boolean; correctText: string; explanation: string; done: boolean; score: number; total: number }>(async (r) => {
+  const c = callerOf(r, 'staff');
+  const id = req(r.data.drillId, 'التدريب مطلوب');
+  const ref = db.collection('dailyDrills').doc(id);
+  const keyRef = db.collection('dailyDrillKeys').doc(id);
+  const out = await db.runTransaction(async (tx) => {
+    const [d, k] = await Promise.all([tx.get(ref), tx.get(keyRef)]);
+    if (!d.exists || d.get('employeeId') !== c.eid) throw new HttpsError('permission-denied', 'تدريب غير صالح.');
+    if (d.get('status') !== 'in_progress') throw new HttpsError('failed-precondition', 'التدريب خلص.');
+    const served = d.get('served') as SessionQuestion[];
+    const results = (d.get('results') ?? []) as Result[];
+    if (served.length <= results.length || r.data.index !== results.length) throw new HttpsError('failed-precondition', 'السؤال ده اتجاوب عليه.');
+    const q = served[served.length - 1];
+    const kk = (k.get('key') as SessionKeyEntry[]).find((x) => x.qid === q.qid)!;
+    const timedOut = Date.now() > (d.get('servedAtMs') as number) + DAILY_SECONDS * 1000 + DAILY_GRACE_MS;
+    const raw = r.data.answer;
+    const answer: Answer = timedOut ? null : q.type === 'tf' ? (typeof raw === 'boolean' ? raw : null) : (typeof raw === 'number' && Number.isInteger(raw) && raw >= 0 && raw < (q.choices?.length ?? 0) ? raw : null);
+    const g = gradeOne(q, kk, answer);
+    results.push({ qid: q.qid, correct: g.correct === true, timedOut, answer });
+    tx.update(ref, { results });
+    return { correct: g.correct === true, timedOut, correctText: correctText(q, kk), explanation: kk.explanation ?? '', done: results.length >= (d.get('total') as number), score: results.filter((x) => x.correct).length, total: d.get('total') as number };
+  });
+  if (out.done) await finish(id);
+  return out;
+});
+
+/** Closes the day: monthly stats for the KPI, XP/streak (motivational), and the ambassador badge. */
+async function finish(id: string) {
+  const ref = db.collection('dailyDrills').doc(id);
+  const done = await db.runTransaction(async (tx) => {
+    const d = await tx.get(ref);
+    if (!d.exists || d.get('status') !== 'in_progress') return null;
+    const results = (d.get('results') ?? []) as Result[];
+    const correct = results.filter((x) => x.correct).length;
+    const total = results.length;
+    const eid = d.get('employeeId') as string;
+    const date = d.get('date') as string;
+    const month = d.get('month') as string;
+    const statsRef = db.collection('dailyStats').doc(`${eid}_${month}`);
+    const totalsRef = db.collection('dailyTotals').doc(eid);
+    const progRef = db.collection('trainingProgress').doc(eid);
+    const [totals, prog] = await Promise.all([tx.get(totalsRef), tx.get(progRef)]);
+    tx.update(ref, { status: 'done', correct, percent: total ? Math.round((correct / total) * 1000) / 10 : 0, finishedAt: FieldValue.serverTimestamp() });
+    tx.set(statsRef, {
+      employeeId: eid, employeeName: d.get('employeeName'), supervisorId: d.get('supervisorId') ?? null, month,
+      days: FieldValue.increment(1), correct: FieldValue.increment(correct), total: FieldValue.increment(total), dayIds: FieldValue.arrayUnion(id),
+      updatedAt: FieldValue.serverTimestamp(),
+    }, { merge: true });
+    const days = ((totals.get('days') as number) ?? 0) + 1;
+    const allCorrect = ((totals.get('correct') as number) ?? 0) + correct;
+    const allTotal = ((totals.get('total') as number) ?? 0) + total;
+    tx.set(totalsRef, { employeeId: eid, supervisorId: d.get('supervisorId') ?? null, days, correct: allCorrect, total: allTotal, lastDate: date }, { merge: true });
+    // Motivational only (never part of the KPI).
+    const p = prog.data() ?? {};
+    const xp = correct * XP_PER_CORRECT + XP_FINISH;
+    const st = nextStreak({ streak: p.streak, lastActiveDay: p.lastActiveDay }, date, addDays(date, -1));
+    const badges = new Set<string>((p.badges as string[]) ?? []);
+    const earned = days >= AMBASSADOR_DAYS && allTotal > 0 && (allCorrect / allTotal) * 100 >= AMBASSADOR_ACCURACY && !badges.has('ambassador_of_happiness');
+    tx.set(progRef, {
+      xp: ((p.xp as number) ?? 0) + xp,
+      xpMonth: month, xpThisMonth: (p.xpMonth === month ? ((p.xpThisMonth as number) ?? 0) : 0) + xp,
+      streak: st.streak, lastActiveDay: st.lastActiveDay,
+      ...(earned ? { badges: FieldValue.arrayUnion('ambassador_of_happiness') } : {}),
+    }, { merge: true });
+    return { uid: d.get('uid') as string, eid, correct, total, earned };
+  });
+  if (!done) return;
+  if (done.earned) await notify(done.uid, 'مبروك! بقيت سفير السعادة 🏅', `كمّلت ${AMBASSADOR_DAYS} يوم تدريب بدقة ${AMBASSADOR_ACCURACY}% أو أكتر.`, '/profile', 'badge');
+  await audit({ uid: done.uid, eid: done.eid, role: 'staff', name: '' }, 'daily.finish', 'dailyDrill', id, { correct: done.correct, total: done.total });
+}

@@ -82,6 +82,11 @@ service cloud.firestore {
     match /leaderboard/{month} { allow read: if active(); allow write: if false; }
     match /monthlyKPI/{id} { allow read: if canReadScoped(resource.data); allow write: if false; }
     match /practicalScores/{id} { allow read: if canReadScoped(resource.data); allow write: if false; }
+    // Daily training: written only by Cloud Functions; answer keys are never readable.
+    match /dailyDrills/{id} { allow read: if canReadScoped(resource.data); allow write: if false; }
+    match /dailyDrillKeys/{id} { allow read, write: if false; }
+    match /dailyStats/{id} { allow read: if canReadScoped(resource.data); allow write: if false; }
+    match /dailyTotals/{id} { allow read: if canReadScoped(resource.data); allow write: if false; }
     match /practiceAttempts/{id} { allow read: if canReadScoped(resource.data); allow write: if false; }
 
     // Attendance

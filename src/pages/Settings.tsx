@@ -51,14 +51,23 @@ function KpiSettings() {
   const setT = (k: keyof KpiConfig['theoretical'], v: number) => setC({ ...c, theoretical: { ...t, [k]: v } });
   const setA = (k: keyof KpiConfig['attendance'], v: number | boolean) => setC({ ...c, attendance: { ...c.attendance, [k]: v } });
   return (
-    <Card title="إعدادات KPI" subtitle="الإعداد الافتراضي: 50 نظري (15+10+5+10+10) و 50 عملي">
-      <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
-        {([['menuMastery', 'إتقان المنيو'], ['examAccuracy', 'دقة الاختبارات'], ['rushHour', 'ساعة الذروة'], ['academy', 'الأكاديمية'], ['finalExam', 'الاختبار النهائي']] as const).map(([k, l]) => <Field key={k} label={l}><Input type="number" value={t[k]} onChange={(e) => setT(k, Number(e.target.value))} /></Field>)}
+    <Card title="إعدادات KPI" subtitle="الإعداد الافتراضي: 50 نظري من التدريب اليومي (35 دقة + 15 التزام) و 50 عملي">
+      <div className="grid gap-3 sm:grid-cols-3">
+        <Field label="مصدر الجزء النظري"><Select value={c.theoreticalSource} onChange={(e) => setC({ ...c, theoreticalSource: e.target.value as KpiConfig['theoreticalSource'] })}><option value="daily">التدريب اليومي (مستحسن)</option><option value="exams">الاختبارات الرسمية</option></Select></Field>
+      </div>
+      <div className="mt-3 grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
+        {c.theoreticalSource === 'daily' ? (
+          <>
+            <Field label="دقة التدريب اليومي"><Input type="number" value={c.daily.accuracy} onChange={(e) => setC({ ...c, daily: { ...c.daily, accuracy: Number(e.target.value) } })} /></Field>
+            <Field label="الالتزام بالتدريب"><Input type="number" value={c.daily.commitment} onChange={(e) => setC({ ...c, daily: { ...c.daily, commitment: Number(e.target.value) } })} /></Field>
+          </>
+        ) : ([['menuMastery', 'إتقان المنيو'], ['examAccuracy', 'دقة الاختبارات'], ['rushHour', 'ساعة الذروة'], ['academy', 'الأكاديمية'], ['finalExam', 'الاختبار النهائي']] as const).map(([k, l]) => <Field key={k} label={l}><Input type="number" value={t[k]} onChange={(e) => setT(k, Number(e.target.value))} /></Field>)}
         <Field label="العملي"><Input type="number" value={c.practicalPoints} onChange={(e) => setC({ ...c, practicalPoints: Number(e.target.value) })} /></Field>
       </div>
       <p className="mt-4 mb-2 font-bold text-sm">الحضور (مدخل شفاف داخل الجزء العملي)</p>
       <div className="grid gap-3 sm:grid-cols-3">
         <Checkbox checked={c.attendance.enabled} onChange={(v) => setA('enabled', v)} label="احتساب الحضور" />
+        <Field label="أيام الأجازة في الشهر" hint="اللي مياخدهاش بتتحسبله في المرتب"><Input type="number" min={0} max={10} value={c.attendance.monthlyOffDays} onChange={(e) => setA('monthlyOffDays', Number(e.target.value))} /></Field>
         <Field label="حصة الحضور من العملي (0–1)"><Input type="number" step="0.05" value={c.attendance.shareOfPractical} onChange={(e) => setA('shareOfPractical', Number(e.target.value))} /></Field>
         <Field label="خصم الغياب بدون إذن (نقاط من 100)"><Input type="number" value={c.attendance.deductPerUnexcusedAbsence} onChange={(e) => setA('deductPerUnexcusedAbsence', Number(e.target.value))} /></Field>
         <Field label="خصم يوم التأخير"><Input type="number" value={c.attendance.deductPerLateArrival} onChange={(e) => setA('deductPerLateArrival', Number(e.target.value))} /></Field>

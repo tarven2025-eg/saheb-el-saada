@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { where } from 'firebase/firestore';
-import { BookOpen, GraduationCap, Trophy, Target, Bell, ClipboardList, Sprout, BarChart3, Sparkles, CheckCircle2, XCircle } from 'lucide-react';
+import { BookOpen, GraduationCap, Trophy, Target, Bell, ClipboardList, Zap, Sprout, BarChart3, Sparkles, CheckCircle2, XCircle } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
 import { useCollection, useProgress } from '@/lib/hooks';
 import { usePrefs } from '@/lib/prefs';
@@ -110,9 +110,9 @@ export default function Home() {
 
       <section aria-label="وصول سريع" className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         {[
+          { to: '/daily', icon: <Zap className="size-7" />, title: 'تدريب النهارده', sub: 'دقيقتين بس' },
           { to: '/menu/flashcards', icon: <BookOpen className="size-7" />, title: 'راجع المنيو', sub: due ? `${due} صنف مستني مراجعة` : 'ابدأ بطاقات اليوم' },
           { to: '/development', icon: <Bell className="size-7" />, title: 'تدريب الأسبوع', sub: weekItems.length ? `${weekItems.length - weekDone} نشاط فاضل` : 'مفيش أنشطة' },
-          { to: '/exams', icon: <ClipboardList className="size-7" />, title: 'اختباراتي', sub: 'الاختبارات المتاحة ونتايجي' },
           ...(can('manager')
             ? [{ to: '/kpi', icon: <BarChart3 className="size-7" />, title: 'الدرجات والتقييم', sub: 'إدخال العملي وحساب الشهر' }]
             : can('supervisor')

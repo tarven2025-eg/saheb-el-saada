@@ -6,6 +6,34 @@ import { categoryById } from '@shared/data/menu2026';
 import { localDate, monthKey } from '@shared/dates';
 import { computeKpi, DEFAULT_KPI_CONFIG } from '@shared/kpi';
 import { summarizeMonth } from '@shared/attendance';
+import { gradeOne, type Answer } from '@shared/exam';
+import { pickDaily, correctText, DAILY_SECONDS } from '@shared/daily';
+import { familyOfPosition } from '@shared/roles';
+import { nextStreak } from '@shared/nudges';
+import { addDays } from '@shared/srs';
+
+// Preview-only copy of the daily-training server logic (answer keys stay in memory here).
+const drillKeys = new Map<string, { questions: SessionQuestion[]; key: SessionKeyEntry[] }>();
+function drillView(id: string) {
+  const d = getDoc(`dailyDrills/${id}`) as any;
+  const waiting = d.status === 'in_progress' && d.served.length > d.results.length;
+  return { drillId: id, date: d.date, status: d.status, index: d.results.length, total: d.total, question: waiting ? d.served[d.served.length - 1] : null, deadlineMs: waiting ? d.servedAtMs + DAILY_SECONDS * 1000 : null, serverNowMs: Date.now(), results: d.results, correct: d.results.filter((r: any) => r.correct).length };
+}
+function finishDrill(id: string) {
+  const d = getDoc(`dailyDrills/${id}`) as any;
+  if (d.status !== 'in_progress') return;
+  const correct = d.results.filter((r: any) => r.correct).length;
+  const total = d.results.length;
+  setDocData(`dailyDrills/${id}`, { status: 'done', correct }, true);
+  const st = (getDoc(`dailyStats/${d.employeeId}_${d.month}`) as any) ?? {};
+  setDocData(`dailyStats/${d.employeeId}_${d.month}`, { employeeId: d.employeeId, month: d.month, supervisorId: d.supervisorId, days: (st.days ?? 0) + 1, correct: (st.correct ?? 0) + correct, total: (st.total ?? 0) + total }, true);
+  const tt = (getDoc(`dailyTotals/${d.employeeId}`) as any) ?? {};
+  setDocData(`dailyTotals/${d.employeeId}`, { employeeId: d.employeeId, supervisorId: d.supervisorId, days: (tt.days ?? 0) + 1, correct: (tt.correct ?? 0) + correct, total: (tt.total ?? 0) + total }, true);
+  const p = (getDoc(`trainingProgress/${d.employeeId}`) as any) ?? {};
+  const xp = correct * 10 + 10;
+  const sk = nextStreak({ streak: p.streak, lastActiveDay: p.lastActiveDay }, d.date, addDays(d.date, -1));
+  setDocData(`trainingProgress/${d.employeeId}`, { xp: (p.xp ?? 0) + xp, xpMonth: d.month, xpThisMonth: (p.xpMonth === d.month ? p.xpThisMonth ?? 0 : 0) + xp, ...sk }, true);
+}
 
 export type Functions = { demo: true };
 export const getFunctions = (): Functions => ({ demo: true });
@@ -83,7 +111,10 @@ const handlers: Record<string, (d: any) => Promise<unknown>> = {
       const exams = listDocs('examSessions').filter(([, s]: any) => s.employeeId === eid && s.month === d.month && s.mode === 'official' && s.status === 'graded').map(([sp, s]: any) => ({ sessionId: sp.split('/')[1], kind: s.kind, percent: s.result.percent, menuCorrect: s.result.menuCorrect, menuTotal: s.result.menuTotal, submittedAt: String(s.submittedAtMs) }));
       const att = listDocs('attendanceDays').filter(([, a]: any) => a.employeeId === eid && a.month === d.month).map(([ap, a]: any) => ({ id: ap.split('/')[1], ...a }));
       const ps = getDoc(`practicalScores/${eid}_${d.month}`) as any;
-      const result = computeKpi({ exams, academy: { assignedModuleIds: [], results: [] }, practical: [], attendance: att.length ? summarizeMonth(att) : null, manualPractical: ps ? { id: `${eid}_${d.month}`, score: ps.score, maxPoints: 50, note: ps.note } : null }, DEFAULT_KPI_CONFIG);
+      const attendance = att.length ? summarizeMonth(att) : null;
+      const ds = getDoc(`dailyStats/${eid}_${d.month}`) as any;
+      const daily = { days: ds?.days ?? 0, correct: ds?.correct ?? 0, total: ds?.total ?? 0, expectedDays: attendance?.presentDays ?? 0 };
+      const result = computeKpi({ exams, academy: { assignedModuleIds: [], results: [] }, practical: [], attendance, daily, manualPractical: ps ? { id: `${eid}_${d.month}`, score: ps.score, maxPoints: 50, note: ps.note } : null }, DEFAULT_KPI_CONFIG);
       setDocData(`monthlyKPI/${eid}_${d.month}`, { ...(prev ?? {}), employeeId: eid, month: d.month, result, employeeName: (v as any).fullName, positionId: (v as any).positionId, department: (v as any).department, supervisorId: (v as any).supervisorId ?? null, computedBy: 'demo', computedByName: demoCurrent()?.displayName, computedAt: { seconds: Math.floor(Date.now() / 1000), nanoseconds: 0 }, locked: false });
       computed++;
     }
@@ -93,6 +124,72 @@ const handlers: Record<string, (d: any) => Promise<unknown>> = {
     let locked = 0;
     for (const [p, v] of listDocs('monthlyKPI')) if ((v as any).month === d.month && (!d.employeeId || (v as any).employeeId === d.employeeId) && !(v as any).locked) { setDocData(p, { locked: true, lockedByName: demoCurrent()?.displayName }, true); locked++; }
     return { locked };
+  },
+  async getDailyDrill(d) {
+    const c = await claims();
+    const date = localDate();
+    const id = `${c.eid}_${date}`;
+    let cur = getDoc(`dailyDrills/${id}`) as any;
+    if (!cur && d?.peek) return { drillId: null, date, status: 'not_started' };
+    if (!cur || !drillKeys.has(id)) {
+      if (cur) setDocData(`dailyDrills/${id}`, { status: 'done' }, true);
+      else {
+        const emp = getDoc(`employees/${c.eid}`) as any;
+        const bank = listDocs('questionBank').map(([p, v]) => ({ id: p.split('/')[1], ...(v as any) })).filter((q) => q.status === 'approved');
+        drillKeys.set(id, pickDaily(bank, familyOfPosition(emp?.positionId), new Set(), mulberry32(Date.now() % 2 ** 31)));
+        setDocData(`dailyDrills/${id}`, { employeeId: c.eid, supervisorId: emp?.supervisorId ?? null, date, month: monthKey(date), status: 'in_progress', total: drillKeys.get(id)!.questions.length, served: [], results: [], servedAtMs: null });
+      }
+      cur = getDoc(`dailyDrills/${id}`);
+    }
+    if (cur.status === 'in_progress') {
+      const served = [...cur.served];
+      const results = [...cur.results];
+      if (served.length > results.length) {
+        if (Date.now() > cur.servedAtMs + DAILY_SECONDS * 1000 + 4000) { results.push({ qid: served[served.length - 1].qid, correct: false, timedOut: true, answer: null }); setDocData(`dailyDrills/${id}`, { results }, true); }
+      } else if (!d?.peek && results.length < cur.total) {
+        setDocData(`dailyDrills/${id}`, { served: [...served, drillKeys.get(id)!.questions[served.length]], servedAtMs: Date.now() }, true);
+      }
+      if ((getDoc(`dailyDrills/${id}`) as any).results.length >= cur.total) finishDrill(id);
+    }
+    return drillView(id);
+  },
+  async answerDailyQuestion(d) {
+    const cur = getDoc(`dailyDrills/${d.drillId}`) as any;
+    const k = drillKeys.get(d.drillId);
+    if (!cur || !k || cur.status !== 'in_progress' || d.index !== cur.results.length) throw new Error('السؤال ده اتجاوب عليه.');
+    const q = cur.served[cur.served.length - 1] as SessionQuestion;
+    const kk = k.key.find((x) => x.qid === q.qid)!;
+    const timedOut = Date.now() > cur.servedAtMs + DAILY_SECONDS * 1000 + 4000;
+    const answer: Answer = timedOut ? null : d.answer;
+    const g = gradeOne(q, kk, answer);
+    const results = [...cur.results, { qid: q.qid, correct: g.correct === true, timedOut, answer }];
+    setDocData(`dailyDrills/${d.drillId}`, { results }, true);
+    const done = results.length >= cur.total;
+    if (done) finishDrill(d.drillId);
+    return { correct: g.correct === true, timedOut, correctText: correctText(q, kk), explanation: kk.explanation ?? '', done, score: results.filter((r) => r.correct).length, total: cur.total };
+  },
+  async updateEmployee(d) {
+    const c = await claims();
+    if (!['gm', 'manager'].includes(c.role)) throw new Error('غير مصرح');
+    const allowed = ['accessRole', 'deviceUserId', 'shiftId', 'weeklyOffDays', 'supervisorId', 'positionId', 'fullName', 'phone', 'notes'];
+    const patch = Object.fromEntries(Object.entries(d.patch ?? {}).filter(([k]) => allowed.includes(k)));
+    if (patch.accessRole === 'manager' && c.role !== 'gm') throw new Error('فقط المدير العام يمنح صلاحية مدير.');
+    setDocData(`employees/${d.id}`, patch, true);
+    return { ok: true };
+  },
+  async upsertDevice(d) {
+    const c = await claims();
+    if (c.role !== 'gm') throw new Error('المدير العام بس اللي يسجل الجهاز.');
+    const id = String(d.device?.id ?? '').replace(/[^A-Za-z0-9_-]/g, '');
+    if (!id) throw new Error('الرقم التسلسلي (SN) مطلوب');
+    setDocData(`devices/${id}`, { ...d.device, id: undefined }, true);
+    return { id };
+  },
+  async updateSettings(d) {
+    const c = await claims();
+    if (c.role !== 'gm') throw new Error('المدير العام بس اللي يغير الإعدادات.');
+    setDocData(`systemSettings/${d.key}`, d.value, true);
+    return { ok: true };
   },
   async refreshLeaderboardNow() { return { count: 6 }; },
   async sendMonthlyReportNow() { return { recipients: 1, employees: 6 }; },

@@ -8,3 +8,6 @@ export const uploadBytes = async () => { throw new Error('رفع الصور غي
 export const getDownloadURL = async () => '';
 export class ReCaptchaEnterpriseProvider { constructor(_k: string) { /* preview */ } }
 export const initializeAppCheck = () => undefined;
+export const getMessaging = () => ({});
+export const getToken = async () => { throw new Error('متاح في النسخة الكاملة'); };
+export const isSupported = async () => false;

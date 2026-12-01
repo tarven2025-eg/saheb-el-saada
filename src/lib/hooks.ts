@@ -7,7 +7,9 @@ import { DEFAULT_BILLING_POLICY, type BillingPolicy } from '@shared/billing';
 import { DEFAULT_KPI_CONFIG, type KpiConfig } from '@shared/kpi';
 import type { TrainingProgressDoc } from '@shared/types';
 import { applyXp } from '@shared/gamification';
-import { localDate } from '@shared/dates';
+import { localDate, monthKey } from '@shared/dates';
+import { nextStreak } from '@shared/nudges';
+import { addDays } from '@shared/srs';
 
 export type WithId<T> = T & { id: string };
 
@@ -74,8 +76,11 @@ export function useProgress() {
     if (!eid) return { granted: 0 };
     const cur = latest.current;
     const patch = mut(cur);
-    const x = applyXp({ xp: cur.xp ?? 0, xpDay: cur.xpDay, xpToday: cur.xpToday }, xp, localDate());
-    const next = { ...cur, ...patch, xp: x.xp, xpDay: x.xpDay, xpToday: x.xpToday, updatedAt: serverTimestamp() } as Record<string, unknown>;
+    const today = localDate();
+    const x = applyXp({ xp: cur.xp ?? 0, xpDay: cur.xpDay, xpToday: cur.xpToday }, xp, today);
+    const month = monthKey(today);
+    const st = nextStreak(cur, today, addDays(today, -1));
+    const next = { ...cur, ...patch, xp: x.xp, xpDay: x.xpDay, xpToday: x.xpToday, ...st, xpMonth: month, xpThisMonth: (cur.xpMonth === month ? cur.xpThisMonth ?? 0 : 0) + x.granted, updatedAt: serverTimestamp() } as Record<string, unknown>;
     delete next.id;
     latest.current = next as unknown as TrainingProgressDoc;
     await setDoc(doc(db, 'trainingProgress', eid), next);

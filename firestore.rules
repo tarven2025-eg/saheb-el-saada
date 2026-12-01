@@ -78,6 +78,8 @@ service cloud.firestore {
     match /developmentMeetings/{id} { allow read: if canReadScoped(resource.data); allow write: if false; }
     match /developmentPlans/{id} { allow read: if canReadScoped(resource.data); allow write: if false; }
     match /trainingAssignments/{id} { allow read: if canReadScoped(resource.data); allow write: if false; }
+    // Monthly leaderboard (XP only — motivational, never performance records). Written by the server.
+    match /leaderboard/{month} { allow read: if active(); allow write: if false; }
     match /monthlyKPI/{id} { allow read: if canReadScoped(resource.data); allow write: if false; }
     match /practicalScores/{id} { allow read: if canReadScoped(resource.data); allow write: if false; }
     match /practiceAttempts/{id} { allow read: if canReadScoped(resource.data); allow write: if false; }
@@ -112,14 +114,16 @@ service cloud.firestore {
       let d = request.resource.data;
       let prevXp = prev == null ? 0 : prev.get('xp', 0);
       let prevBadges = prev == null ? [] : prev.get('badges', []);
-      return d.keys().hasOnly(['xp', 'xpDay', 'xpToday', 'badges', 'cards', 'lessonsDone', 'exercisesDone', 'rushBest', 'challengeBest', 'updatedAt'])
+      return d.keys().hasOnly(['xp', 'xpDay', 'xpToday', 'badges', 'cards', 'lessonsDone', 'exercisesDone', 'rushBest', 'challengeBest', 'updatedAt', 'streak', 'lastActiveDay', 'xpMonth', 'xpThisMonth'])
         && d.xp is int && d.xp >= prevXp && d.xp - prevXp <= 400
         && d.get('xpToday', 0) is int && d.get('xpToday', 0) <= 400
         && d.badges is list && d.badges.size() <= 20
         // the official badge can only be granted by the server
         && (!('ambassador_of_happiness' in d.badges) || ('ambassador_of_happiness' in prevBadges))
         && (prev == null || prevBadges.toSet().difference(d.badges.toSet()).size() == 0)
-        && d.cards is map && d.cards.size() <= 400;
+        && d.cards is map && d.cards.size() <= 400
+        && d.get('streak', 0) is int && d.get('streak', 0) <= 3660
+        && d.get('xpThisMonth', 0) is int && d.get('xpThisMonth', 0) <= d.xp;
     }
 
     match /{document=**} { allow read, write: if false; }

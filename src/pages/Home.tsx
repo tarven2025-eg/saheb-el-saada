@@ -15,6 +15,7 @@ import { localDate, monthKey, isoWeek, prevMonths } from '@shared/dates';
 import { mulberry32 } from '@shared/exam';
 import { practiceQuestion } from '@shared/menuQuestions';
 import { careerLabel } from '@shared/career';
+import { KotaCard } from '@/components/Kota';
 import { positionById, ACCESS_ROLES } from '@shared/roles';
 import { GRADE_LABELS, type GradeKey } from '@shared/kpi';
 import type { MonthlyKpiDoc } from '@shared/types';
@@ -104,6 +105,8 @@ export default function Home() {
           </div>
         </div>
       </section>
+
+      <KotaCard weekLeft={weekItems.length - weekDone} />
 
       <section aria-label="وصول سريع" className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         {[

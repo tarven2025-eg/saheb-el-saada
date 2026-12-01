@@ -35,6 +35,7 @@ const Reports = lazy(() => import('./pages/Reports'));
 const Settings = lazy(() => import('./pages/Settings'));
 const Assistant = lazy(() => import('./pages/Assistant'));
 const AuditLog = lazy(() => import('./pages/AuditLog'));
+const Leaderboard = lazy(() => import('./pages/Leaderboard'));
 
 function Guard({ min, children }: { min: AccessRole; children: ReactNode }) {
   const { can } = useAuth();
@@ -83,6 +84,7 @@ function Routed() {
           <Route path="reports" element={<Guard min="manager"><Reports /></Guard>} />
           <Route path="settings" element={<Guard min="manager"><Settings /></Guard>} />
           <Route path="ai" element={<Assistant />} />
+          <Route path="leaderboard" element={<Leaderboard />} />
           <Route path="audit" element={<Guard min="manager"><AuditLog /></Guard>} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Route>

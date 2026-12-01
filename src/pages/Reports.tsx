@@ -1,9 +1,10 @@
 import { useMemo, useState } from 'react';
 import { where } from 'firebase/firestore';
-import { FileSpreadsheet, FileText, Printer, Download } from 'lucide-react';
+import { FileSpreadsheet, FileText, Printer, Download, Mail } from 'lucide-react';
+import { call, errorMessage } from '@/lib/firebase';
 import { useAuth } from '@/lib/auth';
 import { useCollection } from '@/lib/hooks';
-import { Button, Card, Field, Input, PageHeader, Select, Table } from '@/components/ui';
+import { Button, Card, Field, Input, PageHeader, Select, Table, useToast } from '@/components/ui';
 import { fmtMinutes, monthLabel } from '@/lib/format';
 import { localDate, monthKey, prevMonths } from '@shared/dates';
 import { toCsv, toTxtReport } from '@shared/csv';
@@ -34,6 +35,7 @@ function download(name: string, content: string, type: string) {
 
 export default function Reports() {
   const { employee } = useAuth();
+  const toast = useToast();
   const [report, setReport] = useState<ReportId>('performance');
   const [month, setMonth] = useState(monthKey(localDate()));
   const months = prevMonths(month, 3).reverse();
@@ -101,7 +103,7 @@ export default function Reports() {
           <div className="grid gap-3 sm:grid-cols-[1fr_200px_auto]">
             <Field label="نوع التقرير"><Select value={report} onChange={(e) => setReport(e.target.value as ReportId)}>{Object.entries(REPORTS).map(([k2, v]) => <option key={k2} value={k2}>{v}</option>)}</Select></Field>
             <Field label="الشهر"><Input type="month" value={month} onChange={(e) => setMonth(e.target.value)} /></Field>
-            <div className="flex flex-wrap items-end gap-2"><Button onClick={exportCsv}><Download className="size-4" />CSV</Button><Button variant="secondary" onClick={exportTxt}><FileText className="size-4" />TXT</Button><Button variant="secondary" onClick={() => window.print()}><Printer className="size-4" />طباعة / PDF</Button></div>
+            <div className="flex flex-wrap items-end gap-2"><Button onClick={exportCsv}><Download className="size-4" />CSV</Button><Button variant="secondary" onClick={exportTxt}><FileText className="size-4" />TXT</Button><Button variant="secondary" onClick={() => window.print()}><Printer className="size-4" />طباعة / PDF</Button><Button variant="secondary" onClick={async () => { try { const r = await call<{ recipients: number }>('sendMonthlyReportNow', { month }); toast('ok', `اتبعت التقرير لـ ${r.recipients} مدير`); } catch (e) { toast('error', errorMessage(e)); } }}><Mail className="size-4" />ابعت بالإيميل للإدارة</Button></div>
           </div>
         </Card>
       </div>
@@ -116,6 +118,7 @@ export default function Reports() {
         <Table head={table.head}>
           {table.rows.map((r, i) => <tr key={i}>{r.map((c, j) => <td key={j} className="px-3 py-1.5 num whitespace-nowrap">{c}</td>)}</tr>)}
         </Table>
+        <p className="mt-2 text-xs text-muted no-print">التقرير الشهري بيتبعت للإدارة بالإيميل تلقائيًا أول كل شهر.</p>
         <p className="mt-2 text-xs text-muted">التقديرات توصيات لمراجعة الإدارة وليست قرارات وظيفية تلقائية.</p>
         <div className="mt-10 grid gap-8 text-sm sm:grid-cols-3">
           {['إعداد: ____________________', 'مراجعة مدير المطعم: ____________________', 'اعتماد المدير العام: ____________________'].map((s) => <div key={s} className="border-t border-line pt-2">{s}<p className="mt-4 text-xs text-muted">التاريخ: ____ / ____ / ________</p></div>)}

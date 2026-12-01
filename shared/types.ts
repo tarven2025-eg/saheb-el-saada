@@ -29,6 +29,7 @@ export interface TrainingProgressDoc {
   cards: Record<string, CardState>;
   lessonsDone: Record<string, string>; exercisesDone: Record<string, { at: string; score?: number }>;
   rushBest?: number; challengeBest?: number; updatedAt?: Ts;
+  streak?: number; lastActiveDay?: string; xpMonth?: string; xpThisMonth?: number;
 }
 
 export interface ExamSessionDoc {

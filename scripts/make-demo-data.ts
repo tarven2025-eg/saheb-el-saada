@@ -7,7 +7,7 @@ import { addDays } from '../shared/srs';
 
 const file = process.argv[2];
 const d: Record<string, any> = JSON.parse(readFileSync(file, 'utf8'));
-for (const k of Object.keys(d)) if (/^(shifts|attendanceDays|practicalScores)\//.test(k)) delete d[k];
+for (const k of Object.keys(d)) if (/^(shifts|attendanceDays|practicalScores|leaderboard)\//.test(k)) delete d[k];
 const ts = (s: string) => ({ seconds: Math.floor(Date.parse(s + 'Z') / 1000), nanoseconds: 0 });
 for (const s of DEFAULT_SHIFTS) { const { id, ...rest } = s; d[`shifts/${id}`] = rest; }
 const emps = Object.entries(d).filter(([k, v]) => k.startsWith('employees/') && k.split('/').length === 2 && v.accessRole !== 'gm');
@@ -57,5 +57,15 @@ for (const m of months) {
     d[`monthlyKPI/${eid}_${m}`] = { employeeId: eid, month: m, result, employeeName: v.fullName, positionId: v.positionId, department: v.department, supervisorId: v.supervisorId ?? null, computedBy: 'demo', computedByName: 'المدير العام', computedAt: ts(`${m}-01T10:00:00`), locked: m === '2026-11', lockedByName: 'المدير العام' };
   }
 }
+// leaderboard + streaks (XP is motivational only)
+const lbRows = emps.map(([k, v], i) => {
+  const eid = k.split('/')[1];
+  const xp = [520, 410, 380, 260, 190, 140][i % 6];
+  const pk = `trainingProgress/${eid}`;
+  d[pk] = { xp: 0, badges: [], cards: {}, lessonsDone: {}, exercisesDone: {}, ...(d[pk] ?? {}), xpMonth: '2026-12', xpThisMonth: xp, streak: [6, 3, 0, 2, 1, 0][i % 6], lastActiveDay: '2026-11-30' };
+  d[pk].xp = Math.max(d[pk].xp ?? 0, xp);
+  return { eid, name: String(v.fullName).replace(/[–-]/g, ' ').split(/\s+/).filter(Boolean).slice(-1)[0], position: '', xp, streak: d[pk].streak, badges: (d[pk].badges ?? []).length };
+}).sort((a, b) => b.xp - a.xp);
+d['leaderboard/2026-12'] = { month: '2026-12', rows: lbRows };
 writeFileSync(file, JSON.stringify(d));
 console.log('ok', Object.keys(d).length);

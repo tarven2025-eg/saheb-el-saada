@@ -14,6 +14,7 @@ export default defineConfig(({ mode }) => ({
         { find: /^firebase\/app$/, replacement: d('misc.ts') },
         { find: /^firebase\/app-check$/, replacement: d('misc.ts') },
         { find: /^firebase\/storage$/, replacement: d('misc.ts') },
+        { find: /^firebase\/messaging$/, replacement: d('misc.ts') },
         { find: /^firebase\/auth$/, replacement: d('auth.ts') },
         { find: /^firebase\/firestore$/, replacement: d('firestore.ts') },
         { find: /^firebase\/functions$/, replacement: d('functions.ts') },

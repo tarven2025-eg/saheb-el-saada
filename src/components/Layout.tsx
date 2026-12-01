@@ -3,7 +3,7 @@ import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { where, orderBy, limit } from 'firebase/firestore';
 import {
   Home, BookOpen, GraduationCap, Sprout, FileCheck2, UserRound, Bot, ClipboardCheck, LayoutDashboard, Users, Library, Settings2,
-  BarChart3, Fingerprint, FileSpreadsheet, ScrollText, Moon, Sun, Volume2, VolumeX, Search, Bell, LogOut, Menu as MenuIcon, X, Workflow, ListChecks,
+  BarChart3, Fingerprint, FileSpreadsheet, ScrollText, Moon, Sun, Trophy, Volume2, VolumeX, Search, Bell, LogOut, Menu as MenuIcon, X, Workflow, ListChecks,
 } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
 import { usePrefs } from '@/lib/prefs';
@@ -22,6 +22,7 @@ export const NAV: NavItem[] = [
   { to: '/academy', label: 'أكاديمية التدريب', icon: <GraduationCap className="size-4" />, min: 'staff', group: 'learn' },
   { to: '/development', label: 'تطويري المستمر', icon: <Sprout className="size-4" />, min: 'staff', group: 'learn' },
   { to: '/exams', label: 'الاختبارات', icon: <FileCheck2 className="size-4" />, min: 'staff', group: 'learn' },
+  { to: '/leaderboard', label: 'لوحة الأبطال', icon: <Trophy className="size-4" />, min: 'staff', group: 'learn' },
   { to: '/profile', label: 'ملفي الشخصي', icon: <UserRound className="size-4" />, min: 'staff', group: 'learn' },
   { to: '/ai', label: 'المساعد الذكي', icon: <Bot className="size-4" />, min: 'staff', group: 'learn' },
   { to: '/manager', label: 'لوحة الأداء', icon: <LayoutDashboard className="size-4" />, min: 'supervisor', group: 'team' },

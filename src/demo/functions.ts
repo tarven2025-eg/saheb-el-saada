@@ -94,6 +94,8 @@ const handlers: Record<string, (d: any) => Promise<unknown>> = {
     for (const [p, v] of listDocs('monthlyKPI')) if ((v as any).month === d.month && (!d.employeeId || (v as any).employeeId === d.employeeId) && !(v as any).locked) { setDocData(p, { locked: true, lockedByName: demoCurrent()?.displayName }, true); locked++; }
     return { locked };
   },
+  async refreshLeaderboardNow() { return { count: 6 }; },
+  async sendMonthlyReportNow() { return { recipients: 1, employees: 6 }; },
   async aiAssistant(d) {
     const turns = (d.messages ?? []) as { role: string; content: string }[];
     const q = turns[turns.length - 1]?.content ?? '';

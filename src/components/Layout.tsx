@@ -15,17 +15,20 @@ import { cx } from './ui';
 import { SearchPalette } from './SearchPalette';
 import { ChatWidget } from './ChatWidget';
 
-/** learnerOnly: training pages — hidden for management (GM / restaurant manager), who follow up instead of studying. */
-interface NavItem { to: string; label: string; icon: ReactNode; min: AccessRole; group: 'learn' | 'team' | 'admin'; learnerOnly?: true }
+/**
+ * learnerOnly: training pages — hidden for management (GM / restaurant manager), who follow up instead of studying.
+ * inMenu false: reachable (home tiles, profile, search) but kept out of the side menu so staff only see the basics.
+ */
+interface NavItem { to: string; label: string; icon: ReactNode; min: AccessRole; group: 'learn' | 'team' | 'admin'; learnerOnly?: true; inMenu?: false }
 export const NAV: NavItem[] = [
   { to: '/', label: 'الرئيسية', icon: <Home className="size-4" />, min: 'staff', group: 'learn', learnerOnly: true },
-  { to: '/menu', label: 'تعلم المنيو', icon: <BookOpen className="size-4" />, min: 'staff', group: 'learn', learnerOnly: true },
-  { to: '/academy', label: 'أكاديمية التدريب', icon: <GraduationCap className="size-4" />, min: 'staff', group: 'learn', learnerOnly: true },
-  { to: '/development', label: 'تطويري المستمر', icon: <Sprout className="size-4" />, min: 'staff', group: 'learn', learnerOnly: true },
+  { to: '/menu', label: 'المنيو', icon: <BookOpen className="size-4" />, min: 'staff', group: 'learn', learnerOnly: true },
+  { to: '/academy', label: 'الأكاديمية', icon: <GraduationCap className="size-4" />, min: 'staff', group: 'learn', learnerOnly: true },
+  { to: '/development', label: 'تطويري المستمر', icon: <Sprout className="size-4" />, min: 'staff', group: 'learn', learnerOnly: true, inMenu: false },
   { to: '/exams', label: 'الاختبارات', icon: <FileCheck2 className="size-4" />, min: 'staff', group: 'learn', learnerOnly: true },
-  { to: '/leaderboard', label: 'لوحة الأبطال', icon: <Trophy className="size-4" />, min: 'staff', group: 'team' },
-  { to: '/profile', label: 'ملفي الشخصي', icon: <UserRound className="size-4" />, min: 'staff', group: 'learn', learnerOnly: true },
-  { to: '/ai', label: 'المساعد الذكي', icon: <Bot className="size-4" />, min: 'staff', group: 'learn' },
+  { to: '/leaderboard', label: 'لوحة الأبطال', icon: <Trophy className="size-4" />, min: 'supervisor', group: 'team' },
+  { to: '/profile', label: 'ملفي', icon: <UserRound className="size-4" />, min: 'staff', group: 'learn', learnerOnly: true },
+  { to: '/ai', label: 'المساعد الذكي', icon: <Bot className="size-4" />, min: 'manager', group: 'learn' },
   { to: '/manager', label: 'لوحة الأداء', icon: <LayoutDashboard className="size-4" />, min: 'supervisor', group: 'team' },
   { to: '/evaluate', label: 'تقييم عملي', icon: <ClipboardCheck className="size-4" />, min: 'supervisor', group: 'team' },
   { to: '/development/manage', label: 'إدارة التطوير', icon: <Workflow className="size-4" />, min: 'supervisor', group: 'team' },
@@ -42,11 +45,12 @@ export const NAV: NavItem[] = [
 const SHORT: Record<string, string> = { '/kpi': 'KPI', '/attendance': 'الحضور', '/reports': 'التقارير', '/manager': 'لوحة الأداء' };
 const GROUPS = { learn: 'التعلم', team: 'الفريق', admin: 'الإدارة' };
 const isManagement = (can: (r: AccessRole) => boolean) => can('manager');
-const navFor = (can: (r: AccessRole) => boolean) => NAV.filter((n) => can(n.min) && !(n.learnerOnly && isManagement(can)));
+/** Pages this role may open (also used by search). */
+export const navFor = (can: (r: AccessRole) => boolean) => NAV.filter((n) => can(n.min) && !(n.learnerOnly && isManagement(can)));
 
 function NavList({ onNavigate }: { onNavigate?: () => void }) {
   const { can } = useAuth();
-  const items = navFor(can);
+  const items = navFor(can).filter((n) => n.inMenu !== false);
   return (
     <nav className="space-y-4">
       {(Object.keys(GROUPS) as (keyof typeof GROUPS)[]).map((g) => {
@@ -134,7 +138,7 @@ export function Layout() {
     return () => window.removeEventListener('keydown', h);
   }, []);
   const bottom = useMemo(() => {
-    const want = isManagement(can) ? ['/manager', '/kpi', '/attendance', '/reports', '/employees'] : ['/', '/menu', '/academy', '/exams', can('supervisor') ? '/manager' : '/development'];
+    const want = isManagement(can) ? ['/manager', '/kpi', '/attendance', '/reports', '/employees'] : ['/', '/menu', '/academy', '/exams', can('supervisor') ? '/manager' : '/profile'];
     return want.map((t) => navFor(can).find((n) => n.to === t)).filter((n): n is NavItem => !!n);
   }, [can]);
 

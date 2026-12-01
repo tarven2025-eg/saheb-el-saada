@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { where, orderBy, limit } from 'firebase/firestore';
 import { ref as sRef, uploadBytes, getDownloadURL } from 'firebase/storage';
-import { UserRound, Camera, Trophy, CheckCircle2, Circle } from 'lucide-react';
+import { UserRound, Camera, Trophy, CheckCircle2, Circle, Sprout, ChevronLeft } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
 import { useCollection, useDocData } from '@/lib/hooks';
 import { call, errorMessage, storage } from '@/lib/firebase';
@@ -82,6 +82,20 @@ export default function EmployeeProfile({ self }: { self?: boolean }) {
   return (
     <div className="space-y-4">
       <PageHeader title={self ? 'ملفي الشخصي' : 'ملف الموظف'} icon={<UserRound className="size-6" />} actions={!self && can('manager') ? <Link to="/employees"><Button variant="secondary" size="sm">الموظفون</Button></Link> : undefined} />
+      {self && (
+        <div className="grid grid-cols-2 gap-3">
+          {[
+            { to: '/leaderboard', icon: <Trophy className="size-6" />, title: 'لوحة الأبطال', sub: 'ترتيبك' },
+            { to: '/development', icon: <Sprout className="size-6" />, title: 'تدريب الأسبوع', sub: 'أنشطتك' },
+          ].map((t) => (
+            <Link key={t.to} to={t.to} className="flex items-center gap-3 rounded-2xl border border-line bg-surface p-4 hover:border-teal active:scale-[0.98] transition">
+              <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-teal-soft text-teal">{t.icon}</span>
+              <span className="min-w-0 flex-1"><span className="block font-bold">{t.title}</span><span className="block truncate text-xs text-muted">{t.sub}</span></span>
+              <ChevronLeft className="size-4 shrink-0 text-muted" />
+            </Link>
+          ))}
+        </div>
+      )}
       <Card>
         <div className="flex flex-wrap items-center gap-4">
           <div className="relative">

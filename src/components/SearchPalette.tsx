@@ -7,7 +7,7 @@ import { JOB_DESCRIPTIONS } from '@shared/roles';
 import { scoreMatch } from '@shared/arabic';
 import { useAuth } from '@/lib/auth';
 import { fetchAll } from '@/lib/hooks';
-import { NAV } from './Layout';
+import { navFor } from './Layout';
 import { cx } from './ui';
 
 interface Hit { key: string; title: string; sub: string; to: string; kind: 'page' | 'menu' | 'lesson' | 'job' | 'employee'; score: number }
@@ -23,9 +23,9 @@ export function SearchPalette({ onClose }: { onClose: () => void }) {
   useEffect(() => { if (can('manager')) fetchAll<{ fullName: string; employeeCode: string }>('employees').then(setEmps).catch(() => undefined); }, [can]);
 
   const hits = useMemo<Hit[]>(() => {
-    if (!q.trim()) return NAV.filter((n) => can(n.min)).slice(0, 8).map((n) => ({ key: n.to, title: n.label, sub: 'صفحة', to: n.to, kind: 'page', score: 1 }));
+    if (!q.trim()) return navFor(can).slice(0, 8).map((n) => ({ key: n.to, title: n.label, sub: 'صفحة', to: n.to, kind: 'page', score: 1 }));
     const out: Hit[] = [];
-    for (const n of NAV) if (can(n.min)) { const s = scoreMatch(n.label, q); if (s) out.push({ key: 'p' + n.to, title: n.label, sub: 'صفحة', to: n.to, kind: 'page', score: s + 5 }); }
+    for (const n of navFor(can)) { const s = scoreMatch(n.label, q); if (s) out.push({ key: 'p' + n.to, title: n.label, sub: 'صفحة', to: n.to, kind: 'page', score: s + 5 }); }
     for (const i of MENU_ITEMS) {
       const s = Math.max(scoreMatch(i.nameAr, q), scoreMatch(i.nameEn, q), scoreMatch(i.descAr ?? '', q) / 3);
       if (s) out.push({ key: 'm' + i.id, title: `${i.nameAr} · ${i.nameEn}`, sub: `${categoryById(i.categoryId)?.nameAr} · ${i.price} ج.م`, to: `/menu/reference?item=${i.id}`, kind: 'menu', score: s });

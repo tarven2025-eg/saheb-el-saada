@@ -15,7 +15,7 @@ interface PreviewRow {
   time: string | null; status: SheetStatus; labelAr: string; lateMinutes: number; excused: boolean; problem: string | null; note: string;
 }
 
-async function loadShifts(): Promise<ShiftDef[]> {
+export async function loadShifts(): Promise<ShiftDef[]> {
   const s = await db.collection('shifts').get();
   const list = s.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<ShiftDef, 'id'>) }));
   return list.length ? list : DEFAULT_SHIFTS;

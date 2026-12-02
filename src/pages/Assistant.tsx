@@ -17,8 +17,10 @@ export default function Assistant() {
   const drafts = useCollection<{ titleAr: string; kind: string; content: string; status: string; createdByName: string; createdAt: unknown }>(can('supervisor') ? 'aiDrafts' : null, [], 'ad');
   return (
     <div className="max-w-4xl mx-auto">
-      <PageHeader title="المساعد الذكي" subtitle="مساعد ودود بيرد من بيانات النظام المصرح لك بها بس (المنيو الرسمي + بياناتك أو بيانات فريقك حسب صلاحيتك)" icon={<Bot className="size-6" />} />
-      <Alert tone="info">المساعد لا يخترع مكونات أو معلومات حساسية، ولا يعدّل الدرجات الرسمية، ولا يتخذ قرارات توظيف. أي مادة تدريبية أو أسئلة يقترحها تحتاج اعتماد مدير قبل استخدامها.</Alert>
+      <PageHeader title="المساعد الذكي" subtitle={can('supervisor') ? 'اسأله عن أي حاجة تخص الموظفين، أو اطلب منه ينفّذ: يوزّع، يقبل الطلبات، يرفع الحضور من ملف، يبعت رسايل…' : 'مساعد ودود بيرد من بيانات المطعم الرسمية وبياناتك إنت بس'} icon={<Bot className="size-6" />} />
+      {can('supervisor')
+        ? <Alert tone="info">المساعد <b>بيجهّز</b> الإجراء ويعرضه عليك في كارت، ومفيش حاجة بتتنفذ غير لما تدوس <b>نفّذ</b>. بيشتغل بنفس صلاحياتك بالظبط، وكل إجراء بيتسجل في سجل التدقيق باسمك. تقدر كمان ترفعله ملف Excel 📎 (كشف موظفين أو حضور اليوم) وهو يقراه ويتصرف.</Alert>
+        : <Alert tone="info">المساعد لا يخترع مكونات أو معلومات حساسية، ولا يعدّل الدرجات، ولا يتكلم عن بيانات زمايلك.</Alert>}
       <ChatPanel className="mt-4 h-[65dvh] overflow-hidden rounded-2xl border border-line" />
       {can('supervisor') && (
         <Card className="mt-4" title="حفظ رد كمسودة" subtitle="انسخ الرد المفيد من المحادثة هنا لحفظه كمسودة بانتظار اعتماد المدير">

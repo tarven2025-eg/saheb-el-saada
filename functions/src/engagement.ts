@@ -6,7 +6,7 @@ import { pickNudge, shortName } from '../../shared/nudges';
 import { buildQueue } from '../../shared/srs';
 import { MENU_ITEMS } from '../../shared/data/menu2026';
 import { isoWeek, monthKey, monthLabel, prevMonths } from '../../shared/dates';
-import { positionById } from '../../shared/roles';
+import { positionById, atLeast } from '../../shared/roles';
 import { GRADE_LABELS, type KpiResult } from '../../shared/kpi';
 
 const MAIN_IDS = MENU_ITEMS.filter((i) => !i.isAddon).map((i) => i.id);
@@ -155,4 +155,28 @@ export const remindUntrained = callable<Record<string, never>, { reminded: numbe
   await lockRef.set({ atMs: Date.now(), day });
   await audit(c, 'engagement.remind_untrained', 'notifications', day, { reminded: emps.length });
   return { reminded: emps.length };
+});
+
+/** A short message from a supervisor (own team) or a manager (anyone) — used by the assistant's "send_message". */
+export const sendTeamMessage = callable<{ employeeIds: string[]; titleAr: string; bodyAr: string }, { sent: number; noAccount: number }>(async (r) => {
+  const c = callerOf(r, 'supervisor');
+  const ids = Array.from(new Set((r.data.employeeIds ?? []).filter((x) => typeof x === 'string'))).slice(0, 300);
+  if (!ids.length) throw new HttpsError('invalid-argument', 'اختار موظف واحد على الأقل');
+  const title = str(r.data.titleAr, 120);
+  const body = str(r.data.bodyAr, 1000);
+  if (!title || !body) throw new HttpsError('invalid-argument', 'لازم عنوان ونص للرسالة');
+  const emps = await Promise.all(ids.map((id) => db.collection('employees').doc(id).get()));
+  for (const e of emps) {
+    if (!e.exists) throw new HttpsError('not-found', 'موظف مش موجود');
+    if (!atLeast(c.role, 'manager') && e.get('supervisorId') !== c.eid) throw new HttpsError('permission-denied', `${e.get('fullName')} مش في فريقك.`);
+  }
+  let sent = 0;
+  let noAccount = 0;
+  for (const e of emps) {
+    if (!e.get('uid')) { noAccount++; continue; }
+    await nudgeOne(e, title, `${body}\n— ${c.name}`, '/');
+    sent++;
+  }
+  await audit(c, 'engagement.team_message', 'notifications', 'bulk', { sent, noAccount, title });
+  return { sent, noAccount };
 });

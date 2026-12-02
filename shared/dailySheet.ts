@@ -31,6 +31,19 @@ export function normCode(s: unknown) {
 }
 export const normName = (s: unknown) => norm(s).replace(/\s+/g, ' ');
 
+/**
+ * Same person? Used when an employee registers with his code: the name he types must match the
+ * name in the imported file. Tolerates a missing 3rd/4th name, hamza/taa-marbuta spelling and "عبد الله"/"عبدالله".
+ */
+export function namesMatch(a: unknown, b: unknown) {
+  const tokens = (s: unknown) => normName(s).replace(/عبد /g, 'عبد').split(' ').filter(Boolean);
+  const ta = tokens(a);
+  const tb = tokens(b);
+  if (!ta.length || !tb.length || ta[0] !== tb[0]) return false;
+  const common = ta.filter((t) => tb.includes(t)).length;
+  return common >= Math.min(2, ta.length, tb.length);
+}
+
 const HEADERS: Record<'code' | 'name' | 'time' | 'status' | 'note', string[]> = {
   code: ['الكود', 'كود', 'كود الموظف', 'رقم الموظف', 'الرقم', 'رقم', 'id', 'code', 'ac no', 'no', 'pin', 'user id'],
   name: ['الاسم', 'اسم', 'اسم الموظف', 'الموظف', 'name', 'employee'],

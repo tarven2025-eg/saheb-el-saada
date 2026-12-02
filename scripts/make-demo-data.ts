@@ -7,7 +7,7 @@ import { monthDays } from '../shared/dates';
 
 const file = process.argv[2];
 const d: Record<string, any> = JSON.parse(readFileSync(file, 'utf8'));
-for (const k of Object.keys(d)) if (/^(shifts|attendanceDays|attendancePunches|devices|deviceSyncLogs|practicalScores|leaderboard|dailyStats|dailyTotals|dailyDrills|attendanceUploads)\//.test(k)) delete d[k];
+for (const k of Object.keys(d)) if (/^(shifts|attendanceDays|attendancePunches|devices|deviceSyncLogs|practicalScores|leaderboard|dailyStats|dailyTotals|dailyDrills|attendanceUploads|accessRequests)\//.test(k)) delete d[k];
 const ts = (s: string) => ({ seconds: Math.floor(Date.parse(s + 'Z') / 1000), nanoseconds: 0 });
 for (const s of DEFAULT_SHIFTS) { const { id, ...rest } = s; d[`shifts/${id}`] = rest; }
 // Extra sample people so every kind of job can be previewed (supervisor, barista, head barista, steward).
@@ -92,5 +92,21 @@ const lbRows = emps.map(([k, v], i) => {
   return { eid, name: String(v.fullName).replace(/[–-]/g, ' ').split(/\s+/).filter(Boolean).slice(-1)[0], position: '', xp, streak: d[pk].streak, badges: (d[pk].badges ?? []).length };
 }).sort((a, b) => b.xp - a.xp);
 d['leaderboard/2026-12'] = { month: '2026-12', rows: lbRows };
+// Imported from the manager's file but not registered yet + their first sign-in requests (joined with their code).
+const created = ts('2026-12-01T10:15:00');
+for (const [id, code, name, positionId, family, reqName, match] of [
+  ['demo_new1', '112', 'مصطفى عادل حسن', 'waiter', 'waiter', 'مصطفى عادل', 'ok'],
+  ['demo_new2', '113', 'كريم سمير فؤاد', 'busser', 'busboy', 'كريم محمود', 'name_mismatch'],
+] as const) {
+  d[`employees/${id}`] = {
+    employeeCode: code, photoURL: null, email: null, employmentDate: null, supervisorId: null, shiftId: null, weeklyOffDays: [], deviceUserId: null, branchId: 'saada-main',
+    careerLevel: 'trainee', phone: null, notes: 'مستورد من ملف Excel', fullName: name, positionId, department: 'service', family, accessRole: 'staff', isDemo: true, createdBy: gmUid, uid: null, status: 'unlinked',
+  };
+  d[`accessRequests/uid_${id}`] = {
+    uid: `uid_${id}`, email: `${id}@example.com`, fullName: reqName, employeeCode: code, matchedEmployeeId: id, matchedName: name, match,
+    positionId, phone: null, note: '', branchId: 'saada-main', status: 'pending', createdAt: created,
+  };
+}
+
 writeFileSync(file, JSON.stringify(d));
 console.log('ok', Object.keys(d).length);

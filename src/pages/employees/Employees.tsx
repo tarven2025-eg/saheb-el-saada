@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { where } from 'firebase/firestore';
-import { Users, UserPlus, Mail, Pencil, Ban, RotateCcw, ArrowLeftRight, Copy, ShieldCheck, ArrowUpCircle, ArrowDownCircle, FileSpreadsheet } from 'lucide-react';
+import { Users, UserPlus, Mail, Pencil, Ban, RotateCcw, ArrowLeftRight, Copy, ShieldCheck, ArrowUpCircle, ArrowDownCircle, FileSpreadsheet, Check } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
 import { useCollection } from '@/lib/hooks';
 import { call, errorMessage } from '@/lib/firebase';
@@ -169,7 +169,18 @@ export default function Employees() {
   const toast = useToast();
   const [tab, setTab] = useState<'list' | 'team' | 'requests' | 'invites'>('list');
   const emps = useCollection<Emp>('employees', [], 'all');
-  const requests = useCollection<{ fullName: string; email: string; positionId: string; phone?: string; note?: string; status: string; createdAt: unknown }>('accessRequests', [where('status', '==', 'pending')], 'rq');
+  const requests = useCollection<{ fullName: string; email: string; positionId: string; phone?: string; note?: string; status: string; createdAt: unknown; employeeCode?: string; matchedEmployeeId?: string; matchedName?: string; match?: 'ok' | 'name_mismatch' }>('accessRequests', [where('status', '==', 'pending')], 'rq');
+  const [bulkBusy, setBulkBusy] = useState(false);
+  const matched = requests.data.filter((r) => r.match === 'ok' && r.matchedEmployeeId && emps.data.some((e) => e.id === r.matchedEmployeeId && !e.uid));
+  async function approveMatched() {
+    setBulkBusy(true);
+    let ok = 0;
+    for (const r of matched) {
+      try { await call('reviewAccessRequest', { uid: r.id, approve: true, linkEmployeeId: r.matchedEmployeeId, accessRole: 'staff' }); ok++; } catch (e) { toast('error', `${r.fullName}: ${errorMessage(e)}`); }
+    }
+    setBulkBusy(false);
+    if (ok) toast('ok', `اتقبل ${ok} موظف واتربطوا بسجلاتهم`);
+  }
   const invites = useCollection<{ email: string; employeeId: string; status: string; createdAt: unknown; expiresAtMs: number; createdByName: string }>('invites', [where('status', '==', 'pending')], 'iv');
   const [q, setQ] = useState('');
   const [status, setStatus] = useState('all');
@@ -229,15 +240,21 @@ export default function Employees() {
       )}
       {tab === 'requests' && (
         <Card>
-          <Alert tone="info">كود الفرع وحده لا يمنح أي صلاحية؛ كل طلب يحتاج موافقة مدير وتحديد الوظيفة والصلاحية.</Alert>
-          <div className="mt-3"><Table head={['الاسم', 'البريد', 'الوظيفة المطلوبة', 'ملاحظة', 'التاريخ', '']} empty={!requests.data.length}>
-            {requests.data.map((r) => (
-              <tr key={r.id}>
-                <td className="px-3 py-2 font-semibold">{r.fullName}<span className="block text-xs text-muted">{r.phone}</span></td><td className="px-3 py-2" dir="ltr">{r.email}</td>
-                <td className="px-3 py-2">{positionById(r.positionId)?.titleAr}</td><td className="px-3 py-2 text-xs">{r.note}</td><td className="px-3 py-2 text-xs">{fmtDateTime(r.createdAt)}</td>
-                <td className="px-3 py-2"><Button size="sm" onClick={() => setApprove({ uid: r.id, positionId: r.positionId, accessRole: 'staff', supervisorId: '', linkEmployeeId: '', reason: '' })}>مراجعة</Button></td>
-              </tr>
-            ))}
+          <Alert tone="info">الموظف بيكتب كوده واسمه أول مرة بس، والموقع بيدور على سجله من كشف الموظفين لوحده. لو الاسم مطابق للكشف هتلاقيه <b>مطابق</b> وتقبله بضغطة.</Alert>
+          {matched.length > 0 && <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-ok/30 bg-ok/5 p-3"><p className="text-sm font-semibold">{matched.length} طلب مطابق للكشف</p><Button size="sm" loading={bulkBusy} onClick={approveMatched}><Check className="size-4" />قبول كل المطابقين</Button></div>}
+          <div className="mt-3"><Table head={['الاسم', 'الكود', 'سجله في الكشف', 'البريد', 'التاريخ', '']} empty={!requests.data.length}>
+            {requests.data.map((r) => {
+              const rec = emps.data.find((e) => e.id === r.matchedEmployeeId);
+              return (
+                <tr key={r.id}>
+                  <td className="px-3 py-2 font-semibold">{r.fullName}<span className="block text-xs text-muted">{r.phone}{r.note ? ` · ${r.note}` : ''}</span></td>
+                  <td className="px-3 py-2 num">{r.employeeCode ?? '—'}</td>
+                  <td className="px-3 py-2">{rec ? <>{rec.fullName}<span className="block text-xs text-muted">{positionById(rec.positionId)?.titleAr}</span>{rec.uid ? <Badge tone="crimson">متسجل بحساب تاني</Badge> : r.match === 'ok' ? <Badge tone="ok">مطابق</Badge> : <Badge tone="gold">الاسم مختلف — راجعه</Badge>}</> : <span className="text-muted">{positionById(r.positionId)?.titleAr ?? '—'}</span>}</td>
+                  <td className="px-3 py-2 text-xs" dir="ltr">{r.email}</td><td className="px-3 py-2 text-xs">{fmtDateTime(r.createdAt)}</td>
+                  <td className="px-3 py-2"><Button size="sm" onClick={() => setApprove({ uid: r.id, positionId: r.positionId, accessRole: 'staff', supervisorId: rec?.supervisorId ?? '', linkEmployeeId: rec && !rec.uid ? rec.id : '', reason: '' })}>مراجعة</Button></td>
+                </tr>
+              );
+            })}
           </Table></div>
         </Card>
       )}
@@ -273,7 +290,7 @@ export default function Employees() {
         <Modal open onClose={() => setApprove(null)} title="مراجعة طلب الانضمام" footer={<><Button variant="danger" disabled={!approve.reason} onClick={async () => { try { await call('reviewAccessRequest', { uid: approve.uid, approve: false, reason: approve.reason }); toast('ok', 'تم الرفض'); setApprove(null); } catch (e) { toast('error', errorMessage(e)); } }}>رفض</Button>
           <Button onClick={async () => { try { await call('reviewAccessRequest', { ...approve, approve: true, linkEmployeeId: approve.linkEmployeeId || null, supervisorId: approve.supervisorId || null }); toast('ok', 'تم القبول وتفعيل الحساب'); setApprove(null); } catch (e) { toast('error', errorMessage(e)); } }}>قبول</Button></>}>
           <div className="space-y-3">
-            <Field label="ربط بسجل موظف موجود (اختياري)" hint="اختر إذا كان الموظف مضافًا يدويًا مسبقًا"><Select value={approve.linkEmployeeId} onChange={(e) => setApprove({ ...approve, linkEmployeeId: e.target.value })}><option value="">إنشاء سجل جديد</option>{emps.data.filter((e) => !e.uid).map((e) => <option key={e.id} value={e.id}>{e.fullName} ({e.employeeCode})</option>)}</Select></Field>
+            <Field label="سجله في كشف الموظفين" hint="الموقع بيختاره لوحده من الكود اللي كتبه الموظف"><Select value={approve.linkEmployeeId} onChange={(e) => setApprove({ ...approve, linkEmployeeId: e.target.value })}><option value="">إنشاء سجل جديد</option>{emps.data.filter((e) => !e.uid).map((e) => <option key={e.id} value={e.id}>{e.fullName} ({e.employeeCode})</option>)}</Select></Field>
             {!approve.linkEmployeeId && <Field label="الوظيفة"><PositionSelect value={approve.positionId} onChange={(v) => setApprove({ ...approve, positionId: v })} /></Field>}
             <Field label="الصلاحية"><Select value={approve.accessRole} onChange={(e) => setApprove({ ...approve, accessRole: e.target.value as AccessRole })}><option value="staff">موظف</option><option value="supervisor">مشرف / كابتن</option></Select></Field>
             <Field label="المشرف"><Select value={approve.supervisorId} onChange={(e) => setApprove({ ...approve, supervisorId: e.target.value })}><option value="">—</option>{emps.data.filter((e) => ['supervisor', 'manager', 'gm'].includes(e.accessRole)).map((e) => <option key={e.id} value={e.id}>{e.fullName}</option>)}</Select></Field>

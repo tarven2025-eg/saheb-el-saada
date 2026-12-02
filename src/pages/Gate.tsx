@@ -3,8 +3,7 @@ import { doc, onSnapshot } from 'firebase/firestore';
 import { LogIn, Clock, ShieldOff, RefreshCw } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
 import { call, db, errorMessage } from '@/lib/firebase';
-import { Alert, Button, Card, Field, Input, Select, Textarea, useToast } from '@/components/ui';
-import { POSITIONS, DEPARTMENTS } from '@shared/roles';
+import { Alert, Button, Card, Field, Input, useToast } from '@/components/ui';
 
 function Shell({ children }: { children: React.ReactNode }) {
   return (
@@ -28,7 +27,7 @@ export function Login() {
   return (
     <Shell>
       <Card>
-        <p className="mb-4 text-sm text-muted">سجّل الدخول بحساب Google المسجّل لدى الإدارة. لا يتم منح أي صلاحية إلا بدعوة أو بموافقة المدير.</p>
+        <p className="mb-4 text-sm text-muted">ادخل بحساب Google بتاعك. أول مرة بس هتكتب كودك في المطعم، وبعد كده هتدخل علطول وكل حاجة محفوظة.</p>
         {error && <div className="mb-3"><Alert tone="error">{error}</Alert></div>}
         <Button size="lg" className="w-full" loading={busy} onClick={async () => { setBusy(true); await signIn(); setBusy(false); }}>
           <LogIn className="size-5" /> الدخول بحساب Google
@@ -41,15 +40,15 @@ export function Login() {
 export function Pending() {
   const { user, signOut, refresh } = useAuth();
   const toast = useToast();
-  const [req, setReq] = useState<{ status: string; reason?: string } | null>(null);
-  const [form, setForm] = useState({ branchCode: '', fullName: user?.displayName ?? '', positionId: 'waiter', phone: '', note: '' });
+  const [req, setReq] = useState<{ status: string; reason?: string; match?: string; matchedName?: string } | null>(null);
+  const [form, setForm] = useState({ employeeCode: '', fullName: user?.displayName ?? '', phone: '' });
   const [busy, setBusy] = useState(false);
   useEffect(() => (user ? onSnapshot(doc(db, 'accessRequests', user.uid), (s) => setReq(s.exists() ? (s.data() as { status: string }) : null), () => setReq(null)) : undefined), [user]);
   useEffect(() => { if (req?.status === 'approved') refresh(); }, [req?.status, refresh]);
 
   async function submit() {
     setBusy(true);
-    try { await call('requestAccess', form); toast('ok', 'تم إرسال طلب الانضمام للإدارة'); }
+    try { await call('requestAccess', form); toast('ok', 'تمام، طلبك وصل للمدير'); }
     catch (e) { toast('error', errorMessage(e)); }
     setBusy(false);
   }
@@ -57,25 +56,19 @@ export function Pending() {
   return (
     <Shell>
       <Card>
-        <div className="mb-3 flex items-center gap-2 text-gold"><Clock className="size-5" /><p className="font-bold">حسابك بانتظار التفعيل</p></div>
-        <p className="text-sm text-muted mb-4">تم التحقق من بريدك <b dir="ltr">{user?.email}</b>. إذا أرسلت لك الإدارة دعوة على هذا البريد ستُفعَّل تلقائيًا. وإلا قدّم طلب انضمام بكود الفرع وسيراجعه المدير.</p>
+        <div className="mb-3 flex items-center gap-2 text-gold"><Clock className="size-5" /><p className="font-bold">أول مرة تدخل؟ عرّفنا بنفسك</p></div>
+        <p className="text-sm text-muted mb-4">إنت داخل بحساب <b dir="ltr">{user?.email}</b>. اكتب كودك في المطعم واسمك <b>مرة واحدة بس</b>؛ بعد موافقة المدير هتدخل بحساب جوجل ده علطول وكل حاجة بتاعتك محفوظة.</p>
         {req?.status === 'pending' ? (
-          <Alert tone="info" title="طلبك قيد المراجعة">سيتم إشعارك عند موافقة المدير.</Alert>
+          <Alert tone={req.match === 'ok' ? 'ok' : 'info'} title="طلبك عند المدير">
+            {req.match === 'ok' ? <>لقينا اسمك في كشف الموظفين ✔ — أول ما المدير يوافق هتدخل علطول.</> : <>الاسم اللي كتبته مختلف شوية عن الكشف، فالمدير هيراجعه بنفسه.</>}
+          </Alert>
         ) : (
           <div className="space-y-3">
-            {req?.status === 'rejected' && <Alert tone="error" title="تم رفض الطلب السابق">{req.reason || 'تواصل مع الإدارة.'}</Alert>}
-            <Field label="كود الفرع"><Input value={form.branchCode} onChange={(e) => setForm({ ...form, branchCode: e.target.value })} placeholder="مثال: SAADA2026" dir="ltr" /></Field>
-            <Field label="الاسم بالكامل"><Input value={form.fullName} onChange={(e) => setForm({ ...form, fullName: e.target.value })} /></Field>
-            <Field label="الوظيفة">
-              <Select value={form.positionId} onChange={(e) => setForm({ ...form, positionId: e.target.value })}>
-                {Object.entries(DEPARTMENTS).map(([d, dl]) => (
-                  <optgroup key={d} label={dl.ar}>{POSITIONS.filter((p) => p.department === d && p.id !== 'general_manager').map((p) => <option key={p.id} value={p.id}>{p.titleAr}</option>)}</optgroup>
-                ))}
-              </Select>
-            </Field>
-            <Field label="رقم الهاتف (اختياري)"><Input value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} dir="ltr" /></Field>
-            <Field label="ملاحظة للمدير (اختياري)"><Textarea value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} /></Field>
-            <Button className="w-full" loading={busy} onClick={submit} disabled={!form.branchCode || !form.fullName}>إرسال طلب الانضمام</Button>
+            {req?.status === 'rejected' && <Alert tone="error" title="الطلب اللي فات اترفض">{req.reason || 'كلّم الإدارة.'}</Alert>}
+            <Field label="كودك في المطعم" hint="نفس الكود اللي في كشف الموظفين (اسأل المشرف لو مش عارفه)"><Input value={form.employeeCode} onChange={(e) => setForm({ ...form, employeeCode: e.target.value })} placeholder="مثال: 105" dir="ltr" inputMode="numeric" /></Field>
+            <Field label="اسمك بالكامل"><Input value={form.fullName} onChange={(e) => setForm({ ...form, fullName: e.target.value })} /></Field>
+            <Field label="رقم الموبايل (اختياري)"><Input value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} dir="ltr" inputMode="tel" /></Field>
+            <Button className="w-full" loading={busy} onClick={submit} disabled={!form.employeeCode.trim() || !form.fullName.trim()}>ابعت للمدير</Button>
           </div>
         )}
         <div className="mt-4 flex justify-between">

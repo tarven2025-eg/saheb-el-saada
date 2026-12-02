@@ -15,6 +15,8 @@ import { POSITIONS } from '@shared/roles';
 import { familyOfPosition } from '@shared/roles';
 import { nextStreak } from '@shared/nudges';
 import { addDays } from '@shared/srs';
+import { propose, type AiScope } from '@shared/aiPropose';
+import type { ProposedAction } from '@shared/aiActions';
 
 // Preview-only copy of the daily-training server logic (answer keys stay in memory here).
 const drillKeys = new Map<string, { questions: SessionQuestion[]; key: SessionKeyEntry[] }>();
@@ -50,6 +52,74 @@ async function claims() {
   const u = demoCurrent();
   if (!u) throw new Error('سجّل الدخول أولًا');
   return (await u.getIdTokenResult()).claims as { role: string; eid: string };
+}
+
+
+// ── Preview copy of the assistant's actions: same checks/cards as the server, simple rule-based intents ──
+type DemoEmp = { id: string; [k: string]: any };
+const demoEmps = (): DemoEmp[] => listDocs('employees').map(([p, v]) => ({ id: p.split('/')[1], ...(v as any) }));
+function demoScope(c: { role: string; eid: string }, hasFile: boolean): AiScope {
+  const all = demoEmps().filter((e) => ['active', 'invited', 'unlinked'].includes(e.status));
+  const mine = c.role === 'supervisor' ? all.filter((e) => e.supervisorId === c.eid || e.id === c.eid) : all;
+  const shifts = (listDocs('shifts').map(([p, v]) => ({ id: p.split('/')[1], ...(v as any) })) as ShiftDef[]);
+  return {
+    role: c.role as AiScope['role'], eid: c.eid, hasFile,
+    employees: new Map(mine.map((e) => [e.id, { name: e.fullName, code: e.employeeCode ?? '', supervisorId: e.supervisorId ?? null, uid: e.uid ?? null, accessRole: e.accessRole, positionId: e.positionId }])),
+    shifts: new Map((shifts.length ? shifts : DEFAULT_SHIFTS).map((x) => [x.id, `${x.nameAr} (${x.start}–${x.end})`])),
+    requests: new Map(['gm', 'manager'].includes(c.role) ? listDocs('accessRequests').map(([p, v]) => v as any).filter((r) => r.status === 'pending').map((r) => [r.uid, { name: r.fullName, matchedEmployeeId: r.matchedEmployeeId ?? null }]) : []),
+  };
+}
+function demoActions(q: string, c: { role: string; eid: string }, hasFile: boolean, fileText: string): { answer: string; actions: ProposedAction[] } | null {
+  const scope = demoScope(c, hasFile);
+  const out: ProposedAction[] = [];
+  const add = (kind: string, input: Record<string, unknown>) => { const r = propose(kind, input, scope, `d${out.length + 1}_${newId().slice(0, 5)}`); if (r.ok) out.push(r.action); return r; };
+  const isMgr = ['gm', 'manager'].includes(c.role);
+  const emps = [...scope.employees.entries()].map(([id, e]) => ({ id, ...e }));
+  const staff = emps.filter((e) => e.accessRole === 'staff' && e.id !== c.eid);
+  if (hasFile && fileText) {
+    const rows = fileText.split('\n').filter((l) => l.startsWith('صف ')).map((l) => ({ n: Number(l.match(/^صف (\d+)/)?.[1]), cells: l.replace(/^صف \d+: /, '').split(' | ') }));
+    const head = rows.find((r) => r.cells.some((x) => /كود|code/i.test(x)));
+    if (head) {
+      const col = (re: RegExp) => head.cells.findIndex((x) => re.test(x)) + 1;
+      const count = rows.filter((r) => r.n > head.n).length;
+      if (col(/وقت|حضور|ساعة/) > 0 || col(/حالة|إذن|اذن/) > 0) {
+        const r = add('upload_attendance_from_file', { summary: `رفع حضور النهارده من الملف (${count} موظف)`, date: localDate() });
+        if (r.ok) return { answer: `قريت الملف 👀 ده كشف حضور فيه ${count} موظف بوقت الحضور والحالة.\nجهزتلك رفعه كحضور النهارده، والموقع هيحسب التأخير لوحده. اضغط "نفّذ" 👇`, actions: out };
+      }
+      if (isMgr && col(/اسم|name/i) > 0) {
+        const r = add('import_employees_from_file', { summary: `استيراد ${count} موظف من الملف لكشف الموظفين`, headerRow: head.n, codeColumn: col(/كود|code/i), nameColumn: col(/اسم|name/i), positionColumn: col(/وظيف|position|job/i) || null });
+        if (r.ok) return { answer: `قريت الملف 👀 ده كشف موظفين فيه ${count} اسم بالكود${col(/وظيف/) ? ' والوظيفة' : ''}.\nجهزتلك استيرادهم، والأكواد اللي موجودة قبل كده مش هتتكرر. بعد كده كل موظف يدخل بجوجل ويكتب كوده مرة واحدة 👇`, actions: out };
+      }
+    }
+    return { answer: 'قريت الملف بس مش عارف أحدد هو كشف موظفين ولا حضور 🤔 ممكن تقولي فيه إيه؟', actions: [] };
+  }
+  if (isMgr && /وز[ّ]?ع|قس[ّ]?م/.test(q)) {
+    const sups = emps.filter((e) => ['supervisor', 'manager'].includes(e.accessRole) && e.uid);
+    let pool = staff.filter((e) => !e.supervisorId && e.uid);
+    if (!pool.length) pool = staff.filter((e) => e.uid);
+    if (!sups.length || !pool.length) return { answer: 'مفيش مشرفين أو موظفين أوزّعهم دلوقتي.', actions: [] };
+    const groups = sups.map((s) => ({ s, ids: [] as string[] }));
+    pool.forEach((e, i) => groups[i % groups.length].ids.push(e.id));
+    for (const g of groups.filter((x) => x.ids.length)) add('assign_supervisor', { summary: `${g.ids.length} موظف تحت إشراف ${g.s.name.split('–').pop()!.trim()}`, employeeIds: g.ids, supervisorId: g.s.id });
+    return { answer: `قسّمت ${pool.length} موظف على ${groups.filter((x) => x.ids.length).length} مشرفين بالتساوي 👇 راجع التقسيمة واضغط "نفّذ" (أو "نفّذ الكل").`, actions: out };
+  }
+  if (isMgr && /وافق|اقبل|طلبات/.test(q)) {
+    const reqs = listDocs('accessRequests').map(([, v]) => v as any).filter((r) => r.status === 'pending');
+    const ok = reqs.filter((r) => r.match === 'ok');
+    if (ok.length) add('approve_join_requests', { summary: `قبول ${ok.length} طلب مطابق للكشف`, items: ok.map((r) => ({ uid: r.uid, linkEmployeeId: r.matchedEmployeeId, positionId: r.positionId, supervisorId: null })) });
+    const odd = reqs.filter((r) => r.match !== 'ok');
+    return { answer: reqs.length ? `فيه ${reqs.length} طلب انضمام.${ok.length ? `\n✔ ${ok.map((r) => r.fullName).join('، ')}: الكود والاسم مطابقين للكشف — جهزت قبولهم.` : ''}${odd.length ? `\n⚠ ${odd.map((r) => `${r.fullName} كتب كود ${r.employeeCode} بس الاسم في الكشف "${r.matchedName}"`).join('، ')} — اتأكد منه الأول.` : ''}` : 'مفيش طلبات انضمام مستنية 👍', actions: out };
+  }
+  if (/فك[ّ]?ر|ذك[ّ]?ر/.test(q) && /متدرب|تدريب|تدربو/.test(q)) {
+    add('remind_untrained', { summary: 'تذكير اللي لسه معملوش تدريب النهارده' });
+    return { answer: 'جهزتلك التذكير 👇 هيوصلهم إشعار على موبايلاتهم.', actions: out };
+  }
+  if (/ابعت|رسال/.test(q)) {
+    const ids = staff.filter((e) => e.uid).map((e) => e.id);
+    add('send_message', { summary: `رسالة تشجيع لـ ${ids.length} موظف`, employeeIds: ids, titleAr: 'شغل عالي 👏', bodyAr: 'شكرًا على مجهودكم الأسبوع ده. كملوا تدريب النهارده كل يوم، والأحسن ليه مفاجأة آخر الشهر 💪' });
+    return { answer: 'كتبتلك الرسالة دي 👇 لو عايز تغيّر الكلام قولي.', actions: out };
+  }
+  return null;
 }
 
 const handlers: Record<string, (d: any) => Promise<unknown>> = {
@@ -252,6 +322,44 @@ const handlers: Record<string, (d: any) => Promise<unknown>> = {
       .filter((e) => (getDoc(`dailyDrills/${e.id}_${day}`) as any)?.status !== 'done').length;
     return { reminded: n };
   },
+  async transferEmployee(d) {
+    const c = await claims();
+    if (!['gm', 'manager'].includes(c.role)) throw new Error('غير مصرح');
+    const patch: Record<string, unknown> = {};
+    if (d.positionId) { const p = POSITIONS.find((x) => x.id === d.positionId); if (!p) throw new Error('الوظيفة غلط'); Object.assign(patch, { positionId: p.id, department: p.department, family: p.family }); }
+    if (d.supervisorId !== undefined) patch.supervisorId = d.supervisorId || null;
+    setDocData(`employees/${d.id}`, patch, true);
+    return { ok: true };
+  },
+  async reviewAccessRequest(d) {
+    const c = await claims();
+    if (!['gm', 'manager'].includes(c.role)) throw new Error('غير مصرح');
+    const r = getDoc(`accessRequests/${d.uid}`) as any;
+    if (!r || r.status !== 'pending') throw new Error('الطلب مش موجود أو اتراجع قبل كده');
+    if (!d.approve) { setDocData(`accessRequests/${d.uid}`, { status: 'rejected', reason: d.reason }, true); return {}; }
+    const id = d.linkEmployeeId || newId();
+    if (d.linkEmployeeId) setDocData(`employees/${id}`, { uid: d.uid, email: r.email, status: 'active', accessRole: d.accessRole ?? 'staff', ...(d.supervisorId ? { supervisorId: d.supervisorId } : {}) }, true);
+    else { const p = POSITIONS.find((x) => x.id === (d.positionId ?? r.positionId))!; setDocData(`employees/${id}`, { employeeCode: `SS-${String(Math.floor(Math.random() * 900) + 100)}`, fullName: r.fullName, email: r.email, uid: d.uid, positionId: p.id, department: p.department, family: p.family, accessRole: d.accessRole ?? 'staff', status: 'active', supervisorId: d.supervisorId ?? null, careerLevel: 'trainee', branchId: 'saada-main' }); }
+    setDocData(`accessRequests/${d.uid}`, { status: 'approved', employeeId: id }, true);
+    return { employeeId: id };
+  },
+  async sendTeamMessage(d) {
+    const c = await claims();
+    const emps = (d.employeeIds as string[]).map((id) => ({ id, ...(getDoc(`employees/${id}`) as any) }));
+    if (c.role === 'supervisor' && emps.some((e) => e.supervisorId !== c.eid)) throw new Error('فيه موظف مش في فريقك');
+    return { sent: emps.filter((e) => e.uid).length, noAccount: emps.filter((e) => !e.uid).length };
+  },
+  async assignTraining(d) {
+    for (const id of d.employeeIds as string[]) { const e = getDoc(`employees/${id}`) as any; setDocData(`trainingAssignments/${newId()}`, { employeeId: id, employeeName: e?.fullName, supervisorId: e?.supervisorId ?? null, uid: e?.uid ?? null, kind: d.kind, refId: d.refId, titleAr: d.titleAr, minutes: 15, link: d.link ?? null, dueDate: d.dueDate ?? null, month: monthKey(localDate()), status: 'assigned', assignedByName: demoCurrent()?.displayName }); }
+    return { created: (d.employeeIds as string[]).length };
+  },
+  async setEmployeeStatus(d) {
+    const c = await claims();
+    if (!['gm', 'manager'].includes(c.role)) throw new Error('غير مصرح');
+    const e = getDoc(`employees/${d.id}`) as any;
+    setDocData(`employees/${d.id}`, { status: d.status === 'suspended' ? 'suspended' : e?.uid ? 'active' : 'unlinked' }, true);
+    return { ok: true };
+  },
   async refreshLeaderboardNow() { return { count: 6 }; },
   async sendMonthlyReportNow() { return { recipients: 1, employees: 6 }; },
   async aiAssistant(d) {
@@ -264,6 +372,10 @@ const handlers: Record<string, (d: any) => Promise<unknown>> = {
     const aboutOthers = /kpi|كي بي|درجات|درجة|حضور|غياب|تقييم|الموظفين|زمايلي|زميلي|مين/i.test(q);
     if (!isMgr && aboutOthers && !/بتاعي|درجتي|نتيجتي|أنا|انا/.test(q)) {
       return { answer: `معلش يا ${first || 'باشا'} 🙏 بيانات ودرجات زمايلك مش متاحة ليا أقولها. لكن أقدر أساعدك في نتيجتك إنت وإزاي ترفعها، أو أراجع معاك المنيو 💪`, model: 'preview' };
+    }
+    if (isMgr) {
+      const r = demoActions(q, c, !!d.hasFile, q.includes('📎 ملف مرفق') ? q : '');
+      if (r) return { ...r, model: 'preview' };
     }
     if (isMgr && d.date) {
       const days = listDocs('attendanceDays').map(([, v]) => v as any);

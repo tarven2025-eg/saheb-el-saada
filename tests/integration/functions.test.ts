@@ -52,13 +52,21 @@ describe('backend end-to-end (emulators)', () => {
     expect(typeof tok.claims.eid).toBe('string');
   });
 
-  it('keeps unknown users pending and requires the branch code + approval', async () => {
+  it('keeps unknown users pending; joining needs a real employee code + approval', async () => {
     outsider = await login('new.person@gmail.com', 'شخص جديد');
     const tok = await outsider.auth.currentUser!.getIdTokenResult();
     expect(tok.claims.role).toBeUndefined();
     expect(await errCode(outsider.call('createEmployee', { fullName: 'x', positionId: 'waiter', accessRole: 'gm' }))).toContain('permission-denied');
-    expect(await errCode(outsider.call('requestAccess', { branchCode: 'WRONG', fullName: 'شخص', positionId: 'waiter' }))).toContain('invalid-argument');
-    expect(await errCode(outsider.call('requestAccess', { branchCode: 'saada2026', fullName: 'شخص جديد', positionId: 'busser' }))).toBe('ok');
+    await gm.call('importEmployees', { rows: [{ code: '0501', name: 'شخص جديد محمد', position: 'مساعد ويتر' }] });
+    expect(await errCode(outsider.call('requestAccess', { employeeCode: '999', fullName: 'شخص جديد' }))).toContain('not-found');
+    expect(await errCode(outsider.call('requestAccess', { employeeCode: 'SS-0001', fullName: 'المدير العام' }))).toContain('already-exists');
+    const r = await outsider.call<any>('requestAccess', { employeeCode: '٥٠١', fullName: 'شخص جديد' });
+    expect(r.match).toBe('ok');
+    const rq = await getDoc(doc(gm.db, 'accessRequests', outsider.auth.currentUser!.uid));
+    expect(rq.get('matchedName')).toBe('شخص جديد محمد');
+    expect((await outsider.call<any>('requestAccess', { employeeCode: '501', fullName: 'حد تاني خالص' })).match).toBe('name_mismatch');
+    expect((await outsider.call<any>('requestAccess', { employeeCode: '501', fullName: 'شخص جديد' })).match).toBe('ok');
+    expect((await outsider.auth.currentUser!.getIdTokenResult()).claims.role).toBeUndefined();
   });
 
   it('creates employees with invitations and links accounts on sign-in', async () => {
@@ -80,13 +88,33 @@ describe('backend end-to-end (emulators)', () => {
     expect(await errCode(waiter.call('setEmployeeStatus', { id: capId, status: 'suspended', reason: 'x' }))).toContain('permission-denied');
   });
 
-  it('approves an access request (manager approval flow)', async () => {
+  it('lets a supervisor message his own team only (assistant send_message)', async () => {
+    expect(await errCode(waiter.call('sendTeamMessage', { employeeIds: [capId], titleAr: 'x', bodyAr: 'y' }))).toContain('permission-denied');
+    expect(await errCode(cap.call('sendTeamMessage', { employeeIds: [capId], titleAr: 'x', bodyAr: 'y' }))).toContain('permission-denied');
+    expect((await cap.call<any>('sendTeamMessage', { employeeIds: [waiterId], titleAr: 'شغل عالي', bodyAr: 'كمل كده' })).sent).toBe(1);
+    const n = await getDocs(query(collection(waiter.db, 'notifications'), where('uid', '==', waiter.auth.currentUser!.uid), where('titleAr', '==', 'شغل عالي')));
+    expect(n.size).toBe(1);
+  });
+
+  it('refuses the assistant without an API key instead of guessing', async () => {
+    expect(await errCode(gm.call('aiAssistant', { messages: [{ role: 'user', content: 'وزّع الموظفين' }] }))).toContain('failed-precondition');
+  });
+
+  it('approves an access request and links it to the imported record (code never asked again)', async () => {
     const reqs = await getDocs(collection(gm.db, 'accessRequests'));
     expect(reqs.size).toBe(1);
-    await gm.call('reviewAccessRequest', { uid: reqs.docs[0].id, approve: true, accessRole: 'staff', supervisorId: capId });
+    const linkId = reqs.docs[0].get('matchedEmployeeId');
+    await gm.call('reviewAccessRequest', { uid: reqs.docs[0].id, approve: true, accessRole: 'staff', supervisorId: capId, linkEmployeeId: linkId });
     await outsider.call('syncAccount');
     await outsider.auth.currentUser!.getIdToken(true);
-    expect((await outsider.auth.currentUser!.getIdTokenResult()).claims.role).toBe('staff');
+    const t = await outsider.auth.currentUser!.getIdTokenResult();
+    expect(t.claims.role).toBe('staff');
+    expect(t.claims.eid).toBe(linkId);
+    const rec = await getDoc(doc(gm.db, 'employees', linkId));
+    expect(rec.get('supervisorId')).toBe(capId);
+    expect(rec.get('employeeCode')).toBe('0501');
+    // a later sign-in finds the linked record by the Google account alone
+    expect((await outsider.call<any>('syncAccount')).eid).toBe(linkId);
   });
 
   it('runs a server-graded official exam without exposing answers', async () => {

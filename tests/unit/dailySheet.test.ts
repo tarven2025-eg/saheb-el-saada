@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { parseSheet, parseTime, parseStatus, evaluateRow, pickShift, normCode, csvRows } from '../../shared/dailySheet';
+import { parseSheet, parseTime, parseStatus, evaluateRow, pickShift, normCode, csvRows , namesMatch } from '../../shared/dailySheet';
 import { DEFAULT_SHIFTS } from '../../shared/attendance';
 
 const [morning, night] = DEFAULT_SHIFTS;
@@ -46,5 +46,18 @@ describe('Daily attendance sheet', () => {
   });
   it('reads CSV with BOM and semicolons', () => {
     expect(csvRows('﻿الكود;الاسم\n1;"علي, محمد"\n')).toEqual([['الكود', 'الاسم'], ['1', 'علي, محمد']]);
+  });
+});
+
+describe('namesMatch (joining with the employee code)', () => {
+  it('accepts the same person written differently', () => {
+    expect(namesMatch('أحمد محمد علي', 'احمد محمد')).toBe(true);
+    expect(namesMatch('عبد الله سامي', 'عبدالله سامي حسن')).toBe(true);
+    expect(namesMatch('فاطمة', 'فاطمه السيد')).toBe(true);
+  });
+  it('rejects a different person', () => {
+    expect(namesMatch('أحمد محمد', 'محمود محمد')).toBe(false);
+    expect(namesMatch('أحمد محمد', 'أحمد سعيد')).toBe(false);
+    expect(namesMatch('', 'أحمد')).toBe(false);
   });
 });

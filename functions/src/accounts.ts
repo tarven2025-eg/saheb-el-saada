@@ -6,6 +6,7 @@ import { callable, callerOf, db, auth, FieldValue, HttpsError, audit, notify, no
 import { BOOTSTRAP_ADMIN_EMAIL, DEFAULT_BRANCH, positionById, isAccessRole, atLeast, type AccessRole } from '../../shared/roles';
 import { CAREER_LEVELS } from '../../shared/career';
 import { DEFAULT_SHIFTS } from '../../shared/attendance';
+import { namesMatch, normCode } from '../../shared/dailySheet';
 
 const lower = (e: unknown) => (typeof e === 'string' ? e.trim().toLowerCase() : '');
 
@@ -98,23 +99,48 @@ export const syncAccount = callable<void, { status: 'active' | 'pending' | 'susp
   return { status, role, eid: status === 'active' ? emp.id : null, claimsChanged: changed };
 });
 
-/** Unlinked users can request access with the branch code; a manager must approve. */
-export const requestAccess = callable<{ branchCode: string; fullName: string; positionId: string; phone?: string; note?: string }, { ok: true }>(async (r) => {
+/**
+ * First sign-in: the employee types his code (from the file the manager imported) and his name.
+ * The record is found by code and pre-selected for the manager, who only presses "approve".
+ * A wrong code is refused right away; a name that doesn't match the file is flagged for the manager.
+ * After approval the Google account stays linked, so the code is never asked again.
+ */
+export const requestAccess = callable<{ employeeCode?: string; fullName: string; phone?: string; note?: string; branchCode?: string; positionId?: string }, { ok: true; match: JoinMatch; matchedName: string | null }>(async (r) => {
   if (!r.auth) throw new HttpsError('unauthenticated', 'يجب تسجيل الدخول.');
   if (r.auth.token.email_verified !== true) throw new HttpsError('permission-denied', 'البريد غير موثّق.');
-  const code = str(r.data.branchCode, 40).toUpperCase();
-  const branches = await db.collection('branches').where('code', '==', code).where('active', '==', true).limit(1).get();
-  const branch = branches.docs[0] ?? (code === DEFAULT_BRANCH.code ? { id: DEFAULT_BRANCH.id } : null);
-  if (!branch) throw new HttpsError('invalid-argument', 'كود الفرع غير صحيح.');
-  if (!positionById(r.data.positionId)) throw new HttpsError('invalid-argument', 'الوظيفة غير صحيحة.');
+  const fullName = req(str(r.data.fullName, 120), 'الاسم مطلوب');
+  let branchId = DEFAULT_BRANCH.id;
+  const bc = str(r.data.branchCode, 40).toUpperCase();
+  if (bc) {
+    const branches = await db.collection('branches').where('code', '==', bc).where('active', '==', true).limit(1).get();
+    const b = branches.docs[0] ?? (bc === DEFAULT_BRANCH.code ? { id: DEFAULT_BRANCH.id } : null);
+    if (!b) throw new HttpsError('invalid-argument', 'كود الفرع غير صحيح.');
+    branchId = b.id;
+  }
+  const code = str(r.data.employeeCode, 30);
+  if (!code) throw new HttpsError('invalid-argument', 'اكتب كودك في المطعم.');
+  const found = await findByCode(code);
+  if (!found) throw new HttpsError('not-found', 'الكود ده مش موجود عندنا. اتأكد منه من المشرف.');
+  if (found.get('uid') && found.get('uid') !== r.auth.uid) throw new HttpsError('already-exists', 'الكود ده متسجل بحساب تاني. كلّم المشرف.');
+  if (found.get('status') === 'suspended') throw new HttpsError('permission-denied', 'الحساب ده موقوف. كلّم الإدارة.');
+  const match: JoinMatch = namesMatch(fullName, found.get('fullName')) ? 'ok' : 'name_mismatch';
+  const positionId = positionById(found.get('positionId'))?.id ?? (positionById(r.data.positionId)?.id ?? 'waiter');
   await db.collection('accessRequests').doc(r.auth.uid).set({
-    uid: r.auth.uid, email: lower(r.auth.token.email), fullName: req(str(r.data.fullName, 120), 'الاسم مطلوب'),
-    positionId: r.data.positionId, phone: str(r.data.phone, 30) || null, note: str(r.data.note, 500), branchId: branch.id,
+    uid: r.auth.uid, email: lower(r.auth.token.email), fullName, employeeCode: code, matchedEmployeeId: found.id, matchedName: found.get('fullName'), match,
+    positionId, phone: str(r.data.phone, 30) || null, note: str(r.data.note, 500), branchId,
     status: 'pending', createdAt: FieldValue.serverTimestamp(),
   });
-  await notifyRole('manager', 'طلب انضمام جديد', `${str(r.data.fullName, 120)} يطلب الانضمام`, '/employees?tab=requests', 'access_request');
-  return { ok: true };
+  await notifyRole('manager', 'طلب انضمام جديد', `${fullName} (كود ${code})${match === 'ok' ? ' — مطابق للملف' : ' — الاسم مختلف عن الملف'}`, '/employees?tab=requests', 'access_request');
+  return { ok: true, match, matchedName: match === 'ok' ? found.get('fullName') : null };
 });
+
+type JoinMatch = 'ok' | 'name_mismatch';
+
+async function findByCode(code: string) {
+  const want = normCode(code);
+  const s = await db.collection('employees').where('status', 'in', ['active', 'invited', 'unlinked', 'suspended']).get();
+  return s.docs.find((e) => [e.get('employeeCode'), e.get('deviceUserId')].some((k) => k && normCode(k) === want));
+}
 
 function assertRoleGrant(c: Caller, role: AccessRole) {
   if (role === 'gm' && c.role !== 'gm') throw new HttpsError('permission-denied', 'فقط المدير العام يمنح صلاحية المدير العام.');
@@ -232,7 +258,12 @@ export const reviewAccessRequest = callable<{ uid: string; approve: boolean; pos
     eRef = db.collection('employees').doc(r.data.linkEmployeeId);
     const e = await eRef.get();
     if (!e.exists || e.get('uid')) throw new HttpsError('failed-precondition', 'سجل الموظف غير متاح للربط.');
-    await eRef.update({ uid: s.get('uid'), email: s.get('email'), status: 'active', accessRole: role, updatedAt: FieldValue.serverTimestamp() });
+    await eRef.update({
+      uid: s.get('uid'), email: s.get('email'), status: 'active', accessRole: role,
+      ...(r.data.supervisorId ? { supervisorId: r.data.supervisorId } : {}),
+      ...(!e.get('phone') && s.get('phone') ? { phone: s.get('phone') } : {}),
+      updatedAt: FieldValue.serverTimestamp(),
+    });
   } else {
     const p = positionById(r.data.positionId ?? s.get('positionId'));
     if (!p) throw new HttpsError('invalid-argument', 'الوظيفة غير صحيحة');

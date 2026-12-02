@@ -36,7 +36,7 @@ export function callerOf(req: CallableRequest<unknown>, min: AccessRole = 'staff
 }
 
 /** Callable wrapper: region, optional App Check, and uniform error handling. */
-export function callable<T, R>(handler: (req: CallableRequest<T>) => Promise<R>, extra: { secrets?: string[] } = {}) {
+export function callable<T, R>(handler: (req: CallableRequest<T>) => Promise<R>, extra: { secrets?: string[]; timeoutSeconds?: number } = {}) {
   return onCall<T>({ enforceAppCheck: ENFORCE_APP_CHECK, cors: true, memory: '256MiB', timeoutSeconds: 120, ...extra }, async (req) => {
     try {
       return await handler(req);

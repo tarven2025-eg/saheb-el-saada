@@ -1,0 +1,1534 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>Promo Stage</title>
+<style>
+@font-face { font-family: 'Cairo'; font-weight: 400; src: url(fonts/cairo-arabic-400-normal.woff2) format('woff2'); unicode-range: U+0600-06FF, U+0750-077F, U+0870-088E, U+0890-0891, U+0898-08E1, U+08E3-08FF, U+200C-200E, U+2010-2011, U+204F, U+2E41, U+FB50-FDFF, U+FE70-FE74, U+FE76-FEFC; }
+@font-face { font-family: 'Cairo'; font-weight: 600; src: url(fonts/cairo-arabic-600-normal.woff2) format('woff2'); unicode-range: U+0600-06FF, U+0750-077F, U+200C-200E, U+FB50-FDFF, U+FE70-FEFC; }
+@font-face { font-family: 'Cairo'; font-weight: 700; src: url(fonts/cairo-arabic-700-normal.woff2) format('woff2'); unicode-range: U+0600-06FF, U+0750-077F, U+200C-200E, U+FB50-FDFF, U+FE70-FEFC; }
+@font-face { font-family: 'Cairo'; font-weight: 800; src: url(fonts/cairo-arabic-800-normal.woff2) format('woff2'); unicode-range: U+0600-06FF, U+0750-077F, U+200C-200E, U+FB50-FDFF, U+FE70-FEFC; }
+@font-face { font-family: 'Cairo'; font-weight: 900; src: url(fonts/cairo-arabic-900-normal.woff2) format('woff2'); unicode-range: U+0600-06FF, U+0750-077F, U+200C-200E, U+FB50-FDFF, U+FE70-FEFC; }
+@font-face { font-family: 'Cairo'; font-weight: 400; src: url(fonts/cairo-latin-400-normal.woff2) format('woff2'); unicode-range: U+0000-00FF, U+2000-206F, U+20AC, U+2122, U+2190-2199; }
+@font-face { font-family: 'Cairo'; font-weight: 700 800; src: url(fonts/cairo-latin-700-normal.woff2) format('woff2'); unicode-range: U+0000-00FF, U+2000-206F, U+20AC, U+2122, U+2190-2199; }
+@font-face { font-family: 'Cairo'; font-weight: 900; src: url(fonts/cairo-latin-900-normal.woff2) format('woff2'); unicode-range: U+0000-00FF, U+2000-206F, U+20AC, U+2122, U+2190-2199; }
+@font-face { font-family: 'Amiri'; font-weight: 400; src: url(fonts/amiri-arabic-400-normal.woff2) format('woff2'); }
+@font-face { font-family: 'Amiri'; font-weight: 700; src: url(fonts/amiri-arabic-700-normal.woff2) format('woff2'); }
+
+:root { --teal:#0e7874; --teal2:#0a5c59; --teal3:#063a37; --tealS:#d8ecea; --gold:#c8922a; --gold2:#e7b752; --goldS:#f4e6c8; --crim:#b3262d; --crimS:#f6dcdc; --cream:#f7f2e8; --ink:#1c2523; --mut:#5c6865; --ok:#1f8a4c; }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: 1920px; height: 1080px; overflow: hidden; background: #000; }
+body { font-family: 'Cairo', sans-serif; color: var(--ink); direction: rtl; -webkit-font-smoothing: antialiased; }
+.sec { position: absolute; inset: 0; overflow: hidden; display: none; }
+.abs { position: absolute; }
+.bg { position: absolute; inset: 0; }
+.bg.dark { background: radial-gradient(1500px 1000px at 70% 15%, #0f4b48 0%, #072b29 48%, #031312 100%); }
+.bg.light { background: radial-gradient(1300px 800px at 88% -12%, rgba(14,120,116,.18), transparent 62%), radial-gradient(1000px 700px at -12% 112%, rgba(200,146,42,.18), transparent 60%), var(--cream); }
+.bg.teal { background: radial-gradient(1400px 1000px at 50% 42%, #17a098 0%, #0c605c 48%, #052e2c 100%); }
+.grid { position: absolute; inset: 0; opacity: .07; background-image: linear-gradient(rgba(255,255,255,.9) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.9) 1px, transparent 1px); background-size: 80px 80px; -webkit-mask-image: radial-gradient(ellipse at center, #000 30%, transparent 75%); }
+.light .grid, .grid.ink { background-image: linear-gradient(rgba(0,0,0,.8) 1px, transparent 1px), linear-gradient(90deg, rgba(0,0,0,.8) 1px, transparent 1px); opacity: .045; }
+.blob { position: absolute; width: 900px; height: 900px; border-radius: 50%; pointer-events: none; }
+.blob.g { background: radial-gradient(circle, rgba(231,183,82,.32) 0%, rgba(231,183,82,0) 65%); }
+.blob.t { background: radial-gradient(circle, rgba(30,190,180,.30) 0%, rgba(30,190,180,0) 65%); }
+.blob.w { background: radial-gradient(circle, rgba(255,255,255,.18) 0%, rgba(255,255,255,0) 65%); }
+.dust { position: absolute; inset: 0; pointer-events: none; }
+.dust i { position: absolute; width: 5px; height: 5px; border-radius: 50%; background: var(--gold2); }
+.vig { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse at center, transparent 55%, rgba(0,0,0,.45) 100%); }
+.ico svg { width: 100%; height: 100%; display: block; }
+.brandtag { position: absolute; top: 40px; right: 56px; display: flex; align-items: center; gap: 14px; z-index: 30; }
+.brandtag img { height: 46px; border-radius: 8px; }
+
+/* text */
+.kick { font-weight: 800; font-size: 30px; color: var(--gold); letter-spacing: .5px; }
+.h1 { font-weight: 900; font-size: 92px; line-height: 1.15; color: var(--teal3); }
+.dark .h1, .on-dark .h1 { color: #fff; }
+.gold { color: var(--gold2); } .crim { color: #ff6b6b; } .tealc { color: var(--teal); }
+.amiri { font-family: 'Amiri', serif; }
+
+/* devices */
+.phone { position: absolute; width: 486px; height: 802px; border-radius: 68px; background: linear-gradient(145deg, #2a2f2e, #0b0d0d 40%); padding: 18px; box-shadow: 0 50px 110px rgba(0,0,0,.38), inset 0 0 0 2px rgba(255,255,255,.08); }
+.phone::after { content: ''; position: absolute; top: 30px; left: 50%; transform: translateX(-50%); width: 120px; height: 32px; border-radius: 20px; background: #050606; z-index: 5; }
+.phone .scr { position: relative; width: 450px; height: 766px; border-radius: 52px; overflow: hidden; background: #f7f2e8; }
+.phone .scr img { position: absolute; top: 0; left: 0; width: 450px; }
+.win { position: absolute; width: 1200px; border-radius: 22px; overflow: hidden; background: #fff; box-shadow: 0 50px 120px rgba(0,0,0,.30); border: 1px solid rgba(0,0,0,.08); }
+.win .bar { height: 44px; background: #efe9dc; display: flex; align-items: center; gap: 9px; padding: 0 18px; direction: ltr; }
+.win .bar i { width: 13px; height: 13px; border-radius: 50%; display: inline-block; }
+.win .bar .url { margin-left: 16px; flex: 1; height: 28px; border-radius: 9px; background: #fff; font: 600 16px 'Cairo'; color: #888; display: flex; align-items: center; padding: 0 14px; }
+.win .view { position: relative; width: 1200px; height: 750px; overflow: hidden; background: #f7f2e8; }
+.win .view img { position: absolute; top: 0; left: 0; width: 1200px; }
+
+/* chips & cards */
+.chip { display: inline-flex; align-items: center; gap: 14px; font-weight: 800; font-size: 38px; padding: 14px 30px; border-radius: 999px; background: #fff; border: 2px solid #e6dcc8; color: var(--ink); box-shadow: 0 12px 30px rgba(0,0,0,.07); white-space: nowrap; }
+.chip .ico { width: 40px; height: 40px; color: var(--teal); }
+.chip.g { background: var(--goldS); border-color: var(--gold); } .chip.g .ico { color: var(--gold); }
+.chip.t { background: var(--teal); border-color: var(--teal); color: #fff; } .chip.t .ico { color: #fff; }
+.chip.r { background: var(--crimS); border-color: #e9b4b4; color: var(--crim); } .chip.r .ico { color: var(--crim); }
+.chip.glass { background: rgba(255,255,255,.10); border-color: rgba(255,255,255,.28); color: #fff; box-shadow: none; }
+.chip.glass .ico { color: var(--gold2); }
+.card { background: #fff; border-radius: 30px; padding: 30px 34px; border: 2px solid #ece2cf; box-shadow: 0 20px 50px rgba(0,0,0,.08); }
+.gcard { background: rgba(255,255,255,.08); border: 2px solid rgba(255,255,255,.18); border-radius: 30px; color: #fff; }
+.line { display: flex; align-items: center; gap: 22px; font-size: 44px; font-weight: 800; }
+.line .ico { width: 64px; height: 64px; padding: 12px; border-radius: 18px; background: var(--teal); color: #fff; flex: none; }
+.line .ico.g { background: var(--gold); }
+.cursor { position: absolute; left: 0; top: 0; width: 50px; height: 50px; z-index: 40; color: #1c2523; }
+.cursor svg { width: 50px; height: 50px; fill: #fff; stroke-width: 1.6; } .cursor { filter: drop-shadow(0 6px 10px rgba(0,0,0,.35)); }
+.tap { position: absolute; width: 54px; height: 54px; margin: -27px 0 0 -27px; border-radius: 50%; background: rgba(255,255,255,.55); border: 4px solid rgba(14,120,116,.85); z-index: 40; box-shadow: 0 6px 16px rgba(0,0,0,.25); }
+.ripple { position: absolute; width: 120px; height: 120px; margin: -60px 0 0 -60px; border-radius: 50%; border: 5px solid var(--gold2); z-index: 39; }
+.bubble { position: absolute; background: #fff; color: var(--ink); border-radius: 46px; padding: 34px 54px; font-weight: 800; box-shadow: 0 30px 70px rgba(0,0,0,.35); }
+.avatar { position: absolute; width: 210px; height: 210px; border-radius: 50%; display: grid; place-items: center; }
+.avatar .ico { width: 110px; height: 110px; }
+.dots span { display: inline-block; width: 26px; height: 26px; border-radius: 50%; background: #9aa6a3; margin: 0 7px; }
+#bars { position: absolute; inset: 0; z-index: 90; pointer-events: none; }
+#bars div { position: absolute; top: -10%; height: 120%; width: 2700px; display: none; }
+#flash { position: absolute; inset: 0; z-index: 91; background: #fff; opacity: 0; pointer-events: none; }
+#black { position: absolute; inset: 0; z-index: 92; background: #000; opacity: 0; pointer-events: none; }
+</style>
+</head>
+<body>
+
+<!-- ============ S0 HOOK ============ -->
+<section class="sec" data-s="0" data-d="13.5">
+  <div class="bg dark"></div><div class="grid"></div>
+  <div class="blob g" data-blob="1" style="left:-200px;top:-260px"></div>
+  <div class="blob t" data-blob="2" style="right:-260px;bottom:-320px"></div>
+  <div class="dust" data-dust="34" data-seed="3"></div>
+
+  <div class="abs" style="left:510px;top:540px;width:900px;height:4px;background:linear-gradient(90deg,transparent,var(--gold2),transparent);transform-origin:center" data-a="grow@0.25/1.1" data-x="fade@2.6/0.5"></div>
+  <div class="abs kick" style="left:0;right:0;top:150px;text-align:center;font-size:36px" data-a="up@0.6/0.8" data-x="up@7.2/0.4">كل يوم… في أي مطعم</div>
+
+  <div class="avatar" style="right:250px;top:330px;background:rgba(231,183,82,.14);border:4px solid var(--gold2)" data-a="pop@2.25/0.6" data-x="shrink@7.25/0.4"><div class="ico" style="color:var(--gold2)"><svg
+ 
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" />
+  <circle cx="12" cy="7" r="4" />
+</svg></div></div>
+  <div class="abs kick" style="right:250px;top:560px;width:210px;text-align:center;font-size:30px" data-a="fade@2.5/0.5" data-x="fade@7.25/0.3">الضيف</div>
+  <div class="bubble amiri" style="right:520px;top:250px;font-size:84px;border-bottom-right-radius:8px" data-a="pop@2.9/0.6" data-x="shrink@7.25/0.4">«الطبق ده فيه إيه؟»</div>
+
+  <div class="avatar" style="left:260px;top:560px;background:rgba(255,255,255,.08);border:4px solid rgba(255,255,255,.4)" data-a="pop@4.9/0.6" data-x="shrink@7.25/0.4"><div class="ico" style="color:#fff"><svg
+ 
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M3 20a1 1 0 0 1-1-1v-1a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v1a1 1 0 0 1-1 1Z" />
+  <path d="M20 16a8 8 0 1 0-16 0" />
+  <path d="M12 4v4" />
+  <path d="M10 4h4" />
+</svg></div></div>
+  <div class="abs kick" style="left:260px;top:790px;width:210px;text-align:center;font-size:30px;color:#cfd8d6" data-a="fade@5.1/0.5" data-x="fade@7.25/0.3">الويتر</div>
+  <div class="bubble dots" style="left:520px;top:600px;padding:40px 44px;border-bottom-left-radius:8px" data-a="pop@5.15/0.4" data-x="fade@5.95/0.2"><span data-blink="0"></span><span data-blink="1"></span><span data-blink="2"></span></div>
+  <div class="bubble" style="left:520px;top:560px;width:190px;height:190px;padding:0;display:grid;place-items:center;font-size:150px;color:var(--crim);border-bottom-left-radius:8px" data-a="pop@6.0/0.45" data-shake="6.1,0.9,9" data-x="shrink@7.25/0.4">؟</div>
+  <div class="abs h1" style="left:0;right:0;top:860px;text-align:center;font-size:76px;color:#fff" data-x="up@7.2/0.4"><span data-a="up@5.2/0.5" style="display:inline-block">والويتر…</span> <span class="crim" data-a="up@5.7/0.5" style="display:inline-block">مش عارف يرد</span></div>
+
+  <div class="abs h1" style="left:0;right:0;top:250px;text-align:center;color:#fff;font-size:96px" data-a="up@7.5/0.6" data-x="up@9.6/0.4">الموقف ده بيتكرر</div>
+  <div class="abs" style="left:0;right:0;top:470px;display:flex;justify-content:center;gap:22px" data-x="fade@9.6/0.4">
+    <div class="chip glass" data-a="pop@7.9/0.4" data-hl="8.0">السبت</div><div class="chip glass" data-a="pop@8.0/0.4" data-hl="8.12">الحد</div><div class="chip glass" data-a="pop@8.1/0.4" data-hl="8.24">الاتنين</div><div class="chip glass" data-a="pop@8.2/0.4" data-hl="8.36">التلات</div><div class="chip glass" data-a="pop@8.3/0.4" data-hl="8.48">الأربع</div><div class="chip glass" data-a="pop@8.4/0.4" data-hl="8.6">الخميس</div><div class="chip glass" data-a="pop@8.5/0.4" data-hl="8.72">الجمعة</div>
+  </div>
+  <div class="abs" style="left:0;right:0;top:640px;text-align:center;font-weight:900;font-size:150px;color:var(--gold2)" data-a="zoom@8.7/0.5" data-x="up@9.6/0.4">كل يوم</div>
+
+  <svg class="abs" style="left:160px;top:180px;opacity:.5" width="1600" height="760" viewBox="0 0 1600 760"><path d="M0 120 L300 180 L520 150 L760 330 L980 300 L1200 520 L1400 500 L1600 700" fill="none" stroke="#ff6b6b" stroke-width="8" stroke-linecap="round" stroke-linejoin="round" pathLength="1" data-a="draw@9.9/2.4"/></svg>
+  <div class="abs h1" style="left:0;right:0;top:230px;text-align:center;font-size:100px;color:#fff"><span data-a="up@9.85/0.5" style="display:inline-block">وتمنه…</span></div>
+  <div class="abs h1" style="left:0;right:0;top:370px;text-align:center;font-size:120px"><span class="gold" data-a="zoom@10.9/0.55" style="display:inline-block">بيدفعه المطعم</span></div>
+  <div class="abs" style="left:0;right:0;top:640px;display:flex;justify-content:center;gap:30px">
+    <div class="chip r" data-a="up@10.25/0.5"><span class="ico"><svg
+ 
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M16 17h6v-6" />
+  <path d="m22 17-8.5-8.5-5 5L2 7" />
+</svg></span>ضيف مش راجع</div>
+    <div class="chip r" data-a="up@10.55/0.5"><span class="ico"><svg
+ 
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M12 17V7" />
+  <path d="M16 8h-6a2 2 0 0 0 0 4h4a2 2 0 0 1 0 4H8" />
+  <path d="M4 3a1 1 0 0 1 1-1 1.3 1.3 0 0 1 .7.2l.933.6a1.3 1.3 0 0 0 1.4 0l.934-.6a1.3 1.3 0 0 1 1.4 0l.933.6a1.3 1.3 0 0 0 1.4 0l.933-.6a1.3 1.3 0 0 1 1.4 0l.934.6a1.3 1.3 0 0 0 1.4 0l.933-.6A1.3 1.3 0 0 1 19 2a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1 1.3 1.3 0 0 1-.7-.2l-.933-.6a1.3 1.3 0 0 0-1.4 0l-.934.6a1.3 1.3 0 0 1-1.4 0l-.933-.6a1.3 1.3 0 0 0-1.4 0l-.933.6a1.3 1.3 0 0 1-1.4 0l-.934-.6a1.3 1.3 0 0 0-1.4 0l-.933.6a1.3 1.3 0 0 1-.7.2 1 1 0 0 1-1-1z" />
+</svg></span>فاتورة أصغر</div>
+    <div class="chip r" data-a="up@10.85/0.5"><span class="ico"><svg
+ 
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.123 2.123 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.123 2.123 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.122 2.122 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.122 2.122 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.122 2.122 0 0 0 1.597-1.16z" />
+</svg></span>سمعة المطعم</div>
+  </div>
+  <div class="vig"></div>
+</section>
+
+<!-- ============ S1 PROBLEM ============ -->
+<section class="sec" data-s="13.5" data-d="14.5">
+  <div class="bg dark"></div><div class="grid"></div>
+  <div class="blob t" data-blob="3" style="left:-300px;top:200px"></div>
+  <div class="blob g" data-blob="4" style="right:-200px;top:-300px"></div>
+  <div class="dust" data-dust="26" data-seed="9"></div>
+  <div class="abs kick" style="right:150px;top:110px;font-size:34px" data-a="right@0.2/0.6">النهارده في أغلب المطاعم…</div>
+
+  <div class="abs" style="right:150px;top:180px;width:760px;text-align:center" data-a="up@1.5/0.5" data-x="dim@9.4/0.5">
+    <div style="font-weight:900;font-size:200px;line-height:1;color:#fff"><span data-count='{"at":1.74,"dur":0.95,"to":210,"suf":"+"}'>0</span></div>
+    <div style="font-weight:800;font-size:46px;color:var(--gold2)">صنف في المنيو</div>
+  </div>
+  <div class="abs" style="left:150px;top:180px;width:760px;text-align:center" data-a="up@2.6/0.5" data-x="dim@9.4/0.5">
+    <div style="font-weight:900;font-size:200px;line-height:1;color:#fff"><span data-count='{"at":2.82,"dur":0.7,"to":27}'>0</span></div>
+    <div style="font-weight:800;font-size:46px;color:var(--gold2)">وظيفة مختلفة</div>
+  </div>
+
+  <div class="abs" style="left:110px;right:110px;top:560px;display:grid;grid-template-columns:repeat(3,1fr);gap:34px">
+    <div class="gcard" style="padding:34px;position:relative" data-a="up@4.6/0.5" data-x="dim@9.4/0.5">
+      <div class="ico" style="width:70px;height:70px;color:var(--gold2)" data-wobble="4.6"><svg
+ 
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M12 18V5" />
+  <path d="M15 13a4.17 4.17 0 01-3-4 4.17 4.17 0 01-3 4" />
+  <path d="M17.707 6.294A3 3 0 1012 5a3 3 0 10-5.707 1.294" />
+  <path d="M17.996 5.125a4 4 0 012.526 5.77" />
+  <path d="M18 18a4 4 0 002-7.465" />
+  <path d="M19.967 17.482a4 4 0 11-7.967.517 4 4 0 11-7.967-.517" />
+  <path d="M6 18a4 4 0 01-2-7.465" />
+  <path d="M6.004 5.125a4 4 0 00-2.526 5.77" />
+</svg></div>
+      <div style="font-size:46px;font-weight:900;margin-top:14px">تدريب مرة…</div>
+      <div style="font-size:46px;font-weight:900;color:#9fb3b0" data-x="dim@5.6/0.9">وبيتنسي</div>
+      <div class="abs" style="left:24px;right:24px;top:50%;height:7px;background:#ff6b6b;border-radius:9px;transform-origin:right" data-a="grow@11.75/0.35"></div>
+    </div>
+    <div class="gcard" style="padding:34px;position:relative" data-a="up@6.8/0.5" data-x="dim@9.4/0.5">
+      <div class="ico" style="width:70px;height:70px;color:var(--gold2)"><svg
+ 
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <rect width="8" height="4" x="8" y="2" rx="1" ry="1" />
+  <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
+  <path d="M12 11h4" />
+  <path d="M12 16h4" />
+  <path d="M8 11h.01" />
+  <path d="M8 16h.01" />
+</svg></div>
+      <div style="font-size:46px;font-weight:900;margin-top:14px">حضور على ورق</div>
+      <div style="font-size:32px;font-weight:700;color:#9fb3b0">وحد يقعد يحسبه</div>
+      <div class="abs" style="left:24px;right:24px;top:50%;height:7px;background:#ff6b6b;border-radius:9px;transform-origin:right" data-a="grow@11.9/0.35"></div>
+    </div>
+    <div class="gcard" style="padding:34px;position:relative" data-a="up@7.95/0.5" data-x="dim@9.4/0.5">
+      <div class="ico" style="width:70px;height:70px;color:var(--gold2)" data-shake="8.1,1.6,7"><svg
+ 
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M12 3v18" />
+  <path d="m19 8 3 8a5 5 0 0 1-6 0zV7" />
+  <path d="M3 7h1a17 17 0 0 0 8-2 17 17 0 0 0 8 2h1" />
+  <path d="m5 8 3 8a5 5 0 0 1-6 0zV7" />
+  <path d="M7 21h10" />
+</svg></div>
+      <div style="font-size:46px;font-weight:900;margin-top:14px">تقييم بالإحساس</div>
+      <div style="font-size:32px;font-weight:700;color:#9fb3b0">مش بالأرقام</div>
+      <div class="abs" style="left:24px;right:24px;top:50%;height:7px;background:#ff6b6b;border-radius:9px;transform-origin:right" data-a="grow@12.05/0.35"></div>
+    </div>
+  </div>
+
+  <div class="abs" style="left:0;right:0;top:880px;display:flex;justify-content:center;align-items:center;gap:26px;color:#fff" data-a="up@9.5/0.5">
+    <div class="ico" style="width:84px;height:84px;color:var(--gold2)" data-spin="9.5,220"><svg
+ 
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <circle cx="12" cy="12" r="10" />
+  <path d="M12 6v6l4 2" />
+</svg></div>
+    <div style="font-size:58px;font-weight:900">ومدير وقته بيضيع في الحسابات</div>
+    <div class="ico" style="width:84px;height:84px;color:#9fb3b0" data-a="pop@10.85/0.4"><svg
+ 
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <rect width="16" height="20" x="4" y="2" rx="2" />
+  <line x1="8" x2="16" y1="6" y2="6" />
+  <line x1="16" x2="16" y1="14" y2="18" />
+  <path d="M16 10h.01" />
+  <path d="M12 10h.01" />
+  <path d="M8 10h.01" />
+  <path d="M12 14h.01" />
+  <path d="M8 14h.01" />
+  <path d="M12 18h.01" />
+  <path d="M8 18h.01" />
+</svg></div>
+  </div>
+  <div class="abs" style="left:0;right:0;top:390px;text-align:center" data-a="zoom@12.15/0.45">
+    <span style="display:inline-block;font-weight:900;font-size:150px;color:var(--gold2);background:rgba(3,19,18,.82);padding:0 60px;border-radius:40px;box-shadow:0 0 120px 40px rgba(3,19,18,.8)">بدل ما يدير!</span>
+  </div>
+  <div class="vig"></div>
+</section>
+
+<!-- ============ S2 REVEAL ============ -->
+<section class="sec" data-s="28" data-d="12">
+  <div class="bg teal"></div>
+  <div class="abs" style="left:50%;top:50%;width:2600px;height:2600px;margin:-1300px 0 0 -1300px;background:repeating-conic-gradient(rgba(255,255,255,.07) 0deg 6deg, transparent 6deg 18deg);border-radius:50%;-webkit-mask-image:radial-gradient(circle,#000 0%,transparent 60%)" data-spin="0,6" data-a="fade@0.2/1.2"></div>
+  <div class="dust" data-dust="40" data-seed="21"></div>
+  <div class="abs" data-converge="0.0,0.95" style="left:960px;top:400px"></div>
+  <div class="ripple" style="left:960px;top:400px;border-color:#fff" data-ripple="0.95,1.1,9"></div>
+  <div class="ripple" style="left:960px;top:400px" data-ripple="1.1,1.2,12"></div>
+
+  <div class="abs" style="left:0;top:0;width:1920px;height:1080px" data-cam='[[4.55,1,0,0],[5.35,0.8,0,-150],[8.35,0.8,0,-150],[9.0,0.72,250,-130]]'>
+    <div class="abs" style="left:610px;top:250px;width:700px;height:250px;border-radius:26px;overflow:hidden;box-shadow:0 40px 100px rgba(0,0,0,.4)" data-a="pop@0.9/0.8">
+      <img src="img/logo.png" style="width:700px;height:250px;display:block">
+      <div class="abs" style="top:-20%;height:140%;width:160px;background:linear-gradient(90deg,transparent,rgba(255,255,255,.75),transparent);transform:skewX(-20deg)" data-sweep="1.7,0.9,-260,900"></div>
+    </div>
+    <div class="abs amiri" style="left:0;right:0;top:540px;text-align:center;font-size:118px;font-weight:700;color:#fff;line-height:1.1"><span data-a="up@2.65/0.5" style="display:inline-block">نظام</span> <span class="gold" data-a="up@3.05/0.6" style="display:inline-block">صاحب السعادة</span></div>
+    <div class="abs" style="left:0;right:0;top:700px;text-align:center;font-size:44px;font-weight:700;color:#d6efec" data-a="fade@4.0/0.6">للتدريب والأداء</div>
+    <div class="abs" style="left:0;right:0;top:800px;display:flex;justify-content:center;gap:34px">
+      <div class="chip glass" style="font-size:46px;padding:18px 40px" data-a="pop@5.0/0.45"><span class="ico"><svg
+ 
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M21.42 10.922a1 1 0 0 0-.019-1.838L12.83 5.18a2 2 0 0 0-1.66 0L2.6 9.08a1 1 0 0 0 0 1.832l8.57 3.908a2 2 0 0 0 1.66 0z" />
+  <path d="M22 10v6" />
+  <path d="M6 12.5V16a6 3 0 0 0 12 0v-3.5" />
+</svg></span>التدريب</div>
+      <div class="chip glass" style="font-size:46px;padding:18px 40px" data-a="pop@5.7/0.45"><span class="ico"><svg
+ 
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M8 2v3" />
+  <path d="M16 2v3" />
+  <rect x="3" y="3" width="18" height="18" rx="2" />
+  <path d="M3 9h18" />
+  <path d="M8 13h.01" />
+  <path d="M12 13h.01" />
+  <path d="M16 13h.01" />
+  <path d="M8 17h.01" />
+  <path d="M12 17h.01" />
+  <path d="M16 17h.01" />
+</svg></span>الحضور</div>
+      <div class="chip glass" style="font-size:46px;padding:18px 40px" data-a="pop@6.25/0.45"><span class="ico"><svg
+ 
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M3 3v16a2 2 0 0 0 2 2h16" />
+  <path d="M18 17V9" />
+  <path d="M13 17V5" />
+  <path d="M8 17v-3" />
+</svg></span>التقييم</div>
+    </div>
+    <svg class="abs" style="left:430px;top:770px" width="1060" height="160" viewBox="0 0 1060 160"><rect x="4" y="4" width="1052" height="152" rx="76" fill="none" stroke="#e7b752" stroke-width="5" pathLength="1" data-a="draw@7.3/0.9"/></svg>
+    <div class="abs" style="left:0;right:0;top:950px;text-align:center"><span class="chip g" style="font-size:44px" data-a="pop@7.65/0.5"><span class="ico"><svg
+ 
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M12.83 2.18a2 2 0 0 0-1.66 0L2.6 6.08a1 1 0 0 0 0 1.83l8.58 3.91a2 2 0 0 0 1.66 0l8.58-3.9a1 1 0 0 0 0-1.83z" />
+  <path d="M2 12a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 12" />
+  <path d="M2 17a1 1 0 0 0 .58.91l8.6 3.91a2 2 0 0 0 1.65 0l8.58-3.9A1 1 0 0 0 22 17" />
+</svg></span>كله في مكان واحد</span></div>
+  </div>
+  <div class="phone" style="left:150px;top:150px" data-a="rise@8.55/0.8"><div class="scr"><img src="img/ph_home.png" data-cam='[[9.4,1,0,0],[11.8,1,0,-520]]'></div></div>
+  <div class="abs" style="left:650px;top:830px" data-a="right@8.9/0.5"><span class="chip t" style="font-size:40px"><span class="ico"><svg
+ 
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <rect x="6" y="2" width="12" height="20" rx="2" ry="2" />
+  <path d="M12 18h.01" />
+</svg></span>وعلى الموبايل</span></div>
+  <div class="vig" style="opacity:.6"></div>
+</section>
+
+<!-- ============ S3 DAILY TRAINING ============ -->
+<section class="sec" data-s="40" data-d="16">
+  <div class="bg light"></div><div class="grid ink"></div>
+  <div class="blob t" data-blob="5" style="left:-300px;top:-200px;opacity:.6"></div>
+  <div class="brandtag"><img src="img/logo.png"></div>
+  <div class="abs" style="left:0;top:0;width:1920px;height:1080px" data-cam='[[0,1,0,0],[4.2,1,0,0],[5.1,1.1,60,40],[8.1,1.1,60,40],[9.2,1,0,0]]'>
+    <div class="phone" style="left:200px;top:140px" data-a="rise@0.0/0.9">
+      <div class="scr">
+        <img src="img/ph_home.png">
+        <img src="img/ph_daily_q.png" data-a="slidein@4.3/0.55">
+        <img src="img/ph_daily_ans.png" data-a="fade@8.85/0.25">
+        <div class="tap" style="left:225px;top:395px;opacity:0" data-taps='[[8.15,8.75]]'></div>
+      </div>
+    </div>
+    <div class="abs" data-burst="9.0,46" style="left:443px;top:560px"></div>
+    <div class="abs" style="left:715px;top:500px" data-a="pop@9.0/0.5"><span class="chip" style="background:var(--ok);border-color:var(--ok);color:#fff;font-size:44px"><span class="ico" style="color:#fff"><svg
+ 
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M20 6 9 17l-5-5" />
+</svg></span>صح!</span></div>
+  </div>
+
+  <div class="abs" style="right:120px;top:110px;width:860px">
+    <div class="kick" data-a="up@0.4/0.5">الموظف</div>
+    <div class="h1" style="font-size:84px" data-a="up@0.6/0.6">من موبايله…</div>
+    <div style="display:flex;align-items:center;gap:34px;margin-top:26px">
+      <div style="position:relative;width:200px;height:200px;flex:none" data-a="pop@2.4/0.5">
+        <svg width="200" height="200" viewBox="0 0 200 200" style="position:absolute;inset:0;transform:rotate(-90deg)"><circle cx="100" cy="100" r="84" fill="#fff" stroke="#e8dfcc" stroke-width="16"/><circle cx="100" cy="100" r="84" fill="none" stroke="#0e7874" stroke-width="16" stroke-linecap="round" pathLength="1" data-a="draw@2.6/1.3"/></svg>
+        <div style="position:absolute;inset:0;display:grid;place-items:center;text-align:center;line-height:1"><div><div style="font-size:84px;font-weight:900;color:var(--teal3)">2</div><div style="font-size:26px;font-weight:800;color:var(--mut)">دقيقة</div></div></div>
+      </div>
+      <div class="h1" style="font-size:74px" data-a="left@2.7/0.6">دقيقتين بس<br><span class="tealc">في اليوم</span></div>
+    </div>
+    <div style="display:flex;flex-wrap:wrap;gap:16px;margin-top:34px">
+      <span class="chip t" data-a="pop@4.5/0.4"><span class="ico"><svg
+ 
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M15.914 4a1.5 1.5 0 00-2.474-1.561l-9 9A1.5 1.5 0 005.5 14h4.002a.5.5 0 01.471.666L8.086 20a1.5 1.5 0 002.475 1.56l9-9A1.5 1.5 0 0018.5 10h-3.997a.5.5 0 01-.472-.667z" />
+</svg></span>5 أسئلة</span>
+      <span class="chip" data-a="pop@5.3/0.4"><span class="ico"><svg
+ 
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M3 2v7c0 1.1.9 2 2 2h4a2 2 0 0 0 2-2V2" />
+  <path d="M7 2v20" />
+  <path d="M21 15V2a5 5 0 0 0-5 5v6c0 1.1.9 2 2 2zm0 0v7" />
+</svg></span>المنيو</span>
+      <span class="chip" data-a="pop@5.8/0.4"><span class="ico"><svg
+ 
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M3 20a1 1 0 0 1-1-1v-1a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v1a1 1 0 0 1-1 1Z" />
+  <path d="M20 16a8 8 0 1 0-16 0" />
+  <path d="M12 4v4" />
+  <path d="M10 4h4" />
+</svg></span>الخدمة</span>
+      <span class="chip g" data-a="pop@6.5/0.4"><span class="ico"><svg
+ 
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <circle cx="12" cy="12" r="10" />
+  <circle cx="12" cy="12" r="6" />
+  <circle cx="12" cy="12" r="2" />
+</svg></span>وظيفته بالظبط</span>
+    </div>
+    <div class="line" style="margin-top:36px" data-a="left@8.4/0.5"><span class="ico" style="background:var(--ok)"><svg
+ 
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M3.85 8.62a4 4 0 0 1 4.78-4.77 4 4 0 0 1 6.74 0 4 4 0 0 1 4.78 4.78 4 4 0 0 1 0 6.74 4 4 0 0 1-4.77 4.78 4 4 0 0 1-6.75 0 4 4 0 0 1-4.78-4.77 4 4 0 0 1 0-6.76" />
+  <path d="m16 9-5.5 5.5L8 12" />
+</svg></span>الإجابة الصح على طول</div>
+    <div class="line" style="margin-top:22px" data-a="left@10.3/0.5"><span class="ico g" data-spin="10.3,-160"><svg
+ 
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" />
+  <path d="M21 3v5h-5" />
+  <path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16" />
+  <path d="M8 16H3v5" />
+</svg></span>اللي بيغلط فيه… بيرجعله</div>
+    <div style="font-size:36px;font-weight:700;color:var(--mut);margin:8px 86px 0 0" data-a="fade@11.5/0.5">لحد ما يحفظه 💪</div>
+  </div>
+</section>
+
+<!-- ============ S4 STAFF HELPER ============ -->
+<section class="sec" data-s="56" data-d="11">
+  <div class="bg light"></div><div class="grid ink"></div>
+  <div class="blob g" data-blob="6" style="right:-300px;top:-200px;opacity:.7"></div>
+  <div class="brandtag" style="right:auto;left:56px"><img src="img/logo.png"></div>
+  <div class="abs" style="left:0;top:0;width:1920px;height:1080px" data-cam='[[0,1,0,0],[4.3,1,0,0],[5.0,1.15,40,70],[7.9,1.15,40,70],[8.8,1,0,0]]'>
+    <div class="phone" style="right:230px;top:140px" data-a="rise@0.0/0.9">
+      <div class="scr">
+        <img src="img/ph_home.png">
+        <img src="img/ph_chat_typed.png" data-a="fade@3.1/0.3">
+        <img src="img/ph_chat_ans.png" data-a="fade@4.05/0.3">
+        <div class="tap" style="left:48px;top:648px;opacity:0" data-taps='[[2.55,3.0],[3.55,3.95]]' data-path='[[2.55,48,648],[3.0,48,648],[3.5,54,633],[3.95,54,633]]'></div>
+      </div>
+    </div>
+  </div>
+  <div class="abs" style="left:140px;top:170px;width:1000px">
+    <div class="kick" data-a="up@0.3/0.5">وهو شغال</div>
+    <div class="h1" style="font-size:88px" data-a="up@0.5/0.6">ولو نسي حاجة؟</div>
+    <div class="line" style="margin-top:50px" data-a="right@2.5/0.5"><span class="ico"><svg
+ 
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M2.992 16.342a2 2 0 0 1 .094 1.167l-1.065 3.29a1 1 0 0 0 1.236 1.168l3.413-.998a2 2 0 0 1 1.099.092 10 10 0 1 0-4.777-4.719" />
+</svg></span>يسأل المساعد</div>
+    <div class="line" style="margin-top:24px" data-a="right@4.0/0.5"><span class="ico"><svg
+ 
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M15.914 4a1.5 1.5 0 00-2.474-1.561l-9 9A1.5 1.5 0 005.5 14h4.002a.5.5 0 01.471.666L8.086 20a1.5 1.5 0 002.475 1.56l9-9A1.5 1.5 0 0018.5 10h-3.997a.5.5 0 01-.472-.667z" />
+</svg></span>يرد في ثانية</div>
+    <div class="line" style="margin-top:24px" data-a="right@5.3/0.5"><span class="ico g"><svg
+ 
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M12 5v16" />
+  <path d="M20.001 19A2 2 0 0022 17V5a2 2 0 00-1.999-2L16 3.002A5 5 0 0012 5a5 5 0 00-4-2H4a2 2 0 00-2 2v12a2 2 0 001.999 2H8a5 5 0 014 2 5 5 0 014-2z" />
+</svg></span>من المنيو الرسمي</div>
+  </div>
+  <div class="abs" style="left:300px;top:700px;width:300px;height:300px" data-a="pop@6.75/0.55" data-rot="-10">
+    <div style="width:300px;height:300px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#f2c868,#c8922a 70%);display:grid;place-items:center;text-align:center;color:#3b2a06;box-shadow:0 30px 70px rgba(200,146,42,.45),inset 0 0 0 10px rgba(255,255,255,.35)">
+      <div><div style="font-size:92px;font-weight:900;line-height:1">ببلاش</div><div style="font-size:34px;font-weight:800">بدون أي تكلفة</div></div>
+    </div>
+  </div>
+  <div class="ripple" style="left:450px;top:850px" data-ripple="6.85,0.9,10"></div>
+</section>
+
+<!-- ============ S5 ATTENDANCE ============ -->
+<section class="sec" data-s="67" data-d="12.5">
+  <div class="bg light"></div><div class="grid ink"></div>
+  <div class="blob t" data-blob="7" style="left:400px;top:-300px;opacity:.6"></div>
+  <div class="abs" style="right:110px;top:110px;text-align:right" data-x="up@2.5/0.4">
+    <div class="kick" data-a="up@0.3/0.5">المشرف</div>
+    <div class="h1" style="font-size:76px" data-a="up@0.5/0.6">الحضور… <span class="tealc">بيتحسب لوحده</span></div>
+  </div>
+  <div class="abs" style="right:110px;top:130px;text-align:right;z-index:3" data-a="up@10.3/0.5">
+    <div class="h1" style="font-size:76px">ولا آلة حاسبة… <span class="tealc">ولا ورق</span></div>
+  </div>
+  <div class="abs" style="left:0;top:0;width:1920px;height:1080px" data-cam='[[0,1,0,0],[2.5,1,0,0],[3.3,1.22,60,-150],[9.6,1.22,60,-150],[10.5,1,0,0]]'>
+    <div class="win" style="left:90px;top:290px" data-a="rise@0.1/0.9">
+      <div class="bar"><i style="background:#ee6a5f"></i><i style="background:#f5bd4f"></i><i style="background:#61c454"></i><div class="url">saheb-el-saada.web.app/attendance</div></div>
+      <div class="view"><img src="img/lt_att_empty.png"><img src="img/lt_att_preview.png" data-a="fade@2.35/0.35"></div>
+    </div>
+  </div>
+  <div class="abs" style="left:1500px;top:360px;width:260px;height:300px" data-path='[[0.9,0,0],[1.35,0,0],[2.2,-920,60]]' data-a="pop@0.8/0.45" data-x="shrink@2.1/0.25">
+    <div class="card" style="width:240px;padding:24px;text-align:center;border-color:#9fd3b5">
+      <div class="ico" style="width:110px;height:110px;margin:0 auto;color:#1d7a46"><svg
+ 
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z" />
+  <path d="M14 2v5a1 1 0 0 0 1 1h5" />
+  <path d="M8 13h2" />
+  <path d="M14 13h2" />
+  <path d="M8 17h2" />
+  <path d="M14 17h2" />
+</svg></div>
+      <div style="font-weight:800;font-size:30px;direction:ltr">today.xlsx</div>
+    </div>
+  </div>
+  <div class="abs" style="left:1440px;top:330px;width:420px;display:flex;flex-direction:column;gap:22px;align-items:stretch">
+    <div class="chip" style="background:#fff4df;border-color:#e9c27a" data-a="left@4.7/0.45"><span class="ico" style="color:#b7791f"><svg
+ 
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <circle cx="12" cy="12" r="10" />
+  <path d="M12 6v6l4 2" />
+</svg></span>التأخير</div>
+    <div class="chip" style="background:#e2f3f1;border-color:#86c9c3" data-a="left@5.3/0.45"><span class="ico"><svg
+ 
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M3.85 8.62a4 4 0 0 1 4.78-4.77 4 4 0 0 1 6.74 0 4 4 0 0 1 4.78 4.78 4 4 0 0 1 0 6.74 4 4 0 0 1-4.77 4.78 4 4 0 0 1-6.75 0 4 4 0 0 1-4.78-4.77 4 4 0 0 1 0-6.76" />
+  <path d="m16 9-5.5 5.5L8 12" />
+</svg></span>الأذونات</div>
+    <div class="chip" style="background:#eef0f0;border-color:#c9cfce" data-a="left@6.0/0.45"><span class="ico" style="color:#5c6865"><svg
+ 
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M8 2v3" />
+  <path d="M16 2v3" />
+  <rect x="3" y="3" width="18" height="18" rx="2" />
+  <path d="M3 9h18" />
+  <path d="M8 13h.01" />
+  <path d="M12 13h.01" />
+  <path d="M16 13h.01" />
+  <path d="M8 17h.01" />
+  <path d="M12 17h.01" />
+  <path d="M16 17h.01" />
+</svg></span>الأجازات</div>
+    <div class="chip t" data-a="pop@6.8/0.45"><span class="ico"><svg
+ 
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M15.914 4a1.5 1.5 0 00-2.474-1.561l-9 9A1.5 1.5 0 005.5 14h4.002a.5.5 0 01.471.666L8.086 20a1.5 1.5 0 002.475 1.56l9-9A1.5 1.5 0 0018.5 10h-3.997a.5.5 0 01-.472-.667z" />
+</svg></span>لوحده</div>
+  </div>
+  <div class="abs" style="left:1440px;top:800px;width:420px;display:flex;gap:26px;justify-content:center">
+    <div style="position:relative;width:150px;height:150px" data-a="pop@7.6/0.4"><div class="card" style="width:150px;height:150px;padding:28px"><div class="ico" style="color:#5c6865"><svg
+ 
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <rect width="16" height="20" x="4" y="2" rx="2" />
+  <line x1="8" x2="16" y1="6" y2="6" />
+  <line x1="16" x2="16" y1="14" y2="18" />
+  <path d="M16 10h.01" />
+  <path d="M12 10h.01" />
+  <path d="M8 10h.01" />
+  <path d="M12 14h.01" />
+  <path d="M8 14h.01" />
+  <path d="M12 18h.01" />
+  <path d="M8 18h.01" />
+</svg></div></div><div class="abs ico" style="inset:18px;color:var(--crim);opacity:.85" data-a="zoom@7.85/0.3"><svg
+ 
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M18 6 6 18" />
+  <path d="m6 6 12 12" />
+</svg></div></div>
+    <div style="position:relative;width:150px;height:150px" data-a="pop@8.8/0.4"><div class="card" style="width:150px;height:150px;padding:28px"><div class="ico" style="color:#5c6865"><svg
+ 
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z" />
+  <path d="M14 2v5a1 1 0 0 0 1 1h5" />
+  <path d="M10 9H8" />
+  <path d="M16 13H8" />
+  <path d="M16 17H8" />
+</svg></div></div><div class="abs ico" style="inset:18px;color:var(--crim);opacity:.85" data-a="zoom@9.05/0.3"><svg
+ 
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M18 6 6 18" />
+  <path d="m6 6 12 12" />
+</svg></div></div>
+  </div>
+</section>
+
+<!-- ============ S6 MANAGER AI (HERO) ============ -->
+<section class="sec" data-s="79.5" data-d="21">
+  <div class="bg dark"></div><div class="grid"></div>
+  <div class="blob t" data-blob="8" style="left:300px;top:-300px"></div>
+  <div class="blob g" data-blob="9" style="right:-200px;bottom:-300px"></div>
+  <div class="dust" data-dust="30" data-seed="33"></div>
+
+  <div class="abs" style="left:0;right:0;top:330px;text-align:center" data-x="up@2.05/0.4">
+    <div style="font-size:64px;font-weight:800;color:#cfe3e0" data-a="up@0.55/0.5">وهنا…</div>
+    <div style="font-size:170px;font-weight:900;color:var(--gold2);line-height:1.1" data-a="zoom@0.95/0.55">الفرق الحقيقي</div>
+  </div>
+
+  <div class="abs" style="left:0;top:0;width:1920px;height:1080px" data-x="zoom@3.75/0.45">
+    <div class="win" style="left:140px;top:170px;width:600px;transform:rotate(-7deg)" data-a="pop@2.2/0.45"><div class="view" style="width:600px;height:375px"><img src="img/lt_manager.png" style="width:600px"></div></div>
+    <div class="win" style="left:1180px;top:140px;width:600px;transform:rotate(6deg)" data-a="pop@2.35/0.45"><div class="view" style="width:600px;height:375px"><img src="img/lt_kpi.png" style="width:600px"></div></div>
+    <div class="win" style="left:160px;top:600px;width:600px;transform:rotate(5deg)" data-a="pop@2.5/0.45"><div class="view" style="width:600px;height:375px"><img src="img/lt_reports.png" style="width:600px"></div></div>
+    <div class="win" style="left:1160px;top:610px;width:600px;transform:rotate(-5deg)" data-a="pop@2.65/0.45"><div class="view" style="width:600px;height:375px"><img src="img/lt_employees.png" style="width:600px"></div></div>
+    <div class="abs" style="left:0;right:0;top:470px;text-align:center" data-a="zoom@2.4/0.5"><span style="display:inline-block;font-size:66px;font-weight:900;color:#fff;background:rgba(3,19,18,.85);padding:14px 50px;border-radius:30px">مش محتاج يدوّر في أي صفحة</span></div>
+  </div>
+
+  <!-- composed chat window -->
+  <div class="abs" style="left:0;top:0;width:1920px;height:1080px" data-cam='[[3.95,1,0,0],[11.25,1,0,0],[11.95,1.4,266,107],[12.55,1.4,266,107],[13.05,1,0,0],[14.9,1,0,0],[15.55,1.4,-74,-3],[17.2,1.4,-74,-3],[17.9,0.86,0,20],[21,0.86,0,20]]'>
+    <div class="abs" style="left:401px;top:120px;width:1118px;height:840px;border-radius:26px;overflow:hidden;background:#fffdf8;box-shadow:0 60px 140px rgba(0,0,0,.55),0 0 0 1px rgba(255,255,255,.12)" data-a="zoom@3.95/0.6">
+      <img src="img/ai_header.png" class="abs" style="left:0;top:0;width:1118px">
+      <img src="img/ai_user.png" class="abs" style="right:20px;top:97px;width:282.5px" data-a="up@9.8/0.4">
+      <div class="abs" style="left:20px;top:172px;background:#f1ebe0;border-radius:22px;padding:16px 24px" data-a="pop@10.05/0.3" data-x="fade@10.55/0.15"><div class="dots"><span data-blink="0" style="width:16px;height:16px;margin:0 4px"></span><span data-blink="1" style="width:16px;height:16px;margin:0 4px"></span><span data-blink="2" style="width:16px;height:16px;margin:0 4px"></span></div></div>
+      <img src="img/ai_reply.png" class="abs" style="left:20px;top:172px;width:682.5px" data-a="up@10.6/0.4">
+      <div class="abs" style="left:20px;top:247px;width:682.5px;height:212px" data-a="up@11.0/0.45">
+        <img src="img/ai_card1.png" class="abs" style="left:0;top:0;width:682.5px" data-x="fade@13.25/0.3">
+        <img src="img/ai_card1_done.png" class="abs" style="left:0;top:0;width:682.5px" data-a="fade@13.2/0.3" data-x="fade@16.65/0.3">
+        <img src="img/ai_card1_undone.png" class="abs" style="left:0;top:0;width:682.5px;background:#fffdf8" data-a="fade@16.6/0.3">
+      </div>
+      <div class="abs" style="left:20px;top:469px;width:682.5px;height:212px" data-a="up@11.3/0.45">
+        <img src="img/ai_card2.png" class="abs" style="left:0;top:0;width:682.5px" data-x="fade@13.4/0.3">
+        <img src="img/ai_card2_done.png" class="abs" style="left:0;top:0;width:682.5px" data-a="fade@13.35/0.3">
+      </div>
+      <img src="img/ai_runall.png" class="abs" style="left:20px;top:691px;width:682.5px" data-a="up@11.6/0.4" data-x="fade@13.3/0.3">
+      <svg class="abs" style="left:122px;top:338px" width="560" height="44" viewBox="0 0 560 44"><rect x="3" y="3" width="554" height="38" rx="12" fill="rgba(231,183,82,.12)" stroke="#e7b752" stroke-width="4" pathLength="1" data-a="draw@11.6/0.6" data-x="fade@12.9/0.3"/></svg>
+      <div class="abs" style="left:720px;top:280px" data-a="pop@13.4/0.45" data-x="fade@14.9/0.3"><span class="chip" style="background:var(--ok);border-color:var(--ok);color:#fff;font-size:34px;padding:10px 24px"><span class="ico" style="color:#fff;width:34px;height:34px"><svg
+ 
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M20 6 9 17l-5-5" />
+</svg></span>اتنفّذ</span></div>
+      <div class="abs" style="left:720px;top:300px" data-a="pop@16.75/0.45" data-x="fade@17.4/0.4"><span class="chip g" style="font-size:32px;padding:10px 24px"><span class="ico" style="width:32px;height:32px" data-spin="16.75,-300"><svg
+ 
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+  <path d="M3 3v5h5" />
+</svg></span>رجع زي ما كان</span></div>
+      <div class="abs" style="left:0;bottom:0;width:1118px;height:86px">
+        <img src="img/ai_input_empty.png" class="abs" style="left:0;top:0;width:1118px" data-x="fade@6.9/0.15">
+        <img src="img/ai_input_blank.png" class="abs" style="left:0;top:0;width:1118px;opacity:0" data-a="fade@6.9/0.15" data-x="fade@9.75/0.1">
+        <img src="img/ai_input_typed.png" class="abs" style="left:0;top:0;width:1118px" data-reveal='{"at":7.3,"dur":2.35,"from":91.6,"to":69.6,"end":9.75}'>
+        <div class="abs" style="top:30px;width:3px;height:30px;background:#0e7874" data-caret='{"at":6.95,"dur":2.7,"type":7.3,"tdur":2.35,"from":91.6,"to":69.6,"w":1118}'></div>
+        <img src="img/ai_input_after.png" class="abs" style="left:0;top:0;width:1118px" data-a="fade@9.75/0.1">
+      </div>
+      <div class="ripple" style="left:361px;top:712px;border-color:#0e7874" data-ripple="12.95,0.6,2.2"></div>
+      <div class="ripple" style="left:612px;top:422px;border-color:#0e7874" data-ripple="16.35,0.6,2.2"></div>
+      <div class="cursor" data-path='[[12.1,760,860],[12.85,361,712],[13.6,361,712],[14.8,560,560],[16.2,612,422],[17.3,612,422],[17.9,700,520]]' data-a="fade@12.1/0.3" data-x="fade@17.5/0.4" data-clicks="12.95,16.35"><svg
+ 
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M4.037 4.688a.495.495 0 0 1 .651-.651l16 6.5a.5.5 0 0 1-.063.947l-6.124 1.58a2 2 0 0 0-1.438 1.435l-1.579 6.126a.5.5 0 0 1-.947.063z" />
+</svg></div>
+    </div>
+  </div>
+  <div class="abs" style="left:0;top:0;width:1920px;height:1080px">
+    <div class="abs" style="left:60px;top:250px" data-a="right@17.7/0.45"><span class="chip glass" style="font-size:36px"><span class="ico"><svg
+ 
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+  <path d="M16 3.128a4 4 0 0 1 0 7.744" />
+  <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
+  <circle cx="9" cy="7" r="4" />
+</svg></span>بالأسماء والأكواد</span></div>
+    <div class="abs" style="right:60px;top:330px" data-a="left@17.95/0.45"><span class="chip glass" style="font-size:36px"><span class="ico"><svg
+ 
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" />
+  <path d="m9 12 2 2 4-4" />
+</svg></span>إنت اللي بتأكد</span></div>
+    <div class="abs" style="left:80px;top:720px" data-a="right@18.2/0.45"><span class="chip glass" style="font-size:36px"><span class="ico"><svg
+ 
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+  <path d="M3 3v5h5" />
+</svg></span>تراجع في أي وقت</span></div>
+    <div class="abs" style="right:80px;top:640px" data-a="left@18.45/0.45"><span class="chip glass" style="font-size:36px"><span class="ico"><svg
+ 
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="m21.64 3.64-1.28-1.28a1.21 1.21 0 0 0-1.72 0L2.36 18.64a1.21 1.21 0 0 0 0 1.72l1.28 1.28a1.2 1.2 0 0 0 1.72 0L21.64 5.36a1.2 1.2 0 0 0 0-1.72" />
+  <path d="m14 7 3 3" />
+  <path d="M5 6v4" />
+  <path d="M19 14v4" />
+  <path d="M10 2v2" />
+  <path d="M7 8H3" />
+  <path d="M21 16h-4" />
+  <path d="M11 3H9" />
+</svg></span>بتكّة زرار</span></div>
+  </div>
+  <div class="abs kick" style="left:0;right:0;top:46px;text-align:center;font-size:34px" data-a="fade@4.6/0.5" data-x="fade@11.1/0.3">المساعد الذكي للمدير والمشرفين</div>
+  <div class="vig"></div>
+</section>
+
+<!-- ============ S7 KPI ============ -->
+<section class="sec" data-s="100.5" data-d="13.5">
+  <div class="bg light"></div><div class="grid ink"></div>
+  <div class="blob g" data-blob="10" style="left:-300px;bottom:-400px;opacity:.7"></div>
+  <div class="abs" style="right:120px;top:100px">
+    <div class="kick" data-a="up@0.4/0.5">تقييم عادل</div>
+    <div class="h1" style="font-size:80px" data-a="up@0.6/0.6">الـKPI <span class="tealc">بيتحسب لوحده</span></div>
+  </div>
+  <div class="abs" style="left:250px;top:250px;width:620px;height:620px" data-a="pop@1.6/0.6">
+    <svg width="620" height="620" viewBox="0 0 640 640" style="position:absolute;inset:0;transform:rotate(-90deg)">
+      <circle cx="320" cy="320" r="250" fill="#fff" stroke="#e9e1cf" stroke-width="64" pathLength="1" data-a="draw@1.8/0.8"/>
+      <circle cx="320" cy="320" r="250" fill="none" stroke="#c8922a" stroke-width="64" pathLength="1" stroke-dasharray="0.4 1" data-a="draw@3.4/0.9" data-dash="0.4"/>
+      <circle cx="320" cy="320" r="250" fill="none" stroke="#e7b752" stroke-width="64" pathLength="1" stroke-dasharray="0.1 1" stroke-dashoffset="-0.4" data-a="draw@4.15/0.5" data-dash="0.1" data-off="-0.4"/>
+      <circle cx="320" cy="320" r="250" fill="none" stroke="#0e7874" stroke-width="64" pathLength="1" stroke-dasharray="0.35 1" stroke-dashoffset="-0.5" data-a="draw@5.05/0.8" data-dash="0.35" data-off="-0.5"/>
+      <circle cx="320" cy="320" r="250" fill="none" stroke="#3fb0a6" stroke-width="64" pathLength="1" stroke-dasharray="0.15 1" stroke-dashoffset="-0.85" data-a="draw@5.75/0.5" data-dash="0.15" data-off="-0.85"/>
+    </svg>
+    <div class="abs" style="inset:0;display:grid;place-items:center;text-align:center;line-height:1">
+      <div><div style="font-size:170px;font-weight:900;color:var(--teal3)"><span data-count='{"at":2.3,"dur":1.1,"to":100}'>0</span></div><div style="font-size:40px;font-weight:800;color:var(--mut);margin-top:10px">درجة</div></div>
+    </div>
+  </div>
+  <div class="abs" style="left:1010px;top:250px;width:800px;display:grid;gap:14px">
+    <div class="kick" style="font-size:34px;color:#9a6a12" data-a="left@3.4/0.4">نص من الشغل الفعلي</div>
+    <div class="card" style="display:flex;align-items:center;gap:22px;padding:12px 28px;border-radius:24px" data-a="left@3.6/0.45"><b style="font-size:52px;color:#c8922a;width:90px">40</b><span style="font-size:36px;font-weight:800">تقييم الإدارة في الشغل</span></div>
+    <div class="card" style="display:flex;align-items:center;gap:22px;padding:12px 28px;border-radius:24px" data-a="left@4.2/0.45"><b style="font-size:52px;color:#d6a43c;width:90px">10</b><span style="font-size:36px;font-weight:800">الحضور والانضباط</span></div>
+    <div class="kick" style="font-size:34px;color:var(--teal);margin-top:10px" data-a="left@5.0/0.4">ونص من التدريب</div>
+    <div class="card" style="display:flex;align-items:center;gap:22px;padding:12px 28px;border-radius:24px" data-a="left@5.15/0.45"><b style="font-size:52px;color:#0e7874;width:90px">35</b><span style="font-size:36px;font-weight:800">صحة إجاباته في التدريب</span></div>
+    <div class="card" style="display:flex;align-items:center;gap:22px;padding:12px 28px;border-radius:24px" data-a="left@5.8/0.45"><b style="font-size:52px;color:#3fb0a6;width:90px">15</b><span style="font-size:36px;font-weight:800">التزامه يتدرب كل يوم</span></div>
+  </div>
+  <div class="abs" style="left:0;right:0;top:935px;display:flex;justify-content:center;gap:28px">
+    <span class="chip" data-a="up@6.7/0.45"><span class="ico"><svg
+ 
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <circle cx="12" cy="12" r="10" />
+  <circle cx="12" cy="12" r="6" />
+  <circle cx="12" cy="12" r="2" />
+</svg></span>كل درجة معروفة جاية منين</span>
+    <span class="chip g" data-a="pop@8.6/0.45"><span class="ico" data-shake="8.7,1.0,6"><svg
+ 
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M12 3v18" />
+  <path d="m19 8 3 8a5 5 0 0 1-6 0zV7" />
+  <path d="M3 7h1a17 17 0 0 0 8-2 17 17 0 0 0 8 2h1" />
+  <path d="m5 8 3 8a5 5 0 0 1-6 0zV7" />
+  <path d="M7 21h10" />
+</svg></span>عادل</span>
+    <span class="chip t" data-a="pop@9.9/0.45"><span class="ico"><svg
+ 
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="m11 17 2 2a1 1 0 1 0 3-3" />
+  <path d="m14 14 2.5 2.5a1 1 0 1 0 3-3l-3.88-3.88a3 3 0 0 0-4.24 0l-.88.88a1 1 0 1 1-3-3l2.81-2.81a5.79 5.79 0 0 1 7.06-.87l.47.28a2 2 0 0 0 1.42.25L21 4" />
+  <path d="m21 3 1 11h-2" />
+  <path d="M3 3 2 14l6.5 6.5a1 1 0 1 0 3-3" />
+  <path d="M3 4h8" />
+</svg></span>الموظف بيثق فيه</span>
+  </div>
+</section>
+
+<!-- ============ S8 RESULTS ============ -->
+<section class="sec" data-s="114" data-d="13">
+  <div class="bg teal"></div><div class="grid"></div>
+  <div class="dust" data-dust="30" data-seed="51"></div>
+  <div class="blob g" data-blob="11" style="right:-300px;top:-300px"></div>
+  <div class="abs" style="left:0;top:0;width:1920px;height:1080px" data-cam='[[0,1,0,0],[1.3,1,0,0],[1.9,0.62,0,-410]]'>
+    <div class="abs" style="left:0;right:0;top:360px;text-align:center;font-size:220px;font-weight:900;color:#fff" data-a="zoom@0.5/0.5" data-x="fade@10.5/0.4">النتيجة؟</div>
+  </div>
+  <div class="abs" style="left:130px;right:130px;top:330px;display:grid;grid-template-columns:1fr 1fr;gap:40px" data-x="dim@10.6/0.5">
+    <div class="gcard" style="padding:48px 48px" data-a="up@1.5/0.5">
+      <div style="display:flex;align-items:center;gap:20px"><div class="ico" style="width:72px;height:72px;color:var(--gold2)"><svg
+ 
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M3 20a1 1 0 0 1-1-1v-1a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v1a1 1 0 0 1-1 1Z" />
+  <path d="M20 16a8 8 0 1 0-16 0" />
+  <path d="M12 4v4" />
+  <path d="M10 4h4" />
+</svg></div><div style="font-size:60px;font-weight:900">ويتر بيرشّح صح</div></div>
+      <div style="display:flex;align-items:center;gap:16px;margin-top:22px;font-size:50px;font-weight:800;color:var(--gold2)" data-a="right@3.25/0.45"><span class="ico" style="width:54px;height:54px"><svg
+ 
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M16 7h6v6" />
+  <path d="m22 7-8.5 8.5-5-5L2 17" />
+</svg></span>الفاتورة تكبر</div>
+    </div>
+    <div class="gcard" style="padding:48px 48px" data-a="up@4.55/0.5">
+      <div style="display:flex;align-items:center;gap:20px"><div class="ico" style="width:72px;height:72px;color:var(--gold2)"><svg
+ 
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <rect width="8" height="4" x="8" y="2" rx="1" ry="1" />
+  <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" />
+  <path d="M12 11h4" />
+  <path d="M12 16h4" />
+  <path d="M8 11h.01" />
+  <path d="M8 16h.01" />
+</svg></div><div style="font-size:60px;font-weight:900">أوردرات أدق</div></div>
+      <div style="display:flex;align-items:center;gap:16px;margin-top:22px;font-size:50px;font-weight:800;color:var(--gold2)" data-a="right@5.9/0.45"><span class="ico" style="width:54px;height:54px"><svg
+ 
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M2 9.5a5.5 5.5 0 0 1 9.591-3.676.56.56 0 0 0 .818 0A5.49 5.49 0 0 1 22 9.5c0 2.29-1.5 4-3 5.5l-5.492 5.313a2 2 0 0 1-3 .019L5 15c-1.5-1.5-3-3.2-3-5.5" />
+</svg></span>الضيف يرجع تاني</div>
+    </div>
+    <div class="gcard" style="padding:48px 48px" data-a="up@7.45/0.5">
+      <div style="display:flex;align-items:center;gap:20px"><div class="ico" style="width:72px;height:72px;color:var(--gold2)"><svg
+ 
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M21.42 10.922a1 1 0 0 0-.019-1.838L12.83 5.18a2 2 0 0 0-1.66 0L2.6 9.08a1 1 0 0 0 0 1.832l8.57 3.908a2 2 0 0 0 1.66 0z" />
+  <path d="M22 10v6" />
+  <path d="M6 12.5V16a6 3 0 0 0 12 0v-3.5" />
+</svg></div><div style="font-size:60px;font-weight:900">موظف جديد</div></div>
+      <div style="display:flex;align-items:center;gap:16px;margin-top:22px;font-size:50px;font-weight:800;color:var(--gold2)" data-a="right@8.25/0.45"><span class="ico" style="width:54px;height:54px"><svg
+ 
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5" />
+  <path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09" />
+  <path d="M9 12a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.4 22.4 0 0 1-4 2z" />
+  <path d="M9 12H4s.55-3.03 2-4c1.62-1.08 5 .05 5 .05" />
+</svg></span>بيتعلم أسرع</div>
+    </div>
+    <div class="gcard" style="padding:48px 48px" data-a="up@9.2/0.5">
+      <div style="display:flex;align-items:center;gap:20px"><div class="ico" style="width:72px;height:72px;color:var(--gold2)"><svg
+ 
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M3 3v16a2 2 0 0 0 2 2h16" />
+  <path d="M18 17V9" />
+  <path d="M13 17V5" />
+  <path d="M8 17v-3" />
+</svg></div><div style="font-size:60px;font-weight:900">إدارة شايفة كل حاجة</div></div>
+      <div style="display:flex;align-items:center;gap:16px;margin-top:22px;font-size:50px;font-weight:800;color:var(--gold2)" data-a="right@10.1/0.45"><span class="ico" style="width:54px;height:54px"><svg
+ 
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="m12 14 4-4" />
+  <path d="M3.34 19a10 10 0 1 1 17.32 0" />
+</svg></span>بالأرقام</div>
+    </div>
+  </div>
+  <div class="win" style="left:360px;top:250px" data-a="rise@10.6/0.8" data-cam='[[10.6,1,0,0],[13,1.06,0,-10]]'>
+    <div class="bar"><i style="background:#ee6a5f"></i><i style="background:#f5bd4f"></i><i style="background:#61c454"></i><div class="url">saheb-el-saada.web.app/manager</div></div>
+    <div class="view"><img src="img/lt_manager.png"></div>
+  </div>
+</section>
+
+<!-- ============ S9 MONTAGE ============ -->
+<section class="sec" data-s="127" data-d="9">
+  <div class="bg dark"></div><div class="grid"></div>
+  <div class="blob t" data-blob="12" style="left:-200px;top:-200px"></div>
+  <div class="blob g" data-blob="13" style="right:-300px;bottom:-300px"></div>
+  <div class="abs" style="left:0;right:0;top:380px;text-align:center;font-size:170px;font-weight:900;color:#fff" data-a="zoom@0.1/0.45" data-x="whipout@0.75/0.3">وكمان…</div>
+
+  <div class="abs" style="inset:0" data-a="whip@0.9/0.35" data-x="whipout@2.25/0.3">
+    <div class="phone" style="left:300px;top:140px"><div class="scr"><img src="img/ph_flash.png"></div></div>
+    <div class="abs" style="right:180px;top:420px;font-size:110px;font-weight:900;color:#fff">بطاقات<br><span class="gold">المنيو</span></div>
+  </div>
+  <div class="abs" style="inset:0" data-a="whip@2.5/0.35" data-x="whipout@3.85/0.3">
+    <div class="phone" style="right:300px;top:140px"><div class="scr"><img src="img/ph_academy.png"></div></div>
+    <div class="abs" style="left:200px;top:420px;font-size:110px;font-weight:900;color:#fff">أكاديمية<br><span class="gold">التدريب</span></div>
+  </div>
+  <div class="abs" style="inset:0" data-a="whip@4.1/0.35" data-x="whipout@5.45/0.3">
+    <div class="phone" style="left:300px;top:140px"><div class="scr"><img src="img/ph_leader.png"></div></div>
+    <div class="abs" style="right:180px;top:420px;font-size:110px;font-weight:900;color:#fff">لوحة<br><span class="gold">الأبطال</span></div>
+  </div>
+  <div class="abs" style="inset:0" data-a="whip@5.7/0.35" data-x="whipout@7.05/0.3">
+    <div class="win" style="left:100px;top:200px;width:1000px"><div class="view" style="width:1000px;height:625px"><img src="img/lt_reports.png" style="width:1000px"></div></div>
+    <div class="abs" style="right:120px;top:400px;font-size:100px;font-weight:900;color:#fff">تقارير<br><span class="gold">Excel</span></div>
+  </div>
+  <div class="abs" style="inset:0" data-a="whip@7.3/0.35" data-x="whipout@8.7/0.3">
+    <div class="win" style="right:100px;top:200px;width:1000px"><div class="view" style="width:1000px;height:625px"><img src="img/lt_employees.png" style="width:1000px"></div></div>
+    <div class="abs" style="left:150px;top:400px;font-size:100px;font-weight:900;color:#fff">إدارة<br><span class="gold">الموظفين</span></div>
+  </div>
+  <div class="vig"></div>
+</section>
+
+<!-- ============ S10 CTA ============ -->
+<section class="sec" data-s="136" data-d="15.5">
+  <div class="bg teal"></div>
+  <div class="abs" style="left:50%;top:50%;width:2600px;height:2600px;margin:-1300px 0 0 -1300px;background:repeating-conic-gradient(rgba(255,255,255,.06) 0deg 6deg, transparent 6deg 18deg);border-radius:50%;-webkit-mask-image:radial-gradient(circle,#000 0%,transparent 60%)" data-spin="0,-5"></div>
+  <div class="dust" data-dust="44" data-seed="77"></div>
+  <div class="ripple" style="left:960px;top:300px;border-color:#fff" data-ripple="0.45,1.1,9"></div>
+  <div class="abs" style="left:660px;top:190px;width:600px;height:214px;border-radius:24px;overflow:hidden;box-shadow:0 40px 100px rgba(0,0,0,.4)" data-a="pop@0.3/0.8">
+    <img src="img/logo.png" style="width:600px;height:214px;display:block">
+    <div class="abs" style="top:-20%;height:140%;width:150px;background:linear-gradient(90deg,transparent,rgba(255,255,255,.75),transparent);transform:skewX(-20deg)" data-sweep="1.1,0.9,-240,800"></div>
+  </div>
+  <div class="abs" style="left:0;right:0;top:470px;text-align:center;line-height:1.25">
+    <div style="font-size:84px;font-weight:900;color:#fff" data-a="up@2.65/0.55">دقيقتين كل يوم…</div>
+    <div style="font-size:92px;font-weight:900;color:var(--gold2)" data-a="up@4.2/0.6">وفرق كبير في الشغل</div>
+  </div>
+  <div class="abs" style="left:0;right:0;top:790px;text-align:center">
+    <div class="ripple" style="left:960px;top:60px;width:520px;height:120px;margin:-60px 0 0 -260px;border-radius:999px;border-color:rgba(231,183,82,.9)" data-pulse="7.5,1.6"></div>
+    <span class="chip" style="font-size:54px;padding:22px 56px;color:var(--teal3);position:relative" data-a="pop@6.4/0.55"><span class="ico" style="width:56px;height:56px;color:var(--ok)"><svg
+ 
+  xmlns="http://www.w3.org/2000/svg"
+ 
+ 
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+>
+  <path d="M3.85 8.62a4 4 0 0 1 4.78-4.77 4 4 0 0 1 6.74 0 4 4 0 0 1 4.78 4.78 4 4 0 0 1 0 6.74 4 4 0 0 1-4.77 4.78 4 4 0 0 1-6.75 0 4 4 0 0 1-4.78-4.77 4 4 0 0 1 0-6.76" />
+  <path d="m16 9-5.5 5.5L8 12" />
+</svg></span>النظام جاهز</span>
+  </div>
+  <div class="abs" style="left:0;right:0;top:950px;text-align:center;font-size:52px;font-weight:800;color:#e9f6f4" data-a="up@7.5/0.6">ومستني <span class="gold">إشارتك</span></div>
+  <div class="vig" style="opacity:.6"></div>
+</section>
+
+<div id="bars"><div></div><div></div><div></div></div>
+<div id="flash"></div>
+<div id="black"></div>
+
+<script>
+const W = 1920, H = 1080;
+const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
+const lerp = (a, b, p) => a + (b - a) * p;
+const E = {
+  lin: (x) => x,
+  out: (x) => 1 - Math.pow(1 - x, 3),
+  out5: (x) => 1 - Math.pow(1 - x, 5),
+  io: (x) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2),
+  back: (x) => { const c1 = 1.9, c3 = c1 + 1; return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2); },
+  expo: (x) => (x >= 1 ? 1 : 1 - Math.pow(2, -10 * x)),
+};
+function rng(seed) { let s = seed * 9301 + 49297; return () => { s = (s * 9301 + 49297) % 233280; return s / 233280; }; }
+
+// transitions between scenes: time, kind, colors
+const CUTS = [
+  { t: 13.5, k: 'bars', c: ['#e7b752', '#b3262d', '#031312'] },
+  { t: 28.0, k: 'flash' },
+  { t: 40.0, k: 'circle' },
+  { t: 56.0, k: 'bars', c: ['#0e7874', '#e7b752', '#f7f2e8'] },
+  { t: 67.0, k: 'bars', c: ['#e7b752', '#0e7874', '#f7f2e8'] },
+  { t: 79.5, k: 'bars', c: ['#0e7874', '#063a37', '#031312'] },
+  { t: 100.5, k: 'circle' },
+  { t: 114.0, k: 'bars', c: ['#e7b752', '#0e7874', '#0c605c'] },
+  { t: 127.0, k: 'flash' },
+  { t: 136.0, k: 'circle' },
+];
+const END = 151.5;
+
+const secs = [...document.querySelectorAll('.sec')].map((el) => ({ el, s: +el.dataset.s, d: +el.dataset.d }));
+function parseSpec(v) { if (!v) return null; const [type, r] = v.split('@'); const [at, dur] = r.split('/'); return { type, at: +at, dur: dur ? +dur : 0.6 }; }
+const items = [];
+for (const S of secs) {
+  for (const el of S.el.querySelectorAll('[data-a],[data-x],[data-cam],[data-path],[data-shake],[data-spin],[data-wobble],[data-sweep],[data-ripple],[data-pulse],[data-taps],[data-rot]')) {
+    const it = { el, S, a: parseSpec(el.dataset.a), x: parseSpec(el.dataset.x), base: el.style.transform || '' };
+    if (el.dataset.cam) it.cam = JSON.parse(el.dataset.cam);
+    if (el.dataset.path) it.path = JSON.parse(el.dataset.path);
+    if (el.dataset.shake) it.shake = el.dataset.shake.split(',').map(Number);
+    if (el.dataset.spin) it.spin = el.dataset.spin.split(',').map(Number);
+    if (el.dataset.wobble) it.wobble = +el.dataset.wobble;
+    if (el.dataset.sweep) it.sweep = el.dataset.sweep.split(',').map(Number);
+    if (el.dataset.ripple) it.ripple = el.dataset.ripple.split(',').map(Number);
+    if (el.dataset.pulse) it.pulse = el.dataset.pulse.split(',').map(Number);
+    if (el.dataset.taps) it.taps = JSON.parse(el.dataset.taps);
+    if (el.dataset.clicks) it.clicks = el.dataset.clicks.split(',').map(Number);
+    if (el.dataset.rot) it.rot = +el.dataset.rot;
+    if (el.tagName === 'circle' || el.tagName === 'path' || el.tagName === 'rect') { it.svg = true; it.dash = el.dataset.dash ? +el.dataset.dash : null; it.off = el.dataset.off ? +el.dataset.off : 0; }
+    items.push(it);
+  }
+}
+const counters = [], reveals = [], carets = [], blinks = [], hls = [];
+for (const S of secs) {
+  S.el.querySelectorAll('[data-count]').forEach((el) => counters.push({ el, S, c: JSON.parse(el.dataset.count) }));
+  S.el.querySelectorAll('[data-reveal]').forEach((el) => reveals.push({ el, S, c: JSON.parse(el.dataset.reveal) }));
+  S.el.querySelectorAll('[data-caret]').forEach((el) => carets.push({ el, S, c: JSON.parse(el.dataset.caret) }));
+  S.el.querySelectorAll('[data-blink]').forEach((el) => blinks.push({ el, i: +el.dataset.blink }));
+  S.el.querySelectorAll('[data-hl]').forEach((el) => hls.push({ el, S, at: +el.dataset.hl }));
+}
+// particles
+const dusts = [];
+document.querySelectorAll('[data-dust]').forEach((box) => {
+  const n = +box.dataset.dust, r = rng(+box.dataset.seed);
+  for (let i = 0; i < n; i++) { const d = document.createElement('i'); box.appendChild(d); dusts.push({ d, x: r() * W, y: r() * H, sp: 8 + r() * 26, ph: r() * 6.28, sz: 2 + r() * 5, o: 0.15 + r() * 0.5 }); }
+});
+const blobs = [...document.querySelectorAll('[data-blob]')].map((el) => ({ el, k: +el.dataset.blob }));
+const converges = [], bursts = [];
+document.querySelectorAll('[data-converge]').forEach((box) => {
+  const [at, hit] = box.dataset.converge.split(',').map(Number); const r = rng(5); const ps = [];
+  for (let i = 0; i < 46; i++) { const d = document.createElement('i'); d.style.cssText = 'position:absolute;border-radius:50%;background:#f2c868;box-shadow:0 0 12px #f2c868'; box.appendChild(d); const a = r() * 6.283, dist = 700 + r() * 600; ps.push({ d, sx: Math.cos(a) * dist, sy: Math.sin(a) * dist, ba: a + (r() - 0.5) * 0.6, bd: 200 + r() * 500, sz: 4 + r() * 8 }); }
+  converges.push({ box, at, hit, ps, S: secs.find((S) => S.el.contains(box)) });
+});
+document.querySelectorAll('[data-burst]').forEach((box) => {
+  const [at, n] = box.dataset.burst.split(',').map(Number); const r = rng(at * 10); const ps = [];
+  const cols = ['#e7b752', '#0e7874', '#b3262d', '#3fb0a6', '#f2c868'];
+  for (let i = 0; i < n; i++) { const d = document.createElement('i'); d.style.cssText = `position:absolute;width:${10 + r() * 10}px;height:${6 + r() * 8}px;border-radius:3px;background:${cols[i % 5]}`; box.appendChild(d); const a = r() * 6.283; ps.push({ d, vx: Math.cos(a) * (300 + r() * 500), vy: Math.sin(a) * (300 + r() * 500) - 300, rot: r() * 720 }); }
+  bursts.push({ box, at, ps, S: secs.find((S) => S.el.contains(box)) });
+});
+
+function enter(type, p, u, st) {
+  switch (type) {
+    case 'fade': st.o *= p; break;
+    case 'up': st.o *= p; st.ty += (1 - p) * 60; st.blur += (1 - p) * 6; break;
+    case 'down': st.o *= p; st.ty -= (1 - p) * 60; break;
+    case 'left': st.o *= p; st.tx += (1 - p) * -160; break;
+    case 'right': st.o *= p; st.tx += (1 - p) * 160; break;
+    case 'pop': st.o *= clamp(u * 2.5); st.sc *= 0.4 + 0.6 * E.back(u); break;
+    case 'zoom': st.o *= p; st.sc *= 1.4 - 0.4 * p; st.blur += (1 - p) * 16; break;
+    case 'rise': st.o *= clamp(u * 3); st.ty += (1 - p) * 520; break;
+    case 'grow': st.sx *= p; break;
+    case 'whip': st.o *= u > 0 ? 1 : 0; st.tx += (1 - p) * -1700; st.blur += (1 - p) * 30; break;
+    case 'slidein': st.tx += (1 - p) * -460; break;
+    case 'draw': st.draw = p; break;
+  }
+}
+function exit(type, q, st) {
+  switch (type) {
+    case 'fade': st.o *= 1 - q; break;
+    case 'up': st.o *= 1 - q; st.ty -= q * 60; st.blur += q * 6; break;
+    case 'down': st.o *= 1 - q; st.ty += q * 60; break;
+    case 'zoom': st.o *= 1 - q; st.sc *= 1 + q * 0.35; st.blur += q * 14; break;
+    case 'shrink': st.o *= 1 - q; st.sc *= 1 - q * 0.5; break;
+    case 'whipout': st.o *= q >= 1 ? 0 : 1; st.tx += q * 1700; st.blur += q * 30; break;
+    case 'dim': st.o *= 1 - q * 0.75; break;
+  }
+}
+const EASE = { pop: E.lin, rise: E.out5, whip: E.out5, slidein: E.out, draw: E.io, grow: E.io, zoom: E.out };
+function camAt(keys, lt) {
+  if (lt <= keys[0][0]) return keys[0];
+  for (let i = 1; i < keys.length; i++) {
+    if (lt <= keys[i][0]) { const a = keys[i - 1], b = keys[i]; const p = E.io((lt - a[0]) / (b[0] - a[0])); return [lt, lerp(a[1], b[1], p), lerp(a[2], b[2], p), lerp(a[3], b[3], p)]; }
+  }
+  return keys[keys.length - 1];
+}
+function pathAt(keys, lt) {
+  if (lt <= keys[0][0]) return keys[0];
+  for (let i = 1; i < keys.length; i++) {
+    if (lt <= keys[i][0]) { const a = keys[i - 1], b = keys[i]; const p = E.io((lt - a[0]) / (b[0] - a[0])); return [lt, lerp(a[1], b[1], p), lerp(a[2], b[2], p)]; }
+  }
+  return keys[keys.length - 1];
+}
+
+function render(t) {
+  // which sections are on screen (circle transitions keep the old one under the new one)
+  for (const S of secs) {
+    let on = t >= S.s && t < S.s + S.d;
+    const after = CUTS.find((c) => Math.abs(c.t - (S.s + S.d)) < 0.01);
+    if (after && after.k === 'circle' && t >= S.s + S.d && t < S.s + S.d + 0.75) on = true;
+    S.el.style.display = on ? 'block' : 'none';
+    S.el.style.zIndex = '';
+    S.el.style.clipPath = ''; S.el.style.transform = ''; S.el.style.filter = '';
+  }
+  for (const c of CUTS) {
+    const B = secs.find((S) => Math.abs(S.s - c.t) < 0.01), A = secs.find((S) => Math.abs(S.s + S.d - c.t) < 0.01);
+    if (c.k === 'circle' && B && t >= c.t && t < c.t + 0.75) {
+      const p = E.io((t - c.t) / 0.75); B.el.style.clipPath = `circle(${p * 120}% at 50% 50%)`; B.el.style.zIndex = 5;
+      if (A) { A.el.style.transform = `scale(${1 + p * 0.08})`; A.el.style.filter = `blur(${p * 8}px)`; }
+    }
+    if (c.k === 'flash') {
+      if (A && t >= c.t - 0.35 && t < c.t) { const q = (t - (c.t - 0.35)) / 0.35; A.el.style.transform = `scale(${1 + q * 0.18})`; A.el.style.filter = `blur(${q * 10}px)`; }
+      if (B && t >= c.t && t < c.t + 0.5) { const p = E.out((t - c.t) / 0.5); B.el.style.transform = `scale(${1.12 - 0.12 * p})`; B.el.style.filter = `blur(${(1 - p) * 10}px)`; }
+    }
+  }
+  let fl = 0;
+  for (const c of CUTS) if (c.k === 'flash') { if (t >= c.t - 0.35 && t < c.t) fl = Math.max(fl, (t - (c.t - 0.35)) / 0.35); if (t >= c.t && t < c.t + 0.55) fl = Math.max(fl, 1 - (t - c.t) / 0.55); }
+  document.getElementById('flash').style.opacity = fl;
+  // bars
+  const bars = document.querySelectorAll('#bars div'); bars.forEach((b) => (b.style.display = 'none'));
+  for (const c of CUTS) if (c.k === 'bars' && t > c.t - 0.75 && t < c.t + 0.85) {
+    bars.forEach((b, i) => {
+      const st = c.t - 0.55 + i * 0.08, p = clamp((t - st) / 1.1); if (p <= 0 || p >= 1) return;
+      const x = lerp(W + 300, -2700 - 300, E.io(p));
+      b.style.display = 'block'; b.style.background = c.c[i]; b.style.left = x + 'px'; b.style.transform = 'skewX(-14deg)'; b.style.zIndex = 3 - i;
+    });
+  }
+  const blk = document.getElementById('black');
+  blk.style.opacity = t < 0.7 ? 1 - t / 0.7 : t > END - 1.4 ? clamp((t - (END - 1.4)) / 1.2) : 0;
+
+  for (const it of items) {
+    const S = it.S; if (S.el.style.display === 'none') continue;
+    const lt = t - S.s;
+    const st = { o: 1, tx: 0, ty: 0, sc: 1, sx: 1, rot: it.rot || 0, blur: 0, draw: null };
+    if (it.a) { const u = clamp((lt - it.a.at) / it.a.dur); const p = (EASE[it.a.type] || E.out)(u); enter(it.a.type, p, u, st); }
+    if (it.x) { const q = E.io(clamp((lt - it.x.at) / it.x.dur)); if (q > 0) exit(it.x.type, q, st); }
+    if (it.cam) { const k = camAt(it.cam, lt); st.tx += k[2]; st.ty += k[3]; st.sc *= k[1]; }
+    if (it.path) { const k = pathAt(it.path, lt); st.tx += k[1]; st.ty += k[2]; }
+    if (it.shake) { const [s0, d, amp] = it.shake; const u = (lt - s0) / d; if (u > 0 && u < 1) st.rot += amp * Math.sin((lt - s0) * 38) * (1 - u); }
+    if (it.wobble != null && lt > it.wobble) st.rot += 6 * Math.sin((lt - it.wobble) * 3);
+    if (it.spin) { const [s0, sp] = it.spin; if (lt > s0) st.rot += (lt - s0) * sp; }
+    if (it.clicks) for (const c of it.clicks) { const u = (lt - c) / 0.25; if (u > 0 && u < 1) st.sc *= 1 - 0.22 * Math.sin(u * Math.PI); }
+    if (it.taps) {
+      let o = 0, sc = 1;
+      for (const [a, b] of it.taps) { if (lt >= a - 0.25 && lt <= b + 0.3) { o = Math.max(o, clamp((lt - (a - 0.25)) / 0.25) * clamp((b + 0.3 - lt) / 0.3)); const pu = (lt - (b - 0.15)) / 0.3; if (pu > 0 && pu < 1) sc = 1 - 0.35 * Math.sin(pu * Math.PI); } }
+      st.o = o; st.sc *= sc;
+    }
+    if (it.ripple) { const [s0, d, sc] = it.ripple; const u = (lt - s0) / d; if (u <= 0 || u >= 1) st.o = 0; else { st.o = (1 - u) * 0.9; st.sc *= 0.2 + E.out(u) * sc; } }
+    if (it.pulse) { const [s0, per] = it.pulse; if (lt < s0) st.o = 0; else { const u = ((lt - s0) % per) / per; st.o = (1 - u) * 0.9; st.sc *= 1 + u * 0.35; } }
+    if (it.sweep) { const [s0, d, x0, x1] = it.sweep; const u = clamp((lt - s0) / d); it.el.style.left = lerp(x0, x1, E.io(u)) + 'px'; }
+    if (it.svg) {
+      const dr = st.draw == null ? 1 : st.draw;
+      if (it.dash != null) { it.el.style.strokeDasharray = `${it.dash * dr} 1`; it.el.style.strokeDashoffset = it.off; }
+      else { it.el.style.strokeDasharray = '1 1'; it.el.style.strokeDashoffset = 1 - dr; }
+      it.el.style.opacity = (it.a && it.a.type === 'draw' && lt < it.a.at) ? 0 : st.o; continue;
+    }
+    const tr = `${it.base} translate(${st.tx}px,${st.ty}px) scale(${st.sc}) ${st.sx !== 1 ? `scaleX(${st.sx})` : ''} rotate(${st.rot}deg)`;
+    it.el.style.transform = tr;
+    it.el.style.opacity = st.o;
+    it.el.style.filter = st.blur > 0.2 ? `blur(${st.blur}px)` : '';
+  }
+  for (const c of counters) { const lt = t - c.S.s; const u = E.out(clamp((lt - c.c.at) / c.c.dur)); c.el.textContent = Math.round(lerp(c.c.from || 0, c.c.to, u)) + (c.c.suf && u > 0.98 ? c.c.suf : ''); }
+  for (const r of reveals) { const lt = t - r.S.s; if (lt < r.c.at || lt >= r.c.end) { r.el.style.opacity = 0; continue; } r.el.style.opacity = 1; const u = clamp((lt - r.c.at) / r.c.dur); r.el.style.clipPath = `inset(0 0 0 ${lerp(r.c.from, r.c.to, u)}%)`; }
+  for (const c of carets) { const lt = t - c.S.s; const C = c.c; if (lt < C.at || lt > C.at + C.dur) { c.el.style.opacity = 0; continue; } const u = clamp((lt - C.type) / C.tdur); c.el.style.left = (lerp(C.from, C.to, u) / 100 * C.w - 4) + 'px'; const typing = lt > C.type && lt < C.type + C.tdur; c.el.style.opacity = typing ? 1 : (Math.sin(lt * 9) > 0 ? 1 : 0); }
+  for (const b of blinks) b.el.style.opacity = 0.35 + 0.65 * Math.max(0, Math.sin(t * 7 - b.i * 0.9));
+  for (const h of hls) { const lt = t - h.S.s; const on = lt > h.at && lt < h.at + 0.5; h.el.style.background = on ? 'var(--gold)' : ''; h.el.style.borderColor = on ? 'var(--gold2)' : ''; }
+  for (const d of dusts) { const x = (d.x + t * d.sp) % (W + 40) - 20, y = d.y + Math.sin(t * 0.7 + d.ph) * 24; d.d.style.transform = `translate(${x}px,${y}px)`; d.d.style.width = d.d.style.height = d.sz + 'px'; d.d.style.opacity = d.o * (0.6 + 0.4 * Math.sin(t * 1.3 + d.ph)); }
+  for (const b of blobs) b.el.style.transform = `translate(${Math.sin(t * 0.21 + b.k) * 160}px,${Math.cos(t * 0.17 + b.k * 2) * 110}px)`;
+  for (const C of converges) {
+    const lt = t - C.S.s;
+    for (const p of C.ps) {
+      let x, y, o;
+      if (lt < C.hit) { const u = E.io(clamp((lt - C.at) / (C.hit - C.at))); x = p.sx * (1 - u); y = p.sy * (1 - u); o = 0.3 + 0.7 * u; }
+      else { const u = clamp((lt - C.hit) / 1.2); x = Math.cos(p.ba) * p.bd * E.out(u); y = Math.sin(p.ba) * p.bd * E.out(u); o = 1 - u; }
+      p.d.style.width = p.d.style.height = p.sz + 'px'; p.d.style.transform = `translate(${x}px,${y}px)`; p.d.style.opacity = o;
+    }
+  }
+  for (const B of bursts) {
+    const u = t - B.S.s - B.at;
+    for (const p of B.ps) { if (u < 0 || u > 1.6) { p.d.style.opacity = 0; continue; } p.d.style.opacity = 1 - u / 1.6; p.d.style.transform = `translate(${p.vx * u}px,${p.vy * u + 700 * u * u}px) rotate(${p.rot * u}deg)`; }
+  }
+}
+window.render = render;
+window.DURATION = END;
+window.ready = Promise.all([document.fonts.ready, ...[...document.images].map((i) => i.decode().catch(() => {}))]);
+render(0);
+const q = new URLSearchParams(location.search); if (q.has('t')) render(+q.get('t'));
+</script>
+</body>
+</html>

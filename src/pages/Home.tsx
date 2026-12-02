@@ -16,7 +16,7 @@ import { mulberry32, shuffle } from '@shared/exam';
 import { practiceQuestion } from '@shared/menuQuestions';
 import { careerLabel } from '@shared/career';
 import { KotaCard } from '@/components/Kota';
-import { positionById, ACCESS_ROLES } from '@shared/roles';
+import { positionById, roleLabel } from '@shared/roles';
 import { GRADE_LABELS, type GradeKey } from '@shared/kpi';
 import type { MonthlyKpiDoc } from '@shared/types';
 
@@ -105,7 +105,7 @@ export default function Home() {
             <h1 className="text-3xl font-bold">{employee?.fullName ?? ''}</h1>
             <div className="mt-2 flex flex-wrap gap-2">
               <Badge tone="teal">{positionById(employee?.positionId)?.titleAr}</Badge>
-              <Badge tone="neutral">{role ? ACCESS_ROLES[role].ar : ''}</Badge>
+              <Badge tone="neutral">{roleLabel(role, true)}</Badge>
               <Badge tone="gold">المسار الوظيفي: {careerLabel(employee?.careerLevel)}</Badge>
             </div>
           </div>

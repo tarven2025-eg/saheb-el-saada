@@ -113,7 +113,7 @@ function ImportEmployees({ onClose }: { onClose: () => void }) {
 }
 
 const ROLE_HELP: { role: AccessRole; text: string }[] = [
-  { role: 'manager', text: 'يشوف كل حاجة: الموظفين، الـKPI، الحضور، التقارير، ويدخل الدرجات. (المالك بس اللي يضيفه)' },
+  { role: 'manager', text: 'يشوف كل حاجة: الموظفين، الـKPI، الحضور، التقارير، ويدخل الدرجات. (الإدارة العليا بس اللي يضيفه)' },
   { role: 'supervisor', text: 'يرفع ملف الحضور كل يوم بس — مالوش أي صفحات تانية في الموقع.' },
 ];
 

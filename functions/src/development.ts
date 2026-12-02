@@ -99,7 +99,7 @@ export const amendPracticalAssessment = callable<{ id: string; reason: string; a
   const s = await ref.get();
   if (!s.exists) throw new HttpsError('not-found', 'التقييم غير موجود');
   const isOwner = s.get('evaluatorUid') === c.uid;
-  if (!isOwner && c.role !== 'gm') throw new HttpsError('permission-denied', 'لا يمكن تعديل تقييم مدير/مشرف آخر إلا بواسطة المالك عبر مسار معتمد.');
+  if (!isOwner && c.role !== 'gm') throw new HttpsError('permission-denied', 'لا يمكن تعديل تقييم مدير/مشرف آخر إلا بواسطة الإدارة العليا عبر مسار معتمد.');
   if (await isMonthLocked(s.get('employeeId'), s.get('month'))) throw new HttpsError('failed-precondition', 'سجل الشهر مقفل.');
   const reason = req(str(r.data.reason, 1000), 'سبب التعديل مطلوب');
   const before = { ratings: s.get('ratings'), percent: s.get('percent'), notes: s.get('notes'), status: s.get('status'), countsTowardKpi: s.get('countsTowardKpi') };
@@ -173,7 +173,7 @@ export const saveDevelopmentMeeting = callable<{ id?: string; employeeId: string
   if (d.id) {
     ref = db.collection('developmentMeetings').doc(d.id);
     const s = await ref.get();
-    if (!s.exists || (s.get('heldBy') !== c.uid && c.role !== 'gm')) throw new HttpsError('permission-denied', 'يمكن لصاحب الاجتماع أو المالك فقط تعديله.');
+    if (!s.exists || (s.get('heldBy') !== c.uid && c.role !== 'gm')) throw new HttpsError('permission-denied', 'يمكن لصاحب الاجتماع أو الإدارة العليا فقط تعديله.');
     await ref.update({ ...data, edits: FieldValue.arrayUnion({ by: c.name, at: new Date().toISOString() }) });
   } else {
     ref = db.collection('developmentMeetings').doc();

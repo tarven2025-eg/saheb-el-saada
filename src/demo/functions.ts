@@ -251,13 +251,13 @@ const handlers: Record<string, (d: any) => Promise<unknown>> = {
     if (!['gm', 'manager'].includes(c.role)) throw new Error('غير مصرح');
     const allowed = ['accessRole', 'deviceUserId', 'shiftId', 'weeklyOffDays', 'supervisorId', 'positionId', 'fullName', 'phone', 'notes'];
     const patch = Object.fromEntries(Object.entries(d.patch ?? {}).filter(([k]) => allowed.includes(k)));
-    if (patch.accessRole === 'manager' && c.role !== 'gm') throw new Error('فقط المالك يمنح صلاحية مدير.');
+    if (patch.accessRole === 'manager' && c.role !== 'gm') throw new Error('فقط الإدارة العليا يمنح صلاحية مدير.');
     setDocData(`employees/${d.id}`, patch, true);
     return { ok: true };
   },
   async upsertDevice(d) {
     const c = await claims();
-    if (c.role !== 'gm') throw new Error('المالك بس اللي يسجل الجهاز.');
+    if (c.role !== 'gm') throw new Error('الإدارة العليا بس اللي يسجل الجهاز.');
     const id = String(d.device?.id ?? '').replace(/[^A-Za-z0-9_-]/g, '');
     if (!id) throw new Error('الرقم التسلسلي (SN) مطلوب');
     setDocData(`devices/${id}`, { ...d.device, id: undefined }, true);
@@ -265,7 +265,7 @@ const handlers: Record<string, (d: any) => Promise<unknown>> = {
   },
   async updateSettings(d) {
     const c = await claims();
-    if (c.role !== 'gm') throw new Error('المالك بس اللي يغير الإعدادات.');
+    if (c.role !== 'gm') throw new Error('الإدارة العليا بس اللي يغير الإعدادات.');
     setDocData(`systemSettings/${d.key}`, d.value, true);
     return { ok: true };
   },

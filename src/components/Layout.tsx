@@ -10,7 +10,7 @@ import { usePrefs } from '@/lib/prefs';
 import { useCollection } from '@/lib/hooks';
 import { call, IS_DEMO } from '@/lib/firebase';
 import { fmtDateTime } from '@/lib/format';
-import { ACCESS_ROLES, positionById, type AccessRole } from '@shared/roles';
+import { positionById, roleLabel, type AccessRole } from '@shared/roles';
 import { cx } from './ui';
 import { SearchPalette } from './SearchPalette';
 import { ChatWidget } from './ChatWidget';
@@ -114,7 +114,7 @@ function Notifications() {
   );
 }
 
-const DEMO_BUTTONS: [string, string][] = [['gm', 'المالك'], ['generalManager', 'المدير العام'], ['attendance', 'المشرف (حضور بس)'], ['supervisor', 'سوبرفايزر'], ['captain', 'كابتن'], ['headBarista', 'هيد باريستا'], ['waiter', 'ويتر'], ['barista', 'باريستا'], ['bartender', 'بارتندر'], ['chef', 'شيف'], ['housekeeping', 'هاوس كيبنج'], ['steward', 'ستيورد']];
+const DEMO_BUTTONS: [string, string][] = [['gm', 'الإدارة العليا'], ['generalManager', 'المدير العام'], ['attendance', 'المشرف (حضور بس)'], ['supervisor', 'سوبرفايزر'], ['captain', 'كابتن'], ['headBarista', 'هيد باريستا'], ['waiter', 'ويتر'], ['barista', 'باريستا'], ['bartender', 'بارتندر'], ['chef', 'شيف'], ['housekeeping', 'هاوس كيبنج'], ['steward', 'ستيورد']];
 
 function DemoBanner() {
   const nav = useNavigate();
@@ -174,7 +174,7 @@ export function Layout() {
               {user?.photoURL ? <img src={user.photoURL} alt="" className="size-8 rounded-full" referrerPolicy="no-referrer" /> : <div className="size-8 rounded-full bg-teal-soft" />}
               <div className="leading-tight">
                 <p className="text-sm font-semibold max-w-40 truncate">{employee?.fullName ?? user?.displayName}</p>
-                <p className="text-[11px] text-muted">{role ? ACCESS_ROLES[role].ar : ''} · {positionById(employee?.positionId)?.titleAr ?? ''}</p>
+                <p className="text-[11px] text-muted">{roleLabel(role, true)} · {positionById(employee?.positionId)?.titleAr ?? ''}</p>
               </div>
             </div>
             <button onClick={signOut} className="rounded-lg p-2 hover:bg-surface-2" aria-label="تسجيل الخروج"><LogOut className="size-5" /></button>
@@ -207,7 +207,7 @@ export function Layout() {
               <img src="/logo.png" alt="صاحب السعادة" className="h-9 rounded-md" />
               <button onClick={() => setDrawer(false)} className="rounded-lg p-2 hover:bg-surface-2" aria-label="إغلاق"><X className="size-5" /></button>
             </div>
-            <p className="mb-3 px-3 text-sm"><span className="font-semibold">{employee?.fullName}</span><br /><span className="text-xs text-muted">{role ? ACCESS_ROLES[role].ar : ''}</span></p>
+            <p className="mb-3 px-3 text-sm"><span className="font-semibold">{employee?.fullName}</span><br /><span className="text-xs text-muted">{roleLabel(role, true)}</span></p>
             <NavList onNavigate={() => setDrawer(false)} />
           </aside>
         </div>

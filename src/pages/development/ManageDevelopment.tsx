@@ -185,7 +185,7 @@ function Assessments() {
           </tr>
         ))}
       </Table>
-      <p className="mt-2 text-xs text-muted">لا يمكن تعديل تقييم مُقيِّم آخر إلا بواسطة المالك عبر مسار مُسجَّل في سجل التدقيق.</p>
+      <p className="mt-2 text-xs text-muted">لا يمكن تعديل تقييم مُقيِّم آخر إلا بواسطة الإدارة العليا عبر مسار مُسجَّل في سجل التدقيق.</p>
       {voiding && <Modal open onClose={() => setVoiding(null)} title="إلغاء تقييم" footer={<Button variant="danger" disabled={!voiding.reason} onClick={async () => { try { await call('amendPracticalAssessment', { id: voiding.id, action: 'void', reason: voiding.reason }); toast('ok', 'تم الإلغاء'); setVoiding(null); } catch (e) { toast('error', errorMessage(e)); } }}>تأكيد</Button>}>
         <Field label="السبب (يُحفظ في سجل التدقيق)"><Textarea value={voiding.reason} onChange={(e) => setVoiding({ ...voiding, reason: e.target.value })} /></Field>
       </Modal>}

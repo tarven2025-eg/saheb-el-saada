@@ -133,7 +133,7 @@ export default function Kpi() {
                   <Field label="سبب إعادة الفتح (يُسجل في التدقيق)"><Textarea value={reason} onChange={(e) => setReason(e.target.value)} /></Field>
                   <Button size="sm" variant="danger" disabled={!reason.trim()} loading={busy} onClick={async () => { await run('reopenMonthlyKpi', { month: open.month, employeeId: open.employeeId, reason }, 'تمت إعادة الفتح.'); setOpen(null); }}><Unlock className="size-4" />إعادة فتح</Button>
                 </div>
-              ) : <p className="text-sm text-muted">السجل مقفل. إعادة الفتح تتطلب المالك مع سبب موثق.</p>}
+              ) : <p className="text-sm text-muted">السجل مقفل. إعادة الفتح تتطلب الإدارة العليا مع سبب موثق.</p>}
             </Card>
           </>
         )}

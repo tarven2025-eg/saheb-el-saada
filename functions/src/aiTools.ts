@@ -52,7 +52,7 @@ const ALL_TOOLS: Anthropic.Beta.BetaTool[] = [
   tool('assign_supervisor', 'حط موظفين بعينهم مع مشرف معيّن (أو شيل المشرف بـ null). للتوزيع بالتساوي على أكتر من مشرف استخدم distribute_evenly.', { employeeIds: IDS, supervisorId: { ...NS, description: 'id المشرف أو null' } }),
   tool('set_shift', 'حدد وردية موظف أو أكتر.', { employeeIds: IDS_OR_EMPTY, group: GROUP, shiftId: { ...NS, description: 'id الوردية من قايمة الورديات أو null' } }),
   tool('change_position', 'غيّر وظيفة موظف (نقل لوظيفة تانية).', { employeeId: S, positionId: { ...S, description: 'id الوظيفة من قايمة الوظايف' }, reason: S }),
-  tool('set_access_role', 'غيّر صلاحية موظف في الموقع: staff موظف، supervisor مشرف، manager مدير (المدير بيمنحها المالك بس).', { employeeId: S, accessRole: { type: 'string', enum: ['staff', 'supervisor', 'manager'] } }),
+  tool('set_access_role', 'غيّر صلاحية موظف في الموقع: staff موظف، supervisor مشرف، manager مدير (المدير بيمنحها الإدارة العليا بس).', { employeeId: S, accessRole: { type: 'string', enum: ['staff', 'supervisor', 'manager'] } }),
   tool('approve_join_requests', 'اقبل طلب انضمام أو أكتر. linkEmployeeId هو السجل المطابق من الكشف (أو null لسجل جديد).', {
     items: { type: 'array', items: { type: 'object', properties: { uid: S, linkEmployeeId: NS, positionId: S, supervisorId: NS }, required: ['uid', 'linkEmployeeId', 'positionId', 'supervisorId'], additionalProperties: false } },
   }),

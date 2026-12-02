@@ -66,7 +66,7 @@ function demoScope(c: { role: string; eid: string }, hasFile: boolean): AiScope 
     role: c.role as AiScope['role'], eid: c.eid, hasFile,
     employees: new Map(mine.map((e) => [e.id, { name: e.fullName, code: e.employeeCode ?? '', supervisorId: e.supervisorId ?? null, uid: e.uid ?? null, accessRole: e.accessRole, positionId: e.positionId }])),
     shifts: new Map((shifts.length ? shifts : DEFAULT_SHIFTS).map((x) => [x.id, `${x.nameAr} (${x.start}–${x.end})`])),
-    requests: new Map(['gm', 'manager'].includes(c.role) ? listDocs('accessRequests').map(([p, v]) => v as any).filter((r) => r.status === 'pending').map((r) => [r.uid, { name: r.fullName, matchedEmployeeId: r.matchedEmployeeId ?? null }]) : []),
+    requests: new Map(['gm', 'manager'].includes(c.role) ? listDocs('accessRequests').map(([, v]) => v as any).filter((r) => r.status === 'pending').map((r) => [r.uid, { name: r.fullName, matchedEmployeeId: r.matchedEmployeeId ?? null }]) : []),
   };
 }
 function demoActions(q: string, c: { role: string; eid: string }, hasFile: boolean, fileText: string): { answer: string; actions: ProposedAction[] } | null {

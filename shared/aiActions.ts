@@ -48,7 +48,7 @@ export interface ProposedAction<K extends AiActionKind = AiActionKind> {
   details: string[];
 }
 
-export type ActionState = 'pending' | 'running' | 'done' | 'failed' | 'cancelled';
+export type ActionState = 'pending' | 'running' | 'done' | 'failed' | 'cancelled' | 'undone';
 
 export const AI_ACTION_LABEL: Record<AiActionKind, string> = {
   assign_supervisor: 'توزيع على مشرف',

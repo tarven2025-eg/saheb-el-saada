@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { where } from 'firebase/firestore';
-import { Users, UserPlus, Mail, Pencil, Ban, RotateCcw, ArrowLeftRight, Copy, ShieldCheck, ArrowUpCircle, ArrowDownCircle, FileSpreadsheet, Check } from 'lucide-react';
+import { Users, UserPlus, Mail, Pencil, Ban, RotateCcw, ArrowLeftRight, Copy, ShieldCheck, ArrowUpCircle, ArrowDownCircle, FileSpreadsheet, Check, Unlink } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
 import { useCollection } from '@/lib/hooks';
 import { call, errorMessage } from '@/lib/firebase';
@@ -167,11 +167,16 @@ function TeamAdmins({ emps, onAdd }: { emps: Emp[]; onAdd: (preset: { accessRole
 
 export default function Employees() {
   const toast = useToast();
+  const { eid } = useAuth();
   const [tab, setTab] = useState<'list' | 'team' | 'requests' | 'invites'>('list');
   const emps = useCollection<Emp>('employees', [], 'all');
-  const requests = useCollection<{ fullName: string; email: string; positionId: string; phone?: string; note?: string; status: string; createdAt: unknown; employeeCode?: string; matchedEmployeeId?: string; matchedName?: string; match?: 'ok' | 'name_mismatch' }>('accessRequests', [where('status', '==', 'pending')], 'rq');
+  const requests = useCollection<{ fullName: string; email: string; positionId: string; phone?: string; note?: string; status: string; createdAt: unknown; employeeCode?: string; matchedEmployeeId?: string; matchedName?: string; match?: 'ok' | 'name_mismatch' | 'conflict' }>('accessRequests', [where('status', '==', 'pending')], 'rq');
   const [bulkBusy, setBulkBusy] = useState(false);
-  const matched = requests.data.filter((r) => r.match === 'ok' && r.matchedEmployeeId && emps.data.some((e) => e.id === r.matchedEmployeeId && !e.uid));
+  // A record asked for by more than one account is never approved in bulk: the manager reviews those by hand.
+  const claims = new Map<string, number>();
+  requests.data.forEach((r) => r.matchedEmployeeId && claims.set(r.matchedEmployeeId, (claims.get(r.matchedEmployeeId) ?? 0) + 1));
+  const isConflict = (r: { match?: string; matchedEmployeeId?: string }) => r.match === 'conflict' || (!!r.matchedEmployeeId && (claims.get(r.matchedEmployeeId) ?? 0) > 1);
+  const matched = requests.data.filter((r) => r.match === 'ok' && !isConflict(r) && r.matchedEmployeeId && emps.data.some((e) => e.id === r.matchedEmployeeId && !e.uid));
   async function approveMatched() {
     setBulkBusy(true);
     let ok = 0;
@@ -186,9 +191,9 @@ export default function Employees() {
   const [status, setStatus] = useState('all');
   const [form, setForm] = useState<{ init?: Emp; preset?: { accessRole: AccessRole; positionId?: string } } | null>(null);
   const [importing, setImporting] = useState(false);
-  const [action, setAction] = useState<null | { kind: 'suspend' | 'activate' | 'transfer' | 'career' | 'invite'; emp: Emp }>(null);
+  const [action, setAction] = useState<null | { kind: 'suspend' | 'activate' | 'transfer' | 'career' | 'invite' | 'unlink'; emp: Emp }>(null);
   const [actForm, setActForm] = useState({ reason: '', positionId: '', supervisorId: '', level: 'trainee', email: '' });
-  const [approve, setApprove] = useState<null | { uid: string; positionId: string; accessRole: AccessRole; supervisorId: string; linkEmployeeId: string; reason: string }>(null);
+  const [approve, setApprove] = useState<null | { uid: string; positionId: string; accessRole: AccessRole; supervisorId: string; linkEmployeeId: string; reason: string; conflictWith: string[] }>(null);
   const list = useMemo(() => emps.data.filter((e) => (status === 'all' || e.status === status) && (!q || e.fullName.includes(q) || e.employeeCode?.includes(q) || e.email?.includes(q))), [emps.data, q, status]);
   const appUrl = typeof window !== 'undefined' ? window.location.origin : '';
 
@@ -200,6 +205,7 @@ export default function Employees() {
       if (kind === 'transfer') await call('transferEmployee', { id: emp.id, positionId: actForm.positionId || emp.positionId, supervisorId: actForm.supervisorId || null, reason: actForm.reason });
       if (kind === 'career') await call('setCareerLevel', { id: emp.id, level: actForm.level, reason: actForm.reason });
       if (kind === 'invite') await call('inviteEmployee', { employeeId: emp.id, email: actForm.email });
+      if (kind === 'unlink') await call('unlinkAccount', { id: emp.id, reason: actForm.reason });
       toast('ok', 'تم التنفيذ وتسجيله في سجل التدقيق');
       setAction(null);
     } catch (e) { toast('error', errorMessage(e)); }
@@ -227,6 +233,7 @@ export default function Employees() {
                   <div className="flex gap-1">
                     <Button size="sm" variant="ghost" title="تعديل" onClick={() => setForm({ init: e })}><Pencil className="size-4" /></Button>
                     {!e.uid && <Button size="sm" variant="ghost" title="دعوة" onClick={() => { setActForm({ ...actForm, email: e.email ?? '' }); setAction({ kind: 'invite', emp: e }); }}><Mail className="size-4" /></Button>}
+                    {e.uid && e.id !== eid && e.accessRole !== 'gm' && <Button size="sm" variant="ghost" title="فك ربط الحساب (لو اتربط بحساب غلط)" onClick={() => { setActForm({ ...actForm, reason: '' }); setAction({ kind: 'unlink', emp: e }); }}><Unlink className="size-4" /></Button>}
                     <Button size="sm" variant="ghost" title="نقل" onClick={() => { setActForm({ ...actForm, reason: '', positionId: e.positionId, supervisorId: e.supervisorId ?? '' }); setAction({ kind: 'transfer', emp: e }); }}><ArrowLeftRight className="size-4" /></Button>
                     <Button size="sm" variant="ghost" title="المستوى الوظيفي" onClick={() => { setActForm({ ...actForm, reason: '', level: e.careerLevel ?? 'trainee' }); setAction({ kind: 'career', emp: e }); }}>⬆</Button>
                     {e.status === 'suspended' ? <Button size="sm" variant="ghost" title="إعادة تفعيل" onClick={() => { setActForm({ ...actForm, reason: '' }); setAction({ kind: 'activate', emp: e }); }}><RotateCcw className="size-4" /></Button>
@@ -249,9 +256,9 @@ export default function Employees() {
                 <tr key={r.id}>
                   <td className="px-3 py-2 font-semibold">{r.fullName}<span className="block text-xs text-muted">{r.phone}{r.note ? ` · ${r.note}` : ''}</span></td>
                   <td className="px-3 py-2 num">{r.employeeCode ?? '—'}</td>
-                  <td className="px-3 py-2">{rec ? <>{rec.fullName}<span className="block text-xs text-muted">{positionById(rec.positionId)?.titleAr}</span>{rec.uid ? <Badge tone="crimson">متسجل بحساب تاني</Badge> : r.match === 'ok' ? <Badge tone="ok">مطابق</Badge> : <Badge tone="gold">الاسم مختلف — راجعه</Badge>}</> : <span className="text-muted">{positionById(r.positionId)?.titleAr ?? '—'}</span>}</td>
+                  <td className="px-3 py-2">{rec ? <>{rec.fullName}<span className="block text-xs text-muted">{positionById(rec.positionId)?.titleAr}</span>{rec.uid ? <Badge tone="crimson">متسجل بحساب تاني</Badge> : isConflict(r) ? <Badge tone="crimson">⚠️ أكتر من حساب كتب الكود ده — راجعه</Badge> : r.match === 'ok' ? <Badge tone="ok">مطابق</Badge> : <Badge tone="gold">الاسم مختلف — راجعه</Badge>}</> : <span className="text-muted">{positionById(r.positionId)?.titleAr ?? '—'}</span>}</td>
                   <td className="px-3 py-2 text-xs" dir="ltr">{r.email}</td><td className="px-3 py-2 text-xs">{fmtDateTime(r.createdAt)}</td>
-                  <td className="px-3 py-2"><Button size="sm" onClick={() => setApprove({ uid: r.id, positionId: r.positionId, accessRole: 'staff', supervisorId: rec?.supervisorId ?? '', linkEmployeeId: rec && !rec.uid ? rec.id : '', reason: '' })}>مراجعة</Button></td>
+                  <td className="px-3 py-2"><Button size="sm" onClick={() => setApprove({ uid: r.id, positionId: r.positionId, accessRole: 'staff', supervisorId: rec?.supervisorId ?? '', linkEmployeeId: rec && !rec.uid ? rec.id : '', reason: '', conflictWith: isConflict(r) ? requests.data.filter((x) => x.id !== r.id && x.matchedEmployeeId === r.matchedEmployeeId).map((x) => `${x.fullName} (${x.email})`) : [] })}>مراجعة</Button></td>
                 </tr>
               );
             })}
@@ -275,12 +282,13 @@ export default function Employees() {
 
       {form && <EmployeeForm init={form.init} preset={form.preset} emps={emps.data} onClose={() => setForm(null)} />}
       {action && (
-        <Modal open onClose={() => setAction(null)} title={{ suspend: 'إيقاف الحساب', activate: 'إعادة تفعيل', transfer: 'نقل الموظف', career: 'تحديث المستوى الوظيفي (قرار إداري)', invite: 'إرسال دعوة' }[action.kind] + ` — ${action.emp.fullName}`} footer={<Button variant={action.kind === 'suspend' ? 'danger' : 'primary'} onClick={runAction} disabled={action.kind === 'invite' ? !actForm.email : !actForm.reason}>تأكيد</Button>}>
+        <Modal open onClose={() => setAction(null)} title={{ suspend: 'إيقاف الحساب', activate: 'إعادة تفعيل', transfer: 'نقل الموظف', career: 'تحديث المستوى الوظيفي (قرار إداري)', invite: 'إرسال دعوة', unlink: 'فك ربط الحساب' }[action.kind] + ` — ${action.emp.fullName}`} footer={<Button variant={action.kind === 'suspend' || action.kind === 'unlink' ? 'danger' : 'primary'} onClick={runAction} disabled={action.kind === 'invite' ? !actForm.email : !actForm.reason}>تأكيد</Button>}>
           <div className="space-y-3">
             {action.kind === 'transfer' && <><Field label="الوظيفة الجديدة"><PositionSelect value={actForm.positionId} onChange={(v) => setActForm({ ...actForm, positionId: v })} /></Field>
               <Field label="المشرف الجديد"><Select value={actForm.supervisorId} onChange={(e) => setActForm({ ...actForm, supervisorId: e.target.value })}><option value="">—</option>{emps.data.filter((e) => ['supervisor', 'manager', 'gm'].includes(e.accessRole) && e.id !== action.emp.id).map((e) => <option key={e.id} value={e.id}>{e.fullName}</option>)}</Select></Field></>}
             {action.kind === 'career' && <><Alert tone="warn">الترقية قرار إداري يستند لمجموع الأدلة، ولا تتم تلقائيًا بناءً على درجة.</Alert><Field label="المستوى"><Select value={actForm.level} onChange={(e) => setActForm({ ...actForm, level: e.target.value })}>{[['trainee', 'متدرب'], ['junior', 'مبتدئ'], ['qualified', 'مؤهل'], ['advanced', 'متقدم'], ['senior', 'أول'], ['team_leader', 'قائد فريق']].map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select></Field></>}
             {action.kind === 'invite' && <Field label="بريد Google"><Input dir="ltr" value={actForm.email} onChange={(e) => setActForm({ ...actForm, email: e.target.value })} /></Field>}
+            {action.kind === 'unlink' && <Alert tone="warn">حساب Google <b dir="ltr">{action.emp.email}</b> هيتشال من السجل ده ويخرج من الموقع. السجل نفسه (الكود، الحضور، الـKPI، التاريخ) مش هيتمسح، والموظف الصح يقدر يدخل بكوده ويتقبل من جديد.</Alert>}
             {action.kind === 'suspend' && <Alert tone="warn">سيتم تعطيل تسجيل الدخول وإلغاء الجلسات وإزالة الصلاحيات فورًا. تبقى كل السجلات محفوظة.</Alert>}
             {action.kind !== 'invite' && <Field label="السبب / المبررات (إلزامي)"><Textarea value={actForm.reason} onChange={(e) => setActForm({ ...actForm, reason: e.target.value })} /></Field>}
           </div>
@@ -288,8 +296,9 @@ export default function Employees() {
       )}
       {approve && (
         <Modal open onClose={() => setApprove(null)} title="مراجعة طلب الانضمام" footer={<><Button variant="danger" disabled={!approve.reason} onClick={async () => { try { await call('reviewAccessRequest', { uid: approve.uid, approve: false, reason: approve.reason }); toast('ok', 'تم الرفض'); setApprove(null); } catch (e) { toast('error', errorMessage(e)); } }}>رفض</Button>
-          <Button onClick={async () => { try { await call('reviewAccessRequest', { ...approve, approve: true, linkEmployeeId: approve.linkEmployeeId || null, supervisorId: approve.supervisorId || null }); toast('ok', 'تم القبول وتفعيل الحساب'); setApprove(null); } catch (e) { toast('error', errorMessage(e)); } }}>قبول</Button></>}>
+          <Button onClick={async () => { try { const { conflictWith, ...a } = approve; await call('reviewAccessRequest', { ...a, approve: true, linkEmployeeId: a.linkEmployeeId || null, supervisorId: a.supervisorId || null, confirmConflict: conflictWith.length > 0 }); toast('ok', 'تم القبول وتفعيل الحساب'); setApprove(null); } catch (e) { toast('error', errorMessage(e)); } }}>قبول</Button></>}>
           <div className="space-y-3">
+            {approve.conflictWith.length > 0 && <Alert tone="error" title="انتبه: الكود ده كتبه أكتر من حساب">كمان كتبه: {approve.conflictWith.join('، ')}. اتأكد من الموظف بنفسك (اسأله عن الإيميل بتاعه) واقبل الحساب الصح بس، وارفض التاني.</Alert>}
             <Field label="سجله في كشف الموظفين" hint="الموقع بيختاره لوحده من الكود اللي كتبه الموظف"><Select value={approve.linkEmployeeId} onChange={(e) => setApprove({ ...approve, linkEmployeeId: e.target.value })}><option value="">إنشاء سجل جديد</option>{emps.data.filter((e) => !e.uid).map((e) => <option key={e.id} value={e.id}>{e.fullName} ({e.employeeCode})</option>)}</Select></Field>
             {!approve.linkEmployeeId && <Field label="الوظيفة"><PositionSelect value={approve.positionId} onChange={(v) => setApprove({ ...approve, positionId: v })} /></Field>}
             <Field label="الصلاحية"><Select value={approve.accessRole} onChange={(e) => setApprove({ ...approve, accessRole: e.target.value as AccessRole })}><option value="staff">موظف</option><option value="supervisor">مشرف / كابتن</option></Select></Field>

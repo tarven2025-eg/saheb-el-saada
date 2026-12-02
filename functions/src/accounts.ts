@@ -123,18 +123,21 @@ export const requestAccess = callable<{ employeeCode?: string; fullName: string;
   if (!found) throw new HttpsError('not-found', 'الكود ده مش موجود عندنا. اتأكد منه من المشرف.');
   if (found.get('uid') && found.get('uid') !== r.auth.uid) throw new HttpsError('already-exists', 'الكود ده متسجل بحساب تاني. كلّم المشرف.');
   if (found.get('status') === 'suspended') throw new HttpsError('permission-denied', 'الحساب ده موقوف. كلّم الإدارة.');
-  const match: JoinMatch = namesMatch(fullName, found.get('fullName')) ? 'ok' : 'name_mismatch';
+  // Another account already asked for the same record: nobody is approved automatically, the manager decides.
+  const others = (await db.collection('accessRequests').where('matchedEmployeeId', '==', found.id).where('status', '==', 'pending').get()).docs.filter((d) => d.id !== r.auth!.uid);
+  const match: JoinMatch = others.length ? 'conflict' : namesMatch(fullName, found.get('fullName')) ? 'ok' : 'name_mismatch';
+  for (const o of others) await o.ref.update({ match: 'conflict' });
   const positionId = positionById(found.get('positionId'))?.id ?? (positionById(r.data.positionId)?.id ?? 'waiter');
   await db.collection('accessRequests').doc(r.auth.uid).set({
     uid: r.auth.uid, email: lower(r.auth.token.email), fullName, employeeCode: code, matchedEmployeeId: found.id, matchedName: found.get('fullName'), match,
     positionId, phone: str(r.data.phone, 30) || null, note: str(r.data.note, 500), branchId,
     status: 'pending', createdAt: FieldValue.serverTimestamp(),
   });
-  await notifyRole('manager', 'طلب انضمام جديد', `${fullName} (كود ${code})${match === 'ok' ? ' — مطابق للملف' : ' — الاسم مختلف عن الملف'}`, '/employees?tab=requests', 'access_request');
+  await notifyRole('manager', match === 'conflict' ? '⚠️ أكتر من حساب كتب نفس الكود' : 'طلب انضمام جديد', `${fullName} (كود ${code})${match === 'ok' ? ' — مطابق للملف' : match === 'conflict' ? ' — فيه حساب تاني كتب نفس الكود، راجعهم بنفسك' : ' — الاسم مختلف عن الملف'}`, '/employees?tab=requests', 'access_request');
   return { ok: true, match, matchedName: match === 'ok' ? found.get('fullName') : null };
 });
 
-type JoinMatch = 'ok' | 'name_mismatch';
+type JoinMatch = 'ok' | 'name_mismatch' | 'conflict';
 
 async function findByCode(code: string) {
   const want = normCode(code);
@@ -241,7 +244,7 @@ export const revokeInvite = callable<{ inviteId: string }, { ok: true }>(async (
   return { ok: true };
 });
 
-export const reviewAccessRequest = callable<{ uid: string; approve: boolean; positionId?: string; accessRole?: AccessRole; supervisorId?: string | null; linkEmployeeId?: string | null; reason?: string }, { employeeId?: string }>(async (r) => {
+export const reviewAccessRequest = callable<{ uid: string; approve: boolean; positionId?: string; accessRole?: AccessRole; supervisorId?: string | null; linkEmployeeId?: string | null; reason?: string; confirmConflict?: boolean }, { employeeId?: string }>(async (r) => {
   const c = callerOf(r, 'manager');
   const ref = db.collection('accessRequests').doc(req(r.data.uid, 'الطلب مطلوب'));
   const s = await ref.get();
@@ -257,7 +260,10 @@ export const reviewAccessRequest = callable<{ uid: string; approve: boolean; pos
   if (r.data.linkEmployeeId) {
     eRef = db.collection('employees').doc(r.data.linkEmployeeId);
     const e = await eRef.get();
-    if (!e.exists || e.get('uid')) throw new HttpsError('failed-precondition', 'سجل الموظف غير متاح للربط.');
+    if (!e.exists || e.get('uid')) throw new HttpsError('failed-precondition', 'سجل الموظف ده متربط بحساب تاني خلاص.');
+    // Two accounts typed the same code: only a manager looking at both (confirmConflict) may link one of them.
+    const rivals = (await db.collection('accessRequests').where('matchedEmployeeId', '==', eRef.id).where('status', '==', 'pending').get()).docs.filter((d) => d.id !== ref.id);
+    if (rivals.length && !r.data.confirmConflict) throw new HttpsError('failed-precondition', `فيه ${rivals.length === 1 ? 'حساب تاني' : `${rivals.length} حسابات تانية`} كتب نفس الكود (${rivals.map((d) => d.get('email')).join('، ')}). راجع الطلبات بنفسك من صفحة الموظفين واقبل الصح بس.`);
     await eRef.update({
       uid: s.get('uid'), email: s.get('email'), status: 'active', accessRole: role,
       ...(r.data.supervisorId ? { supervisorId: r.data.supervisorId } : {}),
@@ -302,6 +308,32 @@ export const updateEmployee = callable<{ id: string; patch: Partial<EmployeeInpu
   if (patch.accessRole && emp.uid && emp.status === 'active') await setClaims(emp.uid, patch.accessRole as AccessRole, emp.id);
   await addHistory(emp.id, c, 'updated', 'تعديل بيانات الموظف', { before, after: patch });
   await audit(c, 'employee.update', 'employee', emp.id, { before, after: patch });
+  return { ok: true };
+});
+
+/**
+ * Undo a wrong link (for example the wrong person was approved for a code): the Google account loses access
+ * right away and the employee record goes back to "بدون حساب", so the right person can request it again.
+ * Nothing in the employee's history, KPI or attendance is touched.
+ */
+export const unlinkAccount = callable<{ id: string; reason: string }, { ok: true }>(async (r) => {
+  const c = callerOf(r, 'manager');
+  const emp = await getEmployee(req(r.data.id, 'الموظف مطلوب'));
+  const reason = req(str(r.data.reason, 500), 'السبب مطلوب');
+  if (!emp.uid) throw new HttpsError('failed-precondition', 'الموظف ده مش مربوط بحساب.');
+  if (emp.id === c.eid) throw new HttpsError('permission-denied', 'مينفعش تفك ربط حسابك.');
+  if (c.role !== 'gm' && ['gm', 'manager'].includes(emp.accessRole)) throw new HttpsError('permission-denied', 'فك ربط حساب مدير للمدير العام بس.');
+  const oldUid = emp.uid as string;
+  const oldEmail = (emp.email as string | null) ?? null;
+  await db.collection('employees').doc(emp.id).update({ uid: null, email: null, status: emp.status === 'suspended' ? 'suspended' : 'unlinked', updatedAt: FieldValue.serverTimestamp() });
+  if (oldEmail) for (const d of (await db.collection('invites').where('email', '==', oldEmail).where('status', '==', 'pending').get()).docs) await d.ref.update({ status: 'revoked' });
+  const rq = db.collection('accessRequests').doc(oldUid);
+  if ((await rq.get()).exists) await rq.update({ status: 'rejected', reason: `اتفك ربط الحساب: ${reason}`, reviewedBy: c.uid, reviewedAt: FieldValue.serverTimestamp() });
+  await setClaims(oldUid, null, null);
+  await auth.revokeRefreshTokens(oldUid);
+  await db.collection('users').doc(oldUid).set({ status: 'pending' }, { merge: true });
+  await addHistory(emp.id, c, 'account_unlinked', `فك ربط الحساب ${oldEmail ?? ''}: ${reason}`);
+  await audit(c, 'employee.unlink', 'employee', emp.id, { uid: oldUid, email: oldEmail, reason });
   return { ok: true };
 });
 

@@ -117,17 +117,24 @@ function Templates() {
 }
 
 function SystemSettings() {
-  const gen = useDocData<{ aiEnabled: boolean; restaurantNameAr: string }>('systemSettings/general');
+  const gen = useDocData<{ aiEnabled: boolean; aiModel?: 'haiku' | 'sonnet' | 'opus'; restaurantNameAr: string }>('systemSettings/general');
   const branches = useCollection<{ code: string; nameAr: string; active: boolean }>('branches', [], 'br');
-  const [g, setG] = useState({ aiEnabled: true, restaurantNameAr: 'صاحب السعادة – مسرح ومطعم' });
-  useEffect(() => { if (gen.data) setG({ aiEnabled: gen.data.aiEnabled !== false, restaurantNameAr: gen.data.restaurantNameAr }); }, [gen.data]);
+  const [g, setG] = useState<{ aiEnabled: boolean; aiModel: 'haiku' | 'sonnet' | 'opus'; restaurantNameAr: string }>({ aiEnabled: true, aiModel: 'haiku', restaurantNameAr: 'صاحب السعادة – مسرح ومطعم' });
+  useEffect(() => { if (gen.data) setG({ aiEnabled: gen.data.aiEnabled !== false, aiModel: gen.data.aiModel ?? 'haiku', restaurantNameAr: gen.data.restaurantNameAr }); }, [gen.data]);
   const { busy, save } = useSave();
   return (
     <div className="grid gap-4 lg:grid-cols-2">
       <Card title="عام">
         <div className="space-y-3">
           <Field label="اسم المنشأة"><Input value={g.restaurantNameAr} onChange={(e) => setG({ ...g, restaurantNameAr: e.target.value })} /></Field>
-          <Checkbox checked={g.aiEnabled} onChange={(v) => setG({ ...g, aiEnabled: v })} label="تفعيل المساعد الذكي" />
+          <Checkbox checked={g.aiEnabled} onChange={(v) => setG({ ...g, aiEnabled: v })} label="تفعيل المساعد الذكي للمدير والمشرفين (Claude)" />
+          <Field label="موديل مساعد الإدارة" hint="كل طلب بيتخصم من رصيد Claude. مساعد الموظفين ببلاش دايمًا (بيرد من بيانات الموقع).">
+            <Select value={g.aiModel} disabled={!g.aiEnabled} onChange={(e) => setG({ ...g, aiModel: e.target.value as typeof g.aiModel })}>
+              <option value="haiku">Claude Haiku — الأرخص، حوالي نص جنيه للطلب (مقترح)</option>
+              <option value="sonnet">Claude Sonnet — أدق في الطلبات المعقدة، حوالي 5 جنيه للطلب</option>
+              <option value="opus">Claude Opus — الأقوى، حوالي 10 جنيه للطلب</option>
+            </Select>
+          </Field>
           <Button loading={busy} onClick={() => save('general', g)}>حفظ</Button>
         </div>
         <div className="mt-4 border-t border-line pt-3 text-sm">

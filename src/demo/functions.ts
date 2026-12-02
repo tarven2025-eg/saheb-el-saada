@@ -95,8 +95,10 @@ function demoActions(q: string, c: { role: string; eid: string }, hasFile: boole
   }
   if (isMgr && /وز[ّ]?ع|قس[ّ]?م/.test(q)) {
     const sups = emps.filter((e) => ['supervisor', 'manager'].includes(e.accessRole) && e.uid);
-    let pool = staff.filter((e) => !e.supervisorId && e.uid);
-    if (!pool.length) pool = staff.filter((e) => e.uid);
+    const onlyWaiters = /ويتر/.test(q);
+    const base = staff.filter((e) => e.uid && (!onlyWaiters || e.positionId === 'waiter'));
+    let pool = base.filter((e) => !e.supervisorId);
+    if (!pool.length) pool = base;
     if (!sups.length || !pool.length) return { answer: 'مفيش مشرفين أو موظفين أوزّعهم دلوقتي.', actions: [] };
     const groups = sups.map((s) => ({ s, ids: [] as string[] }));
     pool.forEach((e, i) => groups[i % groups.length].ids.push(e.id));
@@ -360,6 +362,15 @@ const handlers: Record<string, (d: any) => Promise<unknown>> = {
     setDocData(`employees/${d.id}`, { status: d.status === 'suspended' ? 'suspended' : e?.uid ? 'active' : 'unlinked' }, true);
     return { ok: true };
   },
+  async unlinkAccount(d) {
+    const c = await claims();
+    if (!['gm', 'manager'].includes(c.role)) throw new Error('غير مصرح');
+    if (d.id === c.eid) throw new Error('مينفعش تفك ربط حسابك إنت.');
+    const e = getDoc(`employees/${d.id}`) as any;
+    if (!e?.uid) throw new Error('السجل ده مش متربط بحساب.');
+    setDocData(`employees/${d.id}`, { uid: null, email: null, status: e.status === 'suspended' ? 'suspended' : 'unlinked' }, true);
+    return { ok: true };
+  },
   async refreshLeaderboardNow() { return { count: 6 }; },
   async sendMonthlyReportNow() { return { recipients: 1, employees: 6 }; },
   async aiAssistant(d) {
@@ -369,10 +380,8 @@ const handlers: Record<string, (d: any) => Promise<unknown>> = {
     const words = q.replace(/[؟?!.,]/g, ' ').split(/\s+/).filter((w) => w.length > 2 && !['سعر', 'كام', 'ايه', 'إيه', 'عايز', 'اعرف', 'اللي', 'بتاع'].includes(w));
     const c = await claims();
     const isMgr = ['gm', 'manager', 'supervisor'].includes(c.role);
-    const aboutOthers = /kpi|كي بي|درجات|درجة|حضور|غياب|تقييم|الموظفين|زمايلي|زميلي|مين/i.test(q);
-    if (!isMgr && aboutOthers && !/بتاعي|درجتي|نتيجتي|أنا|انا/.test(q)) {
-      return { answer: `معلش يا ${first || 'باشا'} 🙏 بيانات ودرجات زمايلك مش متاحة ليا أقولها. لكن أقدر أساعدك في نتيجتك إنت وإزاي ترفعها، أو أراجع معاك المنيو 💪`, model: 'preview' };
-    }
+    // Same as the real server: staff use the free helper in the page, not this assistant.
+    if (!isMgr) throw new Error('المساعد ده للإدارة بس.');
     if (isMgr) {
       const r = demoActions(q, c, !!d.hasFile, q.includes('📎 ملف مرفق') ? q : '');
       if (r) return { ...r, model: 'preview' };

@@ -96,14 +96,21 @@ describe('backend end-to-end (emulators)', () => {
     expect(n.size).toBe(1);
   });
 
-  it('refuses the assistant without an API key instead of guessing', async () => {
+  it('refuses the assistant without an API key instead of guessing; staff never reach the paid assistant', async () => {
     expect(await errCode(gm.call('aiAssistant', { messages: [{ role: 'user', content: 'وزّع الموظفين' }] }))).toContain('failed-precondition');
+    expect(await errCode(waiter.call('aiAssistant', { messages: [{ role: 'user', content: 'سعر أم علي' }] }))).toContain('permission-denied');
   });
 
   it('approves an access request and links it to the imported record (code never asked again)', async () => {
-    const reqs = await getDocs(collection(gm.db, 'accessRequests'));
+    // Someone else types the same code: both requests become "conflict" and nobody is linked without a manager's explicit check.
+    const impostor = await login('someone.else@gmail.com', 'شخص جديد');
+    expect((await impostor.call<any>('requestAccess', { employeeCode: '501', fullName: 'شخص جديد محمد' })).match).toBe('conflict');
+    const reqs = await getDocs(query(collection(gm.db, 'accessRequests'), where('email', '==', 'new.person@gmail.com')));
     expect(reqs.size).toBe(1);
+    expect(reqs.docs[0].get('match')).toBe('conflict');
     const linkId = reqs.docs[0].get('matchedEmployeeId');
+    expect(await errCode(gm.call('reviewAccessRequest', { uid: reqs.docs[0].id, approve: true, accessRole: 'staff', supervisorId: capId, linkEmployeeId: linkId }))).toContain('failed-precondition');
+    await gm.call('reviewAccessRequest', { uid: impostor.auth.currentUser!.uid, approve: false, reason: 'مش هو صاحب الكود' });
     await gm.call('reviewAccessRequest', { uid: reqs.docs[0].id, approve: true, accessRole: 'staff', supervisorId: capId, linkEmployeeId: linkId });
     await outsider.call('syncAccount');
     await outsider.auth.currentUser!.getIdToken(true);
@@ -113,6 +120,16 @@ describe('backend end-to-end (emulators)', () => {
     const rec = await getDoc(doc(gm.db, 'employees', linkId));
     expect(rec.get('supervisorId')).toBe(capId);
     expect(rec.get('employeeCode')).toBe('0501');
+    // A wrong link can be undone: the account loses access, the record stays and can be claimed again.
+    expect(await errCode(cap.call('unlinkAccount', { id: linkId, reason: 'غلط' }))).toContain('permission-denied');
+    await gm.call('unlinkAccount', { id: linkId, reason: 'اتربط بحساب غلط' });
+    const after = await getDoc(doc(gm.db, 'employees', linkId));
+    expect(after.get('uid')).toBeNull();
+    expect(after.get('status')).toBe('unlinked');
+    expect(after.get('employeeCode')).toBe('0501');
+    expect((await outsider.call<any>('syncAccount')).status).toBe('pending');
+    expect((await outsider.call<any>('requestAccess', { employeeCode: '501', fullName: 'شخص جديد محمد' })).match).toBe('ok');
+    await gm.call('reviewAccessRequest', { uid: outsider.auth.currentUser!.uid, approve: true, accessRole: 'staff', supervisorId: capId, linkEmployeeId: linkId });
     // a later sign-in finds the linked record by the Google account alone
     expect((await outsider.call<any>('syncAccount')).eid).toBe(linkId);
   });

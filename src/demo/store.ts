@@ -24,11 +24,11 @@ export function subscribe(fn: () => void) { listeners.add(fn); return () => { li
 export const newId = () => Math.random().toString(36).slice(2, 12) + Date.now().toString(36);
 
 export const DEMO_USERS = {
-  gm: { email: 'tarven1900@gmail.com', name: 'المدير العام', role: 'gm' },
-  captain: { email: 'demo.captain@example.com', name: 'كابتن تجريبي – أحمد', role: 'supervisor' },
+  gm: { email: 'tarven1900@gmail.com', name: 'المالك', role: 'gm' },
+  captain: { email: 'demo.captain@example.com', name: 'كابتن تجريبي – أحمد', role: 'staff' },
   waiter: { email: 'demo.waiter1@example.com', name: 'ويتر تجريبي – محمود', role: 'staff' },
   supervisor: { email: 'demo.supervisor@example.com', name: 'سوبرفايزر تجريبي – ياسر', role: 'supervisor' },
-  headBarista: { email: 'demo.headbarista@example.com', name: 'هيد باريستا تجريبي – نور', role: 'supervisor' },
+  headBarista: { email: 'demo.headbarista@example.com', name: 'هيد باريستا تجريبي – نور', role: 'staff' },
   barista: { email: 'demo.barista@example.com', name: 'باريستا تجريبي – عمر', role: 'staff' },
   steward: { email: 'demo.steward@example.com', name: 'ستيورد تجريبي – سيد', role: 'staff' },
 } as const;

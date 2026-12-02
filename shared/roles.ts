@@ -7,7 +7,7 @@ import jobDescriptions from './data/jobDescriptions.json';
 export type AccessRole = 'gm' | 'manager' | 'supervisor' | 'staff';
 
 export const ACCESS_ROLES: Record<AccessRole, { ar: string; en: string; rank: number }> = {
-  gm: { ar: 'المدير العام', en: 'General Manager', rank: 4 },
+  gm: { ar: 'المالك', en: 'Owner', rank: 4 },
   manager: { ar: 'مدير', en: 'Manager', rank: 3 },
   supervisor: { ar: 'مشرف / كابتن', en: 'Supervisor / Captain', rank: 2 },
   staff: { ar: 'موظف', en: 'Staff', rank: 1 },
@@ -107,12 +107,9 @@ const DEFAULT_ACCESS: Record<string, AccessRole> = {
   bar_manager: 'manager',
   executive_chef: 'manager',
   kitchen_manager: 'manager',
+  // Only the supervisor position gets supervisor access (= uploads daily attendance, nothing else).
+  // Captains and heads keep staff access so they still train every day.
   supervisor: 'supervisor',
-  captain: 'supervisor',
-  head_bartender: 'supervisor',
-  head_barista: 'supervisor',
-  chief_steward: 'supervisor',
-  sous_chef: 'supervisor',
 };
 
 export interface Position {

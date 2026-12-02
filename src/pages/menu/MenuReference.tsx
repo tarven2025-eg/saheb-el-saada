@@ -42,7 +42,7 @@ function EditOverride({ item, onClose }: { item: MergedMenuItem; onClose: () => 
         <Field label="معلومات التقديم"><Input value={f.servingInfoAr} onChange={(e) => setF({ ...f, servingInfoAr: e.target.value })} /></Field>
         <Field label="أسئلة إضافية للضيف (سطر لكل سؤال)"><Textarea value={f.extraGuestQuestions} onChange={(e) => setF({ ...f, extraGuestQuestions: e.target.value })} /></Field>
         <Field label="أخطاء طلب شائعة (سطر لكل خطأ)"><Textarea value={f.commonMistakes} onChange={(e) => setF({ ...f, commonMistakes: e.target.value })} /></Field>
-        {role === 'gm' && <Field label="تحديث السعر (المدير العام فقط)" hint={`السعر في المنيو المطبوع: ${item.price} ج.م — اتركه فارغًا لاستخدامه`}><Input type="number" value={f.price} onChange={(e) => setF({ ...f, price: e.target.value })} /></Field>}
+        {role === 'gm' && <Field label="تحديث السعر (المالك فقط)" hint={`السعر في المنيو المطبوع: ${item.price} ج.م — اتركه فارغًا لاستخدامه`}><Input type="number" value={f.price} onChange={(e) => setF({ ...f, price: e.target.value })} /></Field>}
         <Checkbox checked={f.available} onChange={(v) => setF({ ...f, available: v })} label="الصنف متاح حاليًا" />
         <Checkbox checked={f.verified} onChange={(v) => setF({ ...f, verified: v })} label="تم التحقق من بيانات الصنف بالكامل" />
         <Field label="السبب / المصدر (إلزامي)"><Input value={f.reason} onChange={(e) => setF({ ...f, reason: e.target.value })} /></Field>

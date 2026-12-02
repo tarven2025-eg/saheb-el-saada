@@ -94,11 +94,10 @@ export async function assertCanManageEmployee(c: Caller, employeeId: string, opt
   const emp = await getEmployee(employeeId);
   if (!opts.allowSelf && emp.id === c.eid) throw new HttpsError('permission-denied', 'لا يمكنك تنفيذ هذا الإجراء على نفسك.');
   if (atLeast(c.role, 'manager')) {
-    if (c.role === 'manager' && emp.accessRole === 'gm') throw new HttpsError('permission-denied', 'لا يمكن للمدير التعامل مع سجل المدير العام.');
+    if (c.role === 'manager' && emp.accessRole === 'gm') throw new HttpsError('permission-denied', 'لا يمكن للمدير التعامل مع سجل المالك.');
     return emp;
   }
-  if (c.role === 'supervisor' && emp.supervisorId === c.eid) return emp;
-  throw new HttpsError('permission-denied', 'هذا الموظف ليس ضمن فريقك.');
+  throw new HttpsError('permission-denied', 'الإجراء ده للإدارة بس.');
 }
 
 export async function isMonthLocked(employeeId: string, month: string) {

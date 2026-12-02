@@ -146,7 +146,7 @@ export const eveningNudge = onSchedule({ schedule: '30 21 * * *', timeZone: 'Afr
 
 /** A supervisor/manager reminds everyone in his scope who hasn't trained today (once every 3 hours). */
 export const remindUntrained = callable<Record<string, never>, { reminded: number }>(async (r) => {
-  const c = callerOf(r, 'supervisor');
+  const c = callerOf(r, 'manager');
   const lockRef = db.collection('reminderLocks').doc(c.eid);
   const last = (await lockRef.get()).get('atMs') as number | undefined;
   if (last && Date.now() - last < 3 * 3600_000) throw new HttpsError('resource-exhausted', 'بعت تذكير من شوية. استنى 3 ساعات بين كل تذكير والتاني.');
@@ -159,7 +159,7 @@ export const remindUntrained = callable<Record<string, never>, { reminded: numbe
 
 /** A short message from a supervisor (own team) or a manager (anyone) — used by the assistant's "send_message". */
 export const sendTeamMessage = callable<{ employeeIds: string[]; titleAr: string; bodyAr: string }, { sent: number; noAccount: number }>(async (r) => {
-  const c = callerOf(r, 'supervisor');
+  const c = callerOf(r, 'manager');
   const ids = Array.from(new Set((r.data.employeeIds ?? []).filter((x) => typeof x === 'string'))).slice(0, 300);
   if (!ids.length) throw new HttpsError('invalid-argument', 'اختار موظف واحد على الأقل');
   const title = str(r.data.titleAr, 120);

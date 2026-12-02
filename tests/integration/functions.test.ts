@@ -88,10 +88,10 @@ describe('backend end-to-end (emulators)', () => {
     expect(await errCode(waiter.call('setEmployeeStatus', { id: capId, status: 'suspended', reason: 'x' }))).toContain('permission-denied');
   });
 
-  it('lets a supervisor message his own team only (assistant send_message)', async () => {
+  it('only management sends team messages; a supervisor only uploads attendance', async () => {
     expect(await errCode(waiter.call('sendTeamMessage', { employeeIds: [capId], titleAr: 'x', bodyAr: 'y' }))).toContain('permission-denied');
-    expect(await errCode(cap.call('sendTeamMessage', { employeeIds: [capId], titleAr: 'x', bodyAr: 'y' }))).toContain('permission-denied');
-    expect((await cap.call<any>('sendTeamMessage', { employeeIds: [waiterId], titleAr: 'شغل عالي', bodyAr: 'كمل كده' })).sent).toBe(1);
+    expect(await errCode(cap.call('sendTeamMessage', { employeeIds: [waiterId], titleAr: 'x', bodyAr: 'y' }))).toContain('permission-denied');
+    expect((await gm.call<any>('sendTeamMessage', { employeeIds: [waiterId], titleAr: 'شغل عالي', bodyAr: 'كمل كده' })).sent).toBe(1);
     const n = await getDocs(query(collection(waiter.db, 'notifications'), where('uid', '==', waiter.auth.currentUser!.uid), where('titleAr', '==', 'شغل عالي')));
     expect(n.size).toBe(1);
   });
@@ -157,14 +157,15 @@ describe('backend end-to-end (emulators)', () => {
     expect(await errCode(waiter.call('startExam', { templateId: tpl.id }))).toContain('resource-exhausted');
   }, 60000);
 
-  it('records evidence-based practical assessments for the captain’s team only', async () => {
+  it('records evidence-based practical assessments (management only)', async () => {
     const ratings = ['guest_greeting', 'menu_knowledge', 'order_accuracy', 'service_sequence', 'complaint_handling', 'communication', 'teamwork', 'appearance_hygiene'].map((id) => ({ competencyId: id, rating: id === 'order_accuracy' ? 2 : 4 }));
-    const r = await cap.call<{ percent: number; proposedPlans: number }>('submitPracticalAssessment', { employeeId: waiterId, templateId: 'waiter', type: 'observation', date: today, shift: 'مسائي', ratings, observedSkill: 'خدمة طاولة 5', specificBehavior: 'نسي سؤال الضيف عن صوص صدور الدجاج' });
+    expect(await errCode(cap.call('submitPracticalAssessment', { employeeId: waiterId, templateId: 'waiter', type: 'observation', date: today, shift: 'x', ratings, observedSkill: 'x', specificBehavior: 'x' }))).toContain('permission-denied');
+    const r = await gm.call<{ percent: number; proposedPlans: number }>('submitPracticalAssessment', { employeeId: waiterId, templateId: 'waiter', type: 'observation', date: today, shift: 'مسائي', ratings, observedSkill: 'خدمة طاولة 5', specificBehavior: 'نسي سؤال الضيف عن صوص صدور الدجاج' });
     expect(r.percent).toBeCloseTo(74.4, 0);
     expect(r.proposedPlans).toBe(1);
-    expect(await errCode(cap.call('submitPracticalAssessment', { employeeId: waiterId, templateId: 'waiter', type: 'observation', date: today, shift: 'x', ratings, observedSkill: 'x', specificBehavior: '' }))).toContain('invalid-argument');
+    expect(await errCode(gm.call('submitPracticalAssessment', { employeeId: waiterId, templateId: 'waiter', type: 'observation', date: today, shift: 'x', ratings, observedSkill: 'x', specificBehavior: '' }))).toContain('invalid-argument');
     const gmEid = (await gm.auth.currentUser!.getIdTokenResult()).claims.eid as string;
-    expect(await errCode(cap.call('submitPracticalAssessment', { employeeId: gmEid, templateId: 'waiter', type: 'observation', date: today, shift: 'x', ratings, observedSkill: 'x', specificBehavior: 'x' }))).toContain('permission-denied');
+    expect(await errCode(gm.call('submitPracticalAssessment', { employeeId: gmEid, templateId: 'waiter', type: 'observation', date: today, shift: 'x', ratings, observedSkill: 'x', specificBehavior: 'x' }))).toContain('permission-denied');
     const plans = await getDocs(query(collection(waiter.db, 'developmentPlans'), where('employeeId', '==', waiterId)));
     expect(plans.docs[0].get('status')).toBe('proposed');
   });
@@ -238,7 +239,7 @@ describe('backend end-to-end (emulators)', () => {
     expect(result.components.find((c: any) => c.key === 'practicalEvaluations').sources.length).toBe(1);
     expect(result.notesAr.join(' ')).toContain('توصية');
     await gm.call('lockMonthlyKpi', { month, employeeId: waiterId });
-    expect(await errCode(cap.call('submitPracticalAssessment', { employeeId: waiterId, templateId: 'waiter', type: 'observation', date: today, shift: 'x', ratings: [{ competencyId: 'teamwork', rating: 5 }], observedSkill: 'x', specificBehavior: 'x' }))).toContain('failed-precondition');
+    expect(await errCode(gm.call('submitPracticalAssessment', { employeeId: waiterId, templateId: 'waiter', type: 'observation', date: today, shift: 'x', ratings: [{ competencyId: 'teamwork', rating: 5 }], observedSkill: 'x', specificBehavior: 'x' }))).toContain('failed-precondition');
     expect(await errCode(cap.call('reopenMonthlyKpi', { month, employeeId: waiterId, reason: 'x' }))).toContain('permission-denied');
     await gm.call('reopenMonthlyKpi', { month, employeeId: waiterId, reason: 'تصحيح خطأ إدخال' });
     const audits = await getDocs(query(collection(gm.db, 'auditLogs'), where('action', '==', 'kpi.reopen')));

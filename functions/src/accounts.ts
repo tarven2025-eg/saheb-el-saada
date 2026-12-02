@@ -52,7 +52,7 @@ export const syncAccount = callable<void, { status: 'active' | 'pending' | 'susp
     else {
       const ref = db.collection('employees').doc();
       await ref.set({
-        employeeCode: await nextEmployeeCode(), fullName: tok.name ?? 'المدير العام', email, photoURL: tok.picture ?? null,
+        employeeCode: await nextEmployeeCode(), fullName: tok.name ?? 'المالك', email, photoURL: tok.picture ?? null,
         positionId: 'general_manager', department: 'management', family: 'management', accessRole: 'gm', branchId: DEFAULT_BRANCH.id,
         employmentDate: null, supervisorId: null, shiftId: null, weeklyOffDays: [], deviceUserId: null, status: 'active', uid, careerLevel: 'team_leader',
         createdAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp(),
@@ -146,8 +146,8 @@ async function findByCode(code: string) {
 }
 
 function assertRoleGrant(c: Caller, role: AccessRole) {
-  if (role === 'gm' && c.role !== 'gm') throw new HttpsError('permission-denied', 'فقط المدير العام يمنح صلاحية المدير العام.');
-  if (role === 'manager' && c.role !== 'gm') throw new HttpsError('permission-denied', 'فقط المدير العام يمنح صلاحية مدير.');
+  if (role === 'gm' && c.role !== 'gm') throw new HttpsError('permission-denied', 'فقط المالك يمنح صلاحية المالك.');
+  if (role === 'manager' && c.role !== 'gm') throw new HttpsError('permission-denied', 'فقط المالك يمنح صلاحية مدير.');
 }
 
 interface EmployeeInput {
@@ -293,7 +293,7 @@ export const reviewAccessRequest = callable<{ uid: string; approve: boolean; pos
 export const updateEmployee = callable<{ id: string; patch: Partial<EmployeeInput> }, { ok: true }>(async (r) => {
   const c = callerOf(r, 'manager');
   const emp = await getEmployee(req(r.data.id, 'الموظف مطلوب'));
-  if (c.role !== 'gm' && (emp.accessRole === 'gm' || emp.accessRole === 'manager') && emp.id !== c.eid) throw new HttpsError('permission-denied', 'فقط المدير العام يعدل سجلات المديرين.');
+  if (c.role !== 'gm' && (emp.accessRole === 'gm' || emp.accessRole === 'manager') && emp.id !== c.eid) throw new HttpsError('permission-denied', 'فقط المالك يعدل سجلات المديرين.');
   const patch = cleanEmployee(r.data.patch ?? {});
   delete patch.careerLevel; // career level only through setCareerLevel (audited, with reason)
   if (patch.accessRole && patch.accessRole !== emp.accessRole) {
@@ -342,7 +342,7 @@ export const setEmployeeStatus = callable<{ id: string; status: 'active' | 'susp
   const emp = await getEmployee(req(r.data.id, 'الموظف مطلوب'));
   const reason = req(str(r.data.reason, 500), 'السبب مطلوب');
   if (emp.id === c.eid) throw new HttpsError('permission-denied', 'لا يمكنك إيقاف حسابك.');
-  if (c.role !== 'gm' && ['gm', 'manager'].includes(emp.accessRole)) throw new HttpsError('permission-denied', 'فقط المدير العام يوقف المديرين.');
+  if (c.role !== 'gm' && ['gm', 'manager'].includes(emp.accessRole)) throw new HttpsError('permission-denied', 'فقط المالك يوقف المديرين.');
   if (!['active', 'suspended'].includes(r.data.status)) throw new HttpsError('invalid-argument', 'حالة غير صحيحة');
   const newStatus = r.data.status === 'active' ? (emp.uid ? 'active' : emp.email ? 'invited' : 'unlinked') : 'suspended';
   await db.collection('employees').doc(emp.id).update({ status: newStatus, updatedAt: FieldValue.serverTimestamp() });

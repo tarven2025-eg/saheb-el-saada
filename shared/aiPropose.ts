@@ -157,7 +157,7 @@ export function propose(name: string, raw: unknown, scope: AiScope, id: string):
       const e = one(inp.employeeId); if (e) return err(e);
       const r = String(inp.accessRole);
       if (!['staff', 'supervisor', 'manager'].includes(r)) return err('الصلاحية غلط.');
-      if (r === 'manager' && scope.role !== 'gm') return err('صلاحية المدير بيمنحها المدير العام بس.');
+      if (r === 'manager' && scope.role !== 'gm') return err('صلاحية المدير بيمنحها المالك بس.');
       if (inp.employeeId === scope.eid) return err('المستخدم مينفعش يغيّر صلاحيته بنفسه.');
       details.push(`${label(scope, inp.employeeId as string)}: ${{ gm: 'مدير عام', manager: 'مدير', supervisor: 'مشرف', staff: 'موظف' }[emp(inp.employeeId)!.accessRole]} ← ${{ staff: 'موظف', supervisor: 'مشرف', manager: 'مدير' }[r]}`);
       input = { employeeId: String(inp.employeeId), accessRole: r as 'staff' };

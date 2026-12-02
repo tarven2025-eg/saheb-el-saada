@@ -113,8 +113,8 @@ function ImportEmployees({ onClose }: { onClose: () => void }) {
 }
 
 const ROLE_HELP: { role: AccessRole; text: string }[] = [
-  { role: 'manager', text: 'يشوف كل حاجة: الموظفين، الـKPI، الحضور، التقارير، ويدخل الدرجات. (المدير العام بس اللي يضيفه)' },
-  { role: 'supervisor', text: 'يتابع فريقه بس: يقيّم عملي، يشوف أداءهم وحضورهم، ويتعلم ويتدرب زي الموظفين.' },
+  { role: 'manager', text: 'يشوف كل حاجة: الموظفين، الـKPI، الحضور، التقارير، ويدخل الدرجات. (المالك بس اللي يضيفه)' },
+  { role: 'supervisor', text: 'يرفع ملف الحضور كل يوم بس — مالوش أي صفحات تانية في الموقع.' },
 ];
 
 /** Who helps the GM run the system: add a supervisor, promote an existing employee, or remove the role. */

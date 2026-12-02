@@ -339,7 +339,7 @@ export const aiAssistant = callable<{ messages?: ChatTurn[]; prompt?: string; mo
 }, { secrets: [ANTHROPIC_SECRET], timeoutSeconds: 300 });
 
 export const saveAiDraft = callable<{ kind: 'training_plan' | 'question' | 'material'; titleAr: string; content: string }, { id: string }>(async (r) => {
-  const c = callerOf(r, 'supervisor');
+  const c = callerOf(r, 'manager');
   const ref = await db.collection('aiDrafts').add({ kind: ['training_plan', 'question', 'material'].includes(r.data.kind) ? r.data.kind : 'material', titleAr: req(str(r.data.titleAr, 200), 'العنوان مطلوب'), content: req(str(r.data.content, 20000), 'المحتوى مطلوب'), status: 'pending_approval', createdBy: c.uid, createdByName: c.name, createdAt: FieldValue.serverTimestamp() });
   await audit(c, 'ai.draft_save', 'aiDraft', ref.id);
   return { id: ref.id };

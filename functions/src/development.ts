@@ -37,7 +37,7 @@ export const submitPracticalAssessment = callable<{
   employeeId: string; templateId: string; type: (typeof TYPES)[number]; date: string; shift: string; ratings: CompetencyRating[];
   observedSkill: string; specificBehavior: string; notes?: string; recommendation?: string; countsTowardKpi?: boolean; surpriseId?: string | null;
 }, { id: string; percent: number | null; proposedPlans: number }>(async (r) => {
-  const c = callerOf(r, 'supervisor');
+  const c = callerOf(r, 'manager');
   const d = r.data;
   const emp = await assertCanManageEmployee(c, req(d.employeeId, 'الموظف مطلوب'));
   const tpl = templateById(d.templateId);
@@ -94,12 +94,12 @@ export const submitPracticalAssessment = callable<{
 
 /** Historical evaluations are immutable; corrections go through this audited workflow (GM or original evaluator). */
 export const amendPracticalAssessment = callable<{ id: string; reason: string; action: 'void' | 'amend'; ratings?: CompetencyRating[]; notes?: string; countsTowardKpi?: boolean }, { ok: true }>(async (r) => {
-  const c = callerOf(r, 'supervisor');
+  const c = callerOf(r, 'manager');
   const ref = db.collection('practicalAssessments').doc(req(r.data.id, ''));
   const s = await ref.get();
   if (!s.exists) throw new HttpsError('not-found', 'التقييم غير موجود');
   const isOwner = s.get('evaluatorUid') === c.uid;
-  if (!isOwner && c.role !== 'gm') throw new HttpsError('permission-denied', 'لا يمكن تعديل تقييم مدير/مشرف آخر إلا بواسطة المدير العام عبر مسار معتمد.');
+  if (!isOwner && c.role !== 'gm') throw new HttpsError('permission-denied', 'لا يمكن تعديل تقييم مدير/مشرف آخر إلا بواسطة المالك عبر مسار معتمد.');
   if (await isMonthLocked(s.get('employeeId'), s.get('month'))) throw new HttpsError('failed-precondition', 'سجل الشهر مقفل.');
   const reason = req(str(r.data.reason, 1000), 'سبب التعديل مطلوب');
   const before = { ratings: s.get('ratings'), percent: s.get('percent'), notes: s.get('notes'), status: s.get('status'), countsTowardKpi: s.get('countsTowardKpi') };
@@ -158,7 +158,7 @@ export const cancelSurpriseAssessment = callable<{ id: string; reason: string },
 });
 
 export const saveDevelopmentMeeting = callable<{ id?: string; employeeId: string; month: string; strengths: string; improvementAreas: string; employeeFeedback?: string; trainingCompleted?: string; nextGoals: string[]; managerRecommendations: string }, { id: string }>(async (r) => {
-  const c = callerOf(r, 'supervisor');
+  const c = callerOf(r, 'manager');
   const d = r.data;
   const emp = await assertCanManageEmployee(c, req(d.employeeId, 'الموظف مطلوب'));
   if (!/^\d{4}-\d{2}$/.test(d.month)) throw new HttpsError('invalid-argument', 'الشهر غير صحيح');
@@ -173,7 +173,7 @@ export const saveDevelopmentMeeting = callable<{ id?: string; employeeId: string
   if (d.id) {
     ref = db.collection('developmentMeetings').doc(d.id);
     const s = await ref.get();
-    if (!s.exists || (s.get('heldBy') !== c.uid && c.role !== 'gm')) throw new HttpsError('permission-denied', 'يمكن لصاحب الاجتماع أو المدير العام فقط تعديله.');
+    if (!s.exists || (s.get('heldBy') !== c.uid && c.role !== 'gm')) throw new HttpsError('permission-denied', 'يمكن لصاحب الاجتماع أو المالك فقط تعديله.');
     await ref.update({ ...data, edits: FieldValue.arrayUnion({ by: c.name, at: new Date().toISOString() }) });
   } else {
     ref = db.collection('developmentMeetings').doc();
@@ -223,7 +223,7 @@ export const upsertDevelopmentPlan = callable<{ id?: string; employeeId?: string
     if (d.status === 'active') await notify((await getEmployee(s.get('employeeId'))).uid, 'خطة تطوير جديدة', `خطة لتحسين: ${s.get('competencyLabel')}`, '/development', 'plan');
     return { id: ref.id };
   }
-  callerOf(r, 'supervisor');
+  callerOf(r, 'manager');
   const emp = await assertCanManageEmployee(c, req(d.employeeId, 'الموظف مطلوب'));
   const ref = await db.collection('developmentPlans').add({
     employeeId: emp.id, employeeName: emp.fullName, supervisorId: emp.supervisorId ?? null, competencyId: str(d.competencyId, 80) || 'custom',
@@ -240,7 +240,7 @@ export const upsertDevelopmentPlan = callable<{ id?: string; employeeId?: string
 // ───────────── Training assignments ─────────────
 
 export const assignTraining = callable<{ employeeIds: string[]; kind: 'menu_category' | 'lesson' | 'exam' | 'custom'; refId: string; titleAr: string; dueDate?: string; minutes?: number; link?: string }, { created: number }>(async (r) => {
-  const c = callerOf(r, 'supervisor');
+  const c = callerOf(r, 'manager');
   const ids = Array.from(new Set(r.data.employeeIds ?? [])).slice(0, 200);
   let created = 0;
   for (const id of ids) {

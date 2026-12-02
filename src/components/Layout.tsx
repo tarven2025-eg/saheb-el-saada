@@ -47,8 +47,11 @@ export const NAV: NavItem[] = [
 const SHORT: Record<string, string> = { '/daily': 'تدريب اليوم', '/kpi': 'KPI', '/attendance': 'الحضور', '/reports': 'التقارير', '/manager': 'لوحة الأداء' };
 const GROUPS = { learn: 'التعلم', team: 'الفريق', admin: 'الإدارة' };
 const isManagement = (can: (r: AccessRole) => boolean) => can('manager');
+/** Supervisors only upload the daily attendance file — nothing else. */
+export const isSupervisorOnly = (can: (r: AccessRole) => boolean) => can('supervisor') && !can('manager');
 /** Pages this role may open (also used by search). */
-export const navFor = (can: (r: AccessRole) => boolean) => NAV.filter((n) => can(n.min) && !(n.learnerOnly && isManagement(can)));
+export const navFor = (can: (r: AccessRole) => boolean) =>
+  isSupervisorOnly(can) ? NAV.filter((n) => n.to === '/attendance') : NAV.filter((n) => can(n.min) && !(n.learnerOnly && isManagement(can)));
 
 function NavList({ onNavigate }: { onNavigate?: () => void }) {
   const { can } = useAuth();
@@ -111,7 +114,7 @@ function Notifications() {
   );
 }
 
-const DEMO_BUTTONS: [string, string][] = [['gm', 'المدير العام'], ['supervisor', 'سوبرفايزر'], ['captain', 'كابتن'], ['headBarista', 'هيد باريستا'], ['waiter', 'ويتر'], ['barista', 'باريستا'], ['steward', 'ستيورد']];
+const DEMO_BUTTONS: [string, string][] = [['gm', 'المالك'], ['supervisor', 'سوبرفايزر'], ['captain', 'كابتن'], ['headBarista', 'هيد باريستا'], ['waiter', 'ويتر'], ['barista', 'باريستا'], ['steward', 'ستيورد']];
 
 function DemoBanner() {
   const nav = useNavigate();
@@ -142,7 +145,7 @@ export function Layout() {
     return () => window.removeEventListener('keydown', h);
   }, []);
   const bottom = useMemo(() => {
-    const want = isManagement(can) ? ['/manager', '/kpi', '/attendance', '/reports', '/employees'] : ['/', '/menu', '/daily', '/academy', can('supervisor') ? '/manager' : '/profile'];
+    const want = isManagement(can) ? ['/manager', '/kpi', '/attendance', '/reports', '/employees'] : isSupervisorOnly(can) ? ['/attendance'] : ['/', '/menu', '/daily', '/academy', '/profile'];
     return want.map((t) => navFor(can).find((n) => n.to === t)).filter((n): n is NavItem => !!n);
   }, [can]);
 
@@ -210,7 +213,7 @@ export function Layout() {
         </div>
       )}
       {search && <SearchPalette onClose={() => setSearch(false)} />}
-      {loc.pathname !== '/ai' && <ChatWidget />}
+      {loc.pathname !== '/ai' && !isSupervisorOnly(can) && <ChatWidget />}
     </div>
   );
 }

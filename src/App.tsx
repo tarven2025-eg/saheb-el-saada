@@ -1,7 +1,7 @@
 import { lazy, Suspense, type ReactNode } from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { AuthProvider, useAuth } from './lib/auth';
-import { Layout } from './components/Layout';
+import { Layout, isSupervisorOnly } from './components/Layout';
 import { Spinner, Empty } from './components/ui';
 import { Login, Pending, Suspended, AuthError } from './pages/Gate';
 import type { AccessRole } from '@shared/roles';
@@ -50,12 +50,25 @@ function Learner({ children }: { children: ReactNode }) {
 }
 
 function Routed() {
-  const { status } = useAuth();
+  const { status, can } = useAuth();
   if (status === 'loading') return <div className="min-h-dvh grid place-items-center"><Spinner label="جارٍ التحقق من الحساب…" /></div>;
   if (status === 'signed_out') return <Login />;
   if (status === 'pending') return <Pending />;
   if (status === 'suspended') return <Suspended />;
   if (status === 'error') return <AuthError />;
+  if (isSupervisorOnly(can)) {
+    // Supervisors have one job here: upload today's attendance file.
+    return (
+      <Suspense fallback={<Spinner />}>
+        <Routes>
+          <Route element={<Layout />}>
+            <Route path="attendance" element={<Attendance />} />
+            <Route path="*" element={<Navigate to="/attendance" replace />} />
+          </Route>
+        </Routes>
+      </Suspense>
+    );
+  }
   return (
     <Suspense fallback={<Spinner />}>
       <Routes>

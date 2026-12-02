@@ -281,7 +281,7 @@ export const logIntegrityEvent = callable<{ sessionId: string; type: string }, {
 });
 
 export const reviewExamSession = callable<{ sessionId: string; manualGrades?: { qid: string; correct: boolean }[]; oral?: { qid: string; outcome: 'confirmed' | 'not_confirmed'; notes?: string }[]; humanReviewNote?: string; clearFlag?: boolean }, { percent: number }>(async (r) => {
-  const c = callerOf(r, 'supervisor');
+  const c = callerOf(r, 'manager');
   const ref = db.collection('examSessions').doc(req(r.data.sessionId, ''));
   const s = await ref.get();
   if (!s.exists) throw new HttpsError('not-found', 'الجلسة غير موجودة.');

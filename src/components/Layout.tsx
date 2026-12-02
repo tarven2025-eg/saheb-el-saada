@@ -114,7 +114,7 @@ function Notifications() {
   );
 }
 
-const DEMO_BUTTONS: [string, string][] = [['gm', 'المالك'], ['supervisor', 'سوبرفايزر'], ['captain', 'كابتن'], ['headBarista', 'هيد باريستا'], ['waiter', 'ويتر'], ['barista', 'باريستا'], ['steward', 'ستيورد']];
+const DEMO_BUTTONS: [string, string][] = [['gm', 'المالك'], ['generalManager', 'المدير العام'], ['supervisor', 'سوبرفايزر'], ['captain', 'كابتن'], ['headBarista', 'هيد باريستا'], ['waiter', 'ويتر'], ['barista', 'باريستا'], ['steward', 'ستيورد']];
 
 function DemoBanner() {
   const nav = useNavigate();

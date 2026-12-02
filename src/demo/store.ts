@@ -25,6 +25,7 @@ export const newId = () => Math.random().toString(36).slice(2, 12) + Date.now().
 
 export const DEMO_USERS = {
   gm: { email: 'tarven1900@gmail.com', name: 'المالك', role: 'gm' },
+  generalManager: { email: 'demo.generalmanager@example.com', name: 'المدير العام', role: 'manager' },
   captain: { email: 'demo.captain@example.com', name: 'كابتن تجريبي – أحمد', role: 'staff' },
   waiter: { email: 'demo.waiter1@example.com', name: 'ويتر تجريبي – محمود', role: 'staff' },
   supervisor: { email: 'demo.supervisor@example.com', name: 'سوبرفايزر تجريبي – ياسر', role: 'supervisor' },

@@ -3,6 +3,7 @@ import { useSearchParams, Link } from 'react-router-dom';
 import { BookMarked, ShieldCheck, ShieldAlert, Pencil } from 'lucide-react';
 import { useMenu } from '@/lib/hooks';
 import { useAuth } from '@/lib/auth';
+import { focusOf } from '@shared/positionFocus';
 import { call, errorMessage } from '@/lib/firebase';
 import { Alert, Badge, Button, Card, Checkbox, Field, Input, Modal, PageHeader, Select, Textarea, useToast } from '@/components/ui';
 import { MENU_CATEGORIES, MENU_SOURCE, categoryById } from '@shared/data/menu2026';
@@ -53,14 +54,16 @@ function EditOverride({ item, onClose }: { item: MergedMenuItem; onClose: () => 
 
 export default function MenuReference() {
   const { items } = useMenu();
-  const { can } = useAuth();
+  const { can, employee } = useAuth();
+  const focus = focusOf(employee?.positionId);
+  const hasMine = !!focus.categories?.length;
   const [params, setParams] = useSearchParams();
   const [q, setQ] = useState('');
-  const [cat, setCat] = useState('all');
+  const [cat, setCat] = useState(hasMine ? 'mine' : 'all');
   const [edit, setEdit] = useState<MergedMenuItem | null>(null);
   const openId = params.get('item');
   const open = items.find((i) => i.id === openId) ?? null;
-  const list = useMemo(() => searchMenu(q, items).filter((i) => cat === 'all' || i.categoryId === cat) as MergedMenuItem[], [q, cat, items]);
+  const list = useMemo(() => searchMenu(q, items).filter((i) => cat === 'all' || (cat === 'mine' ? !!focus.categories?.includes(i.categoryId) : i.categoryId === cat)) as MergedMenuItem[], [q, cat, items, focus.categories]);
   const traps = useMemo(() => (open ? similarItemTraps().filter((t) => t.a.id === open.id || t.b.id === open.id) : []), [open]);
   const grouped = MENU_CATEGORIES.map((c) => ({ c, items: list.filter((i) => i.categoryId === c.id) })).filter((g) => g.items.length);
 
@@ -70,7 +73,7 @@ export default function MenuReference() {
       <Alert tone="info">{MENU_SOURCE.showFeeNoteAr}.</Alert>
       <div className="my-4 grid gap-2 sm:grid-cols-[1fr_260px]">
         <Input placeholder="ابحث: ام علي، شوربه، Kofta…" value={q} onChange={(e) => setQ(e.target.value)} />
-        <Select value={cat} onChange={(e) => setCat(e.target.value)}><option value="all">كل الأقسام ({items.length})</option>{MENU_CATEGORIES.map((c) => <option key={c.id} value={c.id}>{c.nameAr}</option>)}</Select>
+        <Select value={cat} onChange={(e) => setCat(e.target.value)}>{hasMine && <option value="mine">أصناف قسمي ({focus.menuLabelAr})</option>}<option value="all">كل الأقسام ({items.length})</option>{MENU_CATEGORIES.map((c) => <option key={c.id} value={c.id}>{c.nameAr}</option>)}</Select>
       </div>
       <div className="space-y-5">
         {grouped.map(({ c, items: its }) => (

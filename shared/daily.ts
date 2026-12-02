@@ -38,15 +38,19 @@ export interface PickOptions {
   retry?: string[];
   /** He is already very good (high accuracy): prefer medium/hard questions. */
   harder?: boolean;
+  /** Menu items of his own section (bar = drinks, kitchen = food…). Undefined = whole menu; empty = no menu questions. */
+  menuIds?: Set<string>;
 }
 
 /**
- * Picks today's questions: mostly menu, one from his own job description, one academy topic,
+ * Picks today's questions: his own section of the menu, one from his own job description,
+ * his department's craft (bar tools, espresso, kitchen temperatures…), one academy topic,
  * plus up to 2 he got wrong before. Recently seen questions are avoided when possible.
  * Once his accuracy is high, harder questions come first — the training keeps up with him.
  */
 export function pickDaily(bank: Question[], fam: RoleFamily, recent: Set<string>, rand: () => number, n = DAILY_QUESTIONS, opts: PickOptions = {}): { questions: SessionQuestion[]; key: SessionKeyEntry[] } {
-  const ok = bank.filter((q) => isAutoGradable(q) && roleOk(q, fam, opts.positionId));
+  const menuOk = (q: Question) => q.competency !== 'menu' || !opts.menuIds || (!!q.menuItemId && opts.menuIds.has(q.menuItemId));
+  const ok = bank.filter((q) => isAutoGradable(q) && roleOk(q, fam, opts.positionId) && menuOk(q));
   const level = (q: Question) => (opts.harder ? (q.difficulty >= 2 ? 0 : 1) : 0);
   const freshFirst = (arr: Question[]) => {
     const fresh = shuffle(arr.filter((q) => !recent.has(q.id)), rand).sort((x, y) => level(x) - level(y));
@@ -58,7 +62,11 @@ export function pickDaily(bank: Question[], fam: RoleFamily, recent: Set<string>
   const byId = new Map(ok.map((q) => [q.id, q]));
   shuffle(opts.retry ?? [], rand).slice(0, 2).forEach((id) => add(byId.get(id)));
   add(freshFirst(ok.filter((q) => q.competency === 'role'))[0]);
-  add(freshFirst(ok.filter((q) => q.competency !== 'menu' && q.competency !== 'role' && OTHER_COMPETENCIES.includes(q.competency)))[0]);
+  const pro = freshFirst(ok.filter((q) => q.source === 'pro_knowledge'));
+  add(pro[0]);
+  add(freshFirst(ok.filter((q) => q.competency === 'menu'))[0]);
+  add(freshFirst(ok.filter((q) => q.competency !== 'menu' && q.competency !== 'role' && q.source !== 'pro_knowledge' && OTHER_COMPETENCIES.includes(q.competency)))[0]);
+  add(pro[1]);
   for (const q of freshFirst(ok.filter((q) => q.competency === 'menu'))) { if (picked.length >= n) break; add(q); }
   for (const q of freshFirst(ok)) { if (picked.length >= n) break; add(q); }
   const questions: SessionQuestion[] = [];

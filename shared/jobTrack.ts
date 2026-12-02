@@ -4,6 +4,7 @@
  * Nothing is invented: every sentence comes from that document.
  */
 import { LEARNING_PATHS, type LearningPath } from './academy';
+import { PRO_TRACKS } from './proKnowledge';
 import type { Question } from './exam';
 import { mulberry32, shuffle } from './exam';
 import { JOB_DESCRIPTIONS, familyOfPosition, type JobDescription } from './roles';
@@ -84,5 +85,6 @@ export function jobQuestions(): Question[] {
 export function findPath(id?: string | null): LearningPath | undefined {
   if (!id) return undefined;
   if (id.startsWith('job_')) return jobTrack(id.slice(4)) ?? undefined;
+  if (id.startsWith('pro_')) return PRO_TRACKS.find((p) => p.id === id);
   return LEARNING_PATHS.find((p) => p.id === id);
 }

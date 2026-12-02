@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { Search, BookOpen, FileText, GraduationCap, UserRound } from 'lucide-react';
 import { MENU_ITEMS, categoryById } from '@shared/data/menu2026';
 import { LEARNING_PATHS } from '@shared/academy';
+import { PRO_TRACKS } from '@shared/proKnowledge';
 import { JOB_DESCRIPTIONS } from '@shared/roles';
 import { scoreMatch } from '@shared/arabic';
 import { useAuth } from '@/lib/auth';
@@ -30,7 +31,7 @@ export function SearchPalette({ onClose }: { onClose: () => void }) {
       const s = Math.max(scoreMatch(i.nameAr, q), scoreMatch(i.nameEn, q), scoreMatch(i.descAr ?? '', q) / 3);
       if (s) out.push({ key: 'm' + i.id, title: `${i.nameAr} · ${i.nameEn}`, sub: `${categoryById(i.categoryId)?.nameAr} · ${i.price} ج.م`, to: `/menu/reference?item=${i.id}`, kind: 'menu', score: s });
     }
-    for (const p of LEARNING_PATHS) for (const l of p.lessons) {
+    for (const p of [...LEARNING_PATHS, ...PRO_TRACKS]) for (const l of p.lessons) {
       const s = scoreMatch(l.titleAr, q);
       if (s) out.push({ key: 'l' + l.id, title: l.titleAr, sub: p.titleAr, to: `/academy/${p.id}/${l.id}`, kind: 'lesson', score: s });
     }

@@ -8,6 +8,8 @@ import { gradeOne, mulberry32, type Question, type SessionKeyEntry, type Session
 import { generateMenuQuestions } from '../../shared/menuQuestions';
 import { academySeedQuestions } from '../../shared/academy';
 import { jobQuestions } from '../../shared/jobTrack';
+import { proQuestions } from '../../shared/proKnowledge';
+import { focusMenuIds } from '../../shared/positionFocus';
 import { familyOfPosition } from '../../shared/roles';
 import { monthKey } from '../../shared/dates';
 import { addDays } from '../../shared/srs';
@@ -30,10 +32,10 @@ async function loadBank(): Promise<Question[]> {
   const all = snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Question, 'id'>) })) as Question[];
   const approved = all.filter((q) => q.status === 'approved' && isAutoGradable(q));
   // Job-description questions are always available (they come straight from the official job descriptions).
-  if (approved.length >= 40) return [...approved, ...jobQuestions().filter((q) => !all.some((x) => x.id === q.id && x.status === 'archived'))];
+  if (approved.length >= 40) return [...approved, ...[...jobQuestions(), ...proQuestions()].filter((q) => !all.some((x) => x.id === q.id && x.status === 'archived'))];
   const blocked = new Set(all.filter((q) => q.status === 'archived').map((q) => q.id));
   const have = new Set(approved.map((q) => q.id));
-  const generated = [...generateMenuQuestions(), ...academySeedQuestions(), ...jobQuestions()].filter((q) => !blocked.has(q.id) && !have.has(q.id) && isAutoGradable(q));
+  const generated = [...generateMenuQuestions(), ...academySeedQuestions(), ...jobQuestions(), ...proQuestions()].filter((q) => !blocked.has(q.id) && !have.has(q.id) && isAutoGradable(q));
   return [...approved, ...generated];
 }
 
@@ -68,7 +70,7 @@ export const getDailyDrill = callable<{ peek?: boolean }, DrillView | { drillId:
     const retry = Array.from(new Set(past.flatMap((p) => ((p.get('results') ?? []) as Result[]).filter((x) => !x.correct).map((x) => x.qid))));
     const totals = await db.collection('dailyTotals').doc(c.eid).get();
     const harder = (totals.get('days') ?? 0) >= 10 && (totals.get('correct') ?? 0) / Math.max(1, totals.get('total') ?? 0) >= 0.85;
-    const { questions, key } = pickDaily(await loadBank(), familyOfPosition(emp.positionId), recent, mulberry32(randomInt(2 ** 31)), DAILY_QUESTIONS, { positionId: emp.positionId, retry, harder });
+    const { questions, key } = pickDaily(await loadBank(), familyOfPosition(emp.positionId), recent, mulberry32(randomInt(2 ** 31)), DAILY_QUESTIONS, { positionId: emp.positionId, retry, harder, menuIds: focusMenuIds(emp.positionId) });
     if (questions.length < DAILY_QUESTIONS) throw new HttpsError('failed-precondition', 'مفيش أسئلة كفاية في بنك الأسئلة لسه. كلّم المدير.');
     await db.runTransaction(async (tx) => {
       const again = await tx.get(ref);

@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams, Link } from 'react-router-dom';
 import { Layers, RotateCcw, Shuffle } from 'lucide-react';
 import { useProgress } from '@/lib/hooks';
+import { useAuth } from '@/lib/auth';
+import { focusOf } from '@shared/positionFocus';
 import { usePrefs } from '@/lib/prefs';
 import { Button, Card, PageHeader, Select, Badge, Empty, cx, Progress } from '@/components/ui';
 import { MENU_CATEGORIES, MENU_ITEMS, categoryById, type MenuItem } from '@shared/data/menu2026';
@@ -29,13 +31,16 @@ function ItemDetails({ item }: { item: MenuItem }) {
 
 export default function Flashcards() {
   const [params, setParams] = useSearchParams();
-  const category = params.get('category') ?? 'all';
+  const { employee } = useAuth();
+  const focus = focusOf(employee?.positionId);
+  const hasMine = !!focus.categories?.length;
+  const category = params.get('category') ?? (hasMine ? 'mine' : 'all');
   const [level, setLevel] = useState<Level>(1);
   const [mode, setMode] = useState<Mode>('due');
   const { progress, update, loading } = useProgress();
   const { play } = usePrefs();
   const today = localDate();
-  const pool = useMemo(() => MENU_ITEMS.filter((i) => !i.isAddon && (category === 'all' || i.categoryId === category)), [category]);
+  const pool = useMemo(() => MENU_ITEMS.filter((i) => !i.isAddon && (category === 'all' || (category === 'mine' ? !!focus.categories?.includes(i.categoryId) : i.categoryId === category))), [category, focus.categories]);
   const [queue, setQueue] = useState<string[]>([]);
   const [idx, setIdx] = useState(0);
   const [flipped, setFlipped] = useState(false);
@@ -94,7 +99,8 @@ export default function Flashcards() {
         actions={<Link to="/menu"><Button variant="secondary" size="sm">رجوع</Button></Link>} />
       <Card>
         <div className="grid gap-2 sm:grid-cols-3">
-          <Select value={category} onChange={(e) => setParams(e.target.value === 'all' ? {} : { category: e.target.value })} aria-label="القسم">
+          <Select value={category} onChange={(e) => setParams({ category: e.target.value })} aria-label="القسم">
+            {hasMine && <option value="mine">أصناف قسمي ({focus.menuLabelAr})</option>}
             <option value="all">كل الأقسام</option>
             {MENU_CATEGORIES.filter((c) => c.group !== 'addons').map((c) => <option key={c.id} value={c.id}>{c.nameAr}</option>)}
           </Select>

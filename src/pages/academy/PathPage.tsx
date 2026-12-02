@@ -11,7 +11,7 @@ export default function PathPage() {
   if (!path) return <Empty title="المسار غير موجود" />;
   return (
     <div className="max-w-3xl mx-auto">
-      <PageHeader title={`المسار ${path.number}: ${path.titleAr}`} subtitle={path.descAr} actions={<Link to="/academy"><Button variant="secondary" size="sm">الأكاديمية</Button></Link>} />
+      <PageHeader title={/^(job|pro)_/.test(path.id) ? path.titleAr : `المسار ${path.number}: ${path.titleAr}`} subtitle={path.descAr} actions={<Link to="/academy"><Button variant="secondary" size="sm">الأكاديمية</Button></Link>} />
       <Card>
         <ol className="divide-y divide-line">
           {path.lessons.map((l, i) => (

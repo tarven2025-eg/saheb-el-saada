@@ -9,6 +9,8 @@ import { summarizeMonth } from '@shared/attendance';
 import { gradeOne, type Answer } from '@shared/exam';
 import { pickDaily, correctText, DAILY_SECONDS } from '@shared/daily';
 import { jobQuestions } from '@shared/jobTrack';
+import { proQuestions } from '@shared/proKnowledge';
+import { focusMenuIds } from '@shared/positionFocus';
 import { evaluateRow, pickShift, normCode, normName, type SheetRow } from '@shared/dailySheet';
 import { DEFAULT_SHIFTS, type ShiftDef } from '@shared/attendance';
 import { POSITIONS } from '@shared/roles';
@@ -212,7 +214,7 @@ const handlers: Record<string, (d: any) => Promise<unknown>> = {
       else {
         const emp = getDoc(`employees/${c.eid}`) as any;
         const bank = listDocs('questionBank').map(([p, v]) => ({ id: p.split('/')[1], ...(v as any) })).filter((q) => q.status === 'approved');
-        drillKeys.set(id, pickDaily([...bank, ...jobQuestions()], familyOfPosition(emp?.positionId), new Set(), mulberry32(Date.now() % 2 ** 31), 5, { positionId: emp?.positionId }));
+        drillKeys.set(id, pickDaily([...bank, ...jobQuestions(), ...proQuestions()], familyOfPosition(emp?.positionId), new Set(), mulberry32(Date.now() % 2 ** 31), 5, { positionId: emp?.positionId, menuIds: focusMenuIds(emp?.positionId) }));
         setDocData(`dailyDrills/${id}`, { employeeId: c.eid, supervisorId: emp?.supervisorId ?? null, date, month: monthKey(date), status: 'in_progress', total: drillKeys.get(id)!.questions.length, served: [], results: [], servedAtMs: null });
       }
       cur = getDoc(`dailyDrills/${id}`);

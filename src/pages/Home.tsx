@@ -1,18 +1,18 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { where } from 'firebase/firestore';
-import { BookOpen, GraduationCap, Trophy, Target, Bell, ClipboardList, Zap, Sprout, BarChart3, Sparkles, CheckCircle2, XCircle } from 'lucide-react';
+import { BookOpen, GraduationCap, Trophy, Target, Bell, ClipboardList, Zap, Sprout, BarChart3, Sparkles, CheckCircle2, XCircle, Wrench } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
 import { useCollection, useProgress } from '@/lib/hooks';
 import { usePrefs } from '@/lib/prefs';
 import { Badge, Button, Card, Progress, Stat, cx } from '@/components/ui';
 import { fmtNum, fmtPct, monthLabel } from '@/lib/format';
-import { MENU_ITEMS } from '@shared/data/menu2026';
 import { masteryPercent, isWeak, buildQueue } from '@shared/srs';
-import { allLessons } from '@shared/academy';
+import { focusMenuItems, focusOf, myLessons } from '@shared/positionFocus';
+import { proDeptsFor, proTrack, proQuestions } from '@shared/proKnowledge';
 import { levelOf, XP_RULES, BADGES } from '@shared/gamification';
 import { localDate, monthKey, isoWeek, prevMonths } from '@shared/dates';
-import { mulberry32 } from '@shared/exam';
+import { mulberry32, shuffle } from '@shared/exam';
 import { practiceQuestion } from '@shared/menuQuestions';
 import { careerLabel } from '@shared/career';
 import { KotaCard } from '@/components/Kota';
@@ -20,14 +20,22 @@ import { positionById, ACCESS_ROLES } from '@shared/roles';
 import { GRADE_LABELS, type GradeKey } from '@shared/kpi';
 import type { MonthlyKpiDoc } from '@shared/types';
 
-const MAIN_ITEMS = MENU_ITEMS.filter((i) => !i.isAddon).map((i) => i.id);
-
-function DailyChallenge() {
+/** Today's one question: from his own part of the menu, or from his department's craft if he has no menu (steward, stores). */
+function DailyChallenge({ positionId }: { positionId?: string | null }) {
   const today = localDate();
   const { progress, update } = useProgress();
   const { play } = usePrefs();
   const seed = Number(today.replace(/-/g, ''));
-  const q = useMemo(() => practiceQuestion(mulberry32(seed)), [seed]);
+  const q = useMemo(() => {
+    const rand = mulberry32(seed);
+    const items = focusMenuItems(positionId);
+    if (items.length) return practiceQuestion(rand, items);
+    const pro = proQuestions().filter((x) => x.type === 'mcq' && x.positions?.includes(positionId ?? ''));
+    if (!pro.length) return practiceQuestion(rand);
+    const p = pro[Math.floor(rand() * pro.length)];
+    const order = shuffle(p.choices!.map((_, i) => i), rand);
+    return { prompt: p.prompt, choices: order.map((i) => p.choices![i]), correctIndex: order.indexOf(p.correct as number) };
+  }, [seed, positionId]);
   const done = progress.exercisesDone?.[`daily_${today}`];
   const [picked, setPicked] = useState<number | null>(null);
   async function answer(i: number) {
@@ -62,10 +70,14 @@ export default function Home() {
   const month = monthKey(today);
   const week = isoWeek(today);
   const lvl = levelOf(progress.xp ?? 0);
+  const focus = focusOf(employee?.positionId);
+  const MAIN_ITEMS = useMemo(() => focusMenuItems(employee?.positionId).map((i) => i.id), [employee?.positionId]);
   const mastery = masteryPercent(progress.cards ?? {}, MAIN_ITEMS);
   const due = buildQueue(MAIN_ITEMS, progress.cards ?? {}, today, { limit: 999, newLimit: 0 }).length;
-  const weak = Object.values(progress.cards ?? {}).filter(isWeak).length;
-  const lessons = allLessons();
+  const weak = MAIN_ITEMS.filter((id) => isWeak(progress.cards?.[id])).length;
+  const lessons = myLessons(employee?.positionId);
+  const pro = proDeptsFor(employee?.positionId).map(proTrack)[0];
+  const proDone = pro ? pro.lessons.filter((l) => progress.lessonsDone?.[l.id]).length : 0;
   const lessonsDone = lessons.filter((l) => progress.lessonsDone?.[l.id]).length;
 
   const myKpi = useCollection<MonthlyKpiDoc>(eid ? 'monthlyKPI' : null, [where('employeeId', '==', eid ?? '')], `k${eid}`);
@@ -111,7 +123,9 @@ export default function Home() {
       <section aria-label="وصول سريع" className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         {[
           { to: '/daily', icon: <Zap className="size-7" />, title: 'تدريب النهارده', sub: 'دقيقتين بس' },
-          { to: '/menu/flashcards', icon: <BookOpen className="size-7" />, title: 'راجع المنيو', sub: due ? `${due} صنف مستني مراجعة` : 'ابدأ بطاقات اليوم' },
+          MAIN_ITEMS.length
+            ? { to: '/menu/flashcards', icon: <BookOpen className="size-7" />, title: focus.categories ? 'راجع أصناف قسمك' : 'راجع المنيو', sub: due ? `${due} صنف مستني مراجعة` : 'ابدأ بطاقات اليوم' }
+            : { to: pro ? `/academy/${pro.id}` : '/academy', icon: <Wrench className="size-7" />, title: 'احتراف قسمك', sub: pro ? `${proDone}/${pro.lessons.length} درس` : 'الأكاديمية' },
           { to: '/development', icon: <Bell className="size-7" />, title: 'تدريب الأسبوع', sub: weekItems.length ? `${weekItems.length - weekDone} نشاط فاضل` : 'مفيش أنشطة' },
           ...(can('manager')
             ? [{ to: '/kpi', icon: <BarChart3 className="size-7" />, title: 'الدرجات والتقييم', sub: 'إدخال العملي وحساب الشهر' }]
@@ -128,18 +142,26 @@ export default function Home() {
       </section>
 
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-        <Card title={<span className="flex items-center gap-2"><BookOpen className="size-4 text-teal" />تعلم المنيو</span>} subtitle={`${MAIN_ITEMS.length} صنفًا من منيو 2026 الرسمي`}>
+        {pro && (
+          <Card title={<span className="flex items-center gap-2"><Wrench className="size-4 text-gold" />{pro.titleAr}</span>} subtitle="أدوات ومصطلحات وتقنيات قسمك — بالاسم والاستخدام">
+            <div className="flex items-end justify-between"><p className="text-3xl font-extrabold num">{proDone}/{pro.lessons.length}</p><p className="text-sm text-muted">دروس مكتملة</p></div>
+            <div className="my-3"><Progress value={(proDone / pro.lessons.length) * 100} tone="gold" /></div>
+            <p className="text-xs text-muted">{pro.lessons.map((l) => l.titleAr).join(' · ')}</p>
+            <Link to={`/academy/${pro.id}`}><Button variant="gold" className="mt-4 w-full">{proDone ? 'كمّل' : 'ابدأ'}</Button></Link>
+          </Card>
+        )}
+        {MAIN_ITEMS.length > 0 && <Card title={<span className="flex items-center gap-2"><BookOpen className="size-4 text-teal" />{focus.categories ? `منيو قسمك: ${focus.menuLabelAr}` : 'تعلم المنيو'}</span>} subtitle={`${MAIN_ITEMS.length} صنفًا من منيو 2026 الرسمي`}>
           <div className="flex items-end justify-between"><p className="text-3xl font-extrabold num">{mastery}%</p><p className="text-sm text-muted">نسبة الإتقان</p></div>
           <div className="my-3"><Progress value={mastery} /></div>
           <div className="flex flex-wrap gap-2 text-xs"><Badge tone="teal">مستحق للمراجعة: <span className="num">{due}</span></Badge><Badge tone="crimson">أصناف ضعيفة: <span className="num">{weak}</span></Badge></div>
           <Link to="/menu"><Button className="mt-4 w-full">ابدأ المراجعة</Button></Link>
-        </Card>
-        <Card title={<span className="flex items-center gap-2"><GraduationCap className="size-4 text-teal" />أكاديمية التدريب</span>} subtitle="4 مسارات: الخدمة، الضيف و LAST، المبيعات، HACCP">
+        </Card>}
+        <Card title={<span className="flex items-center gap-2"><GraduationCap className="size-4 text-teal" />أكاديمية التدريب</span>} subtitle="مسار وظيفتك + احتراف قسمك + المسارات اللي تهمّك">
           <div className="flex items-end justify-between"><p className="text-3xl font-extrabold num">{lessonsDone}/{lessons.length}</p><p className="text-sm text-muted">دروس مكتملة</p></div>
           <div className="my-3"><Progress value={(lessonsDone / lessons.length) * 100} /></div>
           <Link to="/academy"><Button variant="secondary" className="mt-4 w-full">متابعة التعلم</Button></Link>
         </Card>
-        <DailyChallenge />
+        <DailyChallenge positionId={employee?.positionId} />
 
         <Card title={<span className="flex items-center gap-2"><BarChart3 className="size-4 text-teal" />ملخص أدائي الشهري</span>} subtitle={monthLabel(month)}>
           {current ? (

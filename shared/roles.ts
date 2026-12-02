@@ -9,7 +9,7 @@ export type AccessRole = 'gm' | 'manager' | 'supervisor' | 'staff';
 export const ACCESS_ROLES: Record<AccessRole, { ar: string; en: string; rank: number }> = {
   gm: { ar: 'المالك', en: 'Owner', rank: 4 },
   manager: { ar: 'مدير', en: 'Manager', rank: 3 },
-  supervisor: { ar: 'مشرف / كابتن', en: 'Supervisor / Captain', rank: 2 },
+  supervisor: { ar: 'المشرف (رفع الحضور)', en: 'Attendance supervisor', rank: 2 },
   staff: { ar: 'موظف', en: 'Staff', rank: 1 },
 };
 
@@ -107,9 +107,8 @@ const DEFAULT_ACCESS: Record<string, AccessRole> = {
   bar_manager: 'manager',
   executive_chef: 'manager',
   kitchen_manager: 'manager',
-  // Only the supervisor position gets supervisor access (= uploads daily attendance, nothing else).
-  // Captains and heads keep staff access so they still train every day.
-  supervisor: 'supervisor',
+  // Supervisor access (= "المشرف": uploads daily attendance, nothing else) is never a default:
+  // the manager gives it to whoever uploads the sheet. Supervisors, captains and heads train like everyone.
 };
 
 export interface Position {

@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Crown, RotateCcw } from 'lucide-react';
 import { useProgress } from '@/lib/hooks';
+import { useSection } from '@/lib/section';
 import { usePrefs } from '@/lib/prefs';
 import { Button, Card, PageHeader, Badge, cx, Progress } from '@/components/ui';
 import { generateMenuQuestions } from '@shared/menuQuestions';
@@ -11,7 +12,9 @@ import { XP_RULES } from '@shared/gamification';
 const ROUNDS = 10;
 
 export default function CaptainChallenge() {
-  const all = useMemo(() => generateMenuQuestions(Date.now() % 100000).filter((q) => ['guest', 'ingredient', 'tf'].includes(q.type) || q.id.startsWith('menu_desc_') || q.id.startsWith('menu_trap_')), []);
+  const { allowedItems } = useSection();
+  const allowedIds = useMemo(() => new Set(allowedItems.map((i) => i.id)), [allowedItems]);
+  const all = useMemo(() => generateMenuQuestions(Date.now() % 100000).filter((q) => (!q.menuItemId || allowedIds.has(q.menuItemId)) && (['guest', 'ingredient', 'tf'].includes(q.type) || q.id.startsWith('menu_desc_') || q.id.startsWith('menu_trap_'))), [allowedIds]);
   const [round, setRound] = useState(() => shuffle(all, Math.random).slice(0, ROUNDS));
   const [i, setI] = useState(0);
   const [picked, setPicked] = useState<number | boolean | null>(null);

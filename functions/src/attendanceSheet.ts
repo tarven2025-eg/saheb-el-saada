@@ -109,7 +109,7 @@ export const editAttendanceDay = callable<{ employeeId: string; date: string; ti
   const c = callerOf(r, 'supervisor');
   const emp = await db.collection('employees').doc(str(r.data.employeeId, 60)).get();
   if (!emp.exists) throw new HttpsError('not-found', 'الموظف مش موجود');
-  if (!atLeast(c.role, 'manager') && emp.get('supervisorId') !== c.eid) throw new HttpsError('permission-denied', 'الموظف ده مش في فريقك.');
+  // The supervisor (المشرف) handles attendance for the whole restaurant.
   const res = await uploadOne(c, emp, r.data);
   await audit(c, 'attendance.day_edit', 'attendanceDay', res, { status: r.data.status, time: r.data.time ?? null });
   return { ok: true };

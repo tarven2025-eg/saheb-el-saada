@@ -5,6 +5,8 @@ import { usePrefs } from '@/lib/prefs';
 import { Alert, Button, Card, Empty, PageHeader, useToast } from '@/components/ui';
 import type { Block } from '@shared/academy';
 import { findPath } from '@shared/jobTrack';
+import { canOpenPath } from '@shared/positionFocus';
+import { useAuth } from '@/lib/auth';
 import { XP_RULES } from '@shared/gamification';
 import { localDate } from '@shared/dates';
 import { Exercise } from './Exercises';
@@ -28,7 +30,9 @@ export default function LessonPage() {
   const { play } = usePrefs();
   const toast = useToast();
   const nav = useNavigate();
+  const { employee, can } = useAuth();
   if (!path || !lesson) return <Empty title="الدرس غير موجود" />;
+  if (!canOpenPath(employee?.positionId, path.id, can('manager'))) return <Empty title="الدرس ده لقسم تاني">افتح مساراتك ومسار ترقيتك من الأكاديمية.</Empty>;
   const idx = path.lessons.indexOf(lesson);
   const next = path.lessons[idx + 1];
   const done = !!progress.lessonsDone?.[lesson.id];

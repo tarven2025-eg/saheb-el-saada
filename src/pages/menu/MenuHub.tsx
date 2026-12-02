@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { useAuth } from '@/lib/auth';
-import { focusOf } from '@shared/positionFocus';
+import { useSection } from '@/lib/section';
 import { Layers, Crown, Timer, Split, Calculator, BookMarked, BookOpen } from 'lucide-react';
 import { useProgress } from '@/lib/hooks';
 import { Button, Card, PageHeader, Progress, Badge, Alert } from '@/components/ui';
@@ -19,17 +18,17 @@ const SECTIONS = [
 
 export default function MenuHub() {
   const { progress } = useProgress();
-  const { employee } = useAuth();
-  const focus = focusOf(employee?.positionId);
-  const hasMine = !!focus.categories?.length;
-  const [showAll, setShowAll] = useState(false);
+  const sec = useSection();
+  const { focus, hasMine, hasGrowth } = sec;
+  const [view, setView] = useState<'mine' | 'growth'>(hasMine || !hasGrowth ? 'mine' : 'growth');
   const cards = progress.cards ?? {};
-  const cats = MENU_CATEGORIES.filter((c) => c.group !== 'addons' && (showAll || !focus.categories || focus.categories.includes(c.id)));
-  // Cashier simulator only matters to the floor and the cashier.
-  const sections = SECTIONS.filter((s) => s.to !== '/menu/pos' || focus.group === 'floor' || focus.group === 'cashier');
+  const cats = MENU_CATEGORIES.filter((c) => c.group !== 'addons' && sec.matches(sec.own === null ? 'all' : view, c.id));
+  // Captain challenge and the cashier simulator only matter to the floor and the cashier (and management).
+  const floor = sec.isManager || focus.group === 'floor' || focus.group === 'cashier';
+  const sections = SECTIONS.filter((s) => floor || (s.to !== '/menu/pos' && s.to !== '/menu/captain'));
   return (
     <div>
-      <PageHeader title="تعلم المنيو" subtitle={`منيو ${MENU_SOURCE.year} الرسمي: ${MENU_STATS.items} صنفًا و ${MENU_STATS.addons} إضافة في ${MENU_STATS.categories} قسمًا`} icon={<BookOpen className="size-6" />} />
+      <PageHeader title="تعلم المنيو" subtitle={sec.allowed === null ? `منيو ${MENU_SOURCE.year} الرسمي: ${MENU_STATS.items} صنفًا و ${MENU_STATS.addons} إضافة في ${MENU_STATS.categories} قسمًا` : `اللي يخص قسمك من منيو ${MENU_SOURCE.year} الرسمي: ${sec.allowedItems.length} صنف`} icon={<BookOpen className="size-6" />} />
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
         {sections.map((s) => (
           <Link key={s.to} to={s.to} className="group rounded-2xl border border-line bg-surface p-4 hover:border-teal transition">
@@ -41,9 +40,23 @@ export default function MenuHub() {
         ))}
       </div>
       <div className="mt-5"><Alert tone="info">بيانات المنيو منقولة من ملف المنيو الرسمي. المكونات الكاملة والحساسية الغذائية غير مذكورة في المنيو وتظهر "تحتاج تحقق" حتى تعتمدها الإدارة.</Alert></div>
-      {focus.categories && !hasMine && <div className="mt-5"><Alert tone="info">شغلك في {focus.labelAr} مالوش أصناف منيو تحفظها — ركّز على "احتراف قسمك" في الأكاديمية. المنيو هنا لو حبيت تتفرج.</Alert></div>}
-      <Card className="mt-5" title={hasMine && !showAll ? `أصناف قسمك: ${focus.menuLabelAr}` : 'التقدم حسب القسم'} subtitle="بيانات التدريب الشخصية (لا تدخل في KPI الرسمي)"
-        actions={focus.categories ? <Button size="sm" variant="secondary" onClick={() => setShowAll((v) => !v)}>{showAll ? 'أصناف قسمي بس' : 'كل المنيو'}</Button> : undefined}>
+      {sec.own !== null && !hasMine && <div className="mt-5"><Alert tone="info">شغلك في {focus.labelAr} مالوش أصناف منيو تحفظها — ركّز على "احتراف قسمك" في الأكاديمية.{hasGrowth && ` ولو عاوز تترقّى لـ${sec.growthLabel}، ذاكر منيو ترقيتك هنا.`}</Alert></div>}
+      {(hasMine || hasGrowth) && sec.own !== null && (
+        <Card className="mt-5" title={view === 'mine' ? `أصناف قسمك: ${focus.menuLabelAr}` : `منيو ترقيتك: ${sec.growthLabel}`} subtitle="بيانات التدريب الشخصية (لا تدخل في KPI الرسمي)"
+          actions={hasMine && hasGrowth ? <Button size="sm" variant="secondary" onClick={() => setView((v) => (v === 'mine' ? 'growth' : 'mine'))}>{view === 'mine' ? `منيو ترقيتك (${sec.growthLabel})` : 'أصناف قسمي'}</Button> : undefined}>
+          <CategoryProgress cats={cats} cards={cards} />
+        </Card>
+      )}
+      {sec.own === null && <Card className="mt-5" title="التقدم حسب القسم" subtitle="بيانات التدريب الشخصية (لا تدخل في KPI الرسمي)">
+        <CategoryProgress cats={cats} cards={cards} />
+      </Card>}
+    </div>
+  );
+}
+
+function CategoryProgress({ cats, cards }: { cats: typeof MENU_CATEGORIES; cards: Parameters<typeof masteryPercent>[0] }) {
+  return (
+    <>
         <ul className="grid gap-3 md:grid-cols-2">
           {cats.map((c) => {
             const ids = MENU_ITEMS.filter((i) => i.categoryId === c.id).map((i) => i.id);
@@ -63,7 +76,6 @@ export default function MenuHub() {
             );
           })}
         </ul>
-      </Card>
-    </div>
+    </>
   );
 }

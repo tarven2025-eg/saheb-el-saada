@@ -3,11 +3,14 @@ import { FileText, Printer } from 'lucide-react';
 import { Badge, Button, Card, PageHeader } from '@/components/ui';
 import { DEPARTMENTS, JOB_DESCRIPTIONS, positionById, ROLE_FAMILIES, type DepartmentId } from '@shared/roles';
 import { useAuth } from '@/lib/auth';
+import { canReadJob } from '@shared/positionFocus';
 
 export default function JobDescriptions() {
   const { jobId } = useParams();
-  const { employee } = useAuth();
-  const job = JOB_DESCRIPTIONS.find((j) => j.id === (jobId ?? employee?.positionId)) ?? JOB_DESCRIPTIONS[0];
+  const { employee, can } = useAuth();
+  const isManager = can('manager');
+  const readable = JOB_DESCRIPTIONS.filter((j) => canReadJob(employee?.positionId, j.id, isManager));
+  const job = readable.find((j) => j.id === (jobId ?? employee?.positionId)) ?? readable[0] ?? JOB_DESCRIPTIONS[0];
   return (
     <div>
       <PageHeader title="الدليل الوظيفي الكامل" subtitle="المصدر: ملف الوصف الوظيفي المعتمد (27 وظيفة في 7 أقسام)" icon={<FileText className="size-6" />} actions={<><Button variant="secondary" size="sm" onClick={() => window.print()}><Printer className="size-4" />طباعة</Button><Link to="/academy"><Button variant="secondary" size="sm">الأكاديمية</Button></Link></>} />
@@ -16,7 +19,7 @@ export default function JobDescriptions() {
           {(Object.keys(DEPARTMENTS) as DepartmentId[]).map((d) => (
             <div key={d} className="mb-3">
               <p className="text-xs font-bold text-muted mb-1">{DEPARTMENTS[d].ar}</p>
-              {JOB_DESCRIPTIONS.filter((j) => j.department === d).map((j) => (
+              {readable.filter((j) => j.department === d).map((j) => (
                 <Link key={j.id} to={`/academy/jobs/${j.id}`} className={`block rounded-lg px-2 py-1.5 text-sm ${j.id === job.id ? 'bg-teal-soft text-teal font-bold' : 'hover:bg-surface-2'}`}>{j.number}. {j.titleAr}</Link>
               ))}
             </div>

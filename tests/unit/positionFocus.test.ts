@@ -67,3 +67,20 @@ describe('every position', () => {
     }
   });
 });
+
+describe('sections and promotion', () => {
+  it('a barista cannot open bar or kitchen paths, but a steward can study barista for promotion', async () => {
+    const { canOpenPath, allowedCategories, canReadJob } = await import('../../shared/positionFocus');
+    expect(canOpenPath('barista', 'pro_barista')).toBe(true);
+    expect(canOpenPath('barista', 'pro_kitchen')).toBe(false);
+    expect(canOpenPath('barista', 'pro_kitchen', true)).toBe(true);
+    expect(canOpenPath('steward', 'pro_steward')).toBe(true);
+    expect(canOpenPath('steward', 'pro_barista')).toBe(true);
+    expect(canOpenPath('steward', 'pro_bar')).toBe(false);
+    expect(allowedCategories('steward')).toContain('coffee');
+    expect(allowedCategories('barista')).not.toContain('grills');
+    expect(allowedCategories('housekeeping')).toBeNull(); // promotion to waiter = whole menu
+    expect(canReadJob('housekeeping', 'waiter')).toBe(true);
+    expect(canReadJob('housekeeping', 'chef_de_partie')).toBe(false);
+  });
+});

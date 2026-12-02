@@ -6,13 +6,16 @@ import { usePrefs } from '@/lib/prefs';
 import { Alert, Button, Card, PageHeader, cx } from '@/components/ui';
 import { practiceQuestion } from '@shared/menuQuestions';
 import { XP_RULES } from '@shared/gamification';
+import { useSection } from '@/lib/section';
 
 const DURATION = 60;
 
 export default function RushHour() {
   const [state, setState] = useState<'idle' | 'run' | 'end'>('idle');
   const [left, setLeft] = useState(DURATION);
-  const [q, setQ] = useState(() => practiceQuestion(Math.random));
+  const { allowedItems } = useSection();
+  const next = () => practiceQuestion(Math.random, allowedItems.length ? allowedItems : undefined);
+  const [q, setQ] = useState(next);
   const [stats, setStats] = useState({ ok: 0, bad: 0 });
   const [flash, setFlash] = useState<'ok' | 'bad' | null>(null);
   const { progress, update } = useProgress();
@@ -42,14 +45,14 @@ export default function RushHour() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state]);
 
-  function start() { setStats({ ok: 0, bad: 0 }); setLeft(DURATION); setQ(practiceQuestion(Math.random)); setState('run'); }
+  function start() { setStats({ ok: 0, bad: 0 }); setLeft(DURATION); setQ(next()); setState('run'); }
   function answer(i: number) {
     const ok = i === q.correctIndex;
     play(ok ? 'ok' : 'bad');
     setFlash(ok ? 'ok' : 'bad');
     setTimeout(() => setFlash(null), 250);
     setStats((s) => ({ ok: s.ok + (ok ? 1 : 0), bad: s.bad + (ok ? 0 : 1) }));
-    setQ(practiceQuestion(Math.random));
+    setQ(next());
   }
 
   return (

@@ -7,9 +7,11 @@ import { similarItemTraps } from '@shared/menuInsights';
 import { categoryById } from '@shared/data/menu2026';
 import { matchesQuery } from '@shared/arabic';
 import { shuffle } from '@shared/exam';
+import { useSection } from '@/lib/section';
 
 export default function Traps() {
-  const traps = useMemo(() => similarItemTraps(), []);
+  const { allowedItems, allowed } = useSection();
+  const traps = useMemo(() => (allowed === null ? similarItemTraps() : similarItemTraps(allowedItems)), [allowed, allowedItems]);
   const [tab, setTab] = useState<'list' | 'quiz'>('list');
   const [q, setQ] = useState('');
   const quiz = useMemo(() => shuffle(traps.filter((t) => t.a.price !== t.b.price), Math.random).slice(0, 10), [traps]);

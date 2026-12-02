@@ -3,7 +3,7 @@ import { GraduationCap, FileText, CheckCircle2, BadgeCheck, Wrench } from 'lucid
 import { useProgress, useCollection } from '@/lib/hooks';
 import { Alert, Badge, Card, PageHeader, Progress } from '@/components/ui';
 import type { LearningPath } from '@shared/academy';
-import { myPaths, focusOf } from '@shared/positionFocus';
+import { myPaths, focusOf, canReadJob, growthLabel } from '@shared/positionFocus';
 import { useAuth } from '@/lib/auth';
 import { BADGES } from '@shared/gamification';
 import { JOB_DESCRIPTIONS, positionById } from '@shared/roles';
@@ -12,8 +12,10 @@ const COLORS = { teal: 'bg-teal-soft text-teal', gold: 'bg-gold-soft text-gold',
 
 export default function Academy() {
   const { progress } = useProgress();
-  const { employee } = useAuth();
-  const { mine, general, other } = myPaths(employee?.positionId);
+  const { employee, can } = useAuth();
+  const isManager = can('manager');
+  const { mine, general, growth, all } = myPaths(employee?.positionId, isManager);
+  const jobs = JOB_DESCRIPTIONS.filter((j) => canReadJob(employee?.positionId, j.id, isManager));
   const focus = focusOf(employee?.positionId);
   const approvals = useCollection<{ approved: boolean }>('learningModules', [], 'lm');
   const card = (p: LearningPath, highlight = false) => {
@@ -45,15 +47,22 @@ export default function Academy() {
       {mine.length > 0 && <div className="mb-4 grid gap-4 md:grid-cols-2">{mine.map((p) => card(p, true))}</div>}
       <h2 className="mb-2 mt-2 font-bold">مسارات تهمّك</h2>
       <div className="grid gap-4 md:grid-cols-2">{general.map((p) => card(p))}</div>
-      {other.length > 0 && (
+      {growth.length > 0 && (
+        <>
+          <h2 className="mb-1 mt-6 font-bold">عاوز تترقّى لـ{growthLabel(employee?.positionId)}؟ ذاكر دول</h2>
+          <p className="mb-2 text-sm text-muted">اختياري — مش داخل في تقييمك، بس بيجهّزك للخطوة الجاية في مسارك.</p>
+          <div className="grid gap-4 md:grid-cols-2">{growth.map((p) => card(p))}</div>
+        </>
+      )}
+      {all.length > 0 && (
         <details className="mt-4 rounded-2xl border border-line bg-surface p-4">
-          <summary className="cursor-pointer font-bold">مسارات أقسام تانية (اختياري) — {other.length}</summary>
-          <div className="mt-3 grid gap-4 md:grid-cols-2">{other.map((p) => card(p))}</div>
+          <summary className="cursor-pointer font-bold">مسارات كل الأقسام (للإدارة) — {all.length}</summary>
+          <div className="mt-3 grid gap-4 md:grid-cols-2">{all.map((p) => card(p))}</div>
         </details>
       )}
       <div className="mt-4"><Alert tone="info">محتوى المسارات مبني على معايير الضيافة العامة ولا يحتوي معلومات خاصة بالمطعم إلا ما ورد في المنيو الرسمي. تعتمده الإدارة من صفحة الإعدادات.</Alert></div>
-      <Card className="mt-5" title={<span className="flex items-center gap-2"><FileText className="size-4 text-teal" />الدليل الوظيفي الكامل</span>} subtitle={`${JOB_DESCRIPTIONS.length} وظيفة في 7 أقسام — من ملف الوصف الوظيفي المعتمد`}>
-        <div className="flex flex-wrap gap-2">{JOB_DESCRIPTIONS.map((j) => <Link key={j.id} to={`/academy/jobs/${j.id}`} className="rounded-full border border-line px-3 py-1 text-sm hover:border-teal">{j.titleAr}</Link>)}</div>
+      <Card className="mt-5" title={<span className="flex items-center gap-2"><FileText className="size-4 text-teal" />{isManager ? "الدليل الوظيفي الكامل" : "الوصف الوظيفي"}</span>} subtitle={isManager ? `${JOB_DESCRIPTIONS.length} وظيفة في 7 أقسام` : 'وصف وظيفتك ووظيفة ترقيتك'}>
+        <div className="flex flex-wrap gap-2">{jobs.map((j) => <Link key={j.id} to={`/academy/jobs/${j.id}`} className="rounded-full border border-line px-3 py-1 text-sm hover:border-teal">{j.titleAr}</Link>)}</div>
       </Card>
     </div>
   );

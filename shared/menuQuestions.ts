@@ -100,7 +100,9 @@ export function practiceQuestion(rand: () => number, pool: MenuItem[] = MENU_ITE
     return { item: i, prompt: `سعر ${i.nameAr}؟`, choices: choices.map((c) => `${c} ج.م`), correctIndex: choices.indexOf(i.price) };
   }
   const cat = categoryById(i.categoryId)!;
-  const others = shuffle(MENU_CATEGORIES.filter((c) => c.id !== cat.id), rand).slice(0, 3).map((c) => c.nameAr);
+  const poolCats = new Set(pool.map((x) => x.categoryId));
+  const near = MENU_CATEGORIES.filter((c) => c.id !== cat.id && poolCats.has(c.id));
+  const others = shuffle(near.length >= 3 ? near : MENU_CATEGORIES.filter((c) => c.id !== cat.id && c.group !== 'addons'), rand).slice(0, 3).map((c) => c.nameAr);
   const choices = shuffle([cat.nameAr, ...others], rand);
   return { item: i, prompt: `${i.nameAr} في أي قسم؟`, choices, correctIndex: choices.indexOf(cat.nameAr) };
 }

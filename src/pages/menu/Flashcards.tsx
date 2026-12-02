@@ -2,11 +2,10 @@ import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams, Link } from 'react-router-dom';
 import { Layers, RotateCcw, Shuffle } from 'lucide-react';
 import { useProgress } from '@/lib/hooks';
-import { useAuth } from '@/lib/auth';
-import { focusOf } from '@shared/positionFocus';
+import { useSection } from '@/lib/section';
 import { usePrefs } from '@/lib/prefs';
 import { Button, Card, PageHeader, Select, Badge, Empty, cx, Progress } from '@/components/ui';
-import { MENU_CATEGORIES, MENU_ITEMS, categoryById, type MenuItem } from '@shared/data/menu2026';
+import { MENU_ITEMS, categoryById, type MenuItem } from '@shared/data/menu2026';
 import { buildQueue, newCard, review, isWeak, type Grade } from '@shared/srs';
 import { shuffle } from '@shared/exam';
 import { XP_RULES } from '@shared/gamification';
@@ -31,16 +30,15 @@ function ItemDetails({ item }: { item: MenuItem }) {
 
 export default function Flashcards() {
   const [params, setParams] = useSearchParams();
-  const { employee } = useAuth();
-  const focus = focusOf(employee?.positionId);
-  const hasMine = !!focus.categories?.length;
-  const category = params.get('category') ?? (hasMine ? 'mine' : 'all');
+  const sec = useSection();
+  const asked = params.get('category');
+  const category = asked && sec.options.some((o) => o.value === asked) ? asked : sec.defaultValue;
   const [level, setLevel] = useState<Level>(1);
   const [mode, setMode] = useState<Mode>('due');
   const { progress, update, loading } = useProgress();
   const { play } = usePrefs();
   const today = localDate();
-  const pool = useMemo(() => MENU_ITEMS.filter((i) => !i.isAddon && (category === 'all' || (category === 'mine' ? !!focus.categories?.includes(i.categoryId) : i.categoryId === category))), [category, focus.categories]);
+  const pool = useMemo(() => MENU_ITEMS.filter((i) => !i.isAddon && sec.matches(category, i.categoryId)), [category, sec]);
   const [queue, setQueue] = useState<string[]>([]);
   const [idx, setIdx] = useState(0);
   const [flipped, setFlipped] = useState(false);
@@ -100,9 +98,7 @@ export default function Flashcards() {
       <Card>
         <div className="grid gap-2 sm:grid-cols-3">
           <Select value={category} onChange={(e) => setParams({ category: e.target.value })} aria-label="القسم">
-            {hasMine && <option value="mine">أصناف قسمي ({focus.menuLabelAr})</option>}
-            <option value="all">كل الأقسام</option>
-            {MENU_CATEGORIES.filter((c) => c.group !== 'addons').map((c) => <option key={c.id} value={c.id}>{c.nameAr}</option>)}
+            {sec.options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
           </Select>
           <Select value={level} onChange={(e) => { setLevel(Number(e.target.value) as Level); setFlipped(false); setPicked(null); }} aria-label="الصعوبة">
             <option value={1}>المستوى 1: تذكّر وقلب البطاقة</option>

@@ -6,7 +6,8 @@
 import { MENU_ITEMS, type MenuItem } from './data/menu2026';
 import { LEARNING_PATHS, type LearningPath } from './academy';
 import { jobTrack } from './jobTrack';
-import { proDeptsFor, proTrack } from './proKnowledge';
+import { proDeptsFor, proTrack, PRO_TRACKS } from './proKnowledge';
+import { positionById } from './roles';
 
 export type FocusGroup = 'floor' | 'cashier' | 'bar' | 'barista' | 'kitchen' | 'pastry' | 'steward' | 'support';
 
@@ -57,16 +58,76 @@ export function focusMenuIds(positionId?: string | null): Set<string> | undefine
   return categories === null ? undefined : new Set(MENU_ITEMS.filter((i) => categories.includes(i.categoryId)).map((i) => i.id));
 }
 
-/** Academy paths for this position: his job path, his department's pro path(s), then the general paths that matter to him. */
-export function myPaths(positionId?: string | null): { mine: LearningPath[]; general: LearningPath[]; other: LearningPath[] } {
+/**
+ * Each section learns its own things. On top of that he can open the section of his
+ * next step (his promotion), so a steward who wants to become a barista can study for it.
+ * Management sees everything.
+ */
+const GROWTH: Record<string, string[]> = {
+  steward: ['barista'], housekeeping: ['waiter'],
+  busser: ['food_runner', 'waiter'], food_runner: ['waiter'], waiter: ['captain'], host: ['captain'], captain: ['supervisor'], supervisor: ['assistant_manager'],
+  bar_back: ['bartender'], bartender: ['head_bartender'], head_bartender: ['bar_manager'], barista: ['head_barista'], head_barista: ['bar_manager'],
+  commis_chef: ['chef_de_partie'], chef_de_partie: ['sous_chef'], sous_chef: ['kitchen_manager'], pastry_chef: ['sous_chef'],
+  storekeeper: ['purchasing_officer'],
+};
+export function growthPositions(positionId?: string | null): string[] {
+  return (positionId && GROWTH[positionId]) || [];
+}
+export function growthLabel(positionId?: string | null): string {
+  return growthPositions(positionId).map((g) => positionById(g)?.titleAr ?? g).join(' / ');
+}
+
+/** Menu categories he may open: null = whole menu. */
+export function allowedCategories(positionId: string | null | undefined, isManager = false): string[] | null {
+  if (isManager) return null;
+  const own = focusOf(positionId).categories;
+  if (own === null) return null;
+  const set = new Set(own);
+  for (const g of growthPositions(positionId)) {
+    const c = focusOf(g).categories;
+    if (c === null) return null;
+    c.forEach((x) => set.add(x));
+  }
+  return [...set];
+}
+
+/** Extra categories that come only from his promotion target (shown as "منيو ترقيتك"). */
+export function growthCategories(positionId?: string | null): string[] | null {
+  const own = focusOf(positionId).categories;
+  const all = allowedCategories(positionId);
+  if (own === null) return [];
+  if (all === null) return null;
+  return all.filter((c) => !own.includes(c));
+}
+
+/** Academy paths for this position: his job path and his department's pro path(s), the general paths that matter, and his promotion paths. */
+export function myPaths(positionId?: string | null, isManager = false): { mine: LearningPath[]; general: LearningPath[]; growth: LearningPath[]; all: LearningPath[] } {
   const job = jobTrack(positionId);
-  const pro = proDeptsFor(positionId).map(proTrack);
+  const ownDepts = proDeptsFor(positionId);
+  const mine = [...(job ? [job] : []), ...ownDepts.map(proTrack)];
   const { generalPaths } = focusOf(positionId);
-  return {
-    mine: [...(job ? [job] : []), ...pro],
-    general: LEARNING_PATHS.filter((p) => generalPaths.includes(p.id)),
-    other: LEARNING_PATHS.filter((p) => !generalPaths.includes(p.id)),
-  };
+  const general = LEARNING_PATHS.filter((p) => isManager || generalPaths.includes(p.id));
+  const growth: LearningPath[] = [];
+  const add = (p: LearningPath | null) => { if (p && ![...mine, ...general, ...growth].some((x) => x.id === p.id)) growth.push(p); };
+  for (const g of growthPositions(positionId)) {
+    add(jobTrack(g));
+    proDeptsFor(g).forEach((d) => add(proTrack(d)));
+    LEARNING_PATHS.filter((p) => focusOf(g).generalPaths.includes(p.id)).forEach(add);
+  }
+  const all = isManager ? PRO_TRACKS.filter((p) => !mine.some((m) => m.id === p.id)) : [];
+  return { mine, general, growth, all };
+}
+
+/** Can he open this academy path? (his own, his promotion, or everything for management) */
+export function canOpenPath(positionId: string | null | undefined, pathId: string, isManager = false): boolean {
+  if (isManager) return true;
+  const { mine, general, growth } = myPaths(positionId);
+  return [...mine, ...general, ...growth].some((p) => p.id === pathId);
+}
+
+/** Job descriptions he can read: his own and his next step's (management: all). */
+export function canReadJob(positionId: string | null | undefined, jobId: string, isManager = false): boolean {
+  return isManager || jobId === positionId || growthPositions(positionId).includes(jobId);
 }
 
 /** Lessons that count for this position (his own paths + the relevant general ones). */

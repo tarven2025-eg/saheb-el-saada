@@ -1,7 +1,7 @@
 """Mix voice-over, music (ducked under the voice) and synthesized SFX for the promo."""
 import subprocess, numpy as np, sys
 SR = 48000
-DUR = 151.5
+DUR = 158.5
 N = int(DUR * SR)
 rng = np.random.default_rng(7)
 
@@ -125,9 +125,9 @@ def put(sig, at, gain=1.0):
 
 def wh(t, g=0.55, d=0.7): put(whoosh(d), t - d * 0.6, g)
 # cuts
-for t in (13.5, 40.0, 56.0, 67.0, 79.5, 100.5, 114.0, 136.0): wh(t, 0.55, 0.8)
+for t in (13.5, 40.0, 56.0, 67.0, 79.5, 100.5, 114.0, 143.0): wh(t, 0.55, 0.8)
 put(riser(1.6), 28.0 - 1.6, 0.5); put(boom(), 28.95, 0.75); put(shimmer(), 29.7, 0.45)
-put(riser(0.9), 127.0 - 0.9, 0.35); put(boom(1.0, 80, 40), 127.1, 0.5)
+put(riser(0.9), 134.0 - 0.9, 0.35); put(boom(1.0, 80, 40), 134.1, 0.5)
 # S0 hook
 put(swell(1.6), 0.2, 0.8); put(pop(650), 2.9, 0.6); put(pop(520), 4.9, 0.5); put(pop(800), 5.15, 0.35); put(thud(), 6.0, 0.6)
 for i in range(7): put(tick(), 7.9 + i * 0.1, 0.8)
@@ -184,21 +184,21 @@ for t in (3.6, 4.2, 5.15, 5.8): put(pop(680), s + t, 0.35)
 put(pop(700), s + 6.7, 0.4); put(ding(1174.7, 1.0), s + 8.6, 0.4); put(ding(1568, 1.0), s + 9.9, 0.45)
 # S8 results
 s = 114.0
-put(boom(1.0, 80, 45), s + 0.5, 0.5)
-for t in (1.5, 4.55, 7.45, 9.2): put(pop(640), s + t, 0.45)
-for i, t in enumerate((3.25, 5.9, 8.25, 10.1)): put(ding(1046.5 * (1.122 ** i), 0.7), s + t, 0.3)
-put(whoosh(0.8), s + 10.6, 0.4)
+put(boom(1.0, 80, 45), s + 0.4, 0.5)
+for t in (1.3, 4.2, 7.3, 10.85, 12.85): put(pop(640), s + t, 0.45)
+for i, t in enumerate((2.95, 5.65, 9.4, 11.6, 14.55)): put(ding(1046.5 * (1.122 ** i), 0.7), s + t, 0.3)
+put(riser(1.2), s + 15.9 - 1.2, 0.35); put(boom(1.3), s + 15.9, 0.6); put(shimmer(), s + 17.45, 0.4)
 # S9 montage
-s = 127.0
+s = 134.0
 for t in (0.9, 2.5, 4.1, 5.7, 7.3): put(whoosh(0.45, 600, 9000), s + t - 0.25, 0.6)
 put(whoosh(0.4, 600, 9000), s + 8.7 - 0.1, 0.4)
 # S10 CTA
-s = 136.0
+s = 143.0
 put(boom(1.4), s + 0.35, 0.6); put(shimmer(), s + 1.1, 0.45); put(ding(), s + 6.4, 0.55)
 
 # ---------- voice ----------
 voice = np.zeros((N, 2))
-offs = [1.2, 14.0, 29.6, 40.6, 56.5, 67.6, 80.1, 101.1, 114.6, 137.2]
+offs = [1.6, 14.0, 29.6, 40.6, 56.5, 67.6, 80.1, 101.1, 114.6, 144.2]
 for i, o in enumerate(offs):
     v = load(f'audio/p{i + 1:02d}.mp3'); k = int(o * SR); j = min(N, k + len(v)); voice[k:j] += v[: j - k]
 voice *= 0.95 / np.max(np.abs(voice))
@@ -215,7 +215,7 @@ for i, a in enumerate(active):  # fast attack, slow release
     cur = cur + (a - cur) * (0.35 if a > cur else 0.025); g[i] = cur
 duck = 1.0 - 0.62 * g
 tline = np.arange(len(duck)) / 100
-base = np.interp(tline, [0, 27.6, 28.9, 147.5, DUR], [0.42, 0.42, 1.0, 1.0, 0.0])
+base = np.interp(tline, [0, 27.6, 28.9, 154.5, DUR], [0.42, 0.42, 1.0, 1.0, 0.0])
 mg = np.interp(np.arange(N) / SR, tline, duck * base)
 m = m * mg[:, None] * 0.5
 

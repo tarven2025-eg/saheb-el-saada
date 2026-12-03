@@ -4,7 +4,7 @@ import { where, orderBy, limit } from 'firebase/firestore';
 import {
   Home, Zap, BookOpen, GraduationCap, Sprout, FileCheck2, UserRound, Bot, ClipboardCheck, LayoutDashboard, Users, Library, Settings2,
   BarChart3, CalendarCheck, FileSpreadsheet, ScrollText, Moon, Sun, Trophy, Volume2, VolumeX, Search, Bell, LogOut, Menu as MenuIcon, X, Workflow, ListChecks,
-  History,
+  History, ClipboardList, Award, CalendarRange,
 } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
 import { usePrefs } from '@/lib/prefs';
@@ -28,10 +28,13 @@ export const NAV: NavItem[] = [
   { to: '/development', label: 'تطويري المستمر', icon: <Sprout className="size-4" />, min: 'staff', group: 'learn', learnerOnly: true, inMenu: false },
   { to: '/daily', label: 'تدريب النهارده', icon: <Zap className="size-4" />, min: 'staff', group: 'learn', learnerOnly: true },
   { to: '/daily/history', label: 'سجل تدريبي ومراجعة', icon: <History className="size-4" />, min: 'staff', group: 'learn', learnerOnly: true },
+  { to: '/checklist', label: 'شيك ليست الوردية', icon: <ClipboardList className="size-4" />, min: 'staff', group: 'learn', learnerOnly: true },
+  { to: '/promotion', label: 'امتحان الترقية', icon: <Award className="size-4" />, min: 'staff', group: 'learn', learnerOnly: true },
   { to: '/exams', label: 'الاختبارات', icon: <FileCheck2 className="size-4" />, min: 'staff', group: 'learn', learnerOnly: true, inMenu: false },
   { to: '/leaderboard', label: 'لوحة الأبطال', icon: <Trophy className="size-4" />, min: 'supervisor', group: 'team' },
   { to: '/profile', label: 'ملفي', icon: <UserRound className="size-4" />, min: 'staff', group: 'learn', learnerOnly: true },
   { to: '/ai', label: 'المساعد الذكي', icon: <Bot className="size-4" />, min: 'manager', group: 'learn' },
+  { to: '/weekly', label: 'التقرير الأسبوعي', icon: <CalendarRange className="size-4" />, min: 'supervisor', group: 'team' },
   { to: '/manager', label: 'لوحة الأداء', icon: <LayoutDashboard className="size-4" />, min: 'supervisor', group: 'team' },
   { to: '/attendance', label: 'الحضور', icon: <CalendarCheck className="size-4" />, min: 'supervisor', group: 'team' },
   { to: '/evaluate', label: 'تقييم عملي', icon: <ClipboardCheck className="size-4" />, min: 'supervisor', group: 'team' },

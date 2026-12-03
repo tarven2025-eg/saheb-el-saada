@@ -1,14 +1,15 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { where } from 'firebase/firestore';
-import { BookOpen, GraduationCap, Trophy, Target, Bell, ClipboardList, Zap, Sprout, BarChart3, Sparkles, CheckCircle2, XCircle, Wrench } from 'lucide-react';
+import { BookOpen, GraduationCap, Trophy, Target, Bell, ClipboardList, Zap, Sprout, BarChart3, Sparkles, CheckCircle2, XCircle, Wrench, ListChecks, Swords, Ear, Award } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
 import { useCollection, useProgress } from '@/lib/hooks';
 import { usePrefs } from '@/lib/prefs';
 import { Badge, Button, Card, Progress, Stat, cx } from '@/components/ui';
 import { fmtNum, fmtPct, monthLabel } from '@/lib/format';
 import { masteryPercent, isWeak, buildQueue } from '@shared/srs';
-import { focusMenuItems, focusOf, myLessons } from '@shared/positionFocus';
+import { focusMenuItems, focusOf, myLessons, growthPositions, growthLabel } from '@shared/positionFocus';
+import { DeptCup } from '@/components/DeptCup';
 import { proDeptsFor, proTrack, proQuestions } from '@shared/proKnowledge';
 import { levelOf, XP_RULES, BADGES } from '@shared/gamification';
 import { localDate, monthKey, isoWeek, prevMonths } from '@shared/dates';
@@ -119,6 +120,7 @@ export default function Home() {
       </section>
 
       <KotaCard weekLeft={weekItems.length - weekDone} />
+      {!can('manager') && <DeptCup positionId={employee?.positionId} compact />}
 
       <section aria-label="وصول سريع" className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         {[
@@ -127,6 +129,12 @@ export default function Home() {
             ? { to: '/menu/flashcards', icon: <BookOpen className="size-7" />, title: focus.categories ? 'راجع أصناف قسمك' : 'راجع المنيو', sub: due ? `${due} صنف مستني مراجعة` : 'ابدأ بطاقات اليوم' }
             : { to: pro ? `/academy/${pro.id}` : '/academy', icon: <Wrench className="size-7" />, title: 'احتراف قسمك', sub: pro ? `${proDone}/${pro.lessons.length} درس` : 'الأكاديمية' },
           { to: '/development', icon: <Bell className="size-7" />, title: 'تدريب الأسبوع', sub: weekItems.length ? `${weekItems.length - weekDone} نشاط فاضل` : 'مفيش أنشطة' },
+          ...(can('manager') ? [] : [
+            { to: '/checklist', icon: <ListChecks className="size-7" />, title: 'شيك ليست الوردية', sub: 'فتح وقفل' },
+            { to: '/academy/scenarios', icon: <Swords className="size-7" />, title: 'مواقف الشغل', sub: 'تعمل إيه لو…؟' },
+            ...(MAIN_ITEMS.length ? [{ to: '/menu/listen', icon: <Ear className="size-7" />, title: 'اسمع الطلب', sub: 'تدريب بالصوت' }] : []),
+            ...(growthPositions(employee?.positionId).length ? [{ to: '/promotion', icon: <Award className="size-7" />, title: 'امتحان الترقية', sub: growthLabel(employee?.positionId) }] : []),
+          ]),
           ...(can('manager')
             ? [{ to: '/kpi', icon: <BarChart3 className="size-7" />, title: 'الدرجات والتقييم', sub: 'إدخال العملي وحساب الشهر' }]
             : can('supervisor')

@@ -9,7 +9,7 @@ import { buildExam, gradeSession, mulberry32, pickOralFollowUps, validateQuestio
 import { generateMenuQuestions } from '../../shared/menuQuestions';
 import { academySeedQuestions } from '../../shared/academy';
 import { jobQuestions } from '../../shared/jobTrack';
-import { familyOfPosition, atLeast } from '../../shared/roles';
+import { familyOfPosition, atLeast, positionById } from '../../shared/roles';
 import { monthKey } from '../../shared/dates';
 
 const GRACE_MS = 15_000;
@@ -225,7 +225,7 @@ async function finalize(sessionId: string, actor: Caller | 'system', extraAnswer
   if (!result) return null;
   const { g, s, passing, key } = result;
   // question statistics (official only)
-  if (s.mode === 'official') {
+  if (s.mode === 'official' && s.kind !== 'promotion') {
     const batch = db.batch();
     for (const it of g.items) {
       const upd: Record<string, unknown> = { 'stats.attempts': FieldValue.increment(1) };
@@ -240,6 +240,14 @@ async function finalize(sessionId: string, actor: Caller | 'system', extraAnswer
         const orig = kk?.choiceOrder ? kk.choiceOrder[it.answer] : it.answer;
         await db.collection('questionBank').doc(it.qid).update({ [`stats.choiceCounts.${orig}`]: FieldValue.increment(1) }).catch(() => undefined);
       }
+    }
+  }
+  if (s.kind === 'promotion') {
+    const title = positionById(s.promotionTarget)?.titleAr ?? s.promotionTarget;
+    if (g.percent >= passing) {
+      await db.collection('employees').doc(s.employeeId).set({ promotionReady: { target: s.promotionTarget, percent: g.percent, date: today() } }, { merge: true });
+      await notify(s.uid, 'مبروك! نجحت في امتحان الترقية 🎉', `جبت ${g.percent}% في امتحان ${title}. الإدارة اتبلّغت.`, '/promotion', 'badge');
+      await notifyRole('manager', 'موظف جاهز للترقية', `${s.employeeName} نجح في امتحان الترقية لـ ${title} بنسبة ${g.percent}%`, `/employees/${s.employeeId}`, 'promotion');
     }
   }
   if (s.kind === 'final' && s.mode === 'official' && g.pendingManual === 0 && g.percent >= passing) {

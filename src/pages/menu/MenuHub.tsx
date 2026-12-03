@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useSection } from '@/lib/section';
-import { Layers, Crown, Timer, Split, Calculator, BookMarked, BookOpen } from 'lucide-react';
+import { Layers, Crown, Timer, Split, Calculator, BookMarked, BookOpen, Ear } from 'lucide-react';
 import { useProgress } from '@/lib/hooks';
 import { Button, Card, PageHeader, Progress, Badge, Alert } from '@/components/ui';
 import { MENU_CATEGORIES, MENU_ITEMS, MENU_STATS, MENU_SOURCE } from '@shared/data/menu2026';
@@ -10,6 +10,7 @@ import { masteryPercent, isWeak } from '@shared/srs';
 const SECTIONS = [
   { to: '/menu/flashcards', title: 'البطاقات التعليمية', desc: 'تكرار متباعد، مستويات صعوبة، ومراجعة الأصناف الضعيفة', icon: Layers },
   { to: '/menu/captain', title: 'تحدي الكابتن', desc: 'أسئلة الضيوف الإلزامية والأوصاف ومحتويات الأطباق', icon: Crown },
+  { to: '/menu/listen', title: 'اسمع الطلب', desc: 'الضيف بيقول الطلب بصوته وإنت تختار التيكت الصح — زي ضغط الصالة', icon: Ear },
   { to: '/menu/rush', title: 'تحدي ساعة الذروة (60 ثانية)', desc: 'أكبر عدد من الإجابات الصحيحة في دقيقة', icon: Timer },
   { to: '/menu/traps', title: 'الأصناف المتشابهة والفخاخ', desc: 'أسماء متشابهة بأسعار وأقسام مختلفة', icon: Split },
   { to: '/menu/pos', title: 'محاكي الكاشير و POS', desc: 'إنشاء طلب وحساب الخدمة والضريبة حسب السياسة المعتمدة', icon: Calculator },

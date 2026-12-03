@@ -8,12 +8,8 @@ import { usePrefs } from '@/lib/prefs';
 import { Alert, Badge, Button, Card, Empty, PageHeader, Tabs, cx } from '@/components/ui';
 import type { ReviewItem } from '@shared/daily';
 import type { Question } from '@shared/exam';
-import { factoryQuestions } from '@shared/questionFactory';
-import { proQuestions } from '@shared/proKnowledge';
-import { jobQuestions } from '@shared/jobTrack';
-import { focusMenuIds } from '@shared/positionFocus';
-import { familyOfPosition } from '@shared/roles';
 import { shuffle } from '@shared/exam';
+import { positionBank } from '@shared/promotion';
 
 interface Drill { date: string; status: string; correct?: number; total: number; review?: ReviewItem[] }
 
@@ -78,14 +74,7 @@ export default function DailyHistory() {
     return days.flatMap((d) => d.review ?? []).filter((r) => !r.correct && !seen.has(r.qid) && (seen.add(r.qid), true));
   }, [days]);
   // His own bank: same filters as the daily training (his section + his job), thousands of questions.
-  const myBank = useMemo(() => {
-    const pid = employee?.positionId;
-    const fam = familyOfPosition(pid);
-    const menu = focusMenuIds(pid);
-    return [...factoryQuestions(), ...proQuestions(), ...jobQuestions()].filter((q) =>
-      (q.roles.includes('all') || q.roles.includes(fam)) && (!q.positions?.length || (!!pid && q.positions.includes(pid)))
-      && (q.competency !== 'menu' || !menu || (!!q.menuItemId && menu.has(q.menuItemId))));
-  }, [employee?.positionId]);
+  const myBank = useMemo(() => positionBank(employee?.positionId), [employee?.positionId]);
 
   if (mode === 'mistakes') return <div className="max-w-3xl mx-auto"><Practice title="ذاكر غلطاتك" deck={() => shuffle(mistakes, Math.random).slice(0, 15).map(fromReview)} onExit={() => setMode(null)} /></div>;
   if (mode === 'free') return <div className="max-w-3xl mx-auto"><Practice title="تمرّن براحتك" deck={() => shuffle(myBank, Math.random).slice(0, 10).map(fromQuestion)} onExit={() => setMode(null)} /></div>;

@@ -5,6 +5,7 @@ import { useDocData } from '@/lib/hooks';
 import { call } from '@/lib/firebase';
 import { Card, Empty, PageHeader, cx } from '@/components/ui';
 import { KotaAvatar } from '@/components/Kota';
+import { DeptCup } from '@/components/DeptCup';
 import { monthLabel } from '@/lib/format';
 import { localDate, monthKey } from '@shared/dates';
 
@@ -21,6 +22,7 @@ export default function Leaderboard() {
   return (
     <div className="max-w-3xl mx-auto">
       <PageHeader title="لوحة الأبطال" subtitle={`ترتيب ${monthLabel(month)} حسب نقاط التدريب (XP) — للتحفيز بس ومالهاش علاقة بالتقييم الرسمي`} icon={<Trophy className="size-6" />} />
+      <div className="mb-4"><DeptCup /></div>
       <Card className="mb-4">
         <div className="flex items-center gap-3">
           <KotaAvatar size={48} />

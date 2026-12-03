@@ -7,6 +7,7 @@ import { buildQueue } from '../../shared/srs';
 import { MENU_ITEMS } from '../../shared/data/menu2026';
 import { isoWeek, monthKey, monthLabel, prevMonths } from '../../shared/dates';
 import { positionById, atLeast } from '../../shared/roles';
+import { buildDeptCup } from './growth';
 import { GRADE_LABELS, type KpiResult } from '../../shared/kpi';
 
 const MAIN_IDS = MENU_ITEMS.filter((i) => !i.isAddon).map((i) => i.id);
@@ -33,10 +34,12 @@ async function buildLeaderboard(month: string) {
   return rows;
 }
 
-export const refreshLeaderboard = onSchedule({ schedule: 'every 60 minutes', timeZone: 'Africa/Cairo' }, async () => { await buildLeaderboard(monthKey(today())); });
+export const refreshLeaderboard = onSchedule({ schedule: 'every 60 minutes', timeZone: 'Africa/Cairo' }, async () => { await buildLeaderboard(monthKey(today())); await buildDeptCup(); });
 export const refreshLeaderboardNow = callable<void, { count: number }>(async (r) => {
   callerOf(r, 'staff');
-  return { count: (await buildLeaderboard(monthKey(today()))).length };
+  const rows = await buildLeaderboard(monthKey(today()));
+  await buildDeptCup();
+  return { count: rows.length };
 });
 
 /** Once a day: a friendly nudge to everyone who hasn't practised yet today. */

@@ -52,13 +52,13 @@ export interface Question {
   menuItemId?: string | null;
   /** Only for these positions (e.g. questions from one job description). */
   positions?: string[];
-  source?: 'manual' | 'menu_generator' | 'academy_seed' | 'ai_draft' | 'job_description' | 'pro_knowledge';
+  source?: 'manual' | 'menu_generator' | 'academy_seed' | 'ai_draft' | 'job_description' | 'pro_knowledge' | 'scenario';
   stats?: { attempts: number; correct: number; choiceCounts?: number[] | Record<string, number> };
 }
 
 export interface PoolRule { competency: string; difficulty?: Difficulty; count: number; types?: QuestionType[] }
 
-export type ExamKind = 'monthly' | 'final' | 'rush' | 'academy' | 'surprise' | 'micro' | 'practice';
+export type ExamKind = 'monthly' | 'final' | 'rush' | 'academy' | 'surprise' | 'micro' | 'practice' | 'promotion';
 export const EXAM_KINDS: Record<ExamKind, string> = {
   monthly: 'اختبار شهري',
   final: 'الاختبار النهائي',
@@ -67,6 +67,7 @@ export const EXAM_KINDS: Record<ExamKind, string> = {
   surprise: 'تقييم مفاجئ',
   micro: 'تدريب أسبوعي قصير',
   practice: 'تدريب حر',
+  promotion: 'امتحان ترقية',
 };
 
 export interface ExamTemplate {

@@ -135,3 +135,5 @@ export function myLessons(positionId?: string | null) {
   const { mine, general } = myPaths(positionId);
   return [...mine, ...general].flatMap((p) => p.lessons.map((l) => ({ ...l, pathId: p.id })));
 }
+
+export const groupLabel = (g: FocusGroup) => FOCUS[g].labelAr;

@@ -12,6 +12,12 @@ import { jobQuestions } from '@shared/jobTrack';
 import { proQuestions } from '@shared/proKnowledge';
 import { factoryQuestions } from '@shared/questionFactory';
 import { academySeedQuestions } from '@shared/academy';
+import { scenarioQuestions } from '@shared/scenarios';
+import { buildPromotionExam, PROMOTION } from '@shared/promotion';
+import { checklistFor, checklistId } from '@shared/checklists';
+import { growthPositions } from '@shared/positionFocus';
+import { addDays as addD } from '@shared/srs';
+import { deptBoard, weeklyReport, weekStart } from '@shared/competition';
 import { focusMenuIds } from '@shared/positionFocus';
 import { evaluateRow, pickShift, normCode, normName, type SheetRow } from '@shared/dailySheet';
 import { DEFAULT_SHIFTS, type ShiftDef } from '@shared/attendance';
@@ -44,6 +50,7 @@ function finishDrill(id: string) {
   const xp = correct * 10 + 10;
   const sk = nextStreak({ streak: p.streak, lastActiveDay: p.lastActiveDay }, d.date, addDays(d.date, -1));
   setDocData(`trainingProgress/${d.employeeId}`, { xp: (p.xp ?? 0) + xp, xpMonth: d.month, xpThisMonth: (p.xpMonth === d.month ? p.xpThisMonth ?? 0 : 0) + xp, ...sk }, true);
+  demoCup();
 }
 
 export type Functions = { demo: true };
@@ -52,6 +59,27 @@ export const connectFunctionsEmulator = () => undefined;
 
 const keys = new Map<string, SessionKeyEntry[]>();
 const NOT_IN_PREVIEW = 'العملية دي بتتحفظ على السيرفر، وهتشتغل في النسخة الكاملة بعد تفعيل Firebase. (دي نسخة تجريبية للعرض)';
+
+/** Preview only: a realistic week of training for the demo staff (not stored, only used by the cup and the weekly report). */
+function demoWeek(emps: { id: string; status?: string }[], from: string, to: string) {
+  const out: { employeeId: string; date: string; status: string; correct: number; total: number }[] = [];
+  emps.filter((e) => e.status === 'active').forEach((e, k) => {
+    const h = [...e.id].reduce((a, ch) => a + ch.charCodeAt(0), 0);
+    const diligence = [0.95, 0.85, 0.3, 0.7, 0.55, 0.9][h % 6];
+    for (let d = from, i = 0; d < to; d = addD(d, 1), i++) {
+      if (((h * 7 + i * 13 + k) % 100) / 100 < diligence) out.push({ employeeId: e.id, date: d, status: 'done', correct: 2 + ((h + i) % 4), total: 5 });
+    }
+  });
+  return out;
+}
+
+function demoCup() {
+  const to = localDate();
+  const from = weekStart(to);
+  const emps = listDocs('employees').map(([p, v]) => ({ ...(v as any), id: p.split('/')[1] }));
+  const drills = [...listDocs('dailyDrills').map(([, v]) => v as any), ...demoWeek(emps, from, to)];
+  setDocData(`leaderboard/week_${from}`, { from, to, rows: deptBoard(emps, drills, from, to) });
+}
 
 async function claims() {
   const u = demoCurrent();
@@ -171,6 +199,7 @@ const handlers: Record<string, (d: any) => Promise<unknown>> = {
       return { qid: it.qid, answer: it.answer, correct: it.correct, correctText, explanation: kk.explanation, reference: kk.reference };
     });
     setDocData(`examSessions/${d.sessionId}`, { answers, status: g.pendingManual ? 'submitted' : 'graded', submittedAtMs: Date.now(), submittedAt: { seconds: Math.floor(Date.now() / 1000), nanoseconds: 0 }, review, graded: g.items, result: { percent: g.percent, correctCount: g.correctCount, total: g.total, pendingManual: g.pendingManual, passed: g.percent >= s.passingPercent, menuCorrect: g.menuCorrect, menuTotal: g.menuTotal, byCompetency: g.byCompetency } }, true);
+    if (s.kind === 'promotion' && g.percent >= s.passingPercent) setDocData(`employees/${s.employeeId}`, { promotionReady: { target: s.promotionTarget, percent: g.percent, date: localDate() } }, true);
     return { percent: g.percent, pendingManual: g.pendingManual };
   },
   async setPracticalScore(d) {
@@ -217,7 +246,7 @@ const handlers: Record<string, (d: any) => Promise<unknown>> = {
       else {
         const emp = getDoc(`employees/${c.eid}`) as any;
         const bank = listDocs('questionBank').map(([p, v]) => ({ id: p.split('/')[1], ...(v as any) })).filter((q) => q.status === 'approved');
-        drillKeys.set(id, pickDaily([...bank, ...jobQuestions(), ...proQuestions(), ...factoryQuestions(), ...academySeedQuestions()], familyOfPosition(emp?.positionId), new Set(), mulberry32(Date.now() % 2 ** 31), 5, { positionId: emp?.positionId, menuIds: focusMenuIds(emp?.positionId) }));
+        drillKeys.set(id, pickDaily([...bank, ...jobQuestions(), ...proQuestions(), ...factoryQuestions(), ...academySeedQuestions(), ...scenarioQuestions()], familyOfPosition(emp?.positionId), new Set(), mulberry32(Date.now() % 2 ** 31), 5, { positionId: emp?.positionId, menuIds: focusMenuIds(emp?.positionId) }));
         setDocData(`dailyDrills/${id}`, { employeeId: c.eid, supervisorId: emp?.supervisorId ?? null, date, month: monthKey(date), status: 'in_progress', total: drillKeys.get(id)!.questions.length, served: [], results: [], servedAtMs: null });
       }
       cur = getDoc(`dailyDrills/${id}`);
@@ -376,7 +405,44 @@ const handlers: Record<string, (d: any) => Promise<unknown>> = {
     setDocData(`employees/${d.id}`, { uid: null, email: null, status: e.status === 'suspended' ? 'suspended' : 'unlinked' }, true);
     return { ok: true };
   },
-  async refreshLeaderboardNow() { return { count: 6 }; },
+  async refreshLeaderboardNow() { demoCup(); return { count: 6 }; },
+  async startPromotionExam(d) {
+    const c = await claims();
+    const emp = getDoc(`employees/${c.eid}`) as any;
+    if (!growthPositions(emp?.positionId).includes(d.target)) throw new Error('امتحان الترقية ده مش لوظيفتك.');
+    const templateId = `promo_${d.target}`;
+    const mine = listDocs('examSessions').filter(([, v]) => v.employeeId === c.eid && v.templateId === templateId);
+    const live = mine.find(([, v]) => v.status === 'in_progress' && (v.expiresAtMs as number) > Date.now());
+    if (live) return { sessionId: live[0].split('/')[1], resumed: true };
+    if (mine.filter(([, v]) => v.month === monthKey(localDate())).length >= PROMOTION.attemptsPerMonth) throw new Error('استخدمت المحاولتين بتوع الشهر ده. حاول الشهر الجاي.');
+    const built = buildPromotionExam(d.target, mulberry32(Date.now() % 2 ** 31));
+    const id = newId();
+    keys.set(id, built.key);
+    const title = POSITIONS.find((p) => p.id === d.target)?.titleAr ?? d.target;
+    setDocData(`examSessions/${id}`, { templateId, titleAr: `امتحان ترقية: ${title}`, kind: 'promotion', mode: 'official', promotionTarget: d.target, employeeId: c.eid, employeeName: emp?.fullName, uid: demoCurrent()?.uid, supervisorId: emp?.supervisorId ?? null, eventId: null, attemptNo: mine.length + 1, versionId: built.versionId, questions: built.questions, answers: {}, status: 'in_progress', startedAtMs: Date.now(), expiresAtMs: Date.now() + PROMOTION.seconds * 1000, durationSeconds: PROMOTION.seconds, passingPercent: PROMOTION.passPercent, month: monthKey(localDate()), source: 'online' });
+    return { sessionId: id, resumed: false };
+  },
+  async submitChecklist(d) {
+    const c = await claims();
+    const emp = getDoc(`employees/${c.eid}`) as any;
+    const items = checklistFor(emp?.positionId)[d.kind as 'open' | 'close'];
+    const done = new Set<number>(d.done ?? []);
+    const date = localDate();
+    const missing = items.filter((_, i) => !done.has(i));
+    setDocData(`shiftChecklists/${checklistId(c.eid, date, d.kind)}`, { employeeId: c.eid, employeeName: emp?.fullName, supervisorId: emp?.supervisorId ?? null, positionId: emp?.positionId ?? null, date, month: monthKey(date), kind: d.kind, done: items.filter((_, i) => done.has(i)), missing, note: d.note || null, submittedAtMs: Date.now() });
+    return { missing: missing.length };
+  },
+  async getWeeklyReport(d) {
+    const c = await claims();
+    const back = Math.min(8, Math.max(0, Number(d?.weeksAgo ?? 0)));
+    const from = addD(weekStart(localDate()), -7 * back);
+    const to = back === 0 ? localDate() : addD(from, 6);
+    const emps = listDocs('employees').map(([p, v]) => ({ ...(v as any), id: p.split('/')[1] }));
+    const drills = [...listDocs('dailyDrills').map(([, v]) => v as any), ...demoWeek(emps, from, to)];
+    const cls = listDocs('shiftChecklists').map(([, v]) => v as any);
+    const team = c.role === 'supervisor' ? emps.filter((e) => e.supervisorId === c.eid) : emps;
+    return { from, to, rows: weeklyReport(team, drills, cls, from, to), depts: deptBoard(emps, drills, from, to) };
+  },
   async sendMonthlyReportNow() { return { recipients: 1, employees: 6 }; },
   async aiAssistant(d) {
     const turns = (d.messages ?? []) as { role: string; content: string }[];

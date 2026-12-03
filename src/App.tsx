@@ -38,6 +38,11 @@ const Settings = lazy(() => import('./pages/Settings'));
 const Assistant = lazy(() => import('./pages/Assistant'));
 const AuditLog = lazy(() => import('./pages/AuditLog'));
 const Leaderboard = lazy(() => import('./pages/Leaderboard'));
+const Promotion = lazy(() => import('./pages/Promotion'));
+const Scenarios = lazy(() => import('./pages/academy/Scenarios'));
+const ListenOrder = lazy(() => import('./pages/menu/ListenOrder'));
+const Checklist = lazy(() => import('./pages/Checklist'));
+const WeeklyReport = lazy(() => import('./pages/WeeklyReport'));
 
 function Guard({ min, children }: { min: AccessRole; children: ReactNode }) {
   const { can } = useAuth();
@@ -82,6 +87,11 @@ function Routed() {
           <Route path="menu/traps" element={<Learner><Traps /></Learner>} />
           <Route path="menu/pos" element={<Learner><PosSimulator /></Learner>} />
           <Route path="menu/reference" element={<Learner><MenuReference /></Learner>} />
+          <Route path="menu/listen" element={<Learner><ListenOrder /></Learner>} />
+          <Route path="academy/scenarios" element={<Learner><Scenarios /></Learner>} />
+          <Route path="promotion" element={<Learner><Promotion /></Learner>} />
+          <Route path="checklist" element={<Learner><Checklist /></Learner>} />
+          <Route path="weekly" element={<Guard min="supervisor"><WeeklyReport /></Guard>} />
           <Route path="academy" element={<Learner><Academy /></Learner>} />
           <Route path="academy/jobs" element={<Learner><JobDescriptions /></Learner>} />
           <Route path="academy/jobs/:jobId" element={<Learner><JobDescriptions /></Learner>} />

@@ -2,6 +2,7 @@
  * Daily training ("تدريب النهارده") — replaces long strict exams.
  * The server serves ONE question at a time and times it; answer keys never reach the client.
  */
+import { scenarioQuestions } from '../../shared/scenarios';
 import { randomInt } from 'node:crypto';
 import { callable, callerOf, db, FieldValue, HttpsError, audit, notify, getEmployee, req, today } from './common';
 import { gradeOne, mulberry32, type Question, type SessionKeyEntry, type SessionQuestion, type Answer } from '../../shared/exam';
@@ -31,7 +32,7 @@ const XP_FINISH = 10;
 let generatedCache: Question[] | null = null;
 /** Thousands of questions generated from the menu and the academy (built once per server instance). */
 function generatedBank(): Question[] {
-  if (!generatedCache) generatedCache = [...generateMenuQuestions(), ...academySeedQuestions(), ...jobQuestions(), ...proQuestions(), ...factoryQuestions()].filter(isAutoGradable);
+  if (!generatedCache) generatedCache = [...generateMenuQuestions(), ...academySeedQuestions(), ...jobQuestions(), ...proQuestions(), ...factoryQuestions(), ...scenarioQuestions()].filter(isAutoGradable);
   return generatedCache;
 }
 

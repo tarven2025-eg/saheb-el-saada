@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { doc, onSnapshot } from 'firebase/firestore';
 import { LogIn, Clock, ShieldOff, RefreshCw } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
-import { call, db, errorMessage } from '@/lib/firebase';
+import { call, db, errorMessage, IS_DEMO } from '@/lib/firebase';
 import { Alert, Button, Card, Field, Input, useToast } from '@/components/ui';
 
 function Shell({ children }: { children: React.ReactNode }) {
@@ -27,6 +27,7 @@ export function Login() {
   return (
     <Shell>
       <Card>
+        {IS_DEMO && <div className="mb-3"><Alert tone="info" title="نسخة تجريبية">دوس على الزرار وهتدخل علطول من غير حساب جوجل ولا كود — عشان تتفرج على الموقع بس.</Alert></div>}
         <p className="mb-4 text-sm text-muted">ادخل بحساب Google بتاعك. أول مرة بس هتكتب كودك في المطعم، وبعد كده هتدخل علطول وكل حاجة محفوظة.</p>
         {error && <div className="mb-3"><Alert tone="error">{error}</Alert></div>}
         <Button size="lg" className="w-full" loading={busy} onClick={async () => { setBusy(true); await signIn(); setBusy(false); }}>

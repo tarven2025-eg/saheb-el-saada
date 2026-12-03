@@ -3,6 +3,7 @@
  * The server serves ONE question at a time and times it; answer keys never reach the client.
  */
 import { scenarioQuestions } from '../../shared/scenarios';
+import { allIngredients, ingredientQuestions } from '../../shared/ingredients';
 import { randomInt } from 'node:crypto';
 import { callable, callerOf, db, FieldValue, HttpsError, audit, notify, getEmployee, req, today } from './common';
 import { gradeOne, mulberry32, type Question, type SessionKeyEntry, type SessionQuestion, type Answer } from '../../shared/exam';
@@ -36,7 +37,22 @@ function generatedBank(): Question[] {
   return generatedCache;
 }
 
+/** Ingredient questions rebuilt from the manager's approved recipes (menu overrides), when there are any. */
+let recipeCache: { key: string; items: Set<string>; qs: Question[] } | null = null;
+async function recipeQuestions() {
+  const snap = await db.collection('menuOverrides').get();
+  const notes: Record<string, string> = {};
+  snap.docs.forEach((d) => { const n = d.get('ingredientsNoteAr'); if (typeof n === 'string' && n.trim()) notes[d.id] = n; });
+  const key = JSON.stringify(notes);
+  if (recipeCache?.key !== key) {
+    const list = allIngredients(notes);
+    recipeCache = { key, items: new Set(Object.keys(notes)), qs: ingredientQuestions(list).filter((q) => !!q.menuItemId && q.menuItemId in notes) };
+  }
+  return recipeCache;
+}
+
 async function loadBank(): Promise<Question[]> {
+  const recipes = await recipeQuestions();
   const snap = await db.collection('questionBank').get();
   const all = snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Question, 'id'>) })) as Question[];
   const approved = all.filter((q) => q.status === 'approved' && isAutoGradable(q));
@@ -44,7 +60,8 @@ async function loadBank(): Promise<Question[]> {
   // a manager can still archive any of them from the question bank.
   const blocked = new Set(all.filter((q) => q.status === 'archived').map((q) => q.id));
   const have = new Set(approved.map((q) => q.id));
-  return [...approved, ...generatedBank().filter((q) => !blocked.has(q.id) && !have.has(q.id))];
+  const replaced = (q: Question) => q.id.startsWith('ing_') && !!q.menuItemId && recipes.items.has(q.menuItemId);
+  return [...approved, ...generatedBank().filter((q) => !blocked.has(q.id) && !have.has(q.id) && !replaced(q)), ...recipes.qs];
 }
 
 function view(id: string, d: FirebaseFirestore.DocumentData): DrillView {

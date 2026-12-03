@@ -64,9 +64,12 @@ export function pickDaily(bank: Question[], fam: RoleFamily, recent: Set<string>
   add(freshFirst(ok.filter((q) => q.competency === 'role'))[0]);
   const pro = freshFirst(ok.filter((q) => q.source === 'pro_knowledge'));
   add(pro[0]);
-  add(freshFirst(ok.filter((q) => q.competency === 'menu'))[0]);
-  add(freshFirst(ok.filter((q) => q.competency !== 'menu' && q.competency !== 'role' && q.source !== 'pro_knowledge' && OTHER_COMPETENCIES.includes(q.competency)))[0]);
+  // Menu = what's inside each item (ingredients), not prices: two of them when he has a menu section.
+  const ing = freshFirst(ok.filter((q) => q.competency === 'menu' && q.id.startsWith('ing_')));
+  add(ing[0] ?? freshFirst(ok.filter((q) => q.competency === 'menu'))[0]);
   add(freshFirst(ok.filter((q) => q.source === 'scenario'))[0]);
+  add(ing[1]);
+  add(freshFirst(ok.filter((q) => q.competency !== 'menu' && q.competency !== 'role' && q.source !== 'pro_knowledge' && q.source !== 'scenario' && OTHER_COMPETENCIES.includes(q.competency)))[0]);
   add(pro[1]);
   for (const q of freshFirst(ok.filter((q) => q.competency === 'menu'))) { if (picked.length >= n) break; add(q); }
   for (const q of freshFirst(ok)) { if (picked.length >= n) break; add(q); }

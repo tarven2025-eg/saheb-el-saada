@@ -39,7 +39,7 @@ function EditOverride({ item, onClose }: { item: MergedMenuItem; onClose: () => 
         <Alert tone="warn">لا تُدخل مكونات أو حساسية إلا من مصدر معتمد (الشيف/الوصفة القياسية). اذكر المصدر في خانة السبب.</Alert>
         <Field label="مسببات الحساسية (افصل بفاصلة)" hint="اتركها فارغة إذا لم يتم التحقق"><Input value={f.allergens} onChange={(e) => setF({ ...f, allergens: e.target.value })} /></Field>
         <Checkbox checked={f.allergensVerified} onChange={(v) => setF({ ...f, allergensVerified: v })} label="تم التحقق من الحساسية من مصدر معتمد" />
-        <Field label="ملاحظات المكونات المعتمدة"><Textarea value={f.ingredientsNoteAr} onChange={(e) => setF({ ...f, ingredientsNoteAr: e.target.value })} /></Field>
+        <Field label="مكونات الصنف المعتمدة (وصفة المطعم)" hint="اكتب المكونات مفصولة بعلامة + مثلًا: لبن + اسبرسو + حليب مكثف — التدريب هيسأل عليها بدل الوصفة القياسية"><Textarea value={f.ingredientsNoteAr} onChange={(e) => setF({ ...f, ingredientsNoteAr: e.target.value })} /></Field>
         <Field label="معلومات التقديم"><Input value={f.servingInfoAr} onChange={(e) => setF({ ...f, servingInfoAr: e.target.value })} /></Field>
         <Field label="أسئلة إضافية للضيف (سطر لكل سؤال)"><Textarea value={f.extraGuestQuestions} onChange={(e) => setF({ ...f, extraGuestQuestions: e.target.value })} /></Field>
         <Field label="أخطاء طلب شائعة (سطر لكل خطأ)"><Textarea value={f.commonMistakes} onChange={(e) => setF({ ...f, commonMistakes: e.target.value })} /></Field>

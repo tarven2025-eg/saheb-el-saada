@@ -5,7 +5,7 @@
  */
 import { MENU_ITEMS, MENU_CATEGORIES, categoryById, type MenuItem } from './data/menu2026';
 import { shuffle, mulberry32, type Question } from './exam';
-import { similarItemTraps } from './menuInsights';
+import { ingredientsOf } from './ingredients';
 
 const ref = (i: MenuItem) => `منيو 2026 – صفحة ${i.page} – ${categoryById(i.categoryId)?.nameAr}`;
 
@@ -30,11 +30,6 @@ export function generateMenuQuestions(seed = 2026): Question[] {
   for (const i of main) {
     const sameCat = MENU_ITEMS.filter((x) => x.categoryId === i.categoryId && x.id !== i.id);
     const cat = categoryById(i.categoryId)!;
-    // 1) Price
-    const pricePool = [...sameCat.map((x) => x.price), ...main.filter((x) => Math.abs(x.price - i.price) <= Math.max(40, i.price * 0.25)).map((x) => x.price)];
-    const q1 = mcq(`menu_price_${i.id}`, i, `كم سعر "${i.nameAr}" (${i.nameEn}) في منيو 2026؟`, `${i.price} ج.م`,
-      distractors(pricePool, i.price, 3, rand).map((p) => `${p} ج.م`), 2, `السعر المطبوع في المنيو هو ${i.price} ج.م.`, rand);
-    if (q1) out.push(q1);
     // 2) Category
     const catPool = MENU_CATEGORIES.filter((c) => c.group === cat.group && c.id !== cat.id).map((c) => c.nameAr);
     const q2 = mcq(`menu_cat_${i.id}`, i, `تحت أي قسم يوجد "${i.nameAr}"؟`, cat.nameAr, distractors(catPool, cat.nameAr, 3, rand), 1,
@@ -72,17 +67,6 @@ export function generateMenuQuestions(seed = 2026): Question[] {
       if (q6) out.push(q6);
     }
   }
-  // 7) Traps: same name in two sections with different prices
-  for (const t of similarItemTraps().filter((p) => p.a.price !== p.b.price).slice(0, 40)) {
-    const higher = t.a.price > t.b.price ? t.a : t.b;
-    const label = (x: MenuItem) => `${x.nameAr} (${categoryById(x.categoryId)?.nameAr})`;
-    out.push({
-      id: `menu_trap_${t.a.id}__${t.b.id}`, type: 'mcq', roles: ['all'], competency: 'menu', difficulty: 3,
-      prompt: `أيهما أعلى سعرًا؟`, choices: [label(t.a), label(t.b)], correct: higher === t.a ? 0 : 1,
-      explanation: `${label(t.a)} = ${t.a.price} ج.م، ${label(t.b)} = ${t.b.price} ج.م.`, reference: `${ref(t.a)} / ${ref(t.b)}`,
-      status: 'draft', author: 'system:menu-generator', lastReviewedAt: null, menuItemId: t.a.id, source: 'menu_generator', stats: { attempts: 0, correct: 0, choiceCounts: [0, 0] },
-    });
-  }
   return out;
 }
 
@@ -90,14 +74,14 @@ export function generateMenuQuestions(seed = 2026): Question[] {
 export function practiceQuestion(rand: () => number, pool: MenuItem[] = MENU_ITEMS.filter((i) => !i.isAddon)) {
   const i = pool[Math.floor(rand() * pool.length)];
   const kind = rand();
-  if (kind < 0.5) {
-    const wrong = shuffle(Array.from(new Set(MENU_ITEMS.filter((x) => x.categoryId === i.categoryId && x.price !== i.price).map((x) => x.price))), rand).slice(0, 3);
-    while (wrong.length < 3) {
-      const p = Math.max(10, Math.round(i.price * (0.7 + rand() * 0.6)));
-      if (p !== i.price && !wrong.includes(p)) wrong.push(p);
+  const ing = ingredientsOf(i);
+  if (kind < 0.6 && ing) {
+    const part = ing.parts[Math.floor(rand() * ing.parts.length)];
+    const foreign = Array.from(new Set(pool.filter((x) => x.id !== i.id).flatMap((x) => ingredientsOf(x)?.parts ?? []))).filter((p) => !ing.parts.includes(p));
+    if (foreign.length >= 3) {
+      const choices = shuffle([part, ...shuffle(foreign, rand).slice(0, 3)], rand);
+      return { item: i, prompt: `أنهي مكوّن من دول موجود في ${i.nameAr}؟`, choices, correctIndex: choices.indexOf(part) };
     }
-    const choices = shuffle([i.price, ...wrong], rand);
-    return { item: i, prompt: `سعر ${i.nameAr}؟`, choices: choices.map((c) => `${c} ج.م`), correctIndex: choices.indexOf(i.price) };
   }
   const cat = categoryById(i.categoryId)!;
   const poolCats = new Set(pool.map((x) => x.categoryId));

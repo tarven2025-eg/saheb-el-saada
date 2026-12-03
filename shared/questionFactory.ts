@@ -5,8 +5,8 @@
  * the daily drill can avoid repeating what an employee saw lately.
  *
  * Kinds:
- *  - menu: which is more / less expensive, price difference, order subtotal, true/false price,
- *    which item is in a section, odd one out, which component is in a drink/dish, name in English.
+ *  - menu: mostly what is INSIDE each item (see ingredients.ts) — prices are printed for the guest,
+ *    the staff must know the components. Also: which section, odd one out, English name.
  *  - lessons: term → meaning, meaning → term, English ↔ Arabic, which step comes next.
  */
 import { MENU_ITEMS, MENU_CATEGORIES, categoryById, type MenuItem } from './data/menu2026';
@@ -15,6 +15,7 @@ import { PRO_TRACKS, proDeptsFor } from './proKnowledge';
 import { JOB_DESCRIPTIONS } from './roles';
 import { focusOf } from './positionFocus';
 import { mulberry32, shuffle, type Question } from './exam';
+import { ingredientQuestions } from './ingredients';
 
 function hash(s: string) { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
 
@@ -31,9 +32,6 @@ function make(id: string, base: Base, difficulty: 1 | 2 | 3, prompt: string, cor
     stats: { attempts: 0, correct: 0, choiceCounts: choices.map(() => 0) },
   };
 }
-function tf(id: string, base: Base, difficulty: 1 | 2 | 3, prompt: string, correct: boolean, explanation: string): Question {
-  return { id, type: 'tf', source: 'menu_generator', ...base, difficulty, prompt, correct, explanation, status: 'draft', author: 'system:question-factory', lastReviewedAt: null };
-}
 
 // ───────────────────────────── MENU ─────────────────────────────
 const MAIN = MENU_ITEMS.filter((i) => !i.isAddon);
@@ -41,7 +39,6 @@ const nameCount = new Map<string, number>();
 MAIN.forEach((i) => nameCount.set(i.nameAr, (nameCount.get(i.nameAr) ?? 0) + 1));
 /** "مانجو" exists as a juice and a smoothie: say which one. */
 const label = (i: MenuItem) => (nameCount.get(i.nameAr)! > 1 ? `${i.nameAr} (${categoryById(i.categoryId)?.nameAr})` : i.nameAr);
-const egp = (n: number) => `${n} ج.م`;
 const mref = (i: MenuItem) => `منيو 2026 – صفحة ${i.page} – ${categoryById(i.categoryId)?.nameAr}`;
 const mbase = (i: MenuItem): Base => ({ roles: ['all'], competency: 'menu', reference: mref(i), menuItemId: i.id });
 
@@ -51,54 +48,12 @@ function menuQuestions(): Question[] {
   for (const cat of MENU_CATEGORIES.filter((c) => c.group !== 'addons')) {
     const items = MAIN.filter((i) => i.categoryId === cat.id);
     if (items.length < 2) continue;
-    items.forEach((a, ai) => {
+    items.forEach((a) => {
       const rand = mulberry32(hash(`menu-${a.id}`));
       const others = items.filter((x) => x.id !== a.id);
-      // Pairs: which is more expensive, price difference (each pair once).
-      for (const b of items.slice(ai + 1)) {
-        if (a.price === b.price) {
-          push(make(`f_same_${a.id}_${b.id}`, mbase(a), 2, `"${label(a)}" و "${label(b)}" — إيه الصح عن سعرهم؟`, 'نفس السعر', [`${label(a)} أغلى`, `${label(b)} أغلى`, 'الفرق 20 ج.م'], `الاتنين ${egp(a.price)}.`));
-          continue;
-        }
-        const [hi, lo] = a.price > b.price ? [a, b] : [b, a];
-        push(make(`f_more_${a.id}_${b.id}`, mbase(a), 1, `أنهي أغلى: "${label(a)}" ولا "${label(b)}"؟`, label(hi), [label(lo), 'نفس السعر'], `${label(hi)} ${egp(hi.price)} و ${label(lo)} ${egp(lo.price)}.`));
-        const d = hi.price - lo.price;
-        push(make(`f_diff_${a.id}_${b.id}`, mbase(a), 3, `الفرق في السعر بين "${label(hi)}" و "${label(lo)}"؟`, egp(d), [d + 10, Math.max(5, d - 10), d + 20, Math.max(5, d - 5)].filter((x) => x !== d).map(egp), `${hi.price} − ${lo.price} = ${d} ج.م.`));
-      }
-      // Cheapest / most expensive among 4.
-      if (others.length >= 3) {
-        for (let v = 0; v < 2; v++) {
-          const set = [a, ...shuffle(others, rand).slice(0, 3)];
-          const prices = set.map((x) => x.price);
-          if (new Set(prices).size < 4) continue;
-          const max = set.reduce((m, x) => (x.price > m.price ? x : m));
-          const min = set.reduce((m, x) => (x.price < m.price ? x : m));
-          push(make(`f_max_${set.map((x) => x.id).join('_')}`, mbase(a), 2, `من دول، أنهي الأغلى في ${cat.nameAr}؟`, label(max), set.filter((x) => x !== max).map(label), `${label(max)} = ${egp(max.price)}.`));
-          push(make(`f_min_${set.map((x) => x.id).join('_')}`, mbase(a), 2, `من دول، أنهي الأرخص في ${cat.nameAr}؟`, label(min), set.filter((x) => x !== min).map(label), `${label(min)} = ${egp(min.price)}.`));
-        }
-      }
-      // Order subtotal (before service and tax): 2 of A + 1 of B.
-      const b = others[Math.floor(rand() * others.length)];
-      const qa = 1 + Math.floor(rand() * 3);
-      const total = qa * a.price + b.price;
-      push(make(`f_sub_${a.id}_${qa}_${b.id}`, mbase(a), 3, `ترابيزة طلبت ${qa} × "${label(a)}" + 1 × "${label(b)}". الحساب قبل الخدمة والضريبة؟`, egp(total), [total + 10, total - 10, total + a.price, total - b.price + 20].filter((x) => x > 0 && x !== total).map(egp), `${qa} × ${a.price} + ${b.price} = ${total} ج.م.`));
-      // True / false price.
-      const wrongPrice = a.price + (rand() < 0.5 ? -1 : 1) * (5 + 5 * Math.floor(rand() * 4));
-      push(tf(`f_tfp_${a.id}`, mbase(a), 1, `سعر "${label(a)}" ${egp(a.price)}.`, true, `صح: ${egp(a.price)}.`));
-      if (wrongPrice > 0) push(tf(`f_tfw_${a.id}`, mbase(a), 2, `سعر "${label(a)}" ${egp(wrongPrice)}.`, false, `غلط: السعر ${egp(a.price)}.`));
       // English name.
       const enPool = MAIN.filter((x) => x.categoryId !== a.categoryId || x.id !== a.id).map((x) => x.nameEn);
       push(make(`f_en_${a.id}`, mbase(a), 2, `الاسم الإنجليزي لـ "${label(a)}" في المنيو؟`, a.nameEn, shuffle(others.map((x) => x.nameEn).concat(enPool), rand).slice(0, 6), `في المنيو: ${a.nameEn}.`));
-      // Components of a described item.
-      if (a.descAr && /\+/.test(a.descAr)) {
-        const parts = a.descAr.split('+').map((s) => s.trim()).filter(Boolean);
-        const foreign = Array.from(new Set(others.flatMap((x) => (x.descAr ?? '').split('+').map((s) => s.trim())).filter((p) => p && !parts.includes(p))));
-        if (foreign.length >= 3) {
-          const part = parts[Math.floor(rand() * parts.length)];
-          push(make(`f_has_${a.id}`, mbase(a), 2, `أنهي مكوّن من دول موجود في "${label(a)}" حسب المنيو؟`, part, shuffle(foreign, rand), `الوصف: ${a.descAr}.`));
-          push(make(`f_hasnt_${a.id}`, mbase(a), 3, `"${label(a)}" فيه كل دول ما عدا:`, shuffle(foreign, rand)[0], parts, `الوصف: ${a.descAr}.`));
-        }
-      }
     });
     // Odd one out: 3 from this section + 1 from another section of the same group.
     const rand = mulberry32(hash(`odd-${cat.id}`));
@@ -176,7 +131,7 @@ let cache: Question[] | null = null;
 /** All generated questions (computed once). */
 export function factoryQuestions(): Question[] {
   if (!cache) {
-    const all = [...menuQuestions(), ...lessonQuestions([...LEARNING_PATHS, ...PRO_TRACKS])];
+    const all = [...ingredientQuestions(), ...menuQuestions(), ...lessonQuestions([...LEARNING_PATHS, ...PRO_TRACKS])];
     const seen = new Set<string>();
     cache = all.filter((q) => (seen.has(q.id) ? false : (seen.add(q.id), true)));
   }

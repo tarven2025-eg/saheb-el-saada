@@ -21,9 +21,10 @@ describe('question factory', () => {
       }
     }
   });
-  it('price answers match the menu', () => {
-    const price = new Map(MENU_ITEMS.map((i) => [i.id, i.price]));
-    for (const q of bank.filter((x) => x.id.startsWith('f_tfp_'))) expect(q.prompt).toContain(`${price.get(q.menuItemId!)} ج.م`);
+  it('menu questions are about ingredients, never about prices', () => {
+    const menu = bank.filter((q) => q.competency === 'menu');
+    expect(menu.filter((q) => q.id.startsWith('ing_')).length).toBeGreaterThan(menu.length / 2);
+    for (const q of menu) expect(q.prompt, q.id).not.toMatch(/سعر|أغلى|أرخص|ج\.م|الحساب/);
   });
   it('the same employee gets different questions on different days', () => {
     const sets = Array.from({ length: 10 }, (_, d) => pickDaily(bank, familyOfPosition('waiter'), new Set(), mulberry32(d + 1), 5, { positionId: 'waiter' }).key.map((k) => k.qid).join());

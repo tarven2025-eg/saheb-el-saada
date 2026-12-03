@@ -5,7 +5,8 @@ import { useProgress } from '@/lib/hooks';
 import { useSection } from '@/lib/section';
 import { usePrefs } from '@/lib/prefs';
 import { Button, Card, PageHeader, Select, Badge, Empty, cx, Progress } from '@/components/ui';
-import { MENU_ITEMS, categoryById, type MenuItem } from '@shared/data/menu2026';
+import { MENU_ITEMS, MENU_CATEGORIES, categoryById, type MenuItem } from '@shared/data/menu2026';
+import { ingredientsOf, SOURCE_LABEL } from '@shared/ingredients';
 import { buildQueue, newCard, review, isWeak, type Grade } from '@shared/srs';
 import { shuffle } from '@shared/exam';
 import { XP_RULES } from '@shared/gamification';
@@ -17,12 +18,17 @@ type Mode = 'due' | 'weak' | 'random';
 
 function ItemDetails({ item }: { item: MenuItem }) {
   const qs = mandatoryGuestQuestions(item);
+  const ing = ingredientsOf(item);
   return (
     <div className="space-y-2 text-sm">
-      <p className="text-2xl font-extrabold text-teal num">{item.price} ج.م</p>
-      <p className="text-muted">{categoryById(item.categoryId)?.nameAr} · صفحة <span className="num">{item.page}</span>{item.serves === 2 && ' · يكفي فردين'}</p>
-      {item.descAr && <p>{item.descAr}</p>}
-      {item.components && <p className="text-muted">المكونات: {item.components.map((c) => c.ar).join('، ')}</p>}
+      {ing ? (
+        <div>
+          <p className="mb-1 font-bold">المكونات:</p>
+          <ul className="flex flex-wrap gap-1.5">{ing.parts.map((p) => <li key={p} className="rounded-full bg-teal-soft px-3 py-1 font-semibold text-teal">{p}</li>)}</ul>
+          <p className="mt-1 text-xs text-muted">المصدر: {SOURCE_LABEL[ing.source]}</p>
+        </div>
+      ) : item.descAr ? <p className="font-semibold">{item.descAr}</p> : <p className="text-muted">المنيو مكتوبش مكونات للصنف ده — المدير يقدر يضيفها من مرجع المنيو.</p>}
+      <p className="text-muted">{categoryById(item.categoryId)?.nameAr} · صفحة <span className="num">{item.page}</span>{item.serves === 2 && ' · يكفي فردين'} · <span className="num">{item.price}</span> ج.م</p>
       {qs.length > 0 && <ul className="list-disc ps-5 text-gold">{qs.map((q) => <li key={q}>{q}</li>)}</ul>}
     </div>
   );
@@ -61,10 +67,15 @@ export default function Flashcards() {
   const options = useMemo(() => {
     if (!item) return [];
     if (level === 2) {
-      const prices = Array.from(new Set(MENU_ITEMS.filter((x) => x.categoryId === item.categoryId && x.price !== item.price).map((x) => x.price)));
-      const wrong = shuffle(prices, Math.random).slice(0, 3);
-      while (wrong.length < 3) { const p = Math.round(item.price * (0.6 + Math.random() * 0.8)); if (p !== item.price && !wrong.includes(p)) wrong.push(p); }
-      return shuffle([item.price, ...wrong], Math.random).map((p) => ({ label: `${p} ج.م`, ok: p === item.price }));
+      const ing = ingredientsOf(item);
+      if (ing) {
+        const part = ing.parts[Math.floor(Math.random() * ing.parts.length)];
+        const foreign = Array.from(new Set(MENU_ITEMS.filter((x) => x.id !== item.id && categoryById(x.categoryId)?.group === categoryById(item.categoryId)?.group).flatMap((x) => ingredientsOf(x)?.parts ?? []))).filter((p) => !ing.parts.includes(p));
+        if (foreign.length >= 3) return shuffle([part, ...shuffle(foreign, Math.random).slice(0, 3)], Math.random).map((p) => ({ label: p, ok: p === part }));
+      }
+      const cats = shuffle(MENU_CATEGORIES.filter((c) => c.id !== item.categoryId && c.group !== 'addons'), Math.random).slice(0, 3).map((c) => c.nameAr);
+      const right = categoryById(item.categoryId)?.nameAr ?? '';
+      return shuffle([right, ...cats], Math.random).map((c) => ({ label: c, ok: c === right }));
     }
     if (level === 3) {
       const others = shuffle(MENU_ITEMS.filter((x) => !x.isAddon && x.id !== item.id && x.categoryId === item.categoryId), Math.random).slice(0, 3);
@@ -89,7 +100,8 @@ export default function Flashcards() {
     play(options[i].ok ? 'ok' : 'bad');
   }
 
-  const prompt = item && (level === 3 ? (item.descAr ?? item.components?.map((c) => c.ar).join('، ') ?? `${categoryById(item.categoryId)?.nameAr} – ${item.price} ج.م`) : `${item.nameAr}`);
+  const ing2 = item && ingredientsOf(item);
+  const prompt = item && (level === 3 ? (ing2 ? ing2.parts.join(' + ') : item.descAr ?? categoryById(item.categoryId)?.nameAr ?? '') : level === 2 ? (ing2 ? `أنهي مكوّن موجود في "${item.nameAr}"؟` : `"${item.nameAr}" في أنهي قسم؟`) : `${item.nameAr}`);
 
   return (
     <div className="max-w-3xl mx-auto">
@@ -102,8 +114,8 @@ export default function Flashcards() {
           </Select>
           <Select value={level} onChange={(e) => { setLevel(Number(e.target.value) as Level); setFlipped(false); setPicked(null); }} aria-label="الصعوبة">
             <option value={1}>المستوى 1: تذكّر وقلب البطاقة</option>
-            <option value={2}>المستوى 2: اختر السعر الصحيح</option>
-            <option value={3}>المستوى 3: من الوصف إلى اسم الصنف</option>
+            <option value={2}>المستوى 2: اختار المكوّن الصح</option>
+            <option value={3}>المستوى 3: من المكونات لاسم الصنف</option>
           </Select>
           <Select value={mode} onChange={(e) => setMode(e.target.value as Mode)} aria-label="الوضع">
             <option value="due">المستحق للمراجعة + جديد</option>

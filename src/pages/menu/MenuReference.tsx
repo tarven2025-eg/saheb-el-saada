@@ -98,7 +98,7 @@ export default function MenuReference() {
         ))}
       </div>
       {open && (
-        <Modal open onClose={() => setParams({})} title={open.nameAr} wide footer={can('manager') ? <Button onClick={() => setEdit(open)}><Pencil className="size-4" />تحرير بيانات التحقق</Button> : undefined}>
+        <Modal open onClose={() => setParams({})} title={open.nameAr} wide footer={can('manager') ? <Button onClick={() => setEdit(open)}><Pencil className="size-4" />تعديل المكونات والبيانات</Button> : undefined}>
           <div className="grid gap-4 md:grid-cols-2">
             <div className="space-y-2 text-sm">
               <p dir="ltr" className="text-muted text-end">{open.nameEn}</p>

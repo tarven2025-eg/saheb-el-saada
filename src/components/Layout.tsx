@@ -41,6 +41,7 @@ export const NAV: NavItem[] = [
   { to: '/development/manage', label: 'إدارة التطوير', icon: <Workflow className="size-4" />, min: 'supervisor', group: 'team' },
   { to: '/exams/review', label: 'مراجعة الاختبارات', icon: <ListChecks className="size-4" />, min: 'supervisor', group: 'team', inMenu: false },
   { to: '/employees', label: 'الموظفون', icon: <Users className="size-4" />, min: 'manager', group: 'admin' },
+  { to: '/menu/reference', label: 'المنيو والمكونات', icon: <BookOpen className="size-4" />, min: 'manager', group: 'admin' },
   { to: '/questions', label: 'بنك الأسئلة', icon: <Library className="size-4" />, min: 'manager', group: 'admin' },
   { to: '/exams/admin', label: 'إدارة الاختبارات', icon: <FileCheck2 className="size-4" />, min: 'manager', group: 'admin', inMenu: false },
   { to: '/kpi', label: 'مؤشرات الأداء KPI', icon: <BarChart3 className="size-4" />, min: 'manager', group: 'admin' },

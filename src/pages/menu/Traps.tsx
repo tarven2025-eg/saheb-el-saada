@@ -9,9 +9,11 @@ import { ingredientsOf } from '@shared/ingredients';
 import { matchesQuery } from '@shared/arabic';
 import { shuffle } from '@shared/exam';
 import { useSection } from '@/lib/section';
+import { useMenu } from '@/lib/hooks';
 
 export default function Traps() {
   const { allowedItems, allowed } = useSection();
+  const { overrides } = useMenu(); // loads the restaurant's approved recipes
   const traps = useMemo(() => (allowed === null ? similarItemTraps() : similarItemTraps(allowedItems)), [allowed, allowedItems]);
   const [tab, setTab] = useState<'list' | 'quiz'>('list');
   const [q, setQ] = useState('');
@@ -23,7 +25,7 @@ export default function Traps() {
     if (ti && ti !== ingredientsOf(other)?.parts.join(' + ')) return { ...t, target: target.id, ask: `أنهي فيهم مكوناته: ${ti}؟` };
     if (target.categoryId !== other.categoryId) return { ...t, target: target.id, ask: `أنهي فيهم في قسم ${categoryById(target.categoryId)?.nameAr}؟` };
     return null;
-  }).filter((x): x is NonNullable<typeof x> => !!x).slice(0, 10), [traps]);
+  }).filter((x): x is NonNullable<typeof x> => !!x).slice(0, 10), [traps, overrides]);
   const [qi, setQi] = useState(0);
   const [ans, setAns] = useState<string | null>(null);
   const [score, setScore] = useState(0);

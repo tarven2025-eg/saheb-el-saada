@@ -1,3 +1,4 @@
+import { setRecipeNotes } from '@shared/ingredients';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { doc, onSnapshot, collection, query, type QueryConstraint, getDocs, setDoc, serverTimestamp } from 'firebase/firestore';
 import { db, errorMessage } from './firebase';
@@ -51,6 +52,8 @@ export function useMenu(): { items: MergedMenuItem[]; overrides: Record<string, 
   const { data, loading } = useCollection<MenuOverride>('menuOverrides', [], 'all');
   const overrides = useMemo(() => Object.fromEntries(data.map((d) => [d.id, d])), [data]);
   const items = useMemo(() => mergeMenu(overrides), [overrides]);
+  // Approved recipes feed every ingredient question and card on this device.
+  useMemo(() => setRecipeNotes(Object.fromEntries(data.map((d) => [d.id, d.ingredientsNoteAr]))), [data]);
   return { items, overrides, loading };
 }
 

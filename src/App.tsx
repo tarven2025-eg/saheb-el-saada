@@ -86,7 +86,7 @@ function Routed() {
           <Route path="menu/rush" element={<Learner><RushHour /></Learner>} />
           <Route path="menu/traps" element={<Learner><Traps /></Learner>} />
           <Route path="menu/pos" element={<Learner><PosSimulator /></Learner>} />
-          <Route path="menu/reference" element={<Learner><MenuReference /></Learner>} />
+          <Route path="menu/reference" element={<MenuReference />} />
           <Route path="menu/listen" element={<Learner><ListenOrder /></Learner>} />
           <Route path="academy/scenarios" element={<Learner><Scenarios /></Learner>} />
           <Route path="promotion" element={<Learner><Promotion /></Learner>} />

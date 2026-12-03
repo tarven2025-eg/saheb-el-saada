@@ -13,6 +13,7 @@ import { proQuestions } from '@shared/proKnowledge';
 import { factoryQuestions } from '@shared/questionFactory';
 import { academySeedQuestions } from '@shared/academy';
 import { scenarioQuestions } from '@shared/scenarios';
+import { allIngredients, ingredientQuestions } from '@shared/ingredients';
 import { buildPromotionExam, PROMOTION } from '@shared/promotion';
 import { checklistFor, checklistId } from '@shared/checklists';
 import { growthPositions } from '@shared/positionFocus';
@@ -246,7 +247,10 @@ const handlers: Record<string, (d: any) => Promise<unknown>> = {
       else {
         const emp = getDoc(`employees/${c.eid}`) as any;
         const bank = listDocs('questionBank').map(([p, v]) => ({ id: p.split('/')[1], ...(v as any) })).filter((q) => q.status === 'approved');
-        drillKeys.set(id, pickDaily([...bank, ...jobQuestions(), ...proQuestions(), ...factoryQuestions(), ...academySeedQuestions(), ...scenarioQuestions()], familyOfPosition(emp?.positionId), new Set(), mulberry32(Date.now() % 2 ** 31), 5, { positionId: emp?.positionId, menuIds: focusMenuIds(emp?.positionId) }));
+        const notes = Object.fromEntries(listDocs('menuOverrides').map(([p, v]) => [p.split('/')[1], (v as any).ingredientsNoteAr]).filter(([, n]) => typeof n === 'string' && n.trim()));
+        const recipeQs = ingredientQuestions(allIngredients(notes)).filter((q) => !!q.menuItemId && q.menuItemId in notes);
+        const gen = factoryQuestions().filter((q) => !(q.id.startsWith('ing_') && q.menuItemId && q.menuItemId in notes));
+        drillKeys.set(id, pickDaily([...bank, ...jobQuestions(), ...proQuestions(), ...gen, ...recipeQs, ...academySeedQuestions(), ...scenarioQuestions()], familyOfPosition(emp?.positionId), new Set(), mulberry32(Date.now() % 2 ** 31), 5, { positionId: emp?.positionId, menuIds: focusMenuIds(emp?.positionId) }));
         setDocData(`dailyDrills/${id}`, { employeeId: c.eid, supervisorId: emp?.supervisorId ?? null, date, month: monthKey(date), status: 'in_progress', total: drillKeys.get(id)!.questions.length, served: [], results: [], servedAtMs: null });
       }
       cur = getDoc(`dailyDrills/${id}`);
@@ -406,6 +410,14 @@ const handlers: Record<string, (d: any) => Promise<unknown>> = {
     return { ok: true };
   },
   async refreshLeaderboardNow() { demoCup(); return { count: 6 }; },
+  async setMenuOverride(d) {
+    const c = await claims();
+    if (!['gm', 'manager'].includes(c.role)) throw new Error('للإدارة بس');
+    const patch = { ...(d.patch ?? {}) };
+    if ('price' in patch && c.role !== 'gm') delete patch.price;
+    setDocData(`menuOverrides/${d.itemId}`, patch, true);
+    return { ok: true };
+  },
   async startPromotionExam(d) {
     const c = await claims();
     const emp = getDoc(`employees/${c.eid}`) as any;

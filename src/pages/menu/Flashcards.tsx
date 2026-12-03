@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams, Link } from 'react-router-dom';
 import { Layers, RotateCcw, Shuffle } from 'lucide-react';
-import { useProgress } from '@/lib/hooks';
+import { useMenu, useProgress } from '@/lib/hooks';
 import { useSection } from '@/lib/section';
 import { usePrefs } from '@/lib/prefs';
 import { Button, Card, PageHeader, Select, Badge, Empty, cx, Progress } from '@/components/ui';
@@ -42,6 +42,8 @@ export default function Flashcards() {
   const [level, setLevel] = useState<Level>(1);
   const [mode, setMode] = useState<Mode>('due');
   const { progress, update, loading } = useProgress();
+  const { overrides } = useMenu(); // loads the restaurant's approved recipes
+  void overrides;
   const { play } = usePrefs();
   const today = localDate();
   const pool = useMemo(() => MENU_ITEMS.filter((i) => !i.isAddon && sec.matches(category, i.categoryId)), [category, sec]);
@@ -83,7 +85,7 @@ export default function Flashcards() {
       return shuffle([item, ...others, ...fill], Math.random).map((x) => ({ label: `${x.nameAr} (${x.nameEn})`, ok: x.id === item.id }));
     }
     return [];
-  }, [item, level]);
+  }, [item, level, overrides]);
 
   async function grade(g: Grade) {
     if (!item) return;

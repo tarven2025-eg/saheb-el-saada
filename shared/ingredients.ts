@@ -75,7 +75,14 @@ const clash = (a: string, b: string) => { const x = ingredientKey(a), y = ingred
 export interface ItemIngredients { item: MenuItem; parts: string[]; source: IngredientSource }
 
 /** Ingredients of one item (manager note > printed menu > standard recipe). */
-export function ingredientsOf(item: MenuItem, managerNote?: string | null): ItemIngredients | null {
+/** The restaurant's approved recipes (menu overrides), loaded by the app so every screen uses them. */
+let RECIPES: Record<string, string> = {};
+export function setRecipeNotes(notes: Record<string, string | null | undefined>) {
+  RECIPES = Object.fromEntries(Object.entries(notes).filter((e): e is [string, string] => typeof e[1] === 'string' && !!e[1].trim()));
+}
+export const recipeNotes = () => RECIPES;
+
+export function ingredientsOf(item: MenuItem, managerNote: string | null | undefined = RECIPES[item.id]): ItemIngredients | null {
   if (managerNote?.trim()) { const parts = parseComponents(managerNote); if (parts.length >= 2) return { item, parts, source: 'manager' }; }
   if (FIXED[item.id]) return { item, parts: FIXED[item.id], source: 'menu' };
   if (item.components?.length) return { item, parts: item.components.map((c) => c.ar), source: 'menu' };

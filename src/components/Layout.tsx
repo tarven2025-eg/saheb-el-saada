@@ -71,7 +71,7 @@ function NavList({ onNavigate }: { onNavigate?: () => void }) {
             <p className="px-3 pb-1 text-xs font-bold text-muted">{(g === 'learn' && isManagement(can) ? 'المساعد' : GROUPS[g])}</p>
             {list.map((n) => (
               <NavLink key={n.to} to={n.to} end={n.to === '/' || n.to === '/exams' || n.to === '/development' || n.to === '/daily'} onClick={onNavigate}
-                className={({ isActive }) => cx('flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-semibold', isActive ? 'bg-teal-soft text-teal' : 'text-ink/80 hover:bg-surface-2')}>
+                className={({ isActive }) => cx('relative flex items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-semibold transition-all duration-200', isActive ? 'bg-gradient-to-l from-teal-soft to-transparent text-teal before:absolute before:inset-y-1.5 before:start-0 before:w-1 before:rounded-full before:bg-teal' : 'text-ink/80 hover:bg-surface-2 hover:ps-4')}>
                 {n.icon}{n.label}
               </NavLink>
             ))}
@@ -156,6 +156,7 @@ export function Layout() {
 
   return (
     <div className="min-h-dvh">
+      <div className="ambient" aria-hidden />
       {IS_DEMO && <DemoBanner />}
       <header className="sticky top-0 z-30 border-b border-line bg-surface/95 backdrop-blur no-print">
         <div className="mx-auto flex h-16 max-w-[1500px] items-center gap-2 px-3 sm:px-4">
@@ -190,17 +191,20 @@ export function Layout() {
       <div className="mx-auto flex max-w-[1500px]">
         <aside className="sticky top-16 hidden h-[calc(100dvh-4rem)] w-60 shrink-0 overflow-y-auto border-e border-line p-3 lg:block no-print"><NavList /></aside>
         <main className="min-w-0 flex-1 px-3 py-5 pb-24 sm:px-6 lg:pb-8">
-          <Outlet />
+          <div key={loc.pathname} className="page-enter"><Outlet /></div>
           <footer className="mt-10 border-t border-line pt-4 text-center text-xs text-muted no-print">
             صاحب السعادة – مسرح ومطعم · نظام التدريب وإدارة الأداء · <span className="font-semibold">تحت تنفيذ / منيا</span>
           </footer>
         </main>
       </div>
 
-      <nav className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-line bg-surface lg:hidden no-print" style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}>
+      <nav className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-line bg-surface/90 backdrop-blur-md lg:hidden no-print" style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}>
         {bottom.map((n) => (
-          <NavLink key={n.to} to={n.to} end={n.to === '/' || n.to === '/daily'} className={({ isActive }) => cx('flex flex-col items-center gap-0.5 py-2 text-[11px] font-semibold', isActive ? 'text-teal' : 'text-muted')}>
-            {n.icon}<span className="truncate max-w-full px-1">{SHORT[n.to] ?? n.label}</span>
+          <NavLink key={n.to} to={n.to} end={n.to === '/' || n.to === '/daily'} className={({ isActive }) => cx('press flex flex-col items-center gap-0.5 py-2 text-[11px] font-semibold transition-colors', isActive ? 'text-teal' : 'text-muted')}>
+            {({ isActive }) => (<>
+              <span className={cx('grid h-7 w-12 place-items-center rounded-full transition-all duration-300', isActive && 'bg-teal-soft scale-110')}>{n.icon}</span>
+              <span className="truncate max-w-full px-1">{SHORT[n.to] ?? n.label}</span>
+            </>)}
           </NavLink>
         ))}
       </nav>

@@ -5,7 +5,7 @@ import { BookOpen, GraduationCap, Trophy, Target, Bell, ClipboardList, Zap, Spro
 import { useAuth } from '@/lib/auth';
 import { useCollection, useProgress } from '@/lib/hooks';
 import { usePrefs } from '@/lib/prefs';
-import { Badge, Button, Card, Progress, Stat, cx } from '@/components/ui';
+import { Badge, Button, Card, CountUp, Progress, Stat, cx } from '@/components/ui';
 import { fmtNum, fmtPct, monthLabel } from '@/lib/format';
 import { masteryPercent, isWeak, buildQueue } from '@shared/srs';
 import { focusMenuItems, focusOf, myLessons, growthPositions, growthLabel } from '@shared/positionFocus';
@@ -64,6 +64,26 @@ function DailyChallenge({ positionId }: { positionId?: string | null }) {
   );
 }
 
+const TILE_COLORS = ['bg-gradient-to-br from-coral to-gold-2', 'bg-gradient-to-br from-teal to-teal-2', 'bg-gradient-to-br from-gold to-gold-2', 'bg-gradient-to-br from-[#23855a] to-teal-2', 'bg-gradient-to-br from-teal-2 to-[#3b82f6]', 'bg-gradient-to-br from-crimson to-coral', 'bg-gradient-to-br from-[#7c5cc4] to-teal-2', 'bg-gradient-to-br from-gold-2 to-coral'];
+
+function timeGreeting() {
+  const h = new Date().getHours();
+  if (h >= 5 && h < 12) return { text: 'صباح الفل', emoji: '☀️' };
+  if (h >= 12 && h < 17) return { text: 'نهارك سعيد', emoji: '🌤️' };
+  if (h >= 17 && h < 22) return { text: 'مساء الورد', emoji: '🌙' };
+  return { text: 'سهرانين للآخر', emoji: '✨' };
+}
+
+/** One warm line that changes with how he's doing — encouragement, never blame. */
+function moodLine({ streak, due, studiedToday, firstName }: { streak: number; due: number; studiedToday: boolean; firstName: string }) {
+  const n = firstName || 'يا بطل';
+  if (studiedToday && streak >= 7) return `${streak} يوم ورا بعض يا ${n}! إنت كده من نجوم المكان 🌟`;
+  if (studiedToday) return `برافو يا ${n}، خلصت تدريب النهارده. كل يوم بتفرق 💪`;
+  if (streak >= 3) return `${streak} أيام ورا بعض — متكسرهاش النهارده يا ${n} 🔥 دقيقتين بس`;
+  if (due > 0) return `في ${due} صنف مستنيين مراجعتك يا ${n} — يلا نخليهم في دماغك 🧠`;
+  return `يومك حلو يا ${n} ✨ ابدأ بتدريب النهارده وخلّي قسمك يكسب الكاس`;
+}
+
 export default function Home() {
   const { employee, eid, role, can } = useAuth();
   const { progress } = useProgress();
@@ -97,26 +117,46 @@ export default function Home() {
   const pendingEval = team.data.filter((e) => e.status === 'active' && e.accessRole !== 'gm' && e.id !== eid && !evaluated.has(e.id));
   const dist = (['excellent', 'very_good', 'good', 'needs_improvement'] as GradeKey[]).map((g) => ({ g, n: teamKpi.data.filter((k) => k.result?.grade === g).length }));
 
+  const firstName = (employee?.fullName ?? '').split(/\s+/)[0];
+  const greet = timeGreeting();
+  const mood = moodLine({ streak: progress.streak ?? 0, due, studiedToday: progress.lastActiveDay === today, firstName });
+
   return (
-    <div className="space-y-5">
-      <section className="rounded-2xl border border-line bg-surface p-5 sm:p-6">
-        <div className="flex flex-wrap items-center gap-4">
+    <div className="space-y-5 stagger">
+      <section className="hero-gradient relative overflow-hidden rounded-3xl p-5 text-white shadow-[0_20px_40px_-24px_var(--teal)] sm:p-7">
+        <span aria-hidden className="pointer-events-none absolute -top-16 -end-10 size-56 rounded-full bg-white/10 blur-2xl" />
+        <span aria-hidden className="pointer-events-none absolute -bottom-20 start-10 size-64 rounded-full bg-[var(--gold-2)]/20 blur-3xl" />
+        <div className="relative flex flex-wrap items-center gap-5">
           <div className="flex-1 min-w-60">
-            <p className="text-sm text-muted">أهلًا بك</p>
-            <h1 className="text-3xl font-bold">{employee?.fullName ?? ''}</h1>
-            <div className="mt-2 flex flex-wrap gap-2">
-              <Badge tone="teal">{positionById(employee?.positionId)?.titleAr}</Badge>
-              <Badge tone="neutral">{roleLabel(role, true)}</Badge>
-              <Badge tone="gold">المسار الوظيفي: {careerLabel(employee?.careerLevel)}</Badge>
+            <p className="text-sm font-semibold text-white/85">{greet.text} {greet.emoji}</p>
+            <h1 className="mt-1 text-3xl font-bold sm:text-4xl">{firstName || employee?.fullName || ''}</h1>
+            <p className="mt-2 max-w-md text-sm leading-6 text-white/90">{mood}</p>
+            <div className="mt-3 flex flex-wrap gap-2 text-xs font-semibold">
+              <span className="rounded-full bg-white/15 px-3 py-1 backdrop-blur">{positionById(employee?.positionId)?.titleAr}</span>
+              <span className="rounded-full bg-white/15 px-3 py-1 backdrop-blur">{roleLabel(role, true)}</span>
+              <span className="rounded-full bg-white/15 px-3 py-1 backdrop-blur">المسار: {careerLabel(employee?.careerLevel)}</span>
             </div>
           </div>
-          <div className="w-full sm:w-72">
-            <div className="flex items-center justify-between text-sm"><span className="font-semibold">{lvl.titleAr} · المستوى {lvl.level}</span><span className="num text-muted">{fmtNum(progress.xp)} XP</span></div>
-            <div className="mt-2"><Progress value={lvl.progress} tone="gold" label="تقدم المستوى" /></div>
-            <p className="mt-1 text-xs text-muted">النقاط والشارات تحفيزية فقط ولا تدخل في التقييم الرسمي.</p>
-            <div className="mt-2 flex flex-wrap gap-1">{(progress.badges ?? []).map((b) => <Badge key={b} tone="gold"><Trophy className="size-3" />{BADGES.find((x) => x.id === b)?.titleAr}</Badge>)}</div>
+          <div className="flex items-center gap-4">
+            <div className="relative grid size-28 place-items-center">
+              <svg viewBox="0 0 100 100" className="absolute inset-0 -rotate-90">
+                <circle cx="50" cy="50" r="44" fill="none" stroke="rgb(255 255 255 / 0.18)" strokeWidth="8" />
+                <circle cx="50" cy="50" r="44" fill="none" stroke="var(--gold-2)" strokeWidth="8" strokeLinecap="round" strokeDasharray={276.5} strokeDashoffset={276.5 * (1 - lvl.progress / 100)} style={{ transition: 'stroke-dashoffset 1.4s cubic-bezier(.2,.8,.2,1)' }} />
+              </svg>
+              <div className="text-center leading-tight">
+                <p className="text-[11px] text-white/80">المستوى</p>
+                <p className="text-3xl font-extrabold num"><CountUp value={lvl.level} ms={600} /></p>
+              </div>
+            </div>
+            <div className="space-y-2">
+              <p className="text-2xl font-extrabold num"><CountUp value={progress.xp ?? 0} /> <span className="text-sm font-semibold text-white/80">XP</span></p>
+              <p className="text-sm font-semibold"><span className="flame">🔥</span> {(progress.streak ?? 0) > 0 ? <><span className="num">{progress.streak}</span> يوم ورا بعض</> : 'ابدأ سلسلتك النهارده'}</p>
+              <p className="text-xs text-white/75">{lvl.titleAr}</p>
+            </div>
           </div>
         </div>
+        {(progress.badges ?? []).length > 0 && <div className="relative mt-4 flex flex-wrap gap-1.5">{(progress.badges ?? []).map((b) => <span key={b} className="glow-gold inline-flex items-center gap-1 rounded-full bg-white/20 px-2.5 py-0.5 text-xs font-semibold"><Trophy className="size-3" />{BADGES.find((x) => x.id === b)?.titleAr}</span>)}</div>}
+        <p className="relative mt-3 text-[11px] text-white/70">النقاط والشارات للتحفيز بس ومش داخلة في التقييم الرسمي.</p>
       </section>
 
       <KotaCard weekLeft={weekItems.length - weekDone} />
@@ -140,9 +180,9 @@ export default function Home() {
             : can('supervisor')
               ? [{ to: '/evaluate', icon: <ClipboardList className="size-7" />, title: 'قيّم فريقك', sub: `${pendingEval.length} بانتظار تقييم` }]
               : [{ to: '/academy', icon: <GraduationCap className="size-7" />, title: 'كمّل تعلمك', sub: `${lessonsDone}/${lessons.length} درس` }]),
-        ].map((t) => (
-          <Link key={t.to} to={t.to} className="flex flex-col items-center gap-2 rounded-2xl border border-line bg-surface p-4 text-center hover:border-teal active:scale-[0.98] transition">
-            <span className="grid size-14 place-items-center rounded-2xl bg-teal-soft text-teal">{t.icon}</span>
+        ].map((t, i) => (
+          <Link key={t.to} to={t.to} style={{ animationDelay: `${0.05 * i}s` }} className="lift press group flex flex-col items-center gap-2 rounded-2xl border border-line bg-surface/95 p-4 text-center hover:border-teal [animation:rise_.5s_cubic-bezier(.2,.8,.2,1)_both]">
+            <span className={cx('grid size-14 place-items-center rounded-2xl text-white shadow-md transition-transform duration-300 group-hover:scale-110 group-hover:-rotate-6', TILE_COLORS[i % TILE_COLORS.length])}>{t.icon}</span>
             <span className="text-base font-bold">{t.title}</span>
             <span className="text-xs text-muted">{t.sub}</span>
           </Link>

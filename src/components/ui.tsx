@@ -6,15 +6,15 @@ export const cx = (...c: (string | false | null | undefined)[]) => c.filter(Bool
 type Variant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'gold';
 export function Button({ variant = 'primary', size = 'md', loading, className, children, ...p }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant; size?: 'sm' | 'md' | 'lg'; loading?: boolean }) {
   const v = {
-    primary: 'bg-teal text-white hover:brightness-110 dark:text-[#0f1716]',
+    primary: 'bg-gradient-to-l from-teal to-teal-2 text-white shadow-[0_6px_16px_-8px_var(--teal)] hover:shadow-[0_10px_22px_-8px_var(--teal)] hover:brightness-105 dark:text-[#0f1716]',
     secondary: 'bg-surface text-ink border border-line hover:bg-surface-2',
     ghost: 'text-ink hover:bg-surface-2',
     danger: 'bg-crimson text-white hover:brightness-110 dark:text-[#0f1716]',
-    gold: 'bg-gold text-white hover:brightness-110 dark:text-[#0f1716]',
+    gold: 'bg-gradient-to-l from-gold to-gold-2 text-white shadow-[0_6px_16px_-8px_var(--gold)] hover:brightness-105 dark:text-[#0f1716]',
   }[variant];
   const s = { sm: 'h-8 px-3 text-sm', md: 'h-10 px-4 text-sm', lg: 'h-12 px-6 text-base' }[size];
   return (
-    <button {...p} disabled={p.disabled || loading} className={cx('inline-flex items-center justify-center gap-2 rounded-lg font-semibold transition disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap', v, s, className)}>
+    <button {...p} disabled={p.disabled || loading} className={cx('press inline-flex items-center justify-center gap-2 rounded-xl font-semibold transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap', v, s, className)}>
       {loading && <Loader2 className="size-4 animate-spin" />}
       {children}
     </button>
@@ -23,7 +23,7 @@ export function Button({ variant = 'primary', size = 'md', loading, className, c
 
 export function Card({ className, children, title, actions, subtitle }: { className?: string; children?: ReactNode; title?: ReactNode; subtitle?: ReactNode; actions?: ReactNode }) {
   return (
-    <section className={cx('min-w-0 rounded-2xl border border-line bg-surface p-4 sm:p-5 shadow-sm print-area', className)}>
+    <section className={cx('min-w-0 rounded-2xl border border-line bg-surface/95 p-4 sm:p-5 shadow-[0_1px_0_rgb(0_0_0/0.02),0_8px_24px_-18px_rgb(13_122_115/0.35)] backdrop-blur-sm print-area', className)}>
       {(title || actions) && (
         <header className="mb-4 flex flex-wrap items-start justify-between gap-2">
           <div>
@@ -42,7 +42,7 @@ export function PageHeader({ title, subtitle, actions, icon }: { title: string; 
   return (
     <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
       <div className="flex items-center gap-3">
-        {icon && <div className="grid size-11 place-items-center rounded-xl bg-teal-soft text-teal">{icon}</div>}
+        {icon && <div className="floaty grid size-12 place-items-center rounded-2xl bg-gradient-to-br from-teal to-teal-2 text-white shadow-[0_8px_20px_-8px_var(--teal)]">{icon}</div>}
         <div>
           <h1 className="text-2xl sm:text-3xl font-bold leading-tight">{title}</h1>
           {subtitle && <p className="text-sm text-muted mt-1">{subtitle}</p>}
@@ -91,8 +91,8 @@ export function Modal({ open, onClose, title, children, footer, wide }: { open: 
   }, [open, onClose]);
   if (!open) return null;
   return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/40 p-0 sm:p-4" onMouseDown={onClose} role="dialog" aria-modal>
-      <div onMouseDown={(e) => e.stopPropagation()} className={cx('flex max-h-[92vh] w-full flex-col rounded-t-2xl sm:rounded-2xl border border-line bg-surface shadow-xl', wide ? 'sm:max-w-4xl' : 'sm:max-w-xl')}>
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/40 backdrop-blur-[2px] p-0 sm:p-4" onMouseDown={onClose} role="dialog" aria-modal>
+      <div onMouseDown={(e) => e.stopPropagation()} className={cx('toast-in flex max-h-[92vh] w-full flex-col rounded-t-2xl sm:rounded-2xl border border-line bg-surface shadow-xl', wide ? 'sm:max-w-4xl' : 'sm:max-w-xl')}>
         <div className="flex items-center justify-between border-b border-line px-5 py-3">
           <h2 className="text-lg font-bold font-sans">{title}</h2>
           <button onClick={onClose} className="rounded-lg p-1.5 hover:bg-surface-2" aria-label="إغلاق"><X className="size-5" /></button>
@@ -124,7 +124,7 @@ export function Tabs<T extends string>({ tabs, value, onChange }: { tabs: { id: 
     <div className="mb-4 flex gap-1 overflow-x-auto rounded-xl border border-line bg-surface p-1 no-print" role="tablist">
       {tabs.map((t) => (
         <button key={t.id} role="tab" aria-selected={value === t.id} onClick={() => onChange(t.id)}
-          className={cx('shrink-0 rounded-lg px-3 py-1.5 text-sm font-semibold transition', value === t.id ? 'bg-teal text-white dark:text-[#0f1716]' : 'text-muted hover:bg-surface-2')}>
+          className={cx('press shrink-0 rounded-lg px-3 py-1.5 text-sm font-semibold transition-all duration-200', value === t.id ? 'bg-gradient-to-l from-teal to-teal-2 text-white shadow-sm dark:text-[#0f1716]' : 'text-muted hover:bg-surface-2')}>
           {t.label}{t.count != null && <span className="ms-1.5 num opacity-80">({t.count})</span>}
         </button>
       ))}
@@ -164,23 +164,29 @@ export function Alert({ tone = 'info', children, title }: { tone?: 'info' | 'war
 export function Stat({ label, value, hint, icon, tone = 'teal' }: { label: string; value: ReactNode; hint?: ReactNode; icon?: ReactNode; tone?: 'teal' | 'gold' | 'crimson' }) {
   const t = { teal: 'bg-teal-soft text-teal', gold: 'bg-gold-soft text-gold', crimson: 'bg-crimson-soft text-crimson' }[tone];
   return (
-    <div className="rounded-2xl border border-line bg-surface p-4">
+    <div className="lift rounded-2xl border border-line bg-surface p-4">
       <div className="flex items-center justify-between gap-2">
         <p className="text-sm text-muted">{label}</p>
         {icon && <span className={cx('grid size-8 place-items-center rounded-lg', t)}>{icon}</span>}
       </div>
-      <p className="mt-2 text-2xl font-extrabold num">{value}</p>
+      <p className="mt-2 text-2xl font-extrabold num">{typeof value === 'number' ? <CountUp value={value} /> : value}</p>
       {hint && <p className="mt-1 text-xs text-muted">{hint}</p>}
     </div>
   );
 }
 
 export function Progress({ value, tone = 'teal', label }: { value: number; tone?: 'teal' | 'gold' | 'crimson'; label?: string }) {
-  const c = { teal: 'bg-teal', gold: 'bg-gold', crimson: 'bg-crimson' }[tone];
+  const c = { teal: 'bg-gradient-to-l from-teal to-teal-2', gold: 'bg-gradient-to-l from-gold to-gold-2', crimson: 'bg-gradient-to-l from-crimson to-coral' }[tone];
   const v = Math.max(0, Math.min(100, value || 0));
+  const [shown, setShown] = useState(0);
+  useEffect(() => { const t = requestAnimationFrame(() => setShown(v)); return () => cancelAnimationFrame(t); }, [v]);
   return (
     <div aria-label={label} role="progressbar" aria-valuenow={Math.round(v)} aria-valuemin={0} aria-valuemax={100}>
-      <div className="h-2 w-full overflow-hidden rounded-full bg-surface-2"><div className={cx('h-full rounded-full', c)} style={{ width: `${v}%` }} /></div>
+      <div className="h-2.5 w-full overflow-hidden rounded-full bg-surface-2">
+        <div className={cx('relative h-full overflow-hidden rounded-full transition-[width] duration-1000 ease-out', c)} style={{ width: `${shown}%` }}>
+          {shown > 0 && shown < 100 && <span className="shimmer-bar absolute inset-0" />}
+        </div>
+      </div>
     </div>
   );
 }
@@ -202,6 +208,19 @@ export function BarList({ rows, max, unit = '', emptyText = 'لا توجد بي�
   );
 }
 
+/** Numbers that count up when they appear (XP, scores) — small thing, feels alive. */
+export function CountUp({ value, ms = 900 }: { value: number; ms?: number }) {
+  const [n, setN] = useState(0);
+  useEffect(() => {
+    if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) { setN(value); return; }
+    let raf = 0; const start = performance.now(); const from = 0;
+    const step = (t: number) => { const k = Math.min(1, (t - start) / ms); const e = 1 - Math.pow(1 - k, 3); setN(Math.round(from + (value - from) * e)); if (k < 1) raf = requestAnimationFrame(step); };
+    raf = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(raf);
+  }, [value, ms]);
+  return <>{n.toLocaleString('en-US')}</>;
+}
+
 // ───────────── Toasts ─────────────
 interface Toast { id: number; tone: 'ok' | 'error' | 'info'; text: string }
 const ToastCtx = createContext<(tone: Toast['tone'], text: string) => void>(() => undefined);
@@ -217,7 +236,9 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       {children}
       <div className="fixed bottom-20 sm:bottom-4 inset-x-4 sm:inset-x-auto sm:start-4 z-[60] flex flex-col gap-2 no-print" aria-live="polite">
         {items.map((t) => (
-          <div key={t.id} className={cx('rounded-xl border px-4 py-3 text-sm font-semibold shadow-lg sm:max-w-sm', t.tone === 'ok' ? 'border-ok/30 bg-surface text-ok' : t.tone === 'error' ? 'border-crimson/40 bg-surface text-crimson' : 'border-line bg-surface text-ink')}>{t.text}</div>
+          <div key={t.id} className={cx('toast-in flex items-center gap-2 rounded-2xl border px-4 py-3 text-sm font-semibold shadow-xl backdrop-blur sm:max-w-sm', t.tone === 'ok' ? 'border-ok/30 bg-surface/95 text-ok' : t.tone === 'error' ? 'border-crimson/40 bg-surface/95 text-crimson' : 'border-line bg-surface/95 text-ink')}>
+            {t.tone === 'ok' ? <CheckCircle2 className="size-5 shrink-0" /> : t.tone === 'error' ? <AlertTriangle className="size-5 shrink-0" /> : <Info className="size-5 shrink-0" />}{t.text}
+          </div>
         ))}
       </div>
     </ToastCtx.Provider>

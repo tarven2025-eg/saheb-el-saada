@@ -4,6 +4,8 @@ const read = (k: string, d: string) => { try { return localStorage.getItem(k) ??
 const write = (k: string, v: string) => { try { localStorage.setItem(k, v); } catch { /* storage blocked */ } };
 
 interface Prefs { dark: boolean; toggleDark: () => void; sound: boolean; toggleSound: () => void; play: (kind: 'ok' | 'bad' | 'tick' | 'done') => void }
+import { celebrateBig, celebrateSmall } from './fx';
+
 const Ctx = createContext<Prefs>(null as never);
 
 let ac: AudioContext | null = null;
@@ -24,6 +26,9 @@ export function PrefsProvider({ children }: { children: ReactNode }) {
   useEffect(() => { document.documentElement.classList.toggle('dark', dark); write('saada.theme', dark ? 'dark' : 'light'); }, [dark]);
   useEffect(() => write('saada.sound', sound ? 'on' : 'off'), [sound]);
   const play = useCallback((kind: 'ok' | 'bad' | 'tick' | 'done') => {
+    // Visual celebration happens even with sound off.
+    if (kind === 'ok') celebrateSmall();
+    else if (kind === 'done') celebrateBig();
     if (!sound) return;
     if (kind === 'ok') { tone(660, 120); setTimeout(() => tone(880, 140), 90); }
     else if (kind === 'bad') tone(200, 220, 'triangle');

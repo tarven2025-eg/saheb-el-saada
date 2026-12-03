@@ -1,20 +1,34 @@
 @import "tailwindcss";
 @custom-variant dark (&:where(.dark, .dark *));
 
+/*
+ * Color psychology (hospitality + learning):
+ *  - warm cream canvas: comfort, "home", lowers stress while studying;
+ *  - teal: calm focus and trust — the main learning color;
+ *  - gold: achievement and reward — XP, badges, wins;
+ *  - coral: energy and appetite — "let's go" actions and streaks;
+ *  - wrong answers use a warm, soft red: noticeable but not punishing, so people try again.
+ */
 :root {
-  --canvas: #f4f1ea;
-  --surface: #fbfaf7;
-  --surface-2: #efebe1;
-  --ink: #1f2725;
-  --muted: #5c6865;
-  --line: #e2dccf;
-  --teal: #0e7874;
-  --teal-soft: #d8ecea;
+  --canvas: #f6f1e7;
+  --surface: #fffdf8;
+  --surface-2: #f1ebdf;
+  --ink: #1c2624;
+  --muted: #5a6763;
+  --line: #e6dece;
+  --teal: #0d7a73;
+  --teal-2: #10a196;
+  --teal-soft: #d6efeb;
   --gold: #b8841e;
-  --gold-soft: #f4e6c8;
-  --crimson: #9e2228;
-  --crimson-soft: #f5dcdd;
-  --ok: #2f7d4f;
+  --gold-2: #e0b04a;
+  --gold-soft: #f7e8c6;
+  --coral: #e8664a;
+  --coral-soft: #fde3da;
+  --crimson: #b4343a;
+  --crimson-soft: #fbe2e0;
+  --ok: #23855a;
+  --glow-teal: rgb(16 161 150 / 0.18);
+  --glow-gold: rgb(224 176 74 / 0.22);
 }
 .dark {
   --canvas: #0f1716;
@@ -30,6 +44,12 @@
   --crimson: #e0666d;
   --crimson-soft: #3b1d1f;
   --ok: #5cc28a;
+  --teal-2: #57d0c6;
+  --gold-2: #f0c96a;
+  --coral: #ff8a6e;
+  --coral-soft: #3d2019;
+  --glow-teal: rgb(87 208 198 / 0.12);
+  --glow-gold: rgb(240 201 106 / 0.1);
 }
 
 @theme inline {
@@ -46,6 +66,10 @@
   --color-crimson: var(--crimson);
   --color-crimson-soft: var(--crimson-soft);
   --color-ok: var(--ok);
+  --color-teal-2: var(--teal-2);
+  --color-gold-2: var(--gold-2);
+  --color-coral: var(--coral);
+  --color-coral-soft: var(--coral-soft);
   --font-sans: 'Cairo', system-ui, sans-serif;
   --font-display: 'Amiri', 'Cairo', serif;
 }
@@ -57,7 +81,51 @@ h1, h2, .font-display { font-family: var(--font-display); }
 :focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
 ::selection { background: var(--gold-soft); }
 
-@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+/* ───────────── Ambient background: soft, slow-moving warm light ───────────── */
+.ambient { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
+.ambient::before, .ambient::after {
+  content: ''; position: absolute; width: 60vmax; height: 60vmax; border-radius: 50%; filter: blur(60px);
+  animation: drift 26s ease-in-out infinite alternate;
+}
+.ambient::before { background: radial-gradient(circle, var(--glow-teal), transparent 65%); top: -25vmax; inset-inline-start: -15vmax; }
+.ambient::after { background: radial-gradient(circle, var(--glow-gold), transparent 65%); bottom: -30vmax; inset-inline-end: -20vmax; animation-delay: -13s; }
+@keyframes drift { from { transform: translate3d(0, 0, 0) scale(1); } to { transform: translate3d(6vmax, 4vmax, 0) scale(1.12); } }
+
+/* ───────────── Motion ───────────── */
+@keyframes rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+@keyframes pop { 0% { transform: scale(1); } 40% { transform: scale(1.05); } 100% { transform: scale(1); } }
+@keyframes shake { 10%, 90% { transform: translateX(-1px); } 20%, 80% { transform: translateX(3px); } 30%, 50%, 70% { transform: translateX(-5px); } 40%, 60% { transform: translateX(5px); } }
+@keyframes shimmer { from { background-position: -200% 0; } to { background-position: 200% 0; } }
+@keyframes floaty { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-5px); } }
+@keyframes flicker { 0%, 100% { transform: scale(1) rotate(-3deg); filter: drop-shadow(0 0 0 transparent); } 50% { transform: scale(1.15) rotate(4deg); filter: drop-shadow(0 0 6px var(--coral)); } }
+@keyframes glow { 0%, 100% { box-shadow: 0 0 0 0 var(--glow-gold); } 50% { box-shadow: 0 0 0 10px transparent; } }
+@keyframes toast-in { from { opacity: 0; transform: translateY(16px) scale(0.96); } to { opacity: 1; transform: none; } }
+@keyframes gradient-pan { 0% { background-position: 0% 50%; } 50% { background-position: 100% 50%; } 100% { background-position: 0% 50%; } }
+@keyframes float-up { from { opacity: 1; transform: translate(-50%, 0) scale(1); } to { opacity: 0; transform: translate(-50%, -60px) scale(1.3); } }
+
+.page-enter { animation: rise 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.stagger > * { animation: rise 0.5s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.stagger > *:nth-child(2) { animation-delay: 0.05s; } .stagger > *:nth-child(3) { animation-delay: 0.1s; }
+.stagger > *:nth-child(4) { animation-delay: 0.15s; } .stagger > *:nth-child(5) { animation-delay: 0.2s; }
+.stagger > *:nth-child(6) { animation-delay: 0.25s; } .stagger > *:nth-child(n+7) { animation-delay: 0.3s; }
+.lift { transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.25s, border-color 0.2s; }
+.lift:hover { transform: translateY(-3px); box-shadow: 0 12px 28px -14px rgb(13 122 115 / 0.35); }
+.press:active { transform: scale(0.97); }
+.floaty { animation: floaty 3.2s ease-in-out infinite; }
+.flame { display: inline-block; animation: flicker 1.4s ease-in-out infinite; }
+.glow-gold { animation: glow 2.4s ease-in-out infinite; }
+.shimmer-bar { background-image: linear-gradient(90deg, transparent 0%, rgb(255 255 255 / 0.45) 50%, transparent 100%); background-size: 200% 100%; animation: shimmer 2.2s linear infinite; }
+.hero-gradient { background: linear-gradient(120deg, #0d7a73, #10a196 40%, #1b8f6a 70%, #b8841e); background-size: 220% 220%; animation: gradient-pan 16s ease infinite; }
+.dark .hero-gradient { background: linear-gradient(120deg, #0f3b38, #145a54 45%, #1c4a3a 75%, #5a4416); background-size: 220% 220%; }
+.toast-in { animation: toast-in 0.35s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.xp-float { position: fixed; z-index: 70; pointer-events: none; font-weight: 800; color: var(--gold); text-shadow: 0 1px 0 #fff8; animation: float-up 0.9s ease-out forwards; }
+.confetti-bit { position: fixed; z-index: 70; pointer-events: none; width: 8px; height: 12px; border-radius: 2px; will-change: transform, opacity; }
+
+/* Answer feedback everywhere (quiz buttons use these color pairs): a happy pop for right, a gentle shake for wrong. */
+button.border-ok.bg-teal-soft { animation: pop 0.4s ease-out; box-shadow: 0 0 0 3px rgb(35 133 90 / 0.15); }
+button.border-crimson.bg-crimson-soft { animation: shake 0.45s ease-in-out; }
+
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation: none !important; } }
 
 /* Print: A4 landscape reports */
 @page { size: A4 landscape; margin: 12mm; }

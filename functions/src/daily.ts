@@ -9,12 +9,13 @@ import { generateMenuQuestions } from '../../shared/menuQuestions';
 import { academySeedQuestions } from '../../shared/academy';
 import { jobQuestions } from '../../shared/jobTrack';
 import { proQuestions } from '../../shared/proKnowledge';
+import { factoryQuestions } from '../../shared/questionFactory';
 import { focusMenuIds } from '../../shared/positionFocus';
 import { familyOfPosition } from '../../shared/roles';
 import { monthKey } from '../../shared/dates';
 import { addDays } from '../../shared/srs';
 import { nextStreak } from '../../shared/nudges';
-import { pickDaily, correctText, isAutoGradable, DAILY_QUESTIONS, DAILY_SECONDS, DAILY_GRACE_MS, AMBASSADOR_DAYS, AMBASSADOR_ACCURACY } from '../../shared/daily';
+import { pickDaily, buildReview, correctText, isAutoGradable, DAILY_QUESTIONS, DAILY_SECONDS, DAILY_GRACE_MS, AMBASSADOR_DAYS, AMBASSADOR_ACCURACY } from '../../shared/daily';
 
 interface Result { qid: string; correct: boolean; timedOut: boolean; answer: Answer }
 interface DrillView {
@@ -27,16 +28,22 @@ const XP_PER_CORRECT = 10;
 const XP_FINISH = 10;
 
 /** Approved bank + (while the bank is still small) questions generated from the official menu and academy. */
+let generatedCache: Question[] | null = null;
+/** Thousands of questions generated from the menu and the academy (built once per server instance). */
+function generatedBank(): Question[] {
+  if (!generatedCache) generatedCache = [...generateMenuQuestions(), ...academySeedQuestions(), ...jobQuestions(), ...proQuestions(), ...factoryQuestions()].filter(isAutoGradable);
+  return generatedCache;
+}
+
 async function loadBank(): Promise<Question[]> {
   const snap = await db.collection('questionBank').get();
   const all = snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Question, 'id'>) })) as Question[];
   const approved = all.filter((q) => q.status === 'approved' && isAutoGradable(q));
-  // Job-description questions are always available (they come straight from the official job descriptions).
-  if (approved.length >= 40) return [...approved, ...[...jobQuestions(), ...proQuestions()].filter((q) => !all.some((x) => x.id === q.id && x.status === 'archived'))];
+  // Generated questions are always available (built only from the official menu, job descriptions and academy);
+  // a manager can still archive any of them from the question bank.
   const blocked = new Set(all.filter((q) => q.status === 'archived').map((q) => q.id));
   const have = new Set(approved.map((q) => q.id));
-  const generated = [...generateMenuQuestions(), ...academySeedQuestions(), ...jobQuestions(), ...proQuestions()].filter((q) => !blocked.has(q.id) && !have.has(q.id) && isAutoGradable(q));
-  return [...approved, ...generated];
+  return [...approved, ...generatedBank().filter((q) => !blocked.has(q.id) && !have.has(q.id))];
 }
 
 function view(id: string, d: FirebaseFirestore.DocumentData): DrillView {
@@ -137,7 +144,7 @@ export const answerDailyQuestion = callable<{ drillId: string; index: number; an
 async function finish(id: string) {
   const ref = db.collection('dailyDrills').doc(id);
   const done = await db.runTransaction(async (tx) => {
-    const d = await tx.get(ref);
+    const [d, k] = await Promise.all([tx.get(ref), tx.get(db.collection('dailyDrillKeys').doc(id))]);
     if (!d.exists || d.get('status') !== 'in_progress') return null;
     const results = (d.get('results') ?? []) as Result[];
     const correct = results.filter((x) => x.correct).length;
@@ -149,7 +156,9 @@ async function finish(id: string) {
     const totalsRef = db.collection('dailyTotals').doc(eid);
     const progRef = db.collection('trainingProgress').doc(eid);
     const [totals, prog] = await Promise.all([tx.get(totalsRef), tx.get(progRef)]);
-    tx.update(ref, { status: 'done', correct, percent: total ? Math.round((correct / total) * 1000) / 10 : 0, finishedAt: FieldValue.serverTimestamp() });
+    // The day is over: save the questions with the right answers so he can review and memorise them later.
+    const review = buildReview((d.get('served') ?? []) as SessionQuestion[], (k.get('key') ?? []) as SessionKeyEntry[], results);
+    tx.update(ref, { status: 'done', correct, review, percent: total ? Math.round((correct / total) * 1000) / 10 : 0, finishedAt: FieldValue.serverTimestamp() });
     tx.set(statsRef, {
       employeeId: eid, employeeName: d.get('employeeName'), supervisorId: d.get('supervisorId') ?? null, month,
       days: FieldValue.increment(1), correct: FieldValue.increment(correct), total: FieldValue.increment(total), dayIds: FieldValue.arrayUnion(id),

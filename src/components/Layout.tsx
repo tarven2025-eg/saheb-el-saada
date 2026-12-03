@@ -4,6 +4,7 @@ import { where, orderBy, limit } from 'firebase/firestore';
 import {
   Home, Zap, BookOpen, GraduationCap, Sprout, FileCheck2, UserRound, Bot, ClipboardCheck, LayoutDashboard, Users, Library, Settings2,
   BarChart3, CalendarCheck, FileSpreadsheet, ScrollText, Moon, Sun, Trophy, Volume2, VolumeX, Search, Bell, LogOut, Menu as MenuIcon, X, Workflow, ListChecks,
+  History,
 } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
 import { usePrefs } from '@/lib/prefs';
@@ -26,6 +27,7 @@ export const NAV: NavItem[] = [
   { to: '/academy', label: 'الأكاديمية', icon: <GraduationCap className="size-4" />, min: 'staff', group: 'learn', learnerOnly: true },
   { to: '/development', label: 'تطويري المستمر', icon: <Sprout className="size-4" />, min: 'staff', group: 'learn', learnerOnly: true, inMenu: false },
   { to: '/daily', label: 'تدريب النهارده', icon: <Zap className="size-4" />, min: 'staff', group: 'learn', learnerOnly: true },
+  { to: '/daily/history', label: 'سجل تدريبي ومراجعة', icon: <History className="size-4" />, min: 'staff', group: 'learn', learnerOnly: true },
   { to: '/exams', label: 'الاختبارات', icon: <FileCheck2 className="size-4" />, min: 'staff', group: 'learn', learnerOnly: true, inMenu: false },
   { to: '/leaderboard', label: 'لوحة الأبطال', icon: <Trophy className="size-4" />, min: 'supervisor', group: 'team' },
   { to: '/profile', label: 'ملفي', icon: <UserRound className="size-4" />, min: 'staff', group: 'learn', learnerOnly: true },
@@ -65,7 +67,7 @@ function NavList({ onNavigate }: { onNavigate?: () => void }) {
           <div key={g}>
             <p className="px-3 pb-1 text-xs font-bold text-muted">{(g === 'learn' && isManagement(can) ? 'المساعد' : GROUPS[g])}</p>
             {list.map((n) => (
-              <NavLink key={n.to} to={n.to} end={n.to === '/' || n.to === '/exams' || n.to === '/development'} onClick={onNavigate}
+              <NavLink key={n.to} to={n.to} end={n.to === '/' || n.to === '/exams' || n.to === '/development' || n.to === '/daily'} onClick={onNavigate}
                 className={({ isActive }) => cx('flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-semibold', isActive ? 'bg-teal-soft text-teal' : 'text-ink/80 hover:bg-surface-2')}>
                 {n.icon}{n.label}
               </NavLink>
@@ -194,7 +196,7 @@ export function Layout() {
 
       <nav className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-line bg-surface lg:hidden no-print" style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}>
         {bottom.map((n) => (
-          <NavLink key={n.to} to={n.to} end={n.to === '/'} className={({ isActive }) => cx('flex flex-col items-center gap-0.5 py-2 text-[11px] font-semibold', isActive ? 'text-teal' : 'text-muted')}>
+          <NavLink key={n.to} to={n.to} end={n.to === '/' || n.to === '/daily'} className={({ isActive }) => cx('flex flex-col items-center gap-0.5 py-2 text-[11px] font-semibold', isActive ? 'text-teal' : 'text-muted')}>
             {n.icon}<span className="truncate max-w-full px-1">{SHORT[n.to] ?? n.label}</span>
           </NavLink>
         ))}

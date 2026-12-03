@@ -1,5 +1,5 @@
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { CheckCircle2, Lightbulb } from 'lucide-react';
+import { Lightbulb } from 'lucide-react';
 import { useProgress } from '@/lib/hooks';
 import { usePrefs } from '@/lib/prefs';
 import { Alert, Button, Card, Empty, PageHeader, useToast } from '@/components/ui';
@@ -10,6 +10,7 @@ import { useAuth } from '@/lib/auth';
 import { XP_RULES } from '@shared/gamification';
 import { localDate } from '@shared/dates';
 import { Exercise } from './Exercises';
+import { LessonCheck } from './LessonCheck';
 
 function RenderBlock({ b }: { b: Block }) {
   switch (b.kind) {
@@ -38,13 +39,14 @@ export default function LessonPage() {
   const done = !!progress.lessonsDone?.[lesson.id];
 
   async function complete() {
+    if (done) { if (next) nav(`/academy/${path!.id}/${next.id}`); else nav(`/academy/${path!.id}`); return; }
     const lessonsDone = { ...progress.lessonsDone, [lesson!.id]: localDate() };
     const allDone = path!.lessons.every((l) => lessonsDone[l.id]);
     const badges = progress.badges ?? [];
     const addBadge = allDone && path!.badgeId !== 'ambassador_of_happiness' && !badges.includes(path!.badgeId);
     const r = await update(() => ({ lessonsDone, badges: addBadge ? [...badges, path!.badgeId] : badges }), done ? 0 : XP_RULES.lessonCompleted);
     play('done');
-    toast('ok', addBadge ? 'أكملت المسار وحصلت على شارة جديدة! 🏅' : r.granted ? `أحسنت! +${r.granted} XP` : 'تم تسجيل الدرس');
+    toast('ok', addBadge ? 'نجحت وأكملت المسار وحصلت على شارة جديدة! 🏅' : r.granted ? `نجحت في اختبار الدرس! +${r.granted} XP` : 'نجحت — الدرس اتسجل');
     if (next) nav(`/academy/${path!.id}/${next.id}`);
   }
 
@@ -53,10 +55,8 @@ export default function LessonPage() {
       <PageHeader title={lesson.titleAr} subtitle={`${path.titleAr} · ${lesson.minutes} دقيقة`} actions={<Link to={`/academy/${path.id}`}><Button variant="secondary" size="sm">دروس المسار</Button></Link>} />
       <Card><div className="space-y-5">{lesson.blocks.map((b, i) => <RenderBlock key={i} b={b} />)}</div></Card>
       {path.contentStatus === 'draft_general' && <div className="mt-3"><Alert tone="info">محتوى تدريبي عام يخضع لمراجعة واعتماد الإدارة.</Alert></div>}
-      <div className="mt-4 flex flex-wrap justify-between gap-2">
-        {lesson.id === 'final_assessment' ? <Link to="/exams"><Button variant="gold">الذهاب إلى الاختبارات الرسمية</Button></Link> : <span />}
-        <Button onClick={complete}>{done ? <><CheckCircle2 className="size-4" />مكتمل — {next ? 'الدرس التالي' : 'إنهاء'}</> : next ? 'أنهيت الدرس — التالي' : 'إنهاء المسار'}</Button>
-      </div>
+      {lesson.id === 'final_assessment' && <div className="mt-4"><Link to="/exams"><Button variant="gold">الذهاب إلى الاختبارات الرسمية</Button></Link></div>}
+      <LessonCheck key={lesson.id} path={path} lesson={lesson} done={done} last={!next} onPass={complete} />
     </div>
   );
 }

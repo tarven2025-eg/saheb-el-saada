@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Zap, Timer, CheckCircle2, XCircle, Award, BookOpen, Flame } from 'lucide-react';
+import { Zap, Timer, CheckCircle2, XCircle, Award, BookOpen, Flame, History } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
 import { useDocData } from '@/lib/hooks';
 import { call, errorMessage } from '@/lib/firebase';
@@ -143,6 +143,7 @@ export default function Daily() {
             <p className="text-5xl font-extrabold num">{score}<span className="text-2xl text-muted">/{n}</span></p>
             <p className="text-xl font-bold">{score >= n - 1 ? PRAISE[score % PRAISE.length] : CHEER[score % CHEER.length]}</p>
             <p className="text-sm text-muted">خلصت تدريب النهارده. استنانا بكرة 😉</p>
+            <Link to="/daily/history"><Button variant="gold" className="w-full"><History className="size-4" />راجع إجابات النهارده وتدريباتك اللي فاتت</Button></Link>
             <Link to="/menu/flashcards"><Button variant="secondary" className="w-full"><BookOpen className="size-4" />عاوز تراجع أكتر؟ بطاقات المنيو</Button></Link>
           </div>
         </Card>

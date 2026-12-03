@@ -95,3 +95,25 @@ export function correctText(q: SessionQuestion, k: SessionKeyEntry): string {
 export function expectedTrainingDays(daysElapsed: number, daysInMonth: number, monthlyOffDays: number) {
   return Math.max(0, Math.round(daysElapsed - (monthlyOffDays * daysElapsed) / daysInMonth));
 }
+
+/** One reviewed question of a finished day — saved on the day's record so he can study it later. */
+export interface ReviewItem {
+  qid: string; prompt: string; choices: string[] | null; type: string;
+  correctText: string; answerText: string | null; correct: boolean; timedOut: boolean;
+  explanation: string; reference: string; competency: string;
+}
+
+/** Builds the review of a finished day (only after the day is over, so answers can't leak during it). */
+export function buildReview(served: SessionQuestion[], key: SessionKeyEntry[], results: { qid: string; correct: boolean; timedOut: boolean; answer?: unknown }[]): ReviewItem[] {
+  return results.map((r): ReviewItem | null => {
+    const q = served.find((x) => x.qid === r.qid);
+    const k = key.find((x) => x.qid === r.qid);
+    if (!q || !k) return null;
+    const a = r.answer;
+    const answerText = a == null ? null : typeof a === 'boolean' ? (a ? 'صح' : 'خطأ') : typeof a === 'number' && q.choices ? q.choices[a] ?? null : null;
+    return {
+      qid: q.qid, prompt: q.prompt, choices: q.choices ?? null, type: q.type, correctText: correctText(q, k), answerText,
+      correct: r.correct, timedOut: r.timedOut, explanation: k.explanation ?? '', reference: k.reference ?? '', competency: q.competency,
+    };
+  }).filter((x): x is ReviewItem => !!x);
+}

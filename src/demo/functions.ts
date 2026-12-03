@@ -7,9 +7,11 @@ import { localDate, monthKey } from '@shared/dates';
 import { computeKpi, DEFAULT_KPI_CONFIG } from '@shared/kpi';
 import { summarizeMonth } from '@shared/attendance';
 import { gradeOne, type Answer } from '@shared/exam';
-import { pickDaily, correctText, DAILY_SECONDS } from '@shared/daily';
+import { pickDaily, buildReview, correctText, DAILY_SECONDS } from '@shared/daily';
 import { jobQuestions } from '@shared/jobTrack';
 import { proQuestions } from '@shared/proKnowledge';
+import { factoryQuestions } from '@shared/questionFactory';
+import { academySeedQuestions } from '@shared/academy';
 import { focusMenuIds } from '@shared/positionFocus';
 import { evaluateRow, pickShift, normCode, normName, type SheetRow } from '@shared/dailySheet';
 import { DEFAULT_SHIFTS, type ShiftDef } from '@shared/attendance';
@@ -32,7 +34,8 @@ function finishDrill(id: string) {
   if (d.status !== 'in_progress') return;
   const correct = d.results.filter((r: any) => r.correct).length;
   const total = d.results.length;
-  setDocData(`dailyDrills/${id}`, { status: 'done', correct }, true);
+  const keys = drillKeys.get(id);
+  setDocData(`dailyDrills/${id}`, { status: 'done', correct, review: keys ? buildReview(d.served, keys.key, d.results) : [] }, true);
   const st = (getDoc(`dailyStats/${d.employeeId}_${d.month}`) as any) ?? {};
   setDocData(`dailyStats/${d.employeeId}_${d.month}`, { employeeId: d.employeeId, month: d.month, supervisorId: d.supervisorId, days: (st.days ?? 0) + 1, correct: (st.correct ?? 0) + correct, total: (st.total ?? 0) + total }, true);
   const tt = (getDoc(`dailyTotals/${d.employeeId}`) as any) ?? {};
@@ -214,7 +217,7 @@ const handlers: Record<string, (d: any) => Promise<unknown>> = {
       else {
         const emp = getDoc(`employees/${c.eid}`) as any;
         const bank = listDocs('questionBank').map(([p, v]) => ({ id: p.split('/')[1], ...(v as any) })).filter((q) => q.status === 'approved');
-        drillKeys.set(id, pickDaily([...bank, ...jobQuestions(), ...proQuestions()], familyOfPosition(emp?.positionId), new Set(), mulberry32(Date.now() % 2 ** 31), 5, { positionId: emp?.positionId, menuIds: focusMenuIds(emp?.positionId) }));
+        drillKeys.set(id, pickDaily([...bank, ...jobQuestions(), ...proQuestions(), ...factoryQuestions(), ...academySeedQuestions()], familyOfPosition(emp?.positionId), new Set(), mulberry32(Date.now() % 2 ** 31), 5, { positionId: emp?.positionId, menuIds: focusMenuIds(emp?.positionId) }));
         setDocData(`dailyDrills/${id}`, { employeeId: c.eid, supervisorId: emp?.supervisorId ?? null, date, month: monthKey(date), status: 'in_progress', total: drillKeys.get(id)!.questions.length, served: [], results: [], servedAtMs: null });
       }
       cur = getDoc(`dailyDrills/${id}`);

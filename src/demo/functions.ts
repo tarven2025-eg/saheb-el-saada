@@ -15,6 +15,7 @@ import { academySeedQuestions } from '@shared/academy';
 import { scenarioQuestions } from '@shared/scenarios';
 import { allIngredients, ingredientQuestions } from '@shared/ingredients';
 import { buildPromotionExam, PROMOTION } from '@shared/promotion';
+import { growthPositions } from '@shared/positionFocus';
 import { checklistFor, checklistId } from '@shared/checklists';
 import { addDays as addD } from '@shared/srs';
 import { deptBoard, weeklyReport, weekStart } from '@shared/competition';
@@ -426,7 +427,7 @@ const handlers: Record<string, (d: any) => Promise<unknown>> = {
   async startPromotionExam(d) {
     const c = await claims();
     const emp = getDoc(`employees/${c.eid}`) as any;
-    if (emp?.promotionOpen?.target !== d.target) throw new Error('امتحان الترقية بيتفتح من المدير بس. كلّم مديرك.');
+    if (emp?.promotionOpen?.target !== d.target && !growthPositions(emp?.positionId).includes(d.target)) throw new Error('امتحان الترقية ده مش لوظيفتك.');
     const templateId = `promo_${d.target}`;
     const mine = listDocs('examSessions').filter(([, v]) => v.employeeId === c.eid && v.templateId === templateId);
     const live = mine.find(([, v]) => v.status === 'in_progress' && (v.expiresAtMs as number) > Date.now());

@@ -6,6 +6,7 @@ import {
   BarChart3, CalendarCheck, FileSpreadsheet, ScrollText, Moon, Sun, Trophy, Volume2, VolumeX, Search, Bell, LogOut, Menu as MenuIcon, X, Workflow, ListChecks,
   History, ClipboardList, Award, CalendarRange,
 } from 'lucide-react';
+import { promotionTarget } from '@/lib/promo';
 import { useAuth } from '@/lib/auth';
 import { usePrefs } from '@/lib/prefs';
 import { useCollection } from '@/lib/hooks';
@@ -62,7 +63,7 @@ export const navFor = (can: (r: AccessRole) => boolean) =>
 function NavList({ onNavigate }: { onNavigate?: () => void }) {
   const { can, employee } = useAuth();
   const promo = employee;
-  const items = navFor(can).filter((n) => n.inMenu !== false && (n.to !== '/promotion' || !!promo?.promotionOpen || !!promo?.promotionReady));
+  const items = navFor(can).filter((n) => n.inMenu !== false && (n.to !== '/promotion' || !!promotionTarget(promo) || !!promo?.promotionReady));
   return (
     <nav className="space-y-4">
       {(Object.keys(GROUPS) as (keyof typeof GROUPS)[]).map((g) => {

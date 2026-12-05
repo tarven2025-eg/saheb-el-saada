@@ -18,6 +18,7 @@ import { practiceQuestion } from '@shared/menuQuestions';
 import { careerLabel } from '@shared/career';
 import { KotaCard } from '@/components/Kota';
 import { positionById, roleLabel } from '@shared/roles';
+import { promotionTarget } from '@/lib/promo';
 import { GRADE_LABELS, type GradeKey } from '@shared/kpi';
 import type { MonthlyKpiDoc } from '@shared/types';
 
@@ -173,7 +174,7 @@ export default function Home() {
             { to: '/checklist', icon: <ListChecks className="size-7" />, title: 'شيك ليست الوردية', sub: 'فتح وقفل' },
             { to: '/academy/scenarios', icon: <Swords className="size-7" />, title: 'مواقف الشغل', sub: 'تعمل إيه لو…؟' },
             ...(MAIN_ITEMS.length ? [{ to: '/menu/listen', icon: <Ear className="size-7" />, title: 'اسمع الطلب', sub: 'تدريب بالصوت' }] : []),
-            ...(employee?.promotionOpen ? [{ to: '/promotion', icon: <Award className="size-7" />, title: 'امتحان الترقية مفتوح ليك 🎯', sub: positionById(employee.promotionOpen.target)?.titleAr ?? '' }] : []),
+            ...(promotionTarget(employee) ? [{ to: '/promotion', icon: <Award className="size-7" />, title: 'امتحان الترقية مفتوح ليك 🎯', sub: positionById(promotionTarget(employee)!)?.titleAr ?? '' }] : []),
           ]),
           ...(can('manager')
             ? [{ to: '/kpi', icon: <BarChart3 className="size-7" />, title: 'الدرجات والتقييم', sub: 'إدخال العملي وحساب الشهر' }]

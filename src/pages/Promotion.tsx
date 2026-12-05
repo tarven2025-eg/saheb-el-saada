@@ -8,6 +8,7 @@ import { call, errorMessage } from '@/lib/firebase';
 import { Alert, Badge, Button, Card, Empty, PageHeader, useToast } from '@/components/ui';
 import { positionById } from '@shared/roles';
 import { PROMOTION } from '@shared/promotion';
+import { promotionTarget } from '@/lib/promo';
 import { localDate, monthKey } from '@shared/dates';
 import type { ExamSessionDoc } from '@shared/types';
 
@@ -18,8 +19,8 @@ export default function Promotion() {
   const nav = useNavigate();
   const toast = useToast();
   const [busy, setBusy] = useState<string | null>(null);
-  const open = employee?.promotionOpen;
-  const targets = open?.target ? [open.target] : [];
+  const t0 = promotionTarget(employee);
+  const targets = t0 ? [t0] : [];
   const sessions = useCollection<Sess>(eid ? 'examSessions' : null, [where('employeeId', '==', eid ?? '')], `promo${eid}`);
   const month = monthKey(localDate());
   const ready = employee?.promotionReady;

@@ -31,7 +31,26 @@ function makeRound(items: MenuItem[], level: number) {
     if (txt !== right) wrong.add(txt);
   }
   const options = shuffle([right, ...wrong], Math.random);
-  return { speech, options, correct: options.indexOf(right) };
+  const opener = speech.slice(0, speech.indexOf(' ' + NUM[lines[0].qty] + ' '));
+  const clips = [opener.replace(/،/g, ''), ...lines.flatMap((l, i) => [(i ? 'و' : '') + NUM[l.qty], l.item.nameAr.trim()])];
+  return { speech, clips, options, correct: options.indexOf(right) };
+}
+
+/* Real Egyptian voice (ElevenLabs), recorded once per word and stitched; falls back to the device voice. */
+let manifest: Promise<Record<string, string>> | null = null;
+const loadManifest = () => (manifest ??= fetch('/voice/manifest.json').then((r) => (r.ok ? r.json() : {})).catch(() => ({})) as Promise<Record<string, string>>);
+let playing: HTMLAudioElement | null = null;
+async function playClips(keys: string[], rate: number): Promise<boolean> {
+  const m = await loadManifest();
+  if (!keys.every((k) => m[k])) return false;
+  playing?.pause();
+  const els = keys.map((k) => { const a = new Audio(`/voice/${m[k]}`); a.preload = 'auto'; a.playbackRate = rate; return a; });
+  for (const a of els) {
+    playing = a;
+    const ok = await new Promise<boolean>((res) => { a.onended = () => res(true); a.onerror = () => res(false); a.onpause = () => { if (!a.ended) res(false); }; a.play().catch(() => res(false)); });
+    if (!ok) return true; // interrupted or blocked: never double-speak with the device voice
+  }
+  return true;
 }
 
 export default function ListenOrder() {
@@ -47,7 +66,8 @@ export default function ListenOrder() {
   const [noVoice, setNoVoice] = useState(false);
   const canSpeak = typeof window !== 'undefined' && 'speechSynthesis' in window;
 
-  function speak(text: string) {
+  async function speak(text: string, clips?: string[]) {
+    if (clips && (await playClips(clips, Math.min(1.3, 1 + level * 0.04)))) return;
     if (!canSpeak) { setNoVoice(true); return; }
     const voices = window.speechSynthesis.getVoices();
     const ar = voices.find((v) => v.lang.startsWith('ar'));
@@ -59,7 +79,7 @@ export default function ListenOrder() {
     u.rate = Math.min(1.35, 0.9 + level * 0.05);
     window.speechSynthesis.speak(u);
   }
-  useEffect(() => { if (round) speak(round.speech); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [round]);
+  useEffect(() => { if (round) void speak(round.speech, round.clips); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [round]);
   useEffect(() => { if (noVoice && round && picked === null) { setShown(true); const t = setTimeout(() => setShown(false), 2500); return () => clearTimeout(t); } return undefined; }, [noVoice, round, picked, level]);
 
   if (items.length < 4 || !round) return <div className="max-w-3xl mx-auto"><PageHeader title="اسمع الطلب" icon={<Ear className="size-6" />} /><Empty title="التدريب ده لأقسام المنيو بس" /></div>;
@@ -80,7 +100,7 @@ export default function ListenOrder() {
       {noVoice && <Alert tone="warn">جهازك مفيهوش صوت عربي، فالطلب هيظهر مكتوب لثانيتين ونص بس وبعدين يختفي.</Alert>}
       <Card title={`المستوى ${level + 1}`} subtitle={`صح ${score.ok} من ${score.all} — تمرين، مش داخل في التقييم`}>
         <div className="flex flex-wrap gap-2">
-          <Button variant="secondary" onClick={() => speak(round.speech)}><Volume2 className="size-4" />اسمع تاني</Button>
+          <Button variant="secondary" onClick={() => void speak(round.speech, round.clips)}><Volume2 className="size-4" />اسمع تاني</Button>
           {picked === null && !noVoice && <Button variant="ghost" onClick={() => setShown(true)}><Eye className="size-4" />مش سامع؟ اعرض الكلام</Button>}
         </div>
         {(shown || picked !== null) && <p className="mt-3 rounded-xl bg-gold-soft/60 p-3 font-semibold">🗣️ {round.speech}</p>}

@@ -11,44 +11,54 @@
 @font-face { font-family: 'Cairo'; font-weight: 400; src: url(fonts/cairo-latin-400-normal.woff2) format('woff2'); unicode-range: U+0000-00FF, U+2000-206F; }
 @font-face { font-family: 'Cairo'; font-weight: 700 800; src: url(fonts/cairo-latin-700-normal.woff2) format('woff2'); unicode-range: U+0000-00FF, U+2000-206F; }
 @font-face { font-family: 'Cairo'; font-weight: 900; src: url(fonts/cairo-latin-900-normal.woff2) format('woff2'); unicode-range: U+0000-00FF, U+2000-206F; }
-:root { --teal:#0d7a73; --teal2:#10a196; --deep:#062f2c; --deep2:#0a4642; --gold:#e0b04a; --gold2:#f5d58a; --coral:#e8664a; --cream:#f6f1e7; --ink:#14201e; --ok:#23855a; }
+:root { --ink:#111; --paper:#f5f0e6; --yel:#ffd23f; --org:#ff5a1f; --pink:#ff8fb1; --blue:#4f6bff; --mint:#5fe0b5; --lil:#b9a6ff; --gold:#ff5a1f; --gold2:#ffd23f; --coral:#e62e5c; --cream:#fff; --deep:#111; --ok:#18a058; }
 * { box-sizing: border-box; margin: 0; padding: 0; }
-html, body { width: 1920px; height: 1080px; overflow: hidden; background: var(--deep); font-family: 'Cairo', sans-serif; color: #fff; }
+html, body { width: 1920px; height: 1080px; overflow: hidden; background: var(--paper); font-family: 'Cairo', sans-serif; color: var(--ink); }
 #stage { position: absolute; inset: 0; overflow: hidden; }
-.bg { position: absolute; inset: -10%; background: radial-gradient(1200px 800px at 70% 30%, #0f5f59 0%, var(--deep) 60%, #031a18 100%); }
-.blob { position: absolute; border-radius: 50%; filter: blur(90px); opacity: .55; }
-.grain { position: absolute; inset: 0; background-image: radial-gradient(rgba(255,255,255,.035) 1px, transparent 1px); background-size: 5px 5px; }
-.scene { position: absolute; inset: 0; visibility: hidden; }
+.bg, .blob, .grain, .vign { display: none; }
+.scene { position: absolute; inset: 0; visibility: hidden; background: var(--paper); overflow: hidden; }
+.scene::before { content: ''; position: absolute; inset: 0; background-image: linear-gradient(rgba(0,0,0,.06) 2px, transparent 2px), linear-gradient(90deg, rgba(0,0,0,.06) 2px, transparent 2px); background-size: 80px 80px; }
+#s01, #s13 { background: var(--ink); color: #fff; } #s01::before, #s13::before { background-image: linear-gradient(rgba(255,255,255,.07) 2px, transparent 2px), linear-gradient(90deg, rgba(255,255,255,.07) 2px, transparent 2px); }
+#s02 { background: var(--org); } #s03 { background: var(--yel); } #s04 { background: var(--paper); } #s05 { background: var(--mint); }
+#s06 { background: var(--lil); } #s07 { background: var(--pink); } #s08 { background: var(--yel); } #s09 { background: var(--blue); color: #fff; }
+#s10 { background: var(--paper); } #s11 { background: var(--mint); } #s12 { background: var(--org); }
+.deco { position: absolute; pointer-events: none; }
+.deco.ring { width: 260px; height: 260px; border-radius: 50%; border: 14px solid currentColor; opacity: .14; }
+.deco.star { font-size: 260px; font-weight: 900; line-height: 1; opacity: .14; }
+.deco.sq { width: 190px; height: 190px; border: 12px solid currentColor; border-radius: 30px; opacity: .12; }
 .el { position: absolute; will-change: transform, opacity; }
-.h1 { font-weight: 900; font-size: 92px; line-height: 1.25; letter-spacing: -1px; }
-.h2 { font-weight: 800; font-size: 64px; line-height: 1.3; white-space: nowrap; }
-.h3 { font-weight: 700; font-size: 40px; line-height: 1.45; color: #d9efec; }
-.gold { color: var(--gold); } .coral { color: var(--coral); } .mint { color: #7fe0d4; }
+.h1 { font-weight: 900; font-size: 96px; line-height: 1.2; letter-spacing: -1px; }
+.h2 { font-weight: 900; font-size: 64px; line-height: 1.3; white-space: nowrap; }
+.h3 { font-weight: 700; font-size: 40px; line-height: 1.45; opacity: .8; }
+.gold { color: var(--org); } .coral { color: var(--coral); } .mint { color: #0b7a5c; }
+#s02 .coral { color: #fff; } #s02 .gold, #s12 .gold, #s09 .gold { color: var(--yel); } #s01 .gold, #s13 .gold { color: var(--yel); } #s03 .gold { color: var(--org); }
+.hl { white-space: nowrap; display: inline-block; line-height: 1.15; background: var(--yel); padding: 0 14px; border-radius: 10px; box-shadow: 6px 6px 0 var(--ink); color: var(--ink); }
 .w { display: inline-block; }
-.chip { display: inline-flex; align-items: center; gap: 14px; padding: 16px 30px; border-radius: 999px; background: rgba(255,255,255,.1); border: 2px solid rgba(255,255,255,.18); font-weight: 800; font-size: 36px; backdrop-filter: blur(6px); }
-.chip b { display: inline-grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: var(--gold); color: var(--deep); font-size: 26px; }
-.phone { width: 430px; height: 930px; border-radius: 64px; background: #0b0f0f; padding: 16px; box-shadow: 0 60px 120px rgba(0,0,0,.55), 0 0 0 3px #2b3534 inset, 0 0 80px rgba(16,161,150,.25); }
-.phone .scr { position: relative; width: 100%; height: 100%; border-radius: 50px; overflow: hidden; background: var(--cream); }
+.chip { display: inline-flex; align-items: center; gap: 14px; padding: 14px 28px; border-radius: 18px; background: #fff; color: var(--ink); border: 4px solid var(--ink); box-shadow: 8px 8px 0 var(--ink); font-weight: 900; font-size: 36px; }
+.chip b { display: inline-grid; place-items: center; width: 48px; height: 48px; border-radius: 12px; background: var(--yel); border: 3px solid var(--ink); color: var(--ink); font-size: 26px; }
+.phone { width: 430px; height: 930px; border-radius: 60px; background: var(--ink); padding: 14px; border: 4px solid var(--ink); box-shadow: 22px 22px 0 rgba(0,0,0,.9); }
+.phone .scr { position: relative; width: 100%; height: 100%; border-radius: 46px; overflow: hidden; background: #fff; }
 .phone .scr img { position: absolute; inset: 0; width: 100%; height: auto; }
-.phone .notch { position: absolute; top: 26px; left: 50%; width: 130px; height: 34px; margin-left: -65px; border-radius: 20px; background: #0b0f0f; z-index: 3; }
+.phone .notch { position: absolute; top: 24px; left: 50%; width: 120px; height: 32px; margin-left: -60px; border-radius: 20px; background: var(--ink); z-index: 3; }
 .laptop { width: 1240px; }
-.laptop .lid { border-radius: 26px 26px 0 0; background: #0b0f0f; padding: 18px 18px 22px; box-shadow: 0 60px 120px rgba(0,0,0,.5); }
-.laptop .scr { position: relative; width: 100%; aspect-ratio: 16/10; overflow: hidden; border-radius: 8px; background: var(--cream); }
+.laptop .lid { border-radius: 22px 22px 0 0; background: var(--ink); padding: 16px 16px 20px; border: 4px solid var(--ink); box-shadow: 22px 22px 0 rgba(0,0,0,.9); }
+.laptop .scr { position: relative; width: 100%; aspect-ratio: 16/10; overflow: hidden; border-radius: 6px; background: #fff; }
 .laptop .scr img { position: absolute; inset: 0; width: 100%; height: auto; }
-.laptop .base { height: 26px; margin: 0 -60px; border-radius: 0 0 30px 30px; background: linear-gradient(#cfd6d5, #8d9796); }
-.card { border-radius: 32px; background: rgba(255,255,255,.08); border: 2px solid rgba(255,255,255,.15); padding: 34px 40px; backdrop-filter: blur(8px); }
-.bigx { font-weight: 900; font-size: 150px; color: var(--coral); line-height: 1; }
+.laptop .base { height: 26px; margin: 0 -60px; border-radius: 0 0 26px 26px; background: #ddd; border: 4px solid var(--ink); }
+.card { border-radius: 24px; background: #fff; color: var(--ink); border: 4px solid var(--ink); box-shadow: 12px 12px 0 var(--ink); padding: 30px 38px; }
+.bigx { font-weight: 900; font-size: 170px; color: var(--ink); line-height: 1; }
 .num { font-feature-settings: 'tnum'; font-weight: 900; }
-.bar { height: 64px; border-radius: 18px; background: linear-gradient(90deg, var(--teal2), var(--gold)); transform-origin: right center; }
-.conf { position: absolute; width: 18px; height: 26px; border-radius: 4px; }
+.bar { height: 70px; border-radius: 14px; border: 4px solid var(--ink); box-shadow: 8px 8px 0 var(--ink); background: var(--yel) !important; transform-origin: right center; }
+.conf { position: absolute; width: 20px; height: 28px; border-radius: 3px; border: 2px solid var(--ink); }
 .flash { position: absolute; inset: 0; background: #fff; pointer-events: none; opacity: 0; }
-.brand { font-family: 'Cairo'; font-weight: 900; font-size: 210px; letter-spacing: 4px; direction: ltr; }
-.brand i { font-style: normal; display: inline-block; }
-.wave { display: flex; align-items: center; gap: 10px; height: 160px; }
-.wave span { width: 14px; border-radius: 8px; background: var(--gold); }
-.check { display: inline-grid; place-items: center; width: 64px; height: 64px; border-radius: 18px; background: var(--ok); font-size: 40px; font-weight: 900; }
-.tag { padding: 8px 22px; border-radius: 16px; font-weight: 800; font-size: 28px; white-space: nowrap; }
-.vign { position: absolute; inset: 0; background: radial-gradient(ellipse at center, transparent 55%, rgba(0,0,0,.45) 100%); pointer-events: none; }
+.brand { font-family: 'Cairo'; font-weight: 900; font-size: 230px; letter-spacing: 2px; direction: ltr; }
+.brand i { font-style: normal; display: inline-block; text-shadow: 10px 10px 0 rgba(0,0,0,.18); }
+.wave { display: flex; align-items: center; gap: 10px; height: 170px; }
+.wave span { width: 16px; border-radius: 6px; background: var(--ink); }
+.check { display: inline-grid; place-items: center; width: 66px; height: 66px; border-radius: 14px; background: var(--ok); color: #fff; border: 4px solid var(--ink); box-shadow: 5px 5px 0 var(--ink); font-size: 40px; font-weight: 900; }
+.tag { padding: 6px 20px; border-radius: 12px; font-weight: 900; font-size: 28px; white-space: nowrap; color: #fff; border: 3px solid var(--ink); }
+#wipe { position: absolute; inset: -20% -40%; pointer-events: none; z-index: 50; }
+#wipe div { position: absolute; top: 0; bottom: 0; width: 70%; transform: skewX(-14deg); }
 </style>
 </head>
 <body>
@@ -61,9 +71,9 @@ html, body { width: 1920px; height: 1080px; overflow: hidden; background: var(--
 
   <!-- s01 hook -->
   <section class="scene" id="s01">
-    <div class="el h3" data-fx="up" data-t="0.1" style="top:250px;width:100%;text-align:center;color:#9fc9c4">الضيف سأل:</div>
+    <div class="el h3" data-fx="up" data-t="0.1" style="top:250px;width:100%;text-align:center;color:#bdbdbd">الضيف سأل:</div>
     <div class="el h1" data-fx="type" data-t="0.4" data-dur="1.4" style="top:330px;width:100%;text-align:center;font-size:120px">«اللاتيه ده فيه إيه؟»</div>
-    <div class="el h2" data-fx="pop" data-t="f0.42" style="top:560px;width:100%;text-align:center;color:#9fc9c4">… والويتر سكت.</div>
+    <div class="el h2" data-fx="pop" data-t="f0.42" style="top:560px;width:100%;text-align:center;color:#bdbdbd">… والكابتن سكت.</div>
     <div class="el h1 coral" data-fx="slam" data-t="f0.68" style="top:700px;width:100%;text-align:center">الثانية دي = زبون خسرته</div>
   </section>
 
@@ -88,13 +98,10 @@ html, body { width: 1920px; height: 1080px; overflow: hidden; background: var(--
 
   <!-- s04 daily drill -->
   <section class="scene" id="s04">
-    <div class="el phone" data-fx="phoneR" data-t="0" style="top:75px;left:240px"><div class="notch"></div><div class="scr">
-      <img src="img/ph_home.png" data-win="0,f0.3" data-sw="fade">
-      <img src="img/ph_daily_q.png" data-win="f0.3,f0.55" data-sw="slide">
-      <img src="img/ph_daily_ok.png" data-win="f0.55,f0.8" data-sw="slide">
-      <img src="img/ph_daily_done.png" data-win="f0.8,f1.1" data-sw="slide">
+    <div class="el phone" data-fx="phoneR" data-t="0" data-push="f0.34,f0.62,1.32" style="top:75px;left:240px;transform-origin:50% 45%"><div class="notch"></div><div class="scr">
+      <img data-clip="daily" data-seg="3.4,14.6" data-win="0,f1.1" data-sw="fade">
     </div></div>
-    <div class="el h1" data-fx="up" data-t="0.15" style="top:170px;right:150px;width:980px">دقيقتين بس <span class="gold">في اليوم</span></div>
+    <div class="el h1" data-fx="up" data-t="0.15" style="top:150px;right:150px;width:1100px;white-space:nowrap">دقيقتين بس <span class="hl">في اليوم</span></div>
     <div class="el h3" data-fx="up" data-t="0.45" style="top:300px;right:150px;width:980px">من موبايل الموظف نفسه</div>
     <div class="el chip" data-fx="left" data-t="f0.25" style="top:440px;right:150px"><b>5</b>أسئلة كل يوم</div>
     <div class="el chip" data-fx="left" data-t="f0.4" style="top:560px;right:150px"><b>🎯</b>على قد وظيفته بالظبط</div>
@@ -106,10 +113,9 @@ html, body { width: 1920px; height: 1080px; overflow: hidden; background: var(--
   <!-- s05 ingredients -->
   <section class="scene" id="s05">
     <div class="el phone" data-fx="phoneL" data-t="0" style="top:75px;right:240px"><div class="notch"></div><div class="scr">
-      <img src="img/ph_menu.png" data-win="0,f0.45" data-sw="fade">
-      <img src="img/ph_flash.png" data-win="f0.45,f1.1" data-sw="slide">
+      <img data-clip="menu" data-seg="0.4,8.3" data-win="0,f1.1" data-sw="fade">
     </div></div>
-    <div class="el h1" data-fx="slam" data-t="0.1" style="top:190px;left:160px;width:950px"><s style="color:#8fb3ae;text-decoration-color:var(--coral);text-decoration-thickness:10px">أسعار</s> ← <span class="gold">مكونات</span></div>
+    <div class="el h1" data-fx="slam" data-t="0.1" style="top:190px;left:160px;width:950px"><s style="color:rgba(0,0,0,.45);text-decoration-color:var(--coral);text-decoration-thickness:10px">أسعار</s> ← <span class="hl">مكونات</span></div>
     <div class="el h3" data-fx="up" data-t="0.6" style="top:350px;left:160px;width:900px">كل صنف بمكوناته الحقيقية… وكروت مراجعة في أي وقت</div>
     <div class="el chip" data-fx="pop" data-t="f0.3" style="top:520px;left:180px">☕ إسبريسو</div>
     <div class="el chip" data-fx="pop" data-t="f0.38" style="top:520px;left:520px">🥛 لبن مبخّر</div>
@@ -120,9 +126,8 @@ html, body { width: 1920px; height: 1080px; overflow: hidden; background: var(--
 
   <!-- s06 listen -->
   <section class="scene" id="s06">
-    <div class="el phone" data-fx="phoneR" data-t="0" style="top:75px;left:240px"><div class="notch"></div><div class="scr">
-      <img src="img/ph_listen.png" data-win="0,f0.55" data-sw="fade">
-      <img src="img/ph_listen_ans.png" data-win="f0.55,f1.1" data-sw="slide">
+    <div class="el phone" data-fx="phoneR" data-t="0" data-push="f0.45,f0.85,1.28" style="top:75px;left:240px;transform-origin:50% 60%"><div class="notch"></div><div class="scr">
+      <img data-clip="listen" data-seg="0.4,7.6" data-win="0,f1.1" data-sw="fade">
     </div></div>
     <div class="el h1" data-fx="up" data-t="0.1" style="top:170px;right:150px;width:980px">«اسمع الطلب» <span class="gold">🎧</span></div>
     <div class="el h3" data-fx="up" data-t="0.45" style="top:300px;right:150px;width:980px">الضيف بيقول الأوردر بصوت حقيقي… والموظف يختار التيكت الصح</div>
@@ -132,9 +137,8 @@ html, body { width: 1920px; height: 1080px; overflow: hidden; background: var(--
 
   <!-- s07 scenarios -->
   <section class="scene" id="s07">
-    <div class="el phone" data-fx="phoneL" data-t="0" style="top:75px;right:240px"><div class="notch"></div><div class="scr">
-      <img src="img/ph_scen.png" data-win="0,f0.5" data-sw="fade">
-      <img src="img/ph_scen_ans.png" data-win="f0.5,f1.1" data-sw="slide">
+    <div class="el phone" data-fx="phoneL" data-t="0" data-push="f0.5,f0.95,1.3" style="top:75px;right:240px;transform-origin:50% 55%"><div class="notch"></div><div class="scr">
+      <img data-clip="scen" data-seg="0.3,5.7" data-win="0,f1.1" data-sw="fade">
     </div></div>
     <div class="el h1" data-fx="up" data-t="0.1" style="top:200px;left:160px;width:950px">مواقف شغل <span class="gold">حقيقية</span></div>
     <div class="el card h2" data-fx="right" data-t="f0.2" style="top:400px;left:160px;width:860px">😠 ضيف زعلان</div>
@@ -144,7 +148,7 @@ html, body { width: 1920px; height: 1080px; overflow: hidden; background: var(--
 
   <!-- s08 checklist -->
   <section class="scene" id="s08">
-    <div class="el phone" data-fx="phoneR" data-t="0" style="top:75px;left:240px"><div class="notch"></div><div class="scr"><img src="img/ph_check.png" data-win="0,f1.1" data-sw="fade"></div></div>
+    <div class="el phone" data-fx="phoneR" data-t="0" style="top:75px;left:240px"><div class="notch"></div><div class="scr"><img data-clip="check" data-seg="0.2,4.7" data-win="0,f1.1" data-sw="fade"></div></div>
     <div class="el h1" data-fx="up" data-t="0.1" style="top:200px;right:150px;width:980px">شيك ليست <span class="gold">الوردية</span></div>
     <div class="el h2" data-fx="left" data-t="f0.2" style="top:400px;right:150px"><span class="check">✓</span> فتح الوردية</div>
     <div class="el h2" data-fx="left" data-t="f0.35" style="top:520px;right:150px"><span class="check">✓</span> قفل الوردية</div>
@@ -167,19 +171,16 @@ html, body { width: 1920px; height: 1080px; overflow: hidden; background: var(--
 
   <!-- s10 promotion -->
   <section class="scene" id="s10">
-    <div class="el laptop" data-fx="zoom" data-t="0" style="top:150px;left:120px;width:1000px"><div class="lid"><div class="scr"><img src="img/dk_profile_promo.png" data-win="0,f1.1" data-sw="fade" data-pan="0.15"></div></div><div class="base"></div></div>
-    <div class="el phone" data-fx="phoneL" data-t="f0.35" style="top:110px;right:150px;transform-origin:center"><div class="notch"></div><div class="scr"><img src="img/ph_promo.png" data-win="0,f1.1" data-sw="fade"></div></div>
+    <div class="el laptop" data-fx="zoom" data-t="0" data-push="f0.22,f0.55,1.25" style="top:150px;left:120px;width:1000px;transform-origin:35% 65%"><div class="lid"><div class="scr"><img data-clip="promo_desk" data-seg="1.0,8.6" data-win="0,f1.1" data-sw="fade"></div></div><div class="base"></div></div>
+    <div class="el phone" data-fx="phoneL" data-t="f0.35" style="top:110px;right:150px;transform-origin:center"><div class="notch"></div><div class="scr"><img data-clip="promo_phone" data-seg="0.2,4.4" data-win="0,f1.1" data-sw="fade" data-at="f0.35"></div></div>
     <div class="el h2" data-fx="up" data-t="0.1" style="top:40px;left:130px">المدير <span class="gold">يفتحله</span> امتحان ترقية 🎯</div>
     <div class="el chip" data-fx="up" data-t="f0.6" style="top:900px;left:300px"><b>20</b>سؤال من شغل الوظيفة الجديدة</div>
   </section>
 
   <!-- s11 manager -->
   <section class="scene" id="s11">
-    <div class="el laptop" data-fx="zoom" data-t="0" style="top:210px;left:90px;width:1080px"><div class="lid"><div class="scr">
-      <img src="img/dk_manager.png" data-win="0,f0.3" data-sw="fade" data-pan="0.1">
-      <img src="img/dk_kpi.png" data-win="f0.3,f0.55" data-sw="slide" data-pan="0.15">
-      <img src="img/dk_att.png" data-win="f0.55,f0.78" data-sw="slide">
-      <img src="img/dk_emps.png" data-win="f0.78,f1.1" data-sw="slide" data-pan="0.1">
+    <div class="el laptop" data-fx="zoom" data-t="0" data-push="f0.4,f0.75,1.18" style="top:210px;left:90px;width:1080px;transform-origin:50% 70%"><div class="lid"><div class="scr">
+      <img data-clip="manager" data-seg="0.3,15.3" data-win="0,f1.1" data-sw="fade">
     </div></div><div class="base"></div></div>
     <div class="el h1" data-fx="up" data-t="0.1" style="top:60px;left:100px">وللمدير: <span class="gold">تقرير كل أسبوع</span></div>
     <div class="el card" data-fx="left" data-t="f0.12" style="top:250px;right:90px;width:640px;display:flex;justify-content:space-between;align-items:center"><span class="h2" style="font-size:52px">⭐ نجوم</span><span class="tag" style="background:#23855a">نجم الأسبوع</span></div>
@@ -190,7 +191,7 @@ html, body { width: 1920px; height: 1080px; overflow: hidden; background: var(--
 
   <!-- s12 proof -->
   <section class="scene" id="s12">
-    <div class="el" data-fx="pop" data-t="0.1" style="top:120px;width:100%;text-align:center"><img src="img/logo.png" style="height:170px;border-radius:24px;box-shadow:0 30px 60px rgba(0,0,0,.4)"></div>
+    <div class="el" data-fx="pop" data-t="0.1" style="top:120px;width:100%;text-align:center"><img src="img/logo.png" style="height:170px;border-radius:24px;border:5px solid #111;box-shadow:14px 14px 0 #111"></div>
     <div class="el h2" data-fx="up" data-t="0.4" style="top:330px;width:100%;text-align:center">شغال فعلًا في <span class="gold">مطعم صاحب السعادة</span></div>
     <div class="el" data-fx="none" style="top:500px;left:0;width:100%;display:flex;justify-content:center;gap:70px">
       <div class="el card" data-fx="up" data-t="f0.3" style="position:relative;width:420px;text-align:center"><div class="num gold" style="font-size:130px;line-height:1.1" data-count="217" data-cfrom="f0.3"></div><div class="h3">صنف في المنيو</div></div>
@@ -208,11 +209,12 @@ html, body { width: 1920px; height: 1080px; overflow: hidden; background: var(--
         <div class="el chip" data-fx="pop" data-t="f0.32" style="position:relative">😊 ضيف مبسوط</div>
         <div class="el chip" data-fx="pop" data-t="f0.46" style="position:relative">😌 مدير مرتاح</div>
       </div>
-      <div class="el" data-fx="slam" data-t="f0.62" style="position:relative;margin-top:60px"><span style="display:inline-block;padding:26px 70px;border-radius:999px;background:linear-gradient(90deg,var(--gold),var(--gold2));color:var(--deep);font-weight:900;font-size:60px;box-shadow:0 20px 60px rgba(224,176,74,.45)">اطلب عرض تجريبي النهارده</span></div>
+      <div class="el" data-fx="slam" data-t="f0.62" style="position:relative;margin-top:60px"><span style="display:inline-block;padding:26px 70px;border-radius:999px;background:var(--yel);color:var(--ink);border:5px solid #fff;font-weight:900;font-size:60px;box-shadow:12px 12px 0 var(--org)">اطلب عرض تجريبي النهارده</span></div>
     </div></div>
   </section>
 
   <div class="vign"></div>
+  <div id="wipe"><div style="background:#111"></div><div style="background:#ff5a1f"></div><div style="background:#ffd23f"></div></div>
   <div class="flash" id="flash"></div>
 </div>
 <script>
@@ -221,14 +223,16 @@ const easeOut = (x) => 1 - Math.pow(1 - clamp(x), 3);
 const easeBack = (x) => { x = clamp(x); const c = 1.7; return 1 + (c + 1) * Math.pow(x - 1, 3) + c * Math.pow(x - 1, 2); };
 const easeIO = (x) => { x = clamp(x); return x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2; };
 let T = null; // [{id,start,dur}]
+const CLIP = {};
 const scenes = [...document.querySelectorAll('.scene')];
 const tval = (s, d) => (s == null ? 0 : s[0] === 'f' ? parseFloat(s.slice(1)) * d : parseFloat(s));
 const rnd = (i) => { const x = Math.sin(i * 12.9898) * 43758.5453; return x - Math.floor(x); };
 
 // prebuild waves and confetti
 document.querySelectorAll('[data-wave]').forEach((w) => { for (let i = 0; i < 36; i++) w.appendChild(document.createElement('span')); });
-const CC = ['#10a196', '#e0b04a', '#e8664a', '#7fe0d4', '#f5d58a', '#ffffff'];
+const CC = ['#ffd23f', '#ff5a1f', '#4f6bff', '#ff8fb1', '#5fe0b5', '#ffffff'];
 document.querySelectorAll('[data-confetti]').forEach((c) => { for (let i = 0; i < 70; i++) { const s = document.createElement('div'); s.className = 'conf'; s.style.background = CC[i % CC.length]; c.appendChild(s); } });
+scenes.forEach((sc, i) => { ['ring', 'star', 'sq'].forEach((k, j) => { const d = document.createElement('div'); d.className = 'deco ' + k; if (k === 'star') d.textContent = '✱'; d.dataset.k = j; d.style.left = (8 + rnd(i * 3 + j) * 80) + '%'; d.style.top = (5 + rnd(i * 7 + j + 2) * 75) + '%'; sc.prepend(d); }); });
 // type effect: keep original text
 document.querySelectorAll('[data-fx=type]').forEach((e) => { e.dataset.full = e.textContent; });
 
@@ -262,10 +266,33 @@ function renderScene(sc, lt, d) {
       if (fx === 'type') { const n = el.dataset.full.length; const k = Math.round(clamp((lt - t0) / parseFloat(el.dataset.dur || 1)) * n); el.textContent = el.dataset.full.slice(0, k); o = lt >= t0 ? 1 : 0; tr = ''; bl = 0; }
     }
     const base = el.dataset.base ?? (el.dataset.base = el.style.transform || '');
+    if (el.classList.contains('phone') || el.classList.contains('laptop')) {
+      const k = el.classList.contains('phone') ? 1 : 0.45;
+      tr += ` perspective(1600px) rotateY(${Math.sin(lt * 0.9) * 7 * k}deg) rotateX(${Math.cos(lt * 0.7) * 3 * k}deg) translateY(${Math.sin(lt * 1.3) * 10}px)`;
+      if (el.dataset.push) {
+        const [a, b, z] = el.dataset.push.split(',').map((x, i) => (i < 2 ? tval(x, d) : parseFloat(x)));
+        const pin = easeIO((lt - a) / 0.55), pout = easeIO((lt - b) / 0.5);
+        tr += ` scale(${1 + (z - 1) * (pin - pout)})`;
+      }
+    }
     el.style.opacity = o; el.style.transform = `${base} ${tr}`; el.style.filter = bl > 0.2 ? `blur(${bl}px)` : 'none';
   });
+  // live screen recordings: pick the frame for this moment
+  const loads = [];
+  sc.querySelectorAll('img[data-clip]').forEach((im) => {
+    const [a, b] = im.dataset.win.split(',').map((s) => tval(s, d));
+    const at = im.dataset.at ? tval(im.dataset.at, d) : 0;
+    const [s0, s1] = im.dataset.seg.split(',').map(parseFloat);
+    const span = Math.max(0.5, Math.min(b, d) - Math.max(a, at));
+    const ct = s0 + clamp((lt - Math.max(a, at)) / span) * (s1 - s0);
+    const n = CLIP[im.dataset.clip] || 1;
+    const f = Math.max(0, Math.min(n - 1, Math.floor(ct * 30)));
+    const src = `clips/${im.dataset.clip}/${String(f).padStart(4, '0')}.jpg`;
+    if (im.dataset.cur !== src) { im.dataset.cur = src; im.src = src; loads.push(im.decode().catch(() => {})); }
+    im.style.opacity = clamp((lt - a) / 0.25); im.style.transform = 'none';
+  });
   // screen swaps inside devices
-  sc.querySelectorAll('img[data-win]').forEach((im) => {
+  sc.querySelectorAll('img[data-win]:not([data-clip])').forEach((im) => {
     const [a, b] = im.dataset.win.split(',').map((s) => tval(s, d));
     const vis = lt >= a && lt < b;
     if (!vis) { im.style.opacity = 0; return; }
@@ -298,11 +325,14 @@ function renderScene(sc, lt, d) {
     });
   });
   // brand letters
+  scLoads.push(...loads);
   ['brand', 'brand2'].forEach((id) => { const br = sc.querySelector('#' + id); if (!br) return; [...br.children].forEach((ch, i) => { const p = easeBack((lt - 0.1 - i * 0.09) / 0.55); ch.style.opacity = clamp((lt - 0.1 - i * 0.09) / 0.2); ch.style.transform = `translateY(${(1 - p) * 120}px) scale(${0.6 + 0.4 * p})`; }); });
 }
 
-function render(t) {
+let scLoads = [];
+async function render(t) {
   if (!T) return;
+  scLoads = [];
   // background drift
   document.getElementById('b1').style.transform = `translate(${200 + Math.sin(t * .23) * 300}px, ${-100 + Math.cos(t * .19) * 200}px)`;
   document.getElementById('b2').style.transform = `translate(${1300 + Math.cos(t * .17) * 300}px, ${500 + Math.sin(t * .21) * 200}px)`;
@@ -314,21 +344,32 @@ function render(t) {
     sc.style.visibility = on ? 'visible' : 'hidden';
     if (!on) continue;
     renderScene(sc, lt, s.dur + s.gap);
-    // scene in/out camera: quick punch-in, exit zoom-blur
-    const inP = easeOut(lt / 0.4), outP = clamp((lt - (s.dur + s.gap - 0.3)) / 0.3);
-    sc.style.transform = `scale(${1.06 - 0.06 * inP + 0.12 * outP})`;
-    sc.style.opacity = clamp(lt / 0.2) * (1 - outP);
-    sc.style.filter = outP > 0.05 ? `blur(${outP * 18}px)` : 'none';
-    if (lt < 0.12 && s.id !== 's01') flash = Math.max(flash, 0.16 * (1 - lt / 0.12));
+    // scene camera: hard punch-in + slow drift; transitions are colour wipes
+    const inP = easeBack(lt / 0.45);
+    sc.style.transform = `scale(${1.08 - 0.08 * inP + 0.015 * (lt / (s.dur + s.gap))}) rotate(${(1 - clamp(lt / 0.45)) * (s.id.charCodeAt(2) % 2 ? 2 : -2)}deg)`;
+    sc.style.opacity = 1; sc.style.filter = 'none';
+    sc.querySelectorAll('.deco').forEach((d) => { const k = +d.dataset.k; d.style.transform = `translate(${Math.sin(lt * (0.5 + k * 0.2) + k) * 60}px, ${Math.cos(lt * (0.4 + k * 0.15)) * 50}px) rotate(${lt * (k - 1 || 0.6) * 25}deg) scale(${easeBack((lt - k * 0.1) / 0.6)})`; });
+    
     if (s.id === 's01' && lt > s.dur * 0.68 && lt < s.dur * 0.68 + 0.25) { sc.style.transform += ` translate(${Math.sin(lt * 90) * 10}px, ${Math.cos(lt * 80) * 8}px)`; }
   }
   document.getElementById('flash').style.opacity = flash;
+  // colour wipe across every cut
+  let wp = -1;
+  for (const s of T) { if (s.id === 's01') continue; const q = (t - (s.start - 0.32)) / 0.64; if (q > 0 && q < 1.4) wp = q; }
+  [...document.getElementById('wipe').children].forEach((w, i) => {
+    if (wp < 0) { w.style.transform = 'translateX(200%) skewX(-14deg)'; return; }
+    const x = 140 - 300 * easeIO((wp - i * 0.09) / 1.05);
+    w.style.left = '15%'; w.style.transform = `translateX(${x}%) skewX(-14deg)`;
+  });
+  await Promise.all(scLoads);
 }
 window.render = render;
 window.ready = (async () => {
   await document.fonts.ready;
   await Promise.all([...document.images].map((im) => (im.complete ? 0 : new Promise((r) => { im.onload = im.onerror = r; }))));
   T = await (await fetch('timing.json')).json();
+  const names = [...new Set([...document.querySelectorAll('img[data-clip]')].map((i) => i.dataset.clip))];
+  await Promise.all(names.map(async (c) => { CLIP[c] = (await (await fetch(`clips/${c}/meta.json`)).json()).frames; }));
   return true;
 })();
 </script>

@@ -15,6 +15,9 @@ export interface UserDoc {
 }
 
 export interface EmployeeDoc {
+  /** Opened by a manager for this employee only; the promotion exam is closed otherwise. */
+  promotionOpen?: { target: string; by?: string; byName?: string | null; at?: string } | null;
+  promotionReady?: { target: string; percent: number; date: string } | null;
   id?: string;
   employeeCode: string; fullName: string; photoURL?: string | null; email: string | null;
   positionId: string; department: DepartmentId; family: RoleFamily; accessRole: AccessRole;

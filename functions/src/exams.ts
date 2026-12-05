@@ -245,7 +245,7 @@ async function finalize(sessionId: string, actor: Caller | 'system', extraAnswer
   if (s.kind === 'promotion') {
     const title = positionById(s.promotionTarget)?.titleAr ?? s.promotionTarget;
     if (g.percent >= passing) {
-      await db.collection('employees').doc(s.employeeId).set({ promotionReady: { target: s.promotionTarget, percent: g.percent, date: today() } }, { merge: true });
+      await db.collection('employees').doc(s.employeeId).set({ promotionReady: { target: s.promotionTarget, percent: g.percent, date: today() }, promotionOpen: FieldValue.delete() }, { merge: true });
       await notify(s.uid, 'مبروك! نجحت في امتحان الترقية 🎉', `جبت ${g.percent}% في امتحان ${title}. الإدارة اتبلّغت.`, '/promotion', 'badge');
       await notifyRole('manager', 'موظف جاهز للترقية', `${s.employeeName} نجح في امتحان الترقية لـ ${title} بنسبة ${g.percent}%`, `/employees/${s.employeeId}`, 'promotion');
     }

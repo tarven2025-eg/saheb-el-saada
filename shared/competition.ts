@@ -3,7 +3,7 @@
  * The cup is fair between big and small sections: it uses averages, not totals.
  */
 import { addDays } from './srs';
-import { focusGroup, focusOf, groupLabel, type FocusGroup } from './positionFocus';
+import { focusGroup, focusOf, type FocusGroup } from './positionFocus';
 import { positionById } from './roles';
 
 /** Weeks start on Saturday (the restaurant's week). */
@@ -20,16 +20,23 @@ export interface CEmp { id: string; fullName?: string; positionId?: string | nul
 export interface CDrill { employeeId: string; date: string; status: string; correct?: number; total?: number }
 export interface CChecklist { employeeId: string; date: string; kind: string; missing?: string[] }
 
+/** The cup has three teams only: الصالة، البار (بار + باريستا)، المطبخ (مطبخ + حلويات + ستيوارد). */
+export type CupTeam = 'floor' | 'bar' | 'kitchen';
+export const CUP_TEAMS: Record<CupTeam, string> = { floor: 'الصالة', bar: 'البار', kitchen: 'المطبخ' };
+const TEAM_OF: Partial<Record<FocusGroup, CupTeam>> = { floor: 'floor', cashier: 'floor', bar: 'bar', barista: 'bar', kitchen: 'kitchen', pastry: 'kitchen', steward: 'kitchen' };
+export const cupTeam = (positionId?: string | null): CupTeam | null => TEAM_OF[focusGroup(positionId)] ?? null;
+
 const learner = (e: CEmp) => e.status === 'active' && !['gm', 'manager'].includes(e.accessRole ?? '');
 
-export interface DeptRow { group: FocusGroup; label: string; members: number; trainedDays: number; accuracy: number; participation: number; score: number }
+export interface DeptRow { group: CupTeam; label: string; members: number; trainedDays: number; accuracy: number; participation: number; score: number }
 
 /** Score = 70% accuracy + 30% participation (training days ÷ possible days). */
 export function deptBoard(emps: CEmp[], drills: CDrill[], from: string, to: string): DeptRow[] {
   const days = daysBetween(from, to);
-  const groups = new Map<FocusGroup, { members: Set<string>; trained: number; correct: number; total: number }>();
+  const groups = new Map<CupTeam, { members: Set<string>; trained: number; correct: number; total: number }>();
   for (const e of emps.filter(learner)) {
-    const g = focusGroup(e.positionId);
+    const g = cupTeam(e.positionId);
+    if (!g) continue;
     const x = groups.get(g) ?? { members: new Set(), trained: 0, correct: 0, total: 0 };
     x.members.add(e.id);
     groups.set(g, x);
@@ -43,7 +50,7 @@ export function deptBoard(emps: CEmp[], drills: CDrill[], from: string, to: stri
   return [...groups].map(([group, x]) => {
     const accuracy = x.total ? x.correct / x.total : 0;
     const participation = Math.min(1, x.trained / (x.members.size * days));
-    return { group, label: groupLabel(group), members: x.members.size, trainedDays: x.trained, accuracy: Math.round(accuracy * 100), participation: Math.round(participation * 100), score: Math.round(accuracy * 70 + participation * 30) };
+    return { group, label: CUP_TEAMS[group], members: x.members.size, trainedDays: x.trained, accuracy: Math.round(accuracy * 100), participation: Math.round(participation * 100), score: Math.round(accuracy * 70 + participation * 30) };
   }).sort((a, b) => b.score - a.score || b.participation - a.participation);
 }
 
@@ -62,6 +69,6 @@ export function weeklyReport(emps: CEmp[], drills: CDrill[], checklists: CCheckl
     const cl = checklists.filter((x) => x.employeeId === e.id && x.date >= from && x.date <= to);
     const ratio = mine.length / possible;
     const tag: WeeklyTag = ratio <= 0.35 ? 'lazy' : accuracy !== null && accuracy < 60 ? 'needs_training' : ratio >= 0.7 && (accuracy ?? 0) >= 80 ? 'star' : 'ok';
-    return { eid: e.id, name: e.fullName ?? '', position: positionById(e.positionId ?? '')?.titleAr ?? '', group: focusOf(e.positionId).labelAr, days: mine.length, possible, accuracy, checklists: cl.length, checklistMisses: cl.reduce((s, x) => s + (x.missing?.length ?? 0), 0), tag };
+    return { eid: e.id, name: e.fullName ?? '', position: positionById(e.positionId ?? '')?.titleAr ?? '', group: (() => { const t = cupTeam(e.positionId); return t ? CUP_TEAMS[t] : focusOf(e.positionId).labelAr; })(), days: mine.length, possible, accuracy, checklists: cl.length, checklistMisses: cl.reduce((s, x) => s + (x.missing?.length ?? 0), 0), tag };
   }).sort((a, b) => ['lazy', 'needs_training', 'ok', 'star'].indexOf(a.tag) - ['lazy', 'needs_training', 'ok', 'star'].indexOf(b.tag) || a.days - b.days);
 }

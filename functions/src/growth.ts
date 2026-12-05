@@ -3,10 +3,10 @@
  */
 import { randomInt } from 'node:crypto';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
-import { callable, callerOf, db, FieldValue, HttpsError, audit, notifyRole, getEmployee, str, today } from './common';
+import { callable, callerOf, db, FieldValue, HttpsError, audit, notify, notifyRole, getEmployee, str, today } from './common';
+import { POSITIONS } from '../../shared/roles';
 import { mulberry32, type SessionQuestion } from '../../shared/exam';
 import { buildPromotionExam, PROMOTION } from '../../shared/promotion';
-import { growthPositions } from '../../shared/positionFocus';
 import { positionById } from '../../shared/roles';
 import { monthKey } from '../../shared/dates';
 import { checklistFor, checklistId, CHECKLIST_KINDS, type ChecklistKind } from '../../shared/checklists';
@@ -15,11 +15,26 @@ import { addDays } from '../../shared/srs';
 
 // ───────────── Promotion exam ─────────────
 
+/** Only a manager opens the promotion exam, for one named employee and one target job. target null = close it. */
+export const openPromotionExam = callable<{ employeeId: string; target: string | null }, { ok: true }>(async (r) => {
+  const c = callerOf(r, 'manager');
+  const id = str(r.data.employeeId, 60);
+  const emp = await getEmployee(id);
+  const target = r.data.target ? str(r.data.target, 60) : null;
+  if (target && !POSITIONS.some((p) => p.id === target)) throw new HttpsError('invalid-argument', 'الوظيفة دي مش موجودة.');
+  if (target && target === emp.positionId) throw new HttpsError('invalid-argument', 'دي وظيفته الحالية.');
+  await db.collection('employees').doc(id).set({ promotionOpen: target ? { target, by: c.eid, byName: c.name ?? null, at: today() } : FieldValue.delete() }, { merge: true });
+  await audit(c, target ? 'promotion.open' : 'promotion.close', 'employee', id, { target });
+  if (target) await notify(emp.uid as string | undefined, 'المدير فتحلك امتحان الترقية 🎯', `امتحان الترقية لـ ${positionById(target)?.titleAr ?? target} مفتوح ليك دلوقتي. ذاكر كويس وابدأ لما تكون جاهز.`, '/promotion', 'promotion');
+  return { ok: true };
+});
+
 export const startPromotionExam = callable<{ target: string }, { sessionId: string; resumed: boolean }>(async (r) => {
   const c = callerOf(r, 'staff');
   const emp = await getEmployee(c.eid);
   const target = str(r.data.target, 60);
-  if (!growthPositions(emp.positionId as string).includes(target)) throw new HttpsError('permission-denied', 'امتحان الترقية ده مش لوظيفتك.');
+  const open = emp.promotionOpen as { target?: string } | undefined;
+  if (open?.target !== target) throw new HttpsError('permission-denied', 'امتحان الترقية بيتفتح من المدير بس. كلّم مديرك.');
   const templateId = `promo_${target}`;
   const month = monthKey(today());
   const mine = await db.collection('examSessions').where('employeeId', '==', c.eid).where('templateId', '==', templateId).get();

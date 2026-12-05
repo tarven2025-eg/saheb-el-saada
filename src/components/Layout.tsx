@@ -60,8 +60,9 @@ export const navFor = (can: (r: AccessRole) => boolean) =>
   isSupervisorOnly(can) ? NAV.filter((n) => n.to === '/attendance') : NAV.filter((n) => can(n.min) && !(n.learnerOnly && isManagement(can)));
 
 function NavList({ onNavigate }: { onNavigate?: () => void }) {
-  const { can } = useAuth();
-  const items = navFor(can).filter((n) => n.inMenu !== false);
+  const { can, employee } = useAuth();
+  const promo = employee;
+  const items = navFor(can).filter((n) => n.inMenu !== false && (n.to !== '/promotion' || !!promo?.promotionOpen || !!promo?.promotionReady));
   return (
     <nav className="space-y-4">
       {(Object.keys(GROUPS) as (keyof typeof GROUPS)[]).map((g) => {

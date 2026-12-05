@@ -8,7 +8,7 @@ import { usePrefs } from '@/lib/prefs';
 import { Badge, Button, Card, CountUp, Progress, Stat, cx } from '@/components/ui';
 import { fmtNum, fmtPct, monthLabel } from '@/lib/format';
 import { masteryPercent, isWeak, buildQueue } from '@shared/srs';
-import { focusMenuItems, focusOf, myLessons, growthPositions, growthLabel } from '@shared/positionFocus';
+import { focusMenuItems, focusOf, myLessons } from '@shared/positionFocus';
 import { DeptCup } from '@/components/DeptCup';
 import { proDeptsFor, proTrack, proQuestions } from '@shared/proKnowledge';
 import { levelOf, XP_RULES, BADGES } from '@shared/gamification';
@@ -173,7 +173,7 @@ export default function Home() {
             { to: '/checklist', icon: <ListChecks className="size-7" />, title: 'شيك ليست الوردية', sub: 'فتح وقفل' },
             { to: '/academy/scenarios', icon: <Swords className="size-7" />, title: 'مواقف الشغل', sub: 'تعمل إيه لو…؟' },
             ...(MAIN_ITEMS.length ? [{ to: '/menu/listen', icon: <Ear className="size-7" />, title: 'اسمع الطلب', sub: 'تدريب بالصوت' }] : []),
-            ...(growthPositions(employee?.positionId).length ? [{ to: '/promotion', icon: <Award className="size-7" />, title: 'امتحان الترقية', sub: growthLabel(employee?.positionId) }] : []),
+            ...(employee?.promotionOpen ? [{ to: '/promotion', icon: <Award className="size-7" />, title: 'امتحان الترقية مفتوح ليك 🎯', sub: positionById(employee.promotionOpen.target)?.titleAr ?? '' }] : []),
           ]),
           ...(can('manager')
             ? [{ to: '/kpi', icon: <BarChart3 className="size-7" />, title: 'الدرجات والتقييم', sub: 'إدخال العملي وحساب الشهر' }]

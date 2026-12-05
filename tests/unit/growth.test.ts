@@ -61,7 +61,8 @@ describe('weekly cup and report', () => {
     .concat([{ employeeId: 'b', date: '2026-11-28', status: 'done', correct: 2, total: 5 }]);
   it('ranks sections fairly by accuracy and participation', () => {
     const rows = deptBoard(emps, drills, '2026-11-28', '2026-12-01');
-    expect(rows[0].group).toBe('barista');
+    expect(rows[0].group).toBe('bar'); // barista counts for the bar team
+    expect(rows.map((r) => r.group).every((g) => ['floor', 'bar', 'kitchen'].includes(g))).toBe(true);
     expect(rows.find((r) => r.group === 'floor')!.members).toBe(2);
     expect(rows.some((r) => r.members === 0)).toBe(false);
   });

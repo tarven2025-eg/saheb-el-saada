@@ -6,9 +6,10 @@ import { UserRound, Camera, Trophy, CheckCircle2, Circle, Sprout, ChevronLeft } 
 import { useAuth } from '@/lib/auth';
 import { useCollection, useDocData } from '@/lib/hooks';
 import { call, errorMessage, storage } from '@/lib/firebase';
-import { Badge, BarList, Button, Card, Empty, PageHeader, Progress, Spinner, Table, cx, useToast } from '@/components/ui';
+import { Badge, BarList, Button, Card, Empty, PageHeader, Progress, Select, Spinner, Table, cx, useToast } from '@/components/ui';
 import { fmtDate, fmtDateTime, fmtNum, fmtPct, monthLabel } from '@/lib/format';
-import { ACCESS_ROLES, DEPARTMENTS, positionById } from '@shared/roles';
+import { ACCESS_ROLES, DEPARTMENTS, POSITIONS, positionById } from '@shared/roles';
+import { growthPositions } from '@shared/positionFocus';
 import { CAREER_LEVELS, careerLabel, readinessIndicators } from '@shared/career';
 import { masteryPercent } from '@shared/srs';
 import { MENU_ITEMS } from '@shared/data/menu2026';
@@ -118,6 +119,8 @@ export default function EmployeeProfile({ self }: { self?: boolean }) {
         </div>
       </Card>
 
+      {!self && can('manager') && emp && <PromotionGate emp={emp} id={id!} />}
+
       <Card title="المسار الوظيفي" subtitle="مؤشرات استرشادية — الترقية قرار إداري ولا تتم تلقائيًا">
         <ol className="flex flex-wrap gap-2">
           {CAREER_LEVELS.map((l, i) => <li key={l.id} className={cx('flex items-center gap-1 rounded-full border px-3 py-1 text-sm', i === careerIdx ? 'border-teal bg-teal text-white dark:text-[#0f1716] font-bold' : i < careerIdx ? 'border-teal text-teal' : 'border-line text-muted')}>{i < careerIdx ? <CheckCircle2 className="size-3.5" /> : <Circle className="size-3.5" />}{l.ar}</li>)}
@@ -189,5 +192,39 @@ export default function EmployeeProfile({ self }: { self?: boolean }) {
         </Card>
       )}
     </div>
+  );
+}
+
+/** The promotion exam stays closed until a manager opens it for this one employee. */
+function PromotionGate({ emp, id }: { emp: EmployeeDoc; id: string }) {
+  const toast = useToast();
+  const growth = growthPositions(emp.positionId);
+  const [target, setTarget] = useState(emp.promotionOpen?.target ?? growth[0] ?? '');
+  const [busy, setBusy] = useState(false);
+  async function save(t: string | null) {
+    setBusy(true);
+    try { await call('openPromotionExam', { employeeId: id, target: t }); toast('ok', t ? 'اتفتح الامتحان ليه، وهيوصله إشعار' : 'اتقفل الامتحان'); }
+    catch (e) { toast('error', errorMessage(e)); }
+    setBusy(false);
+  }
+  const others = POSITIONS.filter((p) => p.id !== emp.positionId);
+  return (
+    <Card title="امتحان الترقية" subtitle="مقفول لكل الموظفين؛ بيتفتح من المدير بس لموظف معيّن ولوظيفة معيّنة">
+      {emp.promotionReady && <p className="mb-2 text-sm font-bold text-ok">✔ نجح في امتحان {positionById(emp.promotionReady.target)?.titleAr} بنسبة {emp.promotionReady.percent}% ({emp.promotionReady.date})</p>}
+      {emp.promotionOpen ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <Badge tone="ok">مفتوح له: {positionById(emp.promotionOpen.target)?.titleAr}</Badge>
+          <Button variant="secondary" size="sm" loading={busy} onClick={() => save(null)}>اقفل الامتحان</Button>
+        </div>
+      ) : (
+        <div className="flex flex-wrap items-center gap-2">
+          <Select value={target} onChange={(e) => setTarget(e.target.value)} aria-label="الوظيفة الجديدة" className="max-w-xs">
+            {growth.length > 0 && <optgroup label="الخطوة الطبيعية">{growth.map((p) => <option key={p} value={p}>{positionById(p)?.titleAr}</option>)}</optgroup>}
+            <optgroup label="كل الوظايف">{others.filter((p) => !growth.includes(p.id)).map((p) => <option key={p.id} value={p.id}>{p.titleAr}</option>)}</optgroup>
+          </Select>
+          <Button loading={busy} disabled={!target} onClick={() => save(target)}>افتح امتحان الترقية</Button>
+        </div>
+      )}
+    </Card>
   );
 }

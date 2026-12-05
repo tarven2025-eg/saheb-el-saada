@@ -12,3 +12,5 @@ ui-debug.log*
 test-results
 video-output/
 video/promo3/stage/clips/
+dist-demo
+video/final/out/

@@ -105,7 +105,7 @@ export const syncAccount = callable<void, { status: 'active' | 'pending' | 'susp
  * A wrong code is refused right away; a name that doesn't match the file is flagged for the manager.
  * After approval the Google account stays linked, so the code is never asked again.
  */
-export const requestAccess = callable<{ employeeCode?: string; fullName: string; phone?: string; note?: string; branchCode?: string; positionId?: string }, { ok: true; match: JoinMatch; matchedName: string | null }>(async (r) => {
+export const requestAccess = callable<{ employeeCode?: string; fullName: string; phone?: string; note?: string; branchCode?: string; positionId?: string }, { ok: true; match: JoinMatch; matchedName: string | null; linked?: boolean }>(async (r) => {
   if (!r.auth) throw new HttpsError('unauthenticated', 'يجب تسجيل الدخول.');
   if (r.auth.token.email_verified !== true) throw new HttpsError('permission-denied', 'البريد غير موثّق.');
   const fullName = req(str(r.data.fullName, 120), 'الاسم مطلوب');
@@ -128,6 +128,28 @@ export const requestAccess = callable<{ employeeCode?: string; fullName: string;
   const match: JoinMatch = others.length ? 'conflict' : namesMatch(fullName, found.get('fullName')) ? 'ok' : 'name_mismatch';
   for (const o of others) await o.ref.update({ match: 'conflict' });
   const positionId = positionById(found.get('positionId'))?.id ?? (positionById(r.data.positionId)?.id ?? 'waiter');
+  // Code + name match the roster, nobody else claimed it, and it is a staff/supervisor record: link at once, no waiting.
+  // Management records (manager / owner) still go to a manager by hand.
+  const fileRole = (found.get('accessRole') as AccessRole | undefined) ?? 'staff';
+  if (match === 'ok' && !['gm', 'manager'].includes(fileRole)) {
+    const uid = r.auth.uid;
+    const email = lower(r.auth.token.email);
+    const linked = await db.runTransaction(async (tx) => {
+      const e = await tx.get(found.ref);
+      if (e.get('uid')) return false;
+      tx.update(found.ref, { uid, email, status: 'active', accessRole: fileRole, ...(!e.get('phone') && str(r.data.phone, 30) ? { phone: str(r.data.phone, 30) } : {}), updatedAt: FieldValue.serverTimestamp() });
+      tx.set(db.collection('accessRequests').doc(uid), { uid, email, fullName, employeeCode: code, matchedEmployeeId: found.id, matchedName: found.get('fullName'), match, positionId, branchId, status: 'approved', reviewedBy: 'auto', employeeId: found.id, createdAt: FieldValue.serverTimestamp(), reviewedAt: FieldValue.serverTimestamp() });
+      return true;
+    });
+    if (linked) {
+      await setClaims(uid, fileRole, found.id);
+      await db.collection('users').doc(uid).set({ status: 'active' }, { merge: true });
+      await addHistory(found.id, 'system', 'account_linked', `دخل بنفسه بالكود ${code} والاسم مطابق للكشف (${email})`);
+      await audit('system', 'access.auto_link', 'employee', found.id, { uid, email, code });
+      return { ok: true, match, matchedName: found.get('fullName'), linked: true };
+    }
+    throw new HttpsError('already-exists', 'الكود ده لسه متسجل بحساب تاني. كلّم المشرف.');
+  }
   await db.collection('accessRequests').doc(r.auth.uid).set({
     uid: r.auth.uid, email: lower(r.auth.token.email), fullName, employeeCode: code, matchedEmployeeId: found.id, matchedName: found.get('fullName'), match,
     positionId, phone: str(r.data.phone, 30) || null, note: str(r.data.note, 500), branchId,

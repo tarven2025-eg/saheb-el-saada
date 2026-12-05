@@ -49,7 +49,11 @@ export function Pending() {
 
   async function submit() {
     setBusy(true);
-    try { await call('requestAccess', form); toast('ok', 'تمام، طلبك وصل للمدير'); }
+    try {
+      const r = await call<{ linked?: boolean; matchedName?: string | null }>('requestAccess', form);
+      if (r.linked) { toast('ok', `أهلًا ${r.matchedName ?? ''} 👋 اتعرّفنا عليك`); await refresh(); window.location.assign('/profile'); return; }
+      toast('ok', 'تمام، طلبك وصل للمدير');
+    }
     catch (e) { toast('error', errorMessage(e)); }
     setBusy(false);
   }
@@ -58,7 +62,7 @@ export function Pending() {
     <Shell>
       <Card>
         <div className="mb-3 flex items-center gap-2 text-gold"><Clock className="size-5" /><p className="font-bold">أول مرة تدخل؟ عرّفنا بنفسك</p></div>
-        <p className="text-sm text-muted mb-4">إنت داخل بحساب <b dir="ltr">{user?.email}</b>. اكتب كودك في المطعم واسمك <b>مرة واحدة بس</b>؛ بعد موافقة المدير هتدخل بحساب جوجل ده علطول وكل حاجة بتاعتك محفوظة.</p>
+        <p className="text-sm text-muted mb-4">إنت داخل بحساب <b dir="ltr">{user?.email}</b>. اكتب كودك في المطعم واسمك <b>مرة واحدة بس</b>. لو مطابقين لكشف الموظفين هتدخل على ملفك علطول، وبعد كده هتدخل بحساب جوجل ده من غير كود.</p>
         {req?.status === 'pending' ? (
           <Alert tone={req.match === 'ok' ? 'ok' : 'info'} title="طلبك عند المدير">
             {req.match === 'ok' ? <>لقينا اسمك في كشف الموظفين ✔ — أول ما المدير يوافق هتدخل علطول.</> : req.match === 'conflict' ? <>الكود ده اتكتب من حساب تاني كمان، فالمدير هيتأكد بنفسه قبل ما يوافق. لو الكود بتاعك فعلًا كلّم المشرف.</> : <>الاسم اللي كتبته مختلف شوية عن الكشف، فالمدير هيراجعه بنفسه.</>}

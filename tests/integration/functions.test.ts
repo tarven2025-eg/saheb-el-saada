@@ -52,7 +52,7 @@ describe('backend end-to-end (emulators)', () => {
     expect(typeof tok.claims.eid).toBe('string');
   });
 
-  it('keeps unknown users pending; joining needs a real employee code + approval', async () => {
+  it('keeps unknown users pending; joining needs a real employee code; code + name link at once', async () => {
     outsider = await login('new.person@gmail.com', 'شخص جديد');
     const tok = await outsider.auth.currentUser!.getIdTokenResult();
     expect(tok.claims.role).toBeUndefined();
@@ -60,13 +60,16 @@ describe('backend end-to-end (emulators)', () => {
     await gm.call('importEmployees', { rows: [{ code: '0501', name: 'شخص جديد محمد', position: 'مساعد ويتر' }] });
     expect(await errCode(outsider.call('requestAccess', { employeeCode: '999', fullName: 'شخص جديد' }))).toContain('not-found');
     expect(await errCode(outsider.call('requestAccess', { employeeCode: 'SS-0001', fullName: 'المدير العام' }))).toContain('already-exists');
+    // A name that doesn't match the roster waits for a manager.
+    expect((await outsider.call<any>('requestAccess', { employeeCode: '501', fullName: 'حد تاني خالص' })).match).toBe('name_mismatch');
+    expect((await outsider.auth.currentUser!.getIdTokenResult()).claims.role).toBeUndefined();
+    // Code + matching name: linked at once, no manager needed (Arabic digits work too).
     const r = await outsider.call<any>('requestAccess', { employeeCode: '٥٠١', fullName: 'شخص جديد' });
     expect(r.match).toBe('ok');
-    const rq = await getDoc(doc(gm.db, 'accessRequests', outsider.auth.currentUser!.uid));
-    expect(rq.get('matchedName')).toBe('شخص جديد محمد');
-    expect((await outsider.call<any>('requestAccess', { employeeCode: '501', fullName: 'حد تاني خالص' })).match).toBe('name_mismatch');
-    expect((await outsider.call<any>('requestAccess', { employeeCode: '501', fullName: 'شخص جديد' })).match).toBe('ok');
-    expect((await outsider.auth.currentUser!.getIdTokenResult()).claims.role).toBeUndefined();
+    expect(r.linked).toBe(true);
+    expect(r.matchedName).toBe('شخص جديد محمد');
+    await outsider.auth.currentUser!.getIdToken(true);
+    expect((await outsider.auth.currentUser!.getIdTokenResult()).claims.role).toBe('staff');
   });
 
   it('creates employees with invitations and links accounts on sign-in', async () => {
@@ -101,25 +104,17 @@ describe('backend end-to-end (emulators)', () => {
     expect(await errCode(waiter.call('aiAssistant', { messages: [{ role: 'user', content: 'سعر أم علي' }] }))).toContain('permission-denied');
   });
 
-  it('approves an access request and links it to the imported record (code never asked again)', async () => {
-    // Someone else types the same code: both requests become "conflict" and nobody is linked without a manager's explicit check.
+  it('a claimed code cannot be taken by someone else; a wrong link can be undone', async () => {
+    // Someone else types the same code after it was claimed: refused, never linked.
     const impostor = await login('someone.else@gmail.com', 'شخص جديد');
-    expect((await impostor.call<any>('requestAccess', { employeeCode: '501', fullName: 'شخص جديد محمد' })).match).toBe('conflict');
+    expect(await errCode(impostor.call('requestAccess', { employeeCode: '501', fullName: 'شخص جديد محمد' }))).toContain('already-exists');
     const reqs = await getDocs(query(collection(gm.db, 'accessRequests'), where('email', '==', 'new.person@gmail.com')));
-    expect(reqs.size).toBe(1);
-    expect(reqs.docs[0].get('match')).toBe('conflict');
+    expect(reqs.docs[0].get('status')).toBe('approved');
     const linkId = reqs.docs[0].get('matchedEmployeeId');
-    expect(await errCode(gm.call('reviewAccessRequest', { uid: reqs.docs[0].id, approve: true, accessRole: 'staff', supervisorId: capId, linkEmployeeId: linkId }))).toContain('failed-precondition');
-    await gm.call('reviewAccessRequest', { uid: impostor.auth.currentUser!.uid, approve: false, reason: 'مش هو صاحب الكود' });
-    await gm.call('reviewAccessRequest', { uid: reqs.docs[0].id, approve: true, accessRole: 'staff', supervisorId: capId, linkEmployeeId: linkId });
     await outsider.call('syncAccount');
-    await outsider.auth.currentUser!.getIdToken(true);
     const t = await outsider.auth.currentUser!.getIdTokenResult();
-    expect(t.claims.role).toBe('staff');
     expect(t.claims.eid).toBe(linkId);
-    const rec = await getDoc(doc(gm.db, 'employees', linkId));
-    expect(rec.get('supervisorId')).toBe(capId);
-    expect(rec.get('employeeCode')).toBe('0501');
+    expect((await getDoc(doc(gm.db, 'employees', linkId))).get('employeeCode')).toBe('0501');
     // A wrong link can be undone: the account loses access, the record stays and can be claimed again.
     expect(await errCode(cap.call('unlinkAccount', { id: linkId, reason: 'غلط' }))).toContain('permission-denied');
     await gm.call('unlinkAccount', { id: linkId, reason: 'اتربط بحساب غلط' });
@@ -128,8 +123,7 @@ describe('backend end-to-end (emulators)', () => {
     expect(after.get('status')).toBe('unlinked');
     expect(after.get('employeeCode')).toBe('0501');
     expect((await outsider.call<any>('syncAccount')).status).toBe('pending');
-    expect((await outsider.call<any>('requestAccess', { employeeCode: '501', fullName: 'شخص جديد محمد' })).match).toBe('ok');
-    await gm.call('reviewAccessRequest', { uid: outsider.auth.currentUser!.uid, approve: true, accessRole: 'staff', supervisorId: capId, linkEmployeeId: linkId });
+    expect((await outsider.call<any>('requestAccess', { employeeCode: '501', fullName: 'شخص جديد محمد' })).linked).toBe(true);
     // a later sign-in finds the linked record by the Google account alone
     expect((await outsider.call<any>('syncAccount')).eid).toBe(linkId);
   });

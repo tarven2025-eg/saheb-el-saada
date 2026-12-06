@@ -40,17 +40,27 @@ const today = localDate();
 const month = monthKey(today);
 let gm: Client, cap: Client, waiter: Client, outsider: Client;
 let capId = '', waiterId = '';
+let RID = '', JOIN = '';
 
 describe('backend end-to-end (emulators)', () => {
   beforeAll(async () => {
-    gm = await login('tarven1900@gmail.com', 'المدير العام');
+    gm = await login('owner.test@gmail.com', 'المدير العام');
   }, 60000);
 
-  it('bootstraps the main administrator from the verified Google email', async () => {
+  it('a new Google account starts in onboarding and creates its restaurant (14-day trial)', async () => {
+    expect((await gm.call<any>('syncAccount')).status).toBe('onboarding');
+    const r = await gm.call<{ rid: string; joinCode: string }>('createRestaurant', { name: 'مطعم تجربة', managerName: 'المدير العام' });
+    RID = r.rid; JOIN = r.joinCode;
+    expect(JOIN).toMatch(/^[A-Z0-9]{6}$/);
+    await gm.auth.currentUser!.getIdToken(true);
     const tok = await gm.auth.currentUser!.getIdTokenResult();
     expect(tok.claims.role).toBe('gm');
-    expect(typeof tok.claims.eid).toBe('string');
-  });
+    expect(tok.claims.rid).toBe(RID);
+    const rest = await getDoc(doc(gm.db, 'restaurants', RID));
+    expect(rest.get('plan.status')).toBe('trial');
+    expect((await gm.call<any>('syncAccount')).status).toBe('active');
+    expect(await errCode(gm.call('createRestaurant', { name: 'تاني', managerName: 'مدير' }))).toContain('already-exists');
+  }, 60000);
 
   it('keeps unknown users pending; joining needs a real employee code; code + name link at once', async () => {
     outsider = await login('new.person@gmail.com', 'شخص جديد');
@@ -58,13 +68,13 @@ describe('backend end-to-end (emulators)', () => {
     expect(tok.claims.role).toBeUndefined();
     expect(await errCode(outsider.call('createEmployee', { fullName: 'x', positionId: 'waiter', accessRole: 'gm' }))).toContain('permission-denied');
     await gm.call('importEmployees', { rows: [{ code: '0501', name: 'شخص جديد محمد', position: 'مساعد ويتر' }] });
-    expect(await errCode(outsider.call('requestAccess', { employeeCode: '999', fullName: 'شخص جديد' }))).toContain('not-found');
-    expect(await errCode(outsider.call('requestAccess', { employeeCode: 'SS-0001', fullName: 'المدير العام' }))).toContain('already-exists');
+    expect(await errCode(outsider.call('requestAccess', { restaurantCode: JOIN, employeeCode: '999', fullName: 'شخص جديد' }))).toContain('not-found');
+    expect(await errCode(outsider.call('requestAccess', { restaurantCode: JOIN, employeeCode: 'E-0001', fullName: 'المدير العام' }))).toContain('already-exists');
     // A name that doesn't match the roster waits for a manager.
-    expect((await outsider.call<any>('requestAccess', { employeeCode: '501', fullName: 'حد تاني خالص' })).match).toBe('name_mismatch');
+    expect((await outsider.call<any>('requestAccess', { restaurantCode: JOIN, employeeCode: '501', fullName: 'حد تاني خالص' })).match).toBe('name_mismatch');
     expect((await outsider.auth.currentUser!.getIdTokenResult()).claims.role).toBeUndefined();
     // Code + matching name: linked at once, no manager needed (Arabic digits work too).
-    const r = await outsider.call<any>('requestAccess', { employeeCode: '٥٠١', fullName: 'شخص جديد' });
+    const r = await outsider.call<any>('requestAccess', { restaurantCode: JOIN, employeeCode: '٥٠١', fullName: 'شخص جديد' });
     expect(r.match).toBe('ok');
     expect(r.linked).toBe(true);
     expect(r.matchedName).toBe('شخص جديد محمد');
@@ -95,7 +105,7 @@ describe('backend end-to-end (emulators)', () => {
     expect(await errCode(waiter.call('sendTeamMessage', { employeeIds: [capId], titleAr: 'x', bodyAr: 'y' }))).toContain('permission-denied');
     expect(await errCode(cap.call('sendTeamMessage', { employeeIds: [waiterId], titleAr: 'x', bodyAr: 'y' }))).toContain('permission-denied');
     expect((await gm.call<any>('sendTeamMessage', { employeeIds: [waiterId], titleAr: 'شغل عالي', bodyAr: 'كمل كده' })).sent).toBe(1);
-    const n = await getDocs(query(collection(waiter.db, 'notifications'), where('uid', '==', waiter.auth.currentUser!.uid), where('titleAr', '==', 'شغل عالي')));
+    const n = await getDocs(query(collection(waiter.db, `restaurants/${RID}/` + 'notifications'), where('uid', '==', waiter.auth.currentUser!.uid), where('titleAr', '==', 'شغل عالي')));
     expect(n.size).toBe(1);
   });
 
@@ -107,23 +117,23 @@ describe('backend end-to-end (emulators)', () => {
   it('a claimed code cannot be taken by someone else; a wrong link can be undone', async () => {
     // Someone else types the same code after it was claimed: refused, never linked.
     const impostor = await login('someone.else@gmail.com', 'شخص جديد');
-    expect(await errCode(impostor.call('requestAccess', { employeeCode: '501', fullName: 'شخص جديد محمد' }))).toContain('already-exists');
-    const reqs = await getDocs(query(collection(gm.db, 'accessRequests'), where('email', '==', 'new.person@gmail.com')));
+    expect(await errCode(impostor.call('requestAccess', { restaurantCode: JOIN, employeeCode: '501', fullName: 'شخص جديد محمد' }))).toContain('already-exists');
+    const reqs = await getDocs(query(collection(gm.db, `restaurants/${RID}/` + 'accessRequests'), where('email', '==', 'new.person@gmail.com')));
     expect(reqs.docs[0].get('status')).toBe('approved');
     const linkId = reqs.docs[0].get('matchedEmployeeId');
     await outsider.call('syncAccount');
     const t = await outsider.auth.currentUser!.getIdTokenResult();
     expect(t.claims.eid).toBe(linkId);
-    expect((await getDoc(doc(gm.db, 'employees', linkId))).get('employeeCode')).toBe('0501');
+    expect((await getDoc(doc(gm.db, `restaurants/${RID}/` + 'employees', linkId))).get('employeeCode')).toBe('0501');
     // A wrong link can be undone: the account loses access, the record stays and can be claimed again.
     expect(await errCode(cap.call('unlinkAccount', { id: linkId, reason: 'غلط' }))).toContain('permission-denied');
     await gm.call('unlinkAccount', { id: linkId, reason: 'اتربط بحساب غلط' });
-    const after = await getDoc(doc(gm.db, 'employees', linkId));
+    const after = await getDoc(doc(gm.db, `restaurants/${RID}/` + 'employees', linkId));
     expect(after.get('uid')).toBeNull();
     expect(after.get('status')).toBe('unlinked');
     expect(after.get('employeeCode')).toBe('0501');
-    expect((await outsider.call<any>('syncAccount')).status).toBe('pending');
-    expect((await outsider.call<any>('requestAccess', { employeeCode: '501', fullName: 'شخص جديد محمد' })).linked).toBe(true);
+    expect((await outsider.call<any>('syncAccount')).status).toBe('onboarding');
+    expect((await outsider.call<any>('requestAccess', { restaurantCode: JOIN, employeeCode: '501', fullName: 'شخص جديد محمد' })).linked).toBe(true);
     // a later sign-in finds the linked record by the Google account alone
     expect((await outsider.call<any>('syncAccount')).eid).toBe(linkId);
   });
@@ -132,19 +142,19 @@ describe('backend end-to-end (emulators)', () => {
     await gm.call('generateQuestionDrafts', { source: 'academy' });
     const tpl = await gm.call<{ id: string }>('upsertExamTemplate', { template: { titleAr: 'اختبار سلامة الغذاء', kind: 'monthly', mode: 'official', pools: [{ competency: 'haccp', count: 5 }], durationSeconds: 600, passingPercent: 60, maxAttempts: 1, oralFollowUps: 1 } });
     expect(await errCode(waiter.call('startExam', { templateId: tpl.id }))).toContain('failed-precondition'); // drafts are not usable
-    const drafts = await getDocs(query(collection(gm.db, 'questionBank'), where('competency', '==', 'haccp')));
+    const drafts = await getDocs(query(collection(gm.db, `restaurants/${RID}/` + 'questionBank'), where('competency', '==', 'haccp')));
     await gm.call('setQuestionStatus', { ids: drafts.docs.map((d) => d.id), status: 'approved' });
     const { sessionId } = await waiter.call<{ sessionId: string }>('startExam', { templateId: tpl.id });
-    const s = await getDoc(doc(waiter.db, 'examSessions', sessionId));
+    const s = await getDoc(doc(waiter.db, `restaurants/${RID}/` + 'examSessions', sessionId));
     const qs = s.get('questions') as any[];
     expect(qs.length).toBe(5);
     expect(JSON.stringify(qs)).not.toContain('"correct"');
     expect(JSON.stringify(qs)).not.toContain('explanation');
-    expect(await errCode(getDoc(doc(waiter.db, 'examKeys', sessionId)))).toContain('permission-denied');
+    expect(await errCode(getDoc(doc(waiter.db, `restaurants/${RID}/` + 'examKeys', sessionId)))).toContain('permission-denied');
     const answers = Object.fromEntries(qs.map((q) => [q.qid, q.type === 'tf' ? true : 0]));
     const res = await waiter.call<{ percent: number }>('submitExam', { sessionId, answers });
     expect(res.percent).toBeGreaterThanOrEqual(0);
-    const graded = await getDoc(doc(waiter.db, 'examSessions', sessionId));
+    const graded = await getDoc(doc(waiter.db, `restaurants/${RID}/` + 'examSessions', sessionId));
     expect(graded.get('status')).toBe('graded');
     expect(graded.get('review').length).toBe(5);
     expect(graded.get('oralFollowUps').length).toBe(1);
@@ -160,29 +170,29 @@ describe('backend end-to-end (emulators)', () => {
     expect(await errCode(gm.call('submitPracticalAssessment', { employeeId: waiterId, templateId: 'waiter', type: 'observation', date: today, shift: 'x', ratings, observedSkill: 'x', specificBehavior: '' }))).toContain('invalid-argument');
     const gmEid = (await gm.auth.currentUser!.getIdTokenResult()).claims.eid as string;
     expect(await errCode(gm.call('submitPracticalAssessment', { employeeId: gmEid, templateId: 'waiter', type: 'observation', date: today, shift: 'x', ratings, observedSkill: 'x', specificBehavior: 'x' }))).toContain('permission-denied');
-    const plans = await getDocs(query(collection(waiter.db, 'developmentPlans'), where('employeeId', '==', waiterId)));
+    const plans = await getDocs(query(collection(waiter.db, `restaurants/${RID}/` + 'developmentPlans'), where('employeeId', '==', waiterId)));
     expect(plans.docs[0].get('status')).toBe('proposed');
   });
 
   it('takes the daily attendance sheet: preview, save, late/permission rules and scope', async () => {
     const { id: shiftId } = await gm.call<{ id: string }>('upsertShift', { shift: { nameAr: 'صباحي', start: '09:00', end: '17:00', graceMinutes: 10, earlyLeaveGraceMinutes: 5, breakMinutes: 30, overtimeAfterMinutes: 15 } });
     await gm.call('updateEmployee', { id: waiterId, patch: { shiftId } });
-    const code = (await getDoc(doc(gm.db, 'employees', waiterId))).get('employeeCode');
+    const code = (await getDoc(doc(gm.db, `restaurants/${RID}/` + 'employees', waiterId))).get('employeeCode');
     const rows = [{ line: 2, code, name: '', time: '09:25', status: 'normal', note: '' }, { line: 3, code: 'NOPE-1', name: 'مش موجود', time: '09:00', status: 'normal', note: '' }];
     const p = await cap.call<any>('uploadDailyAttendance', { date: today, rows, dryRun: true });
     expect(p.saved).toBe(0);
     expect(p.rows[0]).toMatchObject({ employeeId: waiterId, lateMinutes: 25, excused: false });
     expect(p.rows[1].problem).toBeTruthy();
-    expect((await getDoc(doc(gm.db, 'attendanceDays', `${waiterId}_${today}`))).exists()).toBe(false);
+    expect((await getDoc(doc(gm.db, `restaurants/${RID}/` + 'attendanceDays', `${waiterId}_${today}`))).exists()).toBe(false);
     const s = await cap.call<any>('uploadDailyAttendance', { date: today, rows, fileName: 'today.xlsx' });
     expect(s.saved).toBe(1);
-    let day = await getDoc(doc(waiter.db, 'attendanceDays', `${waiterId}_${today}`));
+    let day = await getDoc(doc(waiter.db, `restaurants/${RID}/` + 'attendanceDays', `${waiterId}_${today}`));
     expect(day.get('lateMinutes')).toBe(25);
     expect(day.get('excused')).toBe(false);
     expect(day.get('source')).toBe('daily_sheet');
     // Permission told verbally → the supervisor marks it; no deduction.
     await cap.call('editAttendanceDay', { employeeId: waiterId, date: today, time: '09:25', status: 'permission', note: 'دكتور' });
-    day = await getDoc(doc(waiter.db, 'attendanceDays', `${waiterId}_${today}`));
+    day = await getDoc(doc(waiter.db, `restaurants/${RID}/` + 'attendanceDays', `${waiterId}_${today}`));
     expect(day.get('excused')).toBe(true);
     expect(await errCode(waiter.call('uploadDailyAttendance', { date: today, rows }))).toContain('permission-denied');
     expect(await errCode(cap.call('uploadDailyAttendance', { date: '2999-01-01', rows }))).toContain('invalid-argument');
@@ -208,10 +218,10 @@ describe('backend end-to-end (emulators)', () => {
     }
     const again = await waiter.call<any>('getDailyDrill', {});
     expect(again.status).toBe('done');
-    const stats = await getDoc(doc(waiter.db, 'dailyStats', `${waiterId}_${month}`));
+    const stats = await getDoc(doc(waiter.db, `restaurants/${RID}/` + 'dailyStats', `${waiterId}_${month}`));
     expect(stats.get('days')).toBe(1);
     expect(stats.get('total')).toBe(5);
-    expect((await getDoc(doc(waiter.db, 'dailyTotals', waiterId))).get('days')).toBe(1);
+    expect((await getDoc(doc(waiter.db, `restaurants/${RID}/` + 'dailyTotals', waiterId))).get('days')).toBe(1);
   }, 60000);
 
   it('imports employees from a sheet without duplicating codes', async () => {
@@ -227,7 +237,7 @@ describe('backend end-to-end (emulators)', () => {
   it('computes a transparent KPI, locks it, blocks edits, and allows audited GM reopen', async () => {
     await gm.call('updateSettings', { key: 'kpi', value: { practicalSource: 'assessments' } });
     await gm.call('computeMonthlyKpi', { month, employeeId: waiterId });
-    const k = await getDoc(doc(waiter.db, 'monthlyKPI', `${waiterId}_${month}`));
+    const k = await getDoc(doc(waiter.db, `restaurants/${RID}/` + 'monthlyKPI', `${waiterId}_${month}`));
     const result = k.get('result');
     expect(result.total).toBeGreaterThan(0);
     expect(result.components.find((c: any) => c.key === 'practicalEvaluations').sources.length).toBe(1);
@@ -236,19 +246,29 @@ describe('backend end-to-end (emulators)', () => {
     expect(await errCode(gm.call('submitPracticalAssessment', { employeeId: waiterId, templateId: 'waiter', type: 'observation', date: today, shift: 'x', ratings: [{ competencyId: 'teamwork', rating: 5 }], observedSkill: 'x', specificBehavior: 'x' }))).toContain('failed-precondition');
     expect(await errCode(cap.call('reopenMonthlyKpi', { month, employeeId: waiterId, reason: 'x' }))).toContain('permission-denied');
     await gm.call('reopenMonthlyKpi', { month, employeeId: waiterId, reason: 'تصحيح خطأ إدخال' });
-    const audits = await getDocs(query(collection(gm.db, 'auditLogs'), where('action', '==', 'kpi.reopen')));
+    const audits = await getDocs(query(collection(gm.db, `restaurants/${RID}/` + 'auditLogs'), where('action', '==', 'kpi.reopen')));
     expect(audits.size).toBe(1);
   }, 60000);
 
   it('protects other evaluators’ records and suspends accounts securely', async () => {
-    const pa = await getDocs(query(collection(gm.db, 'practicalAssessments'), where('employeeId', '==', waiterId)));
+    const pa = await getDocs(query(collection(gm.db, `restaurants/${RID}/` + 'practicalAssessments'), where('employeeId', '==', waiterId)));
     // GM may amend via the audited workflow; the waiter may not
     expect(await errCode(waiter.call('amendPracticalAssessment', { id: pa.docs[0].id, action: 'void', reason: 'x' }))).toContain('permission-denied');
     await gm.call('amendPracticalAssessment', { id: pa.docs[0].id, action: 'amend', reason: 'خطأ في التقييم', notes: 'مراجعة' });
-    const after = await getDoc(doc(gm.db, 'practicalAssessments', pa.docs[0].id));
+    const after = await getDoc(doc(gm.db, `restaurants/${RID}/` + 'practicalAssessments', pa.docs[0].id));
     expect(after.get('amendments').length).toBe(1);
     await gm.call('setEmployeeStatus', { id: waiterId, status: 'suspended', reason: 'اختبار' });
-    const emp = await getDoc(doc(gm.db, 'employees', waiterId));
+    const emp = await getDoc(doc(gm.db, `restaurants/${RID}/` + 'employees', waiterId));
     expect(emp.get('status')).toBe('suspended');
+  });
+
+  it('another restaurant cannot see this one', async () => {
+    const other = await login('other.owner@gmail.com', 'مدير تاني');
+    await other.call('createRestaurant', { name: 'مطعم تاني', managerName: 'مدير تاني' });
+    await other.auth.currentUser!.getIdToken(true);
+    expect(await errCode(getDoc(doc(other.db, `restaurants/${RID}/employees`, waiterId)))).toContain('permission-denied');
+    const list = await other.call<any>('syncAccount');
+    expect(list.rid).not.toBe(RID);
+    expect(await errCode(other.call('requestAccess', { restaurantCode: 'NOPE00', employeeCode: '1', fullName: 'x' }))).not.toBe('ok');
   });
 });

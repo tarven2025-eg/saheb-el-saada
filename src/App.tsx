@@ -43,6 +43,7 @@ const Scenarios = lazy(() => import('./pages/academy/Scenarios'));
 const ListenOrder = lazy(() => import('./pages/menu/ListenOrder'));
 const Checklist = lazy(() => import('./pages/Checklist'));
 const WeeklyReport = lazy(() => import('./pages/WeeklyReport'));
+const Restaurant = lazy(() => import('./pages/Restaurant'));
 
 function Guard({ min, children }: { min: AccessRole; children: ReactNode }) {
   const { can } = useAuth();
@@ -117,6 +118,8 @@ function Routed() {
           <Route path="attendance" element={<Guard min="supervisor"><Attendance /></Guard>} />
           <Route path="reports" element={<Guard min="manager"><Reports /></Guard>} />
           <Route path="settings" element={<Guard min="manager"><Settings /></Guard>} />
+          <Route path="setup" element={<Guard min="manager"><Restaurant /></Guard>} />
+          <Route path="join/*" element={<Navigate to="/" replace />} />
           <Route path="ai" element={<Assistant />} />
           <Route path="leaderboard" element={<Leaderboard />} />
           <Route path="audit" element={<Guard min="manager"><AuditLog /></Guard>} />

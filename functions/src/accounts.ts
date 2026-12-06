@@ -376,6 +376,7 @@ export const unlinkAccount = callable<{ id: string; reason: string }, { ok: true
   const rq = db.collection('accessRequests').doc(oldUid);
   if ((await rq.get()).exists) await rq.update({ status: 'rejected', reason: `اتفك ربط الحساب: ${reason}`, reviewedBy: c.uid, reviewedAt: FieldValue.serverTimestamp() });
   await setClaims(oldUid, null, null);
+  await gdb.collection('memberships').doc(oldUid).set({ rid: currentRid(), status: 'rejected', role: null, eid: null, reason: `اتفك ربط الحساب: ${reason}`, updatedAt: FieldValue.serverTimestamp() });
   await auth.revokeRefreshTokens(oldUid);
   await db.collection('users').doc(oldUid).set({ status: 'pending' }, { merge: true });
   await addHistory(emp.id, c, 'account_unlinked', `فك ربط الحساب ${oldEmail ?? ''}: ${reason}`);

@@ -5,6 +5,7 @@ import {
   Home, Zap, BookOpen, GraduationCap, Sprout, FileCheck2, UserRound, Bot, ClipboardCheck, LayoutDashboard, Users, Library, Settings2,
   BarChart3, CalendarCheck, FileSpreadsheet, ScrollText, Moon, Sun, Trophy, Volume2, VolumeX, Search, Bell, LogOut, Menu as MenuIcon, X, Workflow, ListChecks,
   History, ClipboardList, Award, CalendarRange,
+  Store,
 } from 'lucide-react';
 import { promotionTarget } from '@/lib/promo';
 import { useAuth } from '@/lib/auth';
@@ -49,6 +50,7 @@ export const NAV: NavItem[] = [
 
   { to: '/reports', label: 'التقارير والتصدير', icon: <FileSpreadsheet className="size-4" />, min: 'manager', group: 'admin' },
   { to: '/audit', label: 'سجل التدقيق', icon: <ScrollText className="size-4" />, min: 'manager', group: 'admin' },
+  { to: '/setup', label: 'مطعمي والاشتراك', icon: <Store className="size-4" />, min: 'manager', group: 'admin' },
   { to: '/settings', label: 'الإعدادات', icon: <Settings2 className="size-4" />, min: 'manager', group: 'admin' },
 ];
 const SHORT: Record<string, string> = { '/daily': 'تدريب اليوم', '/kpi': 'KPI', '/attendance': 'الحضور', '/reports': 'التقارير', '/manager': 'لوحة الأداء' };

@@ -4,6 +4,7 @@ import { doc, onSnapshot } from 'firebase/firestore';
 import { auth, db, call, googleProvider, errorMessage, setCurrentRid, tp } from './firebase';
 import { atLeast, familyOfPosition, type AccessRole, type RoleFamily } from '@shared/roles';
 import type { EmployeeDoc } from '@shared/types';
+import { loadTenantMenu } from './tenantMenu';
 
 type Status = 'loading' | 'signed_out' | 'onboarding' | 'pending' | 'active' | 'suspended' | 'error';
 interface AuthState {
@@ -38,6 +39,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const claimRid = (tok.claims.rid as string) ?? null;
       setCurrentRid(claimRid);
       setRid(claimRid);
+      if (r.status === 'active') await loadTenantMenu(claimRid);
       setRole((tok.claims.role as AccessRole) ?? null);
       setEid((tok.claims.eid as string) ?? null);
       setStatus(r.status === 'active' && tok.claims.role && claimRid ? 'active' : r.status === 'suspended' ? 'suspended' : r.status === 'onboarding' ? 'onboarding' : 'pending');

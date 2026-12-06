@@ -63,6 +63,7 @@ service cloud.firestore {
         allow write: if false;
       }
       match /menuOverrides/{id} { allow read: if active(); allow write: if false; }
+      match /menu/{id} { allow read: if active(); allow write: if false; }
       match /learningModules/{id} { allow read: if active(); allow write: if false; }
 
       // Question bank contains answers → managers only. Employees receive sanitized questions via exam sessions.

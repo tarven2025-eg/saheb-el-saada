@@ -1,0 +1,418 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>Saheb El Saada presentation</title>
+<style>
+@font-face { font-family: 'Cairo'; font-weight: 400; src: url(fonts/cairo-arabic-400-normal.woff2) format('woff2'); unicode-range: U+0600-06FF, U+0750-077F, U+200C-200E, U+FB50-FDFF, U+FE70-FEFC; }
+@font-face { font-family: 'Cairo'; font-weight: 700; src: url(fonts/cairo-arabic-700-normal.woff2) format('woff2'); unicode-range: U+0600-06FF, U+0750-077F, U+200C-200E, U+FB50-FDFF, U+FE70-FEFC; }
+@font-face { font-family: 'Cairo'; font-weight: 800; src: url(fonts/cairo-arabic-800-normal.woff2) format('woff2'); unicode-range: U+0600-06FF, U+0750-077F, U+200C-200E, U+FB50-FDFF, U+FE70-FEFC; }
+@font-face { font-family: 'Cairo'; font-weight: 900; src: url(fonts/cairo-arabic-900-normal.woff2) format('woff2'); unicode-range: U+0600-06FF, U+0750-077F, U+200C-200E, U+FB50-FDFF, U+FE70-FEFC; }
+@font-face { font-family: 'Cairo'; font-weight: 400; src: url(fonts/cairo-latin-400-normal.woff2) format('woff2'); unicode-range: U+0000-00FF, U+2000-206F; }
+@font-face { font-family: 'Cairo'; font-weight: 700 800; src: url(fonts/cairo-latin-700-normal.woff2) format('woff2'); unicode-range: U+0000-00FF, U+2000-206F; }
+@font-face { font-family: 'Cairo'; font-weight: 900; src: url(fonts/cairo-latin-900-normal.woff2) format('woff2'); unicode-range: U+0000-00FF, U+2000-206F; }
+:root { --teal:#0d7a73; --teal2:#10a196; --deep:#04211f; --gold:#e0b04a; --gold2:#f5d58a; --coral:#e8664a; --cream:#f6f1e7; --mint:#7fe0d4; }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: 1080px; height: 1920px; overflow: hidden; background: var(--deep); font-family: 'Cairo', sans-serif; color: #fff; }
+#stage { position: absolute; inset: 0; overflow: hidden; }
+.scene { position: absolute; inset: 0; visibility: hidden; overflow: hidden; background: var(--deep); }
+.bg { position: absolute; inset: -12%; background: radial-gradient(1300px 900px at 70% 25%, #0e5a54 0%, #06302d 45%, #021614 100%); }
+.beam { position: absolute; width: 900px; height: 2600px; top: -800px; background: linear-gradient(90deg, transparent, rgba(127,224,212,.09), transparent); filter: blur(30px); }
+.bok { position: absolute; border-radius: 50%; background: radial-gradient(circle, rgba(245,213,138,.55), rgba(245,213,138,0) 70%); }
+.grain { position: absolute; inset: 0; background-image: radial-gradient(rgba(255,255,255,.03) 1px, transparent 1px); background-size: 4px 4px; pointer-events: none; }
+.vign { position: absolute; inset: 0; background: radial-gradient(ellipse at center, transparent 55%, rgba(0,0,0,.55) 100%); pointer-events: none; z-index: 40; }
+.abs { position: absolute; }
+.kin { position: absolute; font-weight: 900; line-height: 1.25; white-space: nowrap; }
+.kin .wd { display: inline-block; white-space: pre; will-change: transform, opacity, filter; }
+.k1 { font-size: 96px; letter-spacing: -1px; }
+.k2 { font-size: 66px; }
+.k3 { font-size: 40px; font-weight: 700; color: #cfe9e5; }
+.gold { color: var(--gold); } .mint { color: var(--mint); } .coral { color: var(--coral); }
+.glow { text-shadow: 0 0 40px rgba(224,176,74,.35); }
+.panel { position: absolute; border-radius: 22px; overflow: hidden; background: #0b1514; box-shadow: 0 50px 120px rgba(0,0,0,.6), 0 0 0 1.5px rgba(255,255,255,.12), 0 0 90px rgba(16,161,150,.18); transform-style: preserve-3d; }
+.panel .bar { height: 46px; background: linear-gradient(#17211f, #101917); display: flex; align-items: center; gap: 10px; padding: 0 20px; direction: ltr; }
+.panel .bar i { width: 13px; height: 13px; border-radius: 50%; display: inline-block; }
+.panel .bar .url { margin-left: 18px; flex: 1; max-width: 520px; height: 28px; border-radius: 9px; background: rgba(255,255,255,.07); color: #9fc9c4; font: 600 16px 'Cairo'; display: flex; align-items: center; padding: 0 14px; }
+.panel .vp { position: relative; overflow: hidden; background: var(--cream); }
+.panel .cam { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; }
+.panel .cam img { display: block; width: 100%; }
+.hlbox { position: absolute; border-radius: 14px; border: 4px solid var(--gold); box-shadow: 0 0 0 9999px rgba(4,33,31,.35), 0 0 40px rgba(224,176,74,.7); pointer-events: none; }
+.sheen { position: absolute; inset: 0; pointer-events: none; background: linear-gradient(105deg, transparent 35%, rgba(255,255,255,.16) 48%, transparent 60%); mix-blend-mode: screen; }
+.lbl { position: absolute; display: inline-flex; align-items: center; gap: 14px; padding: 14px 28px; border-radius: 18px; background: rgba(6,40,37,.88); border: 2px solid rgba(224,176,74,.6); box-shadow: 0 20px 50px rgba(0,0,0,.45); font-weight: 800; font-size: 34px; white-space: nowrap; backdrop-filter: blur(8px); z-index: 20; }
+.lbl b { width: 14px; height: 14px; border-radius: 50%; background: var(--gold); box-shadow: 0 0 16px var(--gold); }
+.phone { position: absolute; width: 400px; height: 864px; border-radius: 60px; background: #0a0f0f; padding: 14px; box-shadow: 0 50px 110px rgba(0,0,0,.6), 0 0 0 2px #2b3534 inset, 0 0 80px rgba(16,161,150,.22); }
+.phone .vp { position: relative; width: 100%; height: 100%; border-radius: 47px; overflow: hidden; background: var(--cream); }
+.phone .vp img { position: absolute; left: 0; top: 0; width: 100%; }
+.phone .notch { position: absolute; top: 24px; left: 50%; width: 118px; height: 32px; margin-left: -59px; border-radius: 20px; background: #0a0f0f; z-index: 3; }
+.card { position: absolute; border-radius: 26px; background: rgba(255,255,255,.07); border: 1.5px solid rgba(255,255,255,.14); backdrop-filter: blur(10px); padding: 26px 34px; box-shadow: 0 30px 70px rgba(0,0,0,.35); }
+.wave { position: absolute; display: flex; align-items: center; gap: 9px; height: 220px; direction: ltr; }
+.wave span { width: 12px; border-radius: 7px; background: linear-gradient(var(--gold2), var(--gold)); box-shadow: 0 0 18px rgba(224,176,74,.4); }
+.row { display: grid; grid-template-columns: 210px 1fr 150px; align-items: center; gap: 22px; margin: 18px 0; }
+.row .nm { font-weight: 800; font-size: 40px; }
+.row .tr { height: 26px; border-radius: 13px; background: rgba(255,255,255,.08); overflow: hidden; }
+.row .fl { height: 100%; border-radius: 13px; background: linear-gradient(270deg, var(--gold), var(--teal2)); transform-origin: right center; }
+.row .vl { font-weight: 900; font-size: 40px; color: var(--gold); direction: ltr; text-align: left; font-feature-settings: 'tnum'; }
+.stat { position: absolute; width: 300px; text-align: center; }
+.stat .n { font-size: 110px; font-weight: 900; line-height: 1.05; color: var(--gold); font-feature-settings: 'tnum'; }
+.stat .t { font-size: 32px; font-weight: 700; color: #cfe9e5; }
+.flare { position: absolute; border-radius: 50%; background: radial-gradient(circle, rgba(255,240,200,.9), rgba(245,213,138,.25) 30%, transparent 65%); mix-blend-mode: screen; pointer-events: none; }
+.streak { position: absolute; height: 6px; border-radius: 3px; background: linear-gradient(90deg, transparent, rgba(255,240,200,.9), transparent); mix-blend-mode: screen; pointer-events: none; }
+.edge { position: absolute; top: 0; bottom: 0; width: 10px; background: linear-gradient(90deg, transparent, rgba(245,213,138,.95), transparent); box-shadow: 0 0 60px 20px rgba(245,213,138,.45); z-index: 60; pointer-events: none; }
+.logo { position: absolute; border-radius: 28px; box-shadow: 0 40px 90px rgba(0,0,0,.5), 0 0 0 2px rgba(224,176,74,.5); }
+.sys { position: absolute; display: flex; align-items: center; gap: 18px; font-weight: 800; font-size: 40px; color: #e8f4f2; white-space: nowrap; }
+.sys .mk { width: 54px; height: 54px; border-radius: 16px; background: linear-gradient(135deg, var(--teal2), var(--teal)); display: grid; place-items: center; box-shadow: 0 0 30px rgba(16,161,150,.5); }
+.sys .mk svg { width: 30px; height: 30px; }
+.xmark { display: inline-grid; place-items: center; width: 92px; height: 92px; border-radius: 26px; background: rgba(232,102,74,.16); border: 2px solid rgba(232,102,74,.5); color: var(--coral); font-size: 56px; font-weight: 900; }
+.split-h { position: absolute; font-weight: 800; font-size: 34px; text-align: center; white-space: nowrap; }
+.split-h small { display: block; font-size: 24px; font-weight: 700; color: #9fc9c4; }
+</style>
+</head>
+<body>
+<div id="stage"></div>
+<div class="vign"></div>
+<script>
+// ---------- math ----------
+const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
+const smooth = (x) => { x = clamp(x); return x * x * (3 - 2 * x); };
+const easeOut = (x) => 1 - Math.pow(1 - clamp(x), 3);
+const easeOut5 = (x) => 1 - Math.pow(1 - clamp(x), 5);
+const easeIO = (x) => { x = clamp(x); return x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2; };
+const easeBack = (x) => { x = clamp(x); const c = 1.5; return 1 + (c + 1) * Math.pow(x - 1, 3) + c * Math.pow(x - 1, 2); };
+const lerp = (a, b, k) => a + (b - a) * k;
+const tv = (x, d) => (typeof x === 'string' ? parseFloat(x.replace(/^f/, '')) * d : x);
+const rnd = (i) => { const x = Math.sin(i * 12.9898 + 78.233) * 43758.5453; return x - Math.floor(x); };
+const h = (tag, cls, css, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (css) e.style.cssText = css; if (html != null) e.innerHTML = html; return e; };
+const STAGE = document.getElementById('stage');
+const CLIP = {}; const EVENTS = []; let LOADS = [];
+const ev = (t, type, gain = 1) => EVENTS.push({ t: +t.toFixed(3), type, gain });
+
+// ---------- building blocks (each returns {el, update(lt, d)}) ----------
+function background(root, seed, tint) {
+  const bg = h('div', 'bg', tint ? `background: ${tint}` : ''); root.appendChild(bg);
+  const beams = [0, 1, 2].map((i) => { const b = h('div', 'beam'); root.appendChild(b); return b; });
+  const boks = Array.from({ length: 14 }, (_, i) => { const s = 30 + rnd(seed * 31 + i) * 120; const b = h('div', 'bok', `width:${s}px;height:${s}px;opacity:${0.08 + rnd(i + seed) * 0.22};filter:blur(${2 + rnd(i * 3) * 8}px)`); root.appendChild(b); return { b, s, x: rnd(seed * 7 + i * 3) * 1080, y: rnd(seed * 13 + i * 5) * 1920, z: 0.3 + rnd(i * 11 + seed) * 1.2 }; });
+  root.appendChild(h('div', 'grain'));
+  return { update(lt) {
+    bg.style.transform = `translate(${Math.sin(lt * .15 + seed) * 40}px, ${Math.cos(lt * .12 + seed) * 30}px) scale(1.05)`;
+    beams.forEach((b, i) => { b.style.left = (40 + i * 380 + Math.sin(lt * .2 + i * 2 + seed) * 160) + 'px'; b.style.transform = `rotate(${18 + i * 6}deg)`; });
+    boks.forEach((o) => { o.b.style.transform = `translate(${o.x + Math.sin(lt * .3 * o.z + o.y) * 50 - lt * 18 * o.z}px, ${o.y - lt * 10 * o.z}px)`; });
+  } };
+}
+
+// Kinetic text: words rise in from a mask with blur, staggered. Text "*x*" = gold accent.
+function kin(root, text, cls, css, t0, opts = {}) {
+  const el = h('div', 'kin ' + cls, css); root.appendChild(el);
+  const parts = text.split(/(\*[^*]+\*)/).filter(Boolean);
+  const words = [];
+  parts.forEach((p) => { const acc = p.startsWith('*'); p.replace(/\*/g, '').split(/(\s+)/).forEach((w) => { if (!w) return; if (/^\s+$/.test(w)) { el.appendChild(document.createTextNode(' ')); return; } const s = h('span', 'wd' + (acc ? ' gold glow' : ''), '', ''); s.textContent = w; el.appendChild(s); words.push(s); }); });
+  const st = opts.stagger ?? 0.075, dur = opts.dur ?? 0.55, out = opts.out;
+  if (opts.impact) ev.later.push((T0, dd) => ev(T0 + tv(t0, dd), 'impact', opts.impact));
+  return { el, update(lt, d) {
+    const a = tv(t0, d);
+    const o = out == null ? 1e9 : tv(out, d);
+    words.forEach((w, i) => {
+      const p = (lt - a - i * st) / dur; const e = easeOut5(p);
+      const q = clamp((lt - o - i * 0.03) / 0.35);
+      const op = clamp(p * 2.2) * (1 - q);
+      w.style.opacity = op;
+      w.style.transform = `translateY(${(1 - e) * 70 - q * 40}px) scale(${1 + (1 - e) * 0.12})`;
+      const bl = (1 - clamp(p * 1.6)) * 14 + q * 10; w.style.filter = bl > 0.3 ? `blur(${bl}px)` : 'none';
+    });
+  } };
+}
+ev.later = []; ev.later.push = function (fn) { Array.prototype.push.call(this, { fn, i: window.__bi }); };
+
+function frameSrc(clip, ct) { const n = CLIP[clip].frames; const f = Math.max(0, Math.min(n - 1, Math.floor(ct * 30))); return `clips/${clip}/${String(f).padStart(4, '0')}.jpg`; }
+function setSrc(img, src) { if (img.dataset.cur !== src) { img.dataset.cur = src; img.src = src; LOADS.push(img.decode().catch(() => {})); } }
+// speed-ramped clip time: slower in the middle of a beat, quicker at the ends
+const ramp = (u, k = 0.35) => (1 - k) * clamp(u) + k * easeIO(u);
+
+
+// Browser-window panel with a real screen recording, tracked camera zoom on recorded element boxes.
+function panel(root, clip, o) {
+  const W = o.w; const meta = CLIP[clip]; const H = Math.round(W * Math.min(meta.aspect, o.maxAspect ?? 0.625));
+  const el = h('div', 'panel', `left:${o.x}px;top:${o.y}px;width:${W}px`);
+  el.innerHTML = `<div class="bar"><i style="background:#ff5f57"></i><i style="background:#febc2e"></i><i style="background:#28c840"></i><div class="url">saheb-el-saada.web.app${o.path || ''}</div></div>`;
+  const vp = h('div', 'vp', `width:${W}px;height:${H}px`); const cam = h('div', 'cam', `width:${W}px`); const img = h('img'); cam.appendChild(img); vp.appendChild(cam);
+  const hl = h('div', 'hlbox'); cam.appendChild(hl); vp.appendChild(h('div', 'sheen')); el.appendChild(vp); root.appendChild(el);
+  const lbl = h('div', 'lbl', '', '<b></b><span></span>'); root.appendChild(lbl);
+  const labels = o.labels || {};
+  const boxes = (meta.boxes || []).filter((b) => labels[b.label]);
+  const camAt = (ct) => {
+    let best = null, bw = 0;
+    for (const b of boxes) { const w = smooth((ct - b.t + 0.1) / 0.5) * (1 - smooth((ct - b.t - b.hold + 0.35) / 0.5)); if (w > bw) { bw = w; best = b; } }
+    if (!best || bw < 0.001) return { z: 1, x0: 0, y0: 0, w: 0, b: null };
+    const asp = H / W;
+    const zt = Math.min(o.maxZoom ?? 2.1, 0.86 / best.w, 0.8 * asp / Math.max(best.h, 0.01));
+    const z = 1 + (Math.max(1, zt) - 1) * bw;
+    const cx = lerp(0.5, best.x + best.w / 2, bw), cy = lerp(asp / 2, best.y + best.h / 2, bw);
+    const x0 = clamp(cx - 0.5 / z, 0, 1 - 1 / z), y0 = clamp(cy - asp / 2 / z, 0, Math.max(0, meta.aspect) - asp / z);
+    return { z, x0, y0, w: bw, b: best };
+  };
+  const ctAt = (lt, d) => { const [a, b] = o.win ? o.win.map((x) => tv(x, d)) : [0, d]; const u = (lt - a) / Math.max(0.3, b - a); return o.seg[0] + (o.seg[1] - o.seg[0]) * ramp(u, o.ramp ?? 0.35); };
+  const self = { el, ctAt, update(lt, d) {
+    const [a, b] = o.win ? o.win.map((x) => tv(x, d)) : [-1, 1e9];
+    const vis = lt >= a && lt < b + (o.tail ?? 0);
+    el.style.visibility = lbl.style.visibility = vis ? 'visible' : 'hidden'; if (!vis) return;
+    const ct = ctAt(lt, d); setSrc(img, frameSrc(clip, ct));
+    const c = camAt(ct), c2 = camAt(ctAt(lt - 1 / 30, d));
+    cam.style.transform = `scale(${c.z}) translate(${-c.x0 * W}px, ${-c.y0 * W}px)`;
+    const vel = Math.abs(c.z - c2.z) * 40 + (Math.abs(c.x0 - c2.x0) + Math.abs(c.y0 - c2.y0)) * 300;
+    img.style.filter = vel > 0.25 ? `blur(${Math.min(2.2, vel)}px)` : 'none';
+    if (c.b) { hl.style.cssText = `left:${c.b.x * W - 8}px;top:${c.b.y * W - 8}px;width:${c.b.w * W + 16}px;height:${c.b.h * W + 16}px;opacity:${smooth((c.w - 0.55) / 0.4)};border-width:${4 / c.z}px;border-radius:${14 / c.z}px`; } else hl.style.opacity = 0;
+    lbl.querySelector('span').textContent = c.b ? labels[c.b.label] : '';
+    const lw = c.b ? smooth((c.w - 0.6) / 0.35) : 0;
+    lbl.style.opacity = lw; const lp = o.lblPos || { x: o.x + 40, y: o.y + H - 40 };
+    lbl.style.left = lp.x + 'px'; lbl.style.top = lp.y + 'px'; lbl.style.transform = `translateY(${(1 - easeOut(lw)) * 30}px) scale(${0.9 + 0.1 * lw})`;
+    // entrance: fly from depth; continuous parallax drift
+    const ins = o.inAt != null ? tv(o.inAt, d) : a; const p = easeOut5((lt - ins) / 0.8);
+    const rx = (o.rx ?? 0) * (1 - p) + Math.sin(lt * .5) * 1.6, ry = (o.ry ?? -10) * (1 - p) + (o.tiltY ?? 0) + Math.sin(lt * .4 + 1) * 2.2;
+    el.style.opacity = clamp((lt - ins) / 0.3);
+    el.style.transform = `perspective(2200px) translate3d(${(o.dx ?? 0) * (1 - p) + Math.sin(lt * .35) * 8}px, ${(o.dy ?? 60) * (1 - p) + Math.cos(lt * .3) * 6}px, ${(o.dz ?? -500) * (1 - p)}px) rotateX(${rx}deg) rotateY(${ry}deg) scale(${(o.s ?? 1) * (1 + 0.025 * clamp(lt / d))})`;
+    el.querySelector('.sheen').style.transform = `translateX(${(((lt * 0.35 + (o.x / 2000)) % 1.6) - 0.8) * 160}%)`;
+  } };
+  // clicks inside the recording become UI click sounds at the matching stage time
+  self.clicks = (meta.taps || []).map((tp) => tp);
+  self.boxTimes = boxes.map((b) => b.t);
+  return self;
+}
+
+function phone(root, clip, o) {
+  const el = h('div', 'phone', `left:${o.x}px;top:${o.y}px`); el.innerHTML = '<div class="notch"></div>';
+  const vp = h('div', 'vp'); const img = h('img'); vp.appendChild(img); vp.appendChild(h('div', 'sheen')); el.appendChild(vp); root.appendChild(el);
+  const ctAt = (lt, d) => { const [a, b] = o.win ? o.win.map((x) => tv(x, d)) : [0, d]; const u = (lt - a) / Math.max(0.3, b - a); return o.seg[0] + (o.seg[1] - o.seg[0]) * ramp(u, 0.3); };
+  return { el, ctAt, clicks: o.clicks || [], update(lt, d) {
+    const [a, b] = o.win ? o.win.map((x) => tv(x, d)) : [-1, 1e9]; const vis = lt >= a && lt < b; el.style.visibility = vis ? 'visible' : 'hidden'; if (!vis) return;
+    setSrc(img, frameSrc(clip, ctAt(lt, d)));
+    const ins = o.inAt != null ? tv(o.inAt, d) : Math.max(0, a); const p = easeOut5((lt - ins) / 0.85);
+    const z = o.push ? 1 + (o.push[2] - 1) * (smooth((lt - tv(o.push[0], d)) / 0.7) - smooth((lt - tv(o.push[1], d)) / 0.6)) : 1;
+    el.style.opacity = clamp((lt - ins) / 0.25);
+    el.style.transformOrigin = o.origin || '50% 50%';
+    el.style.transform = `perspective(1800px) translate3d(${(o.dx ?? -300) * (1 - p)}px, ${Math.sin(lt * 1.1) * 10 + (o.dy ?? 0) * (1 - p)}px, 0) rotateY(${(o.ry ?? 18) * (1 - p) + Math.sin(lt * .8) * 6}deg) rotateZ(${(o.rz ?? -6) * (1 - p)}deg) scale(${(o.s ?? 1) * z})`;
+    vp.querySelector('.sheen').style.transform = `translateX(${(((lt * 0.3 + o.x / 1500) % 1.6) - 0.8) * 160}%)`;
+  } };
+}
+
+function anim(root, el, t0, kind = 'up', css, out) {
+  if (css) el.style.cssText += css; root.appendChild(el);
+  return { el, update(lt, d) {
+    const a = tv(t0, d); const p = (lt - a) / 0.6; const e = easeOut5(p), b = easeBack(p);
+    const q = out == null ? 0 : clamp((lt - tv(out, d)) / 0.35);
+    let tr = '';
+    if (kind === 'up') tr = `translateY(${(1 - e) * 60}px)`;
+    else if (kind === 'pop') tr = `scale(${0.5 + 0.5 * b})`;
+    else if (kind === 'left') tr = `translateX(${-(1 - e) * 160}px)`;
+    else if (kind === 'right') tr = `translateX(${(1 - e) * 160}px)`;
+    else if (kind === 'zoom') tr = `scale(${1.3 - 0.3 * e})`;
+    el.style.opacity = clamp(p * 2) * (1 - q); el.style.transform = tr + ` translateY(${-q * 30}px)`;
+    const bl = (1 - clamp(p * 1.7)) * 10 + q * 8; el.style.filter = bl > 0.3 ? `blur(${bl}px)` : 'none';
+  } };
+}
+
+function counter(el, to, t0, durS = 1.2, suf = '') {
+  return { update(lt, d) { const a = tv(t0, d); const p = easeOut((lt - a) / durS); el.textContent = (lt < a ? 0 : Math.round(to * p)).toLocaleString('en-US') + (p >= 1 ? suf : ''); }, ticks: (d) => { const a = tv(t0, d); return Array.from({ length: 6 }, (_, i) => a + i * durS / 7); } };
+}
+
+function waveEl(root, css, env) {
+  const w = h('div', 'wave', css); const n = 46; const bars = Array.from({ length: n }, () => { const s = h('span'); w.appendChild(s); return s; }); root.appendChild(w);
+  return { update(lt, d) { const f = Math.max(0, Math.floor((window.__sceneT0 + lt) * 30)); const a = env ? (env[f] ?? 0) : 0.4;
+    bars.forEach((s, i) => { const shape = 0.35 + 0.65 * Math.abs(Math.sin(i * 0.47 + lt * 9) * Math.sin(i * 0.19 - lt * 3.1)); const hh = 10 + a * shape * 200 * (0.6 + 0.4 * Math.sin(Math.PI * i / n)); s.style.height = hh + 'px'; }); } };
+}
+
+// ---------- scenes ----------
+const SCENES = [];
+function scene(id, enter, build) { const root = h('section', 'scene'); root.id = id; STAGE.appendChild(root); SCENES.push({ id, enter, root, build }); }
+
+const MARK = '<div class="mk"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l5-5 4 4 8-8"/><path d="M14 8h6v6"/></svg></div>';
+
+scene('s01', 'none', (r, d) => {
+  const items = [background(r, 1, 'radial-gradient(1100px 800px at 50% 40%, #0b4a45 0%, #032321 55%, #010c0b 100%)')];
+  const fl = h('div', 'flare', 'width:900px;height:900px;left:90px;top:420px'); r.appendChild(fl);
+  items.push({ update(lt) { fl.style.opacity = 0.35 + 0.25 * Math.sin(lt * 2); fl.style.transform = `translateX(${-300 + lt * 120}px) scale(${0.8 + lt * 0.05})`; } });
+  items.push(kin(r, 'عندك فريق مطعم كامل…', 'k1', 'top:700px;width:100%;text-align:center;font-size:72px', 0.1, { stagger: 0.07, out: 'f0.74' }));
+  items.push(kin(r, 'مين فيهم *شاطر بجد؟*', 'k1', 'top:830px;width:100%;text-align:center;font-size:96px', 2.55, { out: 'f0.74', impact: 0.8 }));
+  const logo = h('img', 'logo', 'height:170px;left:0;right:0;margin:auto;top:780px'); logo.src = 'logo.png'; r.appendChild(logo);
+  const sys = h('div', 'sys', 'left:0;right:0;top:1010px;justify-content:center;font-size:36px', MARK + '<span>نظام تدريب وإدارة أداء فريق المطعم</span>'); r.appendChild(sys);
+  const streak = h('div', 'streak', 'width:1000px;left:40px;top:865px'); r.appendChild(streak);
+  items.push({ update(lt, d) { const a = d * 0.76; const p = easeOut5((lt - a) / 0.7);
+    logo.style.opacity = clamp((lt - a) / 0.25); logo.style.transform = `scale(${1.35 - 0.35 * p})`; logo.style.filter = `blur(${(1 - clamp((lt - a) / 0.4)) * 12}px)`;
+    sys.style.opacity = clamp((lt - a - 0.25) / 0.3); sys.style.transform = `translateY(${(1 - easeOut5((lt - a - 0.25) / 0.6)) * 30}px)`;
+    const s = clamp((lt - a) / 0.6); streak.style.opacity = Math.sin(Math.PI * s) * 0.9; streak.style.transform = `scaleX(${0.2 + s})`; } });
+  ev.later.push((T0, dd) => ev(T0 + dd * 0.76, 'impact', 0.9));
+  return items;
+});
+
+scene('s02', 'wipe', (r, d) => {
+  const items = [background(r, 2, 'radial-gradient(1200px 800px at 30% 60%, #2a2321 0%, #141110 55%, #070605 100%)')];
+  const back = h('div', 'abs', 'inset:-80px;filter:grayscale(1) blur(9px) brightness(.35);'); r.appendChild(back);
+  const bimgs = ['emps', 'kpi', 'eval'].map((c, i) => { const im = h('img', 'abs', `width:1300px;left:${[-300, 100, -200][i]}px;top:${[0, 700, 1350][i]}px;opacity:.8;border-radius:20px`); back.appendChild(im); return { im, c }; });
+  items.push({ update(lt) { bimgs.forEach(({ im, c }, i) => { setSrc(im, frameSrc(c, 1 + i)); im.style.transform = `translate(${Math.sin(lt * .4 + i) * 60 - lt * 25}px, ${Math.cos(lt * .3 + i) * 40}px) rotate(${(i - 1) * 4}deg)`; }); } });
+  // synced to the voice: [text, start fraction]
+  const P = [['ترقية بالأقدمية', 0], ['تقييم على المزاج', 0.16], ['تدريب كلام على الورق', 0.33], ['خدمة مش ثابتة', 0.6], ['غلطات بتتكرر كل يوم', 0.78]];
+  const n = P.length;
+  P.forEach(([txt, a], i) => {
+    const b = i + 1 < n ? P[i + 1][1] : 1;
+    const wrap = h('div', 'abs', 'inset:0;display:grid;place-items:center'); r.appendChild(wrap);
+    const inner = h('div', '', 'text-align:center'); wrap.appendChild(inner);
+    const x = h('div', 'xmark', 'margin:0 auto 26px', '✕'); inner.appendChild(x);
+    const t = h('div', '', 'font-weight:900;font-size:96px;line-height:1.3;width:960px'); t.textContent = txt; inner.appendChild(t);
+    const num = h('div', '', 'position:absolute;top:260px;left:80px;font-weight:900;font-size:40px;color:rgba(255,255,255,.35);direction:ltr', `0${i + 1} / 0${n}`); wrap.appendChild(num);
+    items.push({ update(lt, dd) { const A = a * dd, B = b * dd; if (lt < A - 0.01 || lt > B + 0.25) { wrap.style.visibility = 'hidden'; return; } wrap.style.visibility = 'visible';
+      const p = easeOut5((lt - A) / 0.45), q = i + 1 < n ? clamp((lt - B + 0.12) / 0.3) : 0;
+      wrap.style.clipPath = `inset(0 0 0 ${(1 - p) * 100}%)`; wrap.style.opacity = 1 - q;
+      inner.style.transform = `scale(${1.18 - 0.18 * p + q * 0.25}) translateX(${(1 - p) * -120}px)`; inner.style.filter = (1 - p) + q > 0.03 ? `blur(${(1 - p) * 10 + q * 14}px)` : 'none';
+      x.style.transform = `rotate(${(1 - easeBack((lt - A - 0.1) / 0.5)) * -90}deg) scale(${easeBack((lt - A - 0.1) / 0.5)})`; } });
+    ev.later.push((T0, dd) => ev(T0 + a * dd, 'swish', 0.6));
+  });
+  return items;
+});
+
+scene('s03', 'circle', (r, d) => {
+  const items = [background(r, 3)];
+  items.push(panel(r, 'dash', { x: 40, y: 760, w: 1000, seg: [0.2, 1.6], path: '/manager', rx: 38, ry: 0, dy: 260, dz: -900, inAt: 0.15, labels: {} }));
+  items.push(kin(r, 'سيستم واحد…', 'k1', 'top:420px;width:100%;text-align:center', 0.3, {}));
+  items.push(kin(r, 'يدرّب. يقيس. *ويدّي كل واحد حقه*', 'k2', 'top:560px;width:100%;text-align:center;font-size:58px', 'f0.38', { impact: 0.6, stagger: 0.1 }));
+  return items;
+});
+
+scene('s04', 'push', (r, d) => {
+  const items = [background(r, 4)];
+  items.push(phone(r, 'daily', { x: 600, y: 900, seg: [2.0, 14.0], s: 0.95, dx: 300, ry: -18, rz: 6, clicks: [4.2, 6.9, 9.8, 12.5] }));
+  items.push(phone(r, 'scen', { x: 60, y: 940, seg: [0.5, 5.6], s: 0.86, origin: '50% 0%', dy: 300, dx: 0, ry: 0, rz: 0, inAt: 'f0.42', win: ['f0.4', 'f1.05'], clicks: [3.4] }));
+  items.push(kin(r, 'تدريب يومي', 'k1', 'top:120px;width:100%;text-align:center;font-size:96px', 0.2));
+  items.push(kin(r, '*في دقايق*', 'k1', 'top:240px;width:100%;text-align:center;font-size:96px', 0.45));
+  const ks = [['📱', 'على موبايله'], ['❓', 'أسئلة من شغله هو'], ['🎭', 'مواقف حقيقية: صالة · بار · مطبخ']];
+  ks.forEach(([ic, t], i) => { const c = h('div', 'card', `left:90px;top:${430 + i * 125}px;width:900px;display:flex;gap:18px;align-items:center;font-weight:800;font-size:36px;padding:20px 30px`, `<span style="font-size:38px">${ic}</span><span>${t}</span>`); items.push(anim(r, c, `f${[0.2, 0.47, 0.66][i]}`, 'left')); });
+  return items;
+});
+
+scene('s05', 'zoom', (r, d) => {
+  const items = [background(r, 5)];
+  items.push(phone(r, 'listen', { x: 340, y: 930, seg: [0.3, 7.6], s: 1, dx: 300, ry: -18, rz: 6, win: [0, 'f0.7'], push: ['f0.4', 'f0.65', 1.1], origin: '50% 70%', clicks: [3.0, 5.59] }));
+  items.push(phone(r, 'menu', { x: 340, y: 930, seg: [2.6, 8.0], s: 1, dx: 300, ry: -18, rz: 6, win: ['f0.7', 'f1.05'], inAt: 'f0.7', clicks: [5.2] }));
+  items.push(kin(r, '«اسمع الطلب» 🎧', 'k1', 'top:150px;width:100%;text-align:center', 0.2, { out: 'f0.68' }));
+  items.push(kin(r, 'أوردر بصوت حقيقي… *واختار الصح*', 'k3', 'top:290px;width:100%;text-align:center;font-size:36px', 0.6, { stagger: 0.05, out: 'f0.68' }));
+  items.push(kin(r, 'كروت المنيو 🃏', 'k1', 'top:150px;width:100%;text-align:center', 'f0.72', {}));
+  items.push(kin(r, 'يحفظ المنيو… *قبل ما يقف قدام الزبون*', 'k3', 'top:290px;width:100%;text-align:center;font-size:36px', 'f0.76', { stagger: 0.05 }));
+  items.push(waveEl(r, 'top:380px;left:90px;width:900px;justify-content:center', window.ENV));
+  const q = h('div', 'card', 'top:660px;left:60px;width:960px;font-size:34px;font-weight:800;text-align:center;line-height:1.5', '🗣️ «لو سمحت عاوز اتنين شيش طاووق، وواحد ورق عنب»');
+  items.push(anim(r, q, 0.35, 'up', '', 'f0.68'));
+  return items;
+});
+
+scene('s06', 'wipe', (r, d) => {
+  const items = [background(r, 6)];
+  items.push(kin(r, 'امتحانات *بتتصحح لوحدها*', 'k1', 'top:150px;width:100%;text-align:center;font-size:80px', 0.15));
+  items.push(kin(r, 'وتقييم عملي بمعيار واحد للكل', 'k3', 'top:280px;width:100%;text-align:center', 'f0.38', { stagger: 0.05 }));
+  items.push(panel(r, 'eval', { x: 40, y: 420, w: 1000, seg: [3.6, 10.6], path: '/evaluate', ry: 10, dx: -200, labels: { criteria: 'معيار موحد من 1 لـ 5 لكل مهارة' }, lblPos: { x: 60, y: 1040 }, maxZoom: 1.8 }));
+  [['✅', 'تصحيح أوتوماتيك', 0.1], ['📏', 'معيار واحد للكل', 0.42], ['🚫', 'من غير مجاملة', 0.8]].forEach(([ic, t, f], i) => { const c = h('div', 'card', `top:${1190 + i * 140}px;left:290px;width:500px;display:flex;gap:16px;align-items:center;font-weight:800;font-size:32px;padding:18px 26px;white-space:nowrap`, `<span>${ic}</span><span>${t}</span>`); items.push(anim(r, c, `f${f}`, 'left')); });
+  return items;
+});
+
+scene('s07', 'circle', (r, d) => {
+  const items = [background(r, 7, 'radial-gradient(1300px 900px at 60% 30%, #12655d 0%, #06302d 45%, #021614 100%)')];
+  items.push(kin(r, 'امتحان الترقية 🎯', 'k1', 'top:110px;width:100%;text-align:center;font-size:100px', 0.15, { impact: 0.4 }));
+  items.push(kin(r, 'لا أقدمية… *ولا واسطة*', 'k2', 'top:245px;width:100%;text-align:center', 'f0.16', { stagger: 0.09 }));
+  items.push(panel(r, 'promo', { x: 40, y: 380, w: 1000, seg: [0.6, 11.5], path: '/employees/demo_bar', ry: 10, dx: -200, labels: { card: 'المدير يفتح الامتحان لموظف معيّن' }, lblPos: { x: 60, y: 990 }, maxZoom: 1.7 }));
+  items.push(phone(r, 'promoph', { x: 600, y: 1100, seg: [1.0, 10.0], s: 0.85, origin: '50% 0%', dx: 300, ry: -18, rz: 6, inAt: 'f0.3', clicks: [5.17, 7.8] }));
+  const chips = [['20', 'سؤال من شغل الوظيفة'], ['80%', 'نسبة النجاح'], ['15', 'دقيقة'], ['2', 'محاولة في الشهر']];
+  chips.forEach(([n, t], i) => { const c = h('div', 'card', `top:${1110 + i * 180}px;left:60px;width:440px;padding:12px 10px;text-align:center`, `<div style="font-weight:900;font-size:46px;color:var(--gold);line-height:1.1;direction:ltr">${n}</div><div style="font-weight:700;font-size:21px;color:#cfe9e5;white-space:nowrap">${t}</div>`); items.push(anim(r, c, `f${0.56 + i * 0.05}`, 'pop')); ev.later.push((T0, dd) => ev(T0 + (0.56 + i * 0.05) * dd, 'tick', 0.5)); });
+  const fin = h('div', 'abs', 'left:0;right:0;top:0;bottom:0;display:grid;place-items:center;background:radial-gradient(ellipse at center, rgba(2,22,20,.92) 0%, rgba(2,22,20,.75) 60%, rgba(2,22,20,0) 100%)'); r.appendChild(fin);
+  const fk = kin(fin, 'اللي يستاهل… *بيبان*', 'k1', 'position:relative;font-size:86px', 'f0.84', { stagger: 0.12, impact: 0.9 }); items.push(fk);
+  items.push({ update(lt, d) { fin.style.opacity = clamp((lt - 0.84 * d + 0.15) / 0.3); } });
+  return items;
+});
+
+scene('s08', 'push', (r, d) => {
+  const items = [background(r, 8)];
+  items.push(panel(r, 'kpi', { x: 90, y: 1080, w: 900, seg: [0.2, 3.9], path: '/kpi', ry: -12, dx: 200, win: [0, 'f0.6'], tail: 0.4, labels: {}, maxAspect: 0.72 }));
+  items.push(panel(r, 'cup', { x: 90, y: 1080, w: 900, seg: [0.3, 6.0], path: '/leaderboard', ry: -12, dx: 300, win: ['f0.6', 'f1.05'], inAt: 'f0.6', labels: { cup: 'كاس الأقسام: صالة · بار · مطبخ' }, lblPos: { x: 110, y: 1600 }, maxZoom: 1.9, maxAspect: 0.72 }));
+  items.push(kin(r, 'KPI شهري *لكل موظف*', 'k2', 'top:150px;width:100%;text-align:center', 0.2, { out: 'f0.6' }));
+  items.push(kin(r, '🏆 كاس الأقسام *كل أسبوع*', 'k2', 'top:150px;width:100%;text-align:center', 'f0.63'));
+  const mix = h('div', 'card', 'top:330px;left:90px;width:900px;padding:24px 34px'); 
+  mix.innerHTML = '<div style="font-weight:800;font-size:30px;color:#9fc9c4;margin-bottom:12px">الـ KPI بيتحسب من</div>' + [['📲', 'التدريب اليومي'], ['📝', 'الامتحانات'], ['🧑‍🍳', 'التقييم العملي']].map(([i, t]) => `<div style="display:flex;gap:16px;align-items:center;font-weight:900;font-size:40px;margin:14px 0"><span>${i}</span><span>${t}</span></div>`).join('');
+  items.push(anim(r, mix, 'f0.28', 'left', '', 'f0.58'));
+  const board = h('div', 'card', 'top:330px;left:90px;width:900px;padding:26px 40px'); r.appendChild(board);
+  board.innerHTML = '<div style="font-weight:800;font-size:30px;color:#9fc9c4;margin-bottom:6px">لوحة الأبطال — نقاط التدريب (XP)</div>';
+  const data = [['🥇 سارة', 520], ['🥈 ياسر', 520], ['🥉 منى', 410], ['4 · نور', 410], ['5 · أحمد', 380]];
+  const rows = data.map(([n, v], i) => { const row = h('div', 'row', '', `<div class="nm">${n}</div><div class="tr"><div class="fl"></div></div><div class="vl"></div>`); board.appendChild(row); return { row, v, i }; });
+  items.push(anim(r, board, 'f0.62', 'left'));
+  rows.forEach(({ row, v, i }) => { const a = () => 0.64 * d + 0.3 + i * 0.12; const c = counter(row.querySelector('.vl'), v, a(), 1.1, ' XP'); items.push(c); items.push({ update(lt) { row.querySelector('.fl').style.transform = `scaleX(${(v / 560) * easeOut((lt - a()) / 1.2)})`; row.style.opacity = clamp((lt - a() + 0.1) / 0.3); } }); ev.later.push((T0) => ev(T0 + a(), 'tick', 0.5)); });
+  return items;
+});
+
+scene('s09', 'circle', (r, d) => {
+  const items = [background(r, 9)];
+  items.push(kin(r, 'والمطعم *بيكسب إيه؟*', 'k1', 'top:150px;width:100%;text-align:center;font-size:84px', 0.1));
+  items.push(panel(r, 'dash', { x: 40, y: 1100, w: 1000, seg: [0.4, 13.2], path: '/manager', ry: -8, dy: 200, dz: -700, labels: { stats: 'الفريق كله في نظرة واحدة', dist: 'توزيع تقديرات KPI', dept: 'مقارنة الأقسام' }, lblPos: { x: 60, y: 1700 }, maxZoom: 1.9, inAt: 0.3 }));
+  const B = [['⭐', 'خدمة ثابتة', 0.12], ['✅', 'غلطات أقل', 0.23], ['🚀', 'الجديد بيتعلم أسرع', 0.37], ['💪', 'فريق عارف إن تعبه محسوب', 0.58]];
+  B.forEach(([ic, t, f], i) => { const c = h('div', 'card', `top:${330 + i * 165}px;right:140px;width:800px;display:flex;gap:18px;align-items:center;font-weight:900;font-size:42px;padding:20px 30px;white-space:nowrap`, `<span>${ic}</span><span>${t}</span>`); items.push(anim(r, c, `f${f}`, 'right')); ev.later.push((T0, dd) => ev(T0 + f * dd, 'tick', 0.55)); });
+  return items;
+});
+
+scene('s10', 'zoom', (r, d) => {
+  const items = [background(r, 10, 'radial-gradient(1100px 800px at 50% 45%, #0e5650 0%, #04211f 55%, #010c0b 100%)')];
+  const fl = h('div', 'flare', 'width:1100px;height:1100px;left:-10px;top:300px'); r.appendChild(fl);
+  const logo = h('img', 'logo', 'height:200px;left:0;right:0;margin:auto;top:520px'); logo.src = 'logo.png'; r.appendChild(logo);
+  items.push({ update(lt) { const p = easeOut5((lt - 0.1) / 1.0); logo.style.opacity = clamp(lt / 0.3); logo.style.transform = `scale(${1.25 - 0.25 * p})`; logo.style.filter = `blur(${(1 - clamp(lt / 0.5)) * 14}px)`; fl.style.opacity = 0.5 * Math.sin(Math.PI * clamp(lt / 2.4)); fl.style.transform = `translateX(${-400 + lt * 260}px)`; } });
+  items.push(kin(r, 'كل واحد *ياخد حقه*', 'k1', 'top:820px;width:100%;text-align:center;font-size:104px', 1.1, { stagger: 0.12, dur: 0.6, impact: 0.8 }));
+  items.push(kin(r, 'ومطعمك ياخد *أحسن فريق*', 'k2', 'top:990px;width:100%;text-align:center;font-size:70px', 'f0.45', { stagger: 0.1 }));
+  const sys = h('div', 'sys', 'left:0;right:0;top:1180px;justify-content:center;font-size:30px;color:#9fc9c4', MARK + '<span>صاحب السعادة · نظام تدريب وإدارة أداء فريق المطعم</span>');
+  items.push(anim(r, sys, 'f0.6', 'up'));
+  ev.later.push((T0) => ev(T0 + 0.1, 'impact', 1));
+  return items;
+});
+
+// ---------- timeline ----------
+let T = null; const TR = 0.55;
+function enterStyle(kind, p) {
+  const e = easeIO(p);
+  switch (kind) {
+    case 'circle': return { clip: `circle(${e * 80}% at 50% 50%)`, tr: `scale(${1.1 - 0.1 * e})`, blur: 0 };
+    case 'wipe': return { clip: `inset(0 0 0 ${(1 - e) * 100}%)`, tr: `translateX(${(1 - e) * -60}px)`, blur: 0, edge: e };
+    case 'push': return { clip: 'none', tr: `translateX(${(1 - e) * -100}%)`, blur: (1 - e) * 14 };
+    case 'zoom': return { clip: 'none', tr: `scale(${1.5 - 0.5 * e})`, blur: (1 - e) * 18, op: e };
+    default: return { clip: 'none', tr: '', blur: 0 };
+  }
+}
+const edgeEl = h('div', 'edge'); STAGE.appendChild(edgeEl);
+async function render(t) {
+  if (!T) return; LOADS = [];
+  let edge = -1;
+  T.forEach((s, i) => {
+    const sc = SCENES[i]; const lt = t - s.start; const next = T[i + 1];
+    const end = next ? next.start + TR : s.start + s.dur + 1;
+    const on = lt >= 0 && t < end;
+    sc.root.style.visibility = on ? 'visible' : 'hidden'; if (!on) return;
+    window.__sceneT0 = s.start;
+    sc.items.forEach((it) => it.update && it.update(lt, s.dur));
+    const p = clamp(lt / TR); const es = enterStyle(sc.enter, p);
+    let tr = es.tr, blur = es.blur, op = es.op ?? 1;
+    // outgoing: drift back and dim while the next scene comes in
+    if (next && t >= next.start) { const q = easeIO((t - next.start) / TR); tr += ` scale(${1 + 0.06 * q})`; blur += q * 6; sc.root.style.filter = `blur(${blur}px) brightness(${1 - 0.45 * q})`; }
+    else sc.root.style.filter = blur > 0.3 ? `blur(${blur}px)` : 'none';
+    sc.root.style.clipPath = p < 1 ? es.clip : 'none'; sc.root.style.transform = tr; sc.root.style.opacity = op; sc.root.style.zIndex = i + 1;
+    if (es.edge != null && p < 1) edge = es.edge;
+  });
+  edgeEl.style.opacity = edge >= 0 ? Math.sin(Math.PI * edge) : 0; edgeEl.style.left = (edge >= 0 ? edge * 1080 : -100) + 'px';
+  await Promise.all(LOADS);
+}
+window.render = render;
+window.EVENTS = EVENTS;
+window.ready = (async () => {
+  await document.fonts.ready;
+  T = await (await fetch('timing.json')).json();
+  try { window.ENV = await (await fetch('env.json')).json(); } catch { window.ENV = null; }
+  for (const c of ['dash', 'emps', 'eval', 'cup', 'kpi', 'listen', 'menu', 'daily', 'scen', 'promo', 'promoph']) CLIP[c] = await (await fetch(`clips/${c}/meta.json`)).json();
+  SCENES.forEach((sc, i) => { window.__bi = i; sc.items = sc.build(sc.root, T[i].dur); });
+  ev.later.forEach(({ fn, i }) => fn(T[i].start, T[i].dur));
+  // sound events: transitions, accents, clicks inside recordings
+  T.forEach((s, i) => {
+    if (i) ev(s.start - 0.12, 'whoosh', 0.9);
+    SCENES[i].items.forEach((it) => { if (it.clicks && it.ctAt) it.clicks.forEach((c) => { for (let lt = 0; lt < s.dur; lt += 1 / 30) { if (Math.abs(it.ctAt(lt, s.dur) - c) < 0.06) { ev(s.start + lt, 'click', 0.7); break; } } }); });
+  });
+  return true;
+})();
+</script>
+</body>
+</html>

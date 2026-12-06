@@ -180,4 +180,33 @@ if (want('kpi')) {
   }, 1800);
   await d.context().close();
 }
+
+if (want('promo')) {
+  const d = await open('generalManager', 'desk', '/employees/demo_bar');
+  await record(d, 'promo', async ({ mark, box }) => {
+    await d.mouse.move(900, 200); await sleep(500);
+    const h = main(d).getByText('امتحان الترقية', { exact: true }).first();
+    await glide(d, h); await box(h, 'card', 3.2); await sleep(700);
+    const sel = main(d).locator('select').first();
+    if (await sel.count()) { await glide(d, sel); const vals = await sel.locator('option').evaluateAll((os) => os.map((o) => o.value).filter(Boolean)); TAPS.push(Date.now() / 1000); if (vals.length) await sel.selectOption(vals[0]); await sleep(700); }
+    const btn = main(d).getByRole('button', { name: /افتح امتحان الترقية/ });
+    if (await btn.count()) { await tap(d, btn, 1600); mark('opened'); }
+    await scroll(d, 300, 1200); const path = main(d).getByText('المسار الوظيفي').first(); await glide(d, path); await box(path, 'path', 2.4); await sleep(2400);
+  }, 1800);
+  await d.context().close();
+}
+
+if (want('promoph')) {
+  const p = await open('barista', 'phone', '/promotion');
+  await record(p, 'promoph', async ({ mark }) => {
+    await sleep(1200); await scroll(p, 200, 800); await sleep(600);
+    const start = main(p).getByRole('button', { name: /ابدأ الامتحان/ }).first();
+    if (await start.count()) { await tap(p, start, 1800); mark('exam'); }
+    await sleep(800);
+    const opt = main(p).locator('button.border-2, label:has(input[type=radio]), .grid button').first();
+    if (await opt.count()) { await tap(p, opt, 1200); mark('ans'); }
+    await scroll(p, 250, 900); await sleep(1200);
+  }, 800);
+  await p.context().close();
+}
 await browser.close();

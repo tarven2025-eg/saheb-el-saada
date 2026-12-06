@@ -28,12 +28,12 @@ A = M[: int(cut * SR) + xf].copy(); B = M[int((j0 - 0.0) * SR) - 0:].copy()
 r = np.linspace(0, 1, xf)[:, None]; A[-xf:] *= 1 - r; B[:xf] *= r
 mus = np.zeros((N, 2), np.float32); put(mus, A, 0); put(mus, B, cut)
 t = np.arange(N) / SR
-base = np.full(N, 0.62)
+base = np.full(N, 0.40)
 hop = 480; m = np.abs(voice).mean(1); fr = N // hop
 act = (m[: fr * hop].reshape(fr, hop).max(1) > 0.02).astype(float)
 duck = np.ones(fr); g = 1.0
 for i in range(fr):
-    tgt = 0.42 if act[i] else 1.0; k = 1 - np.exp(-hop / SR / (0.06 if tgt < g else 0.45)); g += (tgt - g) * k; duck[i] = g
+    tgt = 0.30 if act[i] else 1.0; k = 1 - np.exp(-hop / SR / (0.06 if tgt < g else 0.45)); g += (tgt - g) * k; duck[i] = g
 duck = np.repeat(duck, hop); duck = np.pad(duck, (0, N - len(duck)), constant_values=1)
 fade = np.clip((TOTAL + 0.3 - t) / 2.5, 0, 1); fin = np.clip(t / 0.3, 0, 1)
 music = mus * (base * duck * fade * fin)[:, None]

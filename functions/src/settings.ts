@@ -1,5 +1,5 @@
 /** System settings, menu verification overrides, learning-module approval, AI assistant. */
-import Anthropic from '@anthropic-ai/sdk';
+import { geminiGenerate, GEMINI_SECRET, type GContent, type GPart } from './gemini';
 import { callable, callerOf, db, FieldValue, HttpsError, audit, str, req, isMonth, isDate, type Caller } from './common';
 import { DEFAULT_BILLING_POLICY, type BillingPolicy } from '../../shared/billing';
 import { withKpiDefaults, validateKpiConfig, type KpiConfig } from '../../shared/kpi';
@@ -133,18 +133,11 @@ export const approveLearningModule = callable<{ pathId: string; approved: boolea
 
 // ───────────── AI assistant (Claude) ─────────────
 
-// Secret: `firebase functions:secrets:set ANTHROPIC_API_KEY`
-const ANTHROPIC_SECRET = 'ANTHROPIC_API_KEY';
 /**
- * The model for the managers' and supervisors' assistant is chosen in Settings (default: the cheapest).
+ * The managers' and supervisors' assistant runs on Google Gemini (key: GEMINI_API_KEY in Secret Manager).
  * Employees never reach this function: their helper runs in the browser from the site's own data, for free.
  */
-const MODELS = {
-  haiku: { id: 'claude-haiku-5-5', effort: 'high' as const, fallback: false },
-  sonnet: { id: 'claude-sonnet-5-5', effort: 'medium' as const, fallback: false },
-  opus: { id: 'claude-opus-5-5', effort: 'medium' as const, fallback: true },
-};
-type ModelKey = keyof typeof MODELS;
+
 
 async function contextFor(c: Caller, month: string, date?: string): Promise<{ text: string; scope: AiScope }> {
   const lines: string[] = [];
@@ -255,8 +248,7 @@ export const aiAssistant = callable<{ messages?: ChatTurn[]; prompt?: string; mo
   if (!atLeast(c.role, 'supervisor')) throw new HttpsError('permission-denied', 'مساعد الموظفين بيشتغل من بيانات الموقع من غير ذكاء اصطناعي.');
   const general = await db.collection('systemSettings').doc('general').get();
   if (general.exists && general.get('aiEnabled') === false) throw new HttpsError('failed-precondition', 'المساعد الذكي مقفول من الإعدادات.');
-  if (!process.env[ANTHROPIC_SECRET]) throw new HttpsError('failed-precondition', 'المساعد الذكي لسه متفعلش: محتاج مفتاح Claude يتحط على السيرفر.');
-  const pick = MODELS[(general.get('aiModel') as ModelKey) in MODELS ? (general.get('aiModel') as ModelKey) : 'haiku'];
+  if (!process.env[GEMINI_SECRET]) throw new HttpsError('failed-precondition', 'المساعد الذكي لسه متفعلش: محتاج مفتاح Gemini يتحط على السيرفر.');
   // Conversation history from the client: last 20 turns, alternating, starting with the user. A turn may carry an attached sheet.
   let turns: ChatTurn[] = (r.data.messages ?? (r.data.prompt ? [{ role: 'user', content: r.data.prompt }] : []))
     .filter((t) => (t.role === 'user' || t.role === 'assistant') && typeof t.content === 'string' && t.content.trim())
@@ -271,72 +263,46 @@ export const aiAssistant = callable<{ messages?: ChatTurn[]; prompt?: string; mo
   const emp = await db.collection('employees').doc(c.eid).get();
   const persona = `${PERSONA}\n${c.role === 'supervisor' ? 'المستخدم الحالي مشرف: البيانات المرفقة هي فريقه بس.' : 'المستخدم الحالي مدير: معاه كل الموظفين.'}`;
   const tools = toolsFor(c.role);
-  const client = new Anthropic({ apiKey: process.env[ANTHROPIC_SECRET] });
-  // System and tools stay identical during the tool rounds below (append-only history).
-  const system: Anthropic.Beta.BetaTextBlockParam[] = [
-    { type: 'text', text: persona },
-    { type: 'text', text: ctx, cache_control: { type: 'ephemeral' } },
-    { type: 'text', text: `المستخدم الحالي: ${emp.get('fullName') ?? ''} — الصلاحية: ${c.role} — النهارده: ${localDate()} — الشهر: ${month}${scope.hasFile ? ' — فيه ملف مرفق في المحادثة' : ''}` },
-  ];
-  const messages: Anthropic.Beta.BetaMessageParam[] = turns.map((t) => ({ role: t.role, content: t.content }));
+  const system = [persona, ctx, `المستخدم الحالي: ${emp.get('fullName') ?? ''} — الصلاحية: ${c.role} — النهارده: ${localDate()} — الشهر: ${month}${scope.hasFile ? ' — فيه ملف مرفق في المحادثة' : ''}`].join('\n\n');
+  const contents: GContent[] = turns.map((t) => ({ role: t.role === 'assistant' ? 'model' : 'user', parts: [{ text: t.content }] }));
   const actions: ProposedAction[] = [];
   const texts: string[] = [];
-  let model: string = pick.id;
-  const nextId = (callId: string) => `a${actions.length + 1}_${callId.slice(-6)}`;
-  try {
-    for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
-      const response = await client.beta.messages.create({
-        model: pick.id,
-        max_tokens: 16000,
-        ...(pick.fallback ? { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' as const } : {}),
-        output_config: { effort: pick.effort },
-        system,
-        tools,
-        messages,
-      });
-      model = response.model;
-      if (response.stop_reason === 'refusal') return { answer: 'معلش، مقدرش أساعد في الطلب ده. جرّب تكتبه بطريقة تانية 🙏', model, actions: [] };
-      const t = response.content.map((b) => (b.type === 'text' ? b.text : '')).join('').trim();
-      if (t) texts.push(t);
-      const calls = response.content.filter((b): b is Anthropic.Beta.BetaToolUseBlock => b.type === 'tool_use');
-      if (response.stop_reason !== 'tool_use' || !calls.length) break;
-      messages.push({ role: 'assistant', content: response.content });
-      const results: Anthropic.Beta.BetaToolResultBlockParam[] = calls.map((call) => {
-        if (call.name === 'distribute_evenly') {
-          const d = distribute(call.input, scope);
-          if (!d.ok) return { type: 'tool_result', tool_use_id: call.id, content: d.error, is_error: true };
-          const made: string[] = [];
-          for (const part of d.plan) {
-            const sup = scope.employees.get(part.supervisorId)!;
-            const res = propose('assign_supervisor', { summary: `${part.employeeIds.length} موظف ← ${sup.name}`, employeeIds: part.employeeIds, supervisorId: part.supervisorId }, scope, nextId(call.id));
-            if (!res.ok) return { type: 'tool_result', tool_use_id: call.id, content: res.error, is_error: true };
-            actions.push(res.action);
-            made.push(`${sup.name}: ${part.employeeIds.length}`);
-          }
-          return { type: 'tool_result', tool_use_id: call.id, content: `جاهز: ${d.total} موظف على ${d.plan.length} مشرفين (${made.join('، ')}). اتعرض على المستخدم كارت لكل مشرف ولسه متنفذش.` };
+  let model = '';
+  let n = 0;
+  const nextId = () => `a${actions.length + 1}_${(++n).toString(36)}`;
+  for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
+    const response = await geminiGenerate({ system, contents, tools, maxOutputTokens: 8192 });
+    model = response.model;
+    if (/SAFETY|PROHIBITED|BLOCK/.test(response.finishReason)) return { answer: 'معلش، مقدرش أساعد في الطلب ده. جرّب تكتبه بطريقة تانية 🙏', model, actions: [] };
+    if (response.text) texts.push(response.text);
+    if (!response.calls.length) break;
+    contents.push(response.content);
+    const results: GPart[] = response.calls.map((call) => {
+      const reply = (out: Record<string, unknown>): GPart => ({ functionResponse: { name: call.name, response: out, ...(call.id ? { id: call.id } : {}) } });
+      const input = call.args ?? {};
+      if (call.name === 'distribute_evenly') {
+        const d = distribute(input, scope);
+        if (!d.ok) return reply({ error: d.error });
+        const made: string[] = [];
+        for (const part of d.plan) {
+          const sup = scope.employees.get(part.supervisorId)!;
+          const res = propose('assign_supervisor', { summary: `${part.employeeIds.length} موظف ← ${sup.name}`, employeeIds: part.employeeIds, supervisorId: part.supervisorId }, scope, nextId());
+          if (!res.ok) return reply({ error: res.error });
+          actions.push(res.action);
+          made.push(`${sup.name}: ${part.employeeIds.length}`);
         }
-        const res = propose(call.name, call.input, scope, nextId(call.id));
-        if (res.ok) actions.push(res.action);
-        return res.ok
-          ? { type: 'tool_result', tool_use_id: call.id, content: `جاهز: ${res.action.details.join(' / ')}. اتعرض على المستخدم كارت تأكيد ولسه متنفذش.` }
-          : { type: 'tool_result', tool_use_id: call.id, content: res.error, is_error: true };
-      });
-      messages.push({ role: 'user', content: results });
-    }
-    const answer = texts.join('\n\n').trim() || (actions.length ? 'جهزتلك الإجراءات تحت 👇 راجع الأسماء واضغط "نفّذ".' : 'معلش، ماقدرتش أكوّن رد. جرّب تاني.');
-    await audit(c, 'ai.chat', 'ai', month, { model, turns: turns.length, answerChars: answer.length, proposed: actions.map((a) => a.kind) });
-    return { answer, model, actions };
-  } catch (e) {
-    if (e instanceof Anthropic.RateLimitError) throw new HttpsError('resource-exhausted', 'ضغط كبير على المساعد دلوقتي، جرّب بعد دقيقة.');
-    if (e instanceof Anthropic.AuthenticationError) throw new HttpsError('failed-precondition', 'مفتاح Claude اللي على السيرفر غلط.');
-    if (e instanceof Anthropic.APIError) {
-      console.error('Claude error', e.status, e.message);
-      if (e.status === 400 && /credit|balance/i.test(e.message)) throw new HttpsError('failed-precondition', 'رصيد Claude خلص. اشحن من console.anthropic.com.');
-      throw new HttpsError('unavailable', 'المساعد مش متاح دلوقتي، جرّب تاني بعد شوية.');
-    }
-    throw e;
+        return reply({ result: `جاهز: ${d.total} موظف على ${d.plan.length} مشرفين (${made.join('، ')}). اتعرض على المستخدم كارت لكل مشرف ولسه متنفذش.` });
+      }
+      const res = propose(call.name, input, scope, nextId());
+      if (res.ok) actions.push(res.action);
+      return res.ok ? reply({ result: `جاهز: ${res.action.details.join(' / ')}. اتعرض على المستخدم كارت تأكيد ولسه متنفذش.` }) : reply({ error: res.error });
+    });
+    contents.push({ role: 'user', parts: results });
   }
-}, { secrets: [ANTHROPIC_SECRET], timeoutSeconds: 300 });
+  const answer = texts.join('\n\n').trim() || (actions.length ? 'جهزتلك الإجراءات تحت 👇 راجع الأسماء واضغط "نفّذ".' : 'معلش، ماقدرتش أكوّن رد. جرّب تاني.');
+  await audit(c, 'ai.chat', 'ai', month, { model, turns: turns.length, answerChars: answer.length, proposed: actions.map((a) => a.kind) });
+  return { answer, model, actions };
+}, { secrets: [GEMINI_SECRET], timeoutSeconds: 300 });
 
 export const saveAiDraft = callable<{ kind: 'training_plan' | 'question' | 'material'; titleAr: string; content: string }, { id: string }>(async (r) => {
   const c = callerOf(r, 'manager');

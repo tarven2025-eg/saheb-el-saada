@@ -2,18 +2,16 @@
  * Servio AI setup: the manager uploads the menu PDF and describes how the restaurant works;
  * Claude reads both and the restaurant is configured (menu, service/tax, profile) automatically.
  */
-import Anthropic from '@anthropic-ai/sdk';
+import { geminiGenerate, GEMINI_SECRET, type GPart, type GTool } from './gemini';
 import { getStorage } from 'firebase-admin/storage';
 import { callable, callerOf, db, tenantRoot, currentRid, FieldValue, HttpsError, audit, str } from './common';
 
-const ANTHROPIC_SECRET = 'ANTHROPIC_API_KEY';
-const SETUP_MODEL = 'claude-sonnet-5-5';
 
 const bil = { type: 'object', properties: { ar: { type: 'string' }, en: { type: 'string' } }, required: ['ar', 'en'] };
-const SETUP_TOOL: Anthropic.Tool = {
+const SETUP_TOOL: GTool = {
   name: 'save_restaurant_setup',
   description: 'Save the restaurant menu and profile exactly as printed in the menu PDF and described by the manager. Never invent prices or items.',
-  input_schema: {
+  parametersJsonSchema: {
     type: 'object',
     properties: {
       profile: {
@@ -71,40 +69,27 @@ export const setupRestaurantAI = callable<{ menuPath?: string; description: stri
   const menuPath = str(r.data.menuPath, 300);
   if (!menuPath && description.length < 20) throw new HttpsError('invalid-argument', 'ارفع المنيو أو اكتب وصف للمطعم.');
   if (menuPath && !menuPath.startsWith(`restaurants/${rid}/setup/`)) throw new HttpsError('permission-denied', 'ملف غير مسموح.');
-  if (!process.env[ANTHROPIC_SECRET]) throw new HttpsError('failed-precondition', 'الذكاء الاصطناعي مش متفعّل على السيرفر لسه.');
+  if (!process.env[GEMINI_SECRET]) throw new HttpsError('failed-precondition', 'الذكاء الاصطناعي مش متفعّل على السيرفر لسه.');
 
-  const content: Anthropic.ContentBlockParam[] = [];
+  const content: GPart[] = [];
   if (menuPath) {
     const file = getStorage().bucket().file(menuPath);
     const [meta] = await file.getMetadata();
     const [buf] = await file.download();
     const type = String(meta.contentType ?? 'application/pdf');
-    if (type === 'application/pdf') content.push({ type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: buf.toString('base64') } });
-    else if (/^image\/(png|jpeg|webp)$/.test(type)) content.push({ type: 'image', source: { type: 'base64', media_type: type as 'image/png', data: buf.toString('base64') } });
+    if (type === 'application/pdf' || /^image\/(png|jpeg|webp)$/.test(type)) content.push({ inlineData: { mimeType: type, data: buf.toString('base64') } });
   }
   const rest = await tenantRoot().get();
-  content.push({ type: 'text', text: `اسم المطعم: ${rest.get('name')}\nوصف المدير لطريقة الشغل:\n${description || '(مفيش وصف)'}\n\nاستخرج المنيو كامل كما هو مطبوع (الأسعار بالظبط، صفحة كل صنف)، وملف تعريف المطعم من الوصف. لو مفيش منيو مرفق رجّع categories و items فاضيين. سجّل النتيجة بأداة save_restaurant_setup.` });
+  content.push({ text: `اسم المطعم: ${rest.get('name')}\nوصف المدير لطريقة الشغل:\n${description || '(مفيش وصف)'}\n\nاستخرج المنيو كامل كما هو مطبوع (الأسعار بالظبط، صفحة كل صنف)، وملف تعريف المطعم من الوصف. لو مفيش منيو مرفق رجّع categories و items فاضيين. سجّل النتيجة بأداة save_restaurant_setup.` });
 
-  const client = new Anthropic({ apiKey: process.env[ANTHROPIC_SECRET] });
-  let out: SetupInput;
-  try {
-    const msg = await client.messages.stream({
-      model: SETUP_MODEL, max_tokens: 32000,
-      system: 'You configure a restaurant-training platform. Transcribe the menu faithfully in Arabic and English; never guess missing prices, skip unreadable items. Write profile text in Egyptian Arabic.',
-      tools: [{ ...SETUP_TOOL, eager_input_streaming: true } as Anthropic.Tool],
-      tool_choice: { type: 'tool', name: SETUP_TOOL.name },
-      messages: [{ role: 'user', content }],
-    }).finalMessage();
-    if (msg.stop_reason === 'max_tokens') throw new HttpsError('resource-exhausted', 'المنيو كبير جدًا. قسّمه لملفين وارفعهم واحد ورا التاني.');
-    const tool = msg.content.find((b): b is Anthropic.ToolUseBlock => b.type === 'tool_use');
-    if (!tool || !validSetup(tool.input)) throw new HttpsError('internal', 'مقدرناش نقرا المنيو. جرّب ملف أوضح.');
-    out = tool.input;
-  } catch (e) {
-    if (e instanceof HttpsError) throw e;
-    if (e instanceof Anthropic.RateLimitError) throw new HttpsError('resource-exhausted', 'ضغط كبير دلوقتي، جرّب بعد دقيقة.');
-    if (e instanceof Anthropic.APIError) throw new HttpsError('unavailable', 'خدمة الذكاء الاصطناعي مش متاحة دلوقتي، جرّب تاني.');
-    throw e;
-  }
+  const res = await geminiGenerate({
+    system: 'You configure a restaurant-training platform. Transcribe the menu faithfully in Arabic and English; never guess missing prices, skip unreadable items. Write profile text in Egyptian Arabic.',
+    contents: [{ role: 'user', parts: content }], tools: [SETUP_TOOL], forceTool: SETUP_TOOL.name, maxOutputTokens: 60000, timeoutMs: 500000,
+  });
+  if (res.finishReason === 'MAX_TOKENS') throw new HttpsError('resource-exhausted', 'المنيو كبير جدًا. قسّمه لملفين وارفعهم واحد ورا التاني.');
+  const input = res.calls[0]?.args;
+  if (!validSetup(input)) throw new HttpsError('internal', 'مقدرناش نقرا المنيو. جرّب ملف أوضح.');
+  const out: SetupInput = input;
 
   const catIds = new Set(out.categories.map((x) => x.id));
   const items = out.items.filter((i) => catIds.has(i.categoryId) && i.price >= 0).map((i, n) => ({ ...i, id: slug(i.nameEn || i.nameAr, n), currency: out.profile.currency || 'EGP' }));
@@ -123,4 +108,4 @@ export const setupRestaurantAI = callable<{ menuPath?: string; description: stri
   await tenantRoot().update({ setup: { status: 'done', description, profile: p, menuItems: items.length, at: FieldValue.serverTimestamp() } });
   await audit(c, 'restaurant.setup_ai', 'restaurant', rid, { items: items.length, categories: out.categories.length });
   return { categories: out.categories.length, items: items.length, summaryAr: p.summaryAr };
-}, { secrets: [ANTHROPIC_SECRET], timeoutSeconds: 540, memory: '1GiB' });
+}, { secrets: [GEMINI_SECRET], timeoutSeconds: 540, memory: '1GiB' });

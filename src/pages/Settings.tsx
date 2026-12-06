@@ -127,14 +127,8 @@ function SystemSettings() {
       <Card title="عام">
         <div className="space-y-3">
           <Field label="اسم المنشأة"><Input value={g.restaurantNameAr} onChange={(e) => setG({ ...g, restaurantNameAr: e.target.value })} /></Field>
-          <Checkbox checked={g.aiEnabled} onChange={(v) => setG({ ...g, aiEnabled: v })} label="تفعيل المساعد الذكي للمدير والمشرفين (Claude)" />
-          <Field label="موديل مساعد الإدارة" hint="كل طلب بيتخصم من رصيد Claude. مساعد الموظفين ببلاش دايمًا (بيرد من بيانات الموقع).">
-            <Select value={g.aiModel} disabled={!g.aiEnabled} onChange={(e) => setG({ ...g, aiModel: e.target.value as typeof g.aiModel })}>
-              <option value="haiku">Claude Haiku — الأرخص، حوالي نص جنيه للطلب (مقترح)</option>
-              <option value="sonnet">Claude Sonnet — أدق في الطلبات المعقدة، حوالي 5 جنيه للطلب</option>
-              <option value="opus">Claude Opus — الأقوى، حوالي 10 جنيه للطلب</option>
-            </Select>
-          </Field>
+          <Checkbox checked={g.aiEnabled} onChange={(v) => setG({ ...g, aiEnabled: v })} label="تفعيل المساعد الذكي للمدير والمشرفين" />
+          <p className="text-xs text-muted">المساعد بيشتغل بـ Google Gemini. مساعد الموظفين ببلاش دايمًا (بيرد من بيانات الموقع).</p>
           <Button loading={busy} onClick={() => save('general', g)}>حفظ</Button>
         </div>
         <div className="mt-4 border-t border-line pt-3 text-sm">

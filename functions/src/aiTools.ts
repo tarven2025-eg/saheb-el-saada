@@ -4,7 +4,7 @@
  * instead of ids, and returned to the browser. Nothing is written until the user presses "نفّذ",
  * and then the normal server function runs with the user's own permissions.
  */
-import type Anthropic from '@anthropic-ai/sdk';
+import type { GTool } from './gemini';
 import { AI_ACTION_MIN_ROLE, type AiActionKind } from '../../shared/aiActions';
 import { atLeast, type AccessRole } from '../../shared/roles';
 export { propose, distribute, type AiScope } from '../../shared/aiPropose';
@@ -34,12 +34,11 @@ const GROUP: Schema = {
   description: 'لو الطلب بقاعدة (كل الويترز / فريق مشرف / اللي من غير مشرف / الكل) استخدم group بدل ما تكتب الـids بإيدك — الموقع بيختارهم بالظبط. وإلا null.',
 };
 
-function tool(name: AiActionKind | 'distribute_evenly', description: string, props: Record<string, Schema>): Anthropic.Beta.BetaTool {
+function tool(name: AiActionKind | 'distribute_evenly', description: string, props: Record<string, Schema>): GTool {
   return {
     name,
     description,
-    strict: true,
-    input_schema: {
+    parametersJsonSchema: {
       type: 'object',
       properties: { summary: { type: 'string', description: 'سطر واحد بالعامية المصرية يوصف الإجراء للمستخدم بالأسماء (مش ids).' }, ...props },
       required: ['summary', ...Object.keys(props)],
@@ -48,7 +47,7 @@ function tool(name: AiActionKind | 'distribute_evenly', description: string, pro
   };
 }
 
-const ALL_TOOLS: Anthropic.Beta.BetaTool[] = [
+const ALL_TOOLS: GTool[] = [
   tool('assign_supervisor', 'حط موظفين بعينهم مع مشرف معيّن (أو شيل المشرف بـ null). للتوزيع بالتساوي على أكتر من مشرف استخدم distribute_evenly.', { employeeIds: IDS, supervisorId: { ...NS, description: 'id المشرف أو null' } }),
   tool('set_shift', 'حدد وردية موظف أو أكتر.', { employeeIds: IDS_OR_EMPTY, group: GROUP, shiftId: { ...NS, description: 'id الوردية من قايمة الورديات أو null' } }),
   tool('change_position', 'غيّر وظيفة موظف (نقل لوظيفة تانية).', { employeeId: S, positionId: { ...S, description: 'id الوظيفة من قايمة الوظايف' }, reason: S }),
@@ -82,7 +81,7 @@ const DISTRIBUTE = tool('distribute_evenly', 'وزّع موظفين على مش�
 });
 
 /** Tools offered to this role (staff get none). Sorted by name so the list never changes between turns. */
-export function toolsFor(role: AccessRole): Anthropic.Beta.BetaTool[] {
+export function toolsFor(role: AccessRole): GTool[] {
   return [...ALL_TOOLS.filter((t) => atLeast(role, AI_ACTION_MIN_ROLE[t.name as AiActionKind])), ...(atLeast(role, 'manager') ? [DISTRIBUTE] : [])].sort((a, b) => a.name.localeCompare(b.name));
 }
 

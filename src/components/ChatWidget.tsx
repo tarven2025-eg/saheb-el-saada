@@ -58,7 +58,7 @@ function ActionCard({ a, onRun, onCancel, onUndo }: { a: TurnAction; onRun: () =
   );
 }
 
-/** Friendly in-app assistant (Claude, server-side). Shared by the floating bubble and the /ai page.
+/** Friendly in-app assistant (Gemini, server-side). Shared by the floating bubble and the /ai page.
  *  For managers and supervisors it can also prepare actions (cards with "نفّذ") and read an attached Excel. */
 export function ChatPanel({ className, onClose }: { className?: string; onClose?: () => void }) {
   const { employee, can } = useAuth();

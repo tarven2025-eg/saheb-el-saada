@@ -1,7 +1,7 @@
 import { setRecipeNotes } from '@shared/ingredients';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { doc, onSnapshot, collection, query, type QueryConstraint, getDocs, setDoc, serverTimestamp } from 'firebase/firestore';
-import { db, errorMessage } from './firebase';
+import { db, errorMessage, tp } from './firebase';
 import { useAuth } from './auth';
 import { mergeMenu, type MenuOverride, type MergedMenuItem } from '@shared/menuInsights';
 import { DEFAULT_BILLING_POLICY, type BillingPolicy } from '@shared/billing';
@@ -21,7 +21,7 @@ export function useDocData<T>(path: string | null) {
   useEffect(() => {
     if (!path) { setData(null); setLoading(false); return; }
     setLoading(true);
-    return onSnapshot(doc(db, path), (s) => { setData(s.exists() ? ({ id: s.id, ...(s.data() as T) }) : null); setLoading(false); setError(null); },
+    return onSnapshot(doc(db, tp(path)), (s) => { setData(s.exists() ? ({ id: s.id, ...(s.data() as T) }) : null); setLoading(false); setError(null); },
       (e) => { setError(errorMessage(e)); setLoading(false); });
   }, [path]);
   return { data, loading, error };
@@ -37,14 +37,14 @@ export function useCollection<T>(path: string | null, constraints: QueryConstrai
   useEffect(() => {
     if (!path) { setData([]); setLoading(false); return; }
     setLoading(true);
-    return onSnapshot(query(collection(db, path), ...cRef.current), (s) => { setData(s.docs.map((d) => ({ id: d.id, ...(d.data() as T) }))); setLoading(false); setError(null); },
+    return onSnapshot(query(collection(db, tp(path)), ...cRef.current), (s) => { setData(s.docs.map((d) => ({ id: d.id, ...(d.data() as T) }))); setLoading(false); setError(null); },
       (e) => { setError(errorMessage(e)); setLoading(false); });
   }, [path, key]);
   return { data, loading, error };
 }
 
 export async function fetchAll<T>(path: string, constraints: QueryConstraint[] = []): Promise<WithId<T>[]> {
-  const s = await getDocs(query(collection(db, path), ...constraints));
+  const s = await getDocs(query(collection(db, tp(path)), ...constraints));
   return s.docs.map((d) => ({ id: d.id, ...(d.data() as T) }));
 }
 
@@ -86,7 +86,7 @@ export function useProgress() {
     const next = { ...cur, ...patch, xp: x.xp, xpDay: x.xpDay, xpToday: x.xpToday, ...st, xpMonth: month, xpThisMonth: (cur.xpMonth === month ? cur.xpThisMonth ?? 0 : 0) + x.granted, updatedAt: serverTimestamp() } as Record<string, unknown>;
     delete next.id;
     latest.current = next as unknown as TrainingProgressDoc;
-    await setDoc(doc(db, 'trainingProgress', eid), next);
+    await setDoc(doc(db, tp('trainingProgress'), eid), next);
     return { granted: x.granted };
   }
   return { progress, loading, update };

@@ -1,21 +1,30 @@
 import { useEffect, useState } from 'react';
 import { doc, onSnapshot } from 'firebase/firestore';
-import { LogIn, Clock, ShieldOff, RefreshCw } from 'lucide-react';
+import { LogIn, Clock, ShieldOff, RefreshCw, Building2, UserRound } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
 import { call, db, errorMessage, IS_DEMO } from '@/lib/firebase';
 import { Alert, Button, Card, Field, Input, useToast } from '@/components/ui';
+
+const JOIN_KEY = 'servio_join';
+/** A join link (/join/CODE or ?join=CODE) is remembered across the Google sign-in. */
+export function rememberJoinCode() {
+  try {
+    const m = window.location.pathname.match(/^\/join\/([A-Za-z0-9]{4,12})/) ?? window.location.search.match(/[?&]join=([A-Za-z0-9]{4,12})/);
+    if (m) sessionStorage.setItem(JOIN_KEY, m[1].toUpperCase());
+  } catch { /* storage blocked */ }
+}
+const savedJoin = () => { try { return sessionStorage.getItem(JOIN_KEY) ?? ''; } catch { return ''; } };
 
 function Shell({ children }: { children: React.ReactNode }) {
   return (
     <div className="min-h-dvh grid place-items-center p-4 bg-canvas">
       <div className="w-full max-w-md">
         <div className="mb-6 text-center">
-          <img src="/logo.png" alt="صاحب السعادة – مسرح . مطعم" className="mx-auto h-24 rounded-xl shadow" />
-          <h1 className="mt-4 text-3xl font-bold">نظام التدريب والأداء الذكي</h1>
-          <p className="mt-1 text-sm text-muted">صاحب السعادة – مسرح ومطعم</p>
+          <p className="text-5xl font-black tracking-tight text-teal" dir="ltr">Servio</p>
+          <h1 className="mt-3 text-2xl font-bold">نظام تدريب وأداء فريق المطعم</h1>
+          <p className="mt-1 text-sm text-muted">تدريب يومي • امتحانات • حضور • KPI — لكل فروعك</p>
         </div>
         {children}
-        <p className="mt-6 text-center text-xs text-muted">تحت تنفيذ / منيا</p>
       </div>
     </div>
   );
@@ -28,7 +37,8 @@ export function Login() {
     <Shell>
       <Card>
         {IS_DEMO && <div className="mb-3"><Alert tone="info" title="نسخة تجريبية">دوس على الزرار وهتدخل علطول من غير حساب جوجل ولا كود — عشان تتفرج على الموقع بس.</Alert></div>}
-        <p className="mb-4 text-sm text-muted">ادخل بحساب Google بتاعك. أول مرة بس هتكتب كودك في المطعم، وبعد كده هتدخل علطول وكل حاجة محفوظة.</p>
+        {savedJoin() && <div className="mb-3"><Alert tone="ok" title="لينك انضمام">هتنضم لمطعم بالكود <b dir="ltr">{savedJoin()}</b> بعد ما تدخل.</Alert></div>}
+        <p className="mb-4 text-sm text-muted">ادخل بحساب Google. أول مرة بس هتختار إنت مدير ولا موظف، وبعد كده هتدخل علطول.</p>
         {error && <div className="mb-3"><Alert tone="error">{error}</Alert></div>}
         <Button size="lg" className="w-full" loading={busy} onClick={async () => { setBusy(true); await signIn(); setBusy(false); }}>
           <LogIn className="size-5" /> الدخول بحساب Google
@@ -38,48 +48,122 @@ export function Login() {
   );
 }
 
-export function Pending() {
-  const { user, signOut, refresh } = useAuth();
-  const toast = useToast();
-  const [req, setReq] = useState<{ status: string; reason?: string; match?: string; matchedName?: string } | null>(null);
-  const [form, setForm] = useState({ employeeCode: '', fullName: user?.displayName ?? '', phone: '' });
-  const [busy, setBusy] = useState(false);
-  useEffect(() => (user ? onSnapshot(doc(db, 'accessRequests', user.uid), (s) => setReq(s.exists() ? (s.data() as { status: string }) : null), () => setReq(null)) : undefined), [user]);
-  useEffect(() => { if (req?.status === 'approved') refresh(); }, [req?.status, refresh]);
+type Membership = { status: string; reason?: string | null; match?: string; matchedName?: string | null };
+function useMembership() {
+  const { user } = useAuth();
+  const [m, setM] = useState<Membership | null>(null);
+  useEffect(() => (user ? onSnapshot(doc(db, 'memberships', user.uid), (s) => setM(s.exists() ? (s.data() as Membership) : null), () => setM(null)) : undefined), [user]);
+  return m;
+}
 
-  async function submit() {
-    setBusy(true);
-    try {
-      const r = await call<{ linked?: boolean; matchedName?: string | null }>('requestAccess', form);
-      if (r.linked) { toast('ok', `أهلًا ${r.matchedName ?? ''} 👋 اتعرّفنا عليك`); await refresh(); window.location.assign('/profile'); return; }
-      toast('ok', 'تمام، طلبك وصل للمدير');
-    }
-    catch (e) { toast('error', errorMessage(e)); }
-    setBusy(false);
-  }
+function Footer() {
+  const { signOut, refresh } = useAuth();
+  return (
+    <div className="mt-4 flex justify-between">
+      <Button variant="ghost" size="sm" onClick={refresh}><RefreshCw className="size-4" />تحديث الحالة</Button>
+      <Button variant="ghost" size="sm" onClick={signOut}>تسجيل الخروج</Button>
+    </div>
+  );
+}
 
+/** First sign-in only: who are you? (never shown again once the account is linked) */
+export function Onboarding() {
+  const { user, refresh } = useAuth();
+  const m = useMembership();
+  const join = savedJoin();
+  const [who, setWho] = useState<'manager' | 'staff' | null>(join ? 'staff' : null);
   return (
     <Shell>
       <Card>
-        <div className="mb-3 flex items-center gap-2 text-gold"><Clock className="size-5" /><p className="font-bold">أول مرة تدخل؟ عرّفنا بنفسك</p></div>
-        <p className="text-sm text-muted mb-4">إنت داخل بحساب <b dir="ltr">{user?.email}</b>. اكتب كودك في المطعم واسمك <b>مرة واحدة بس</b>. لو مطابقين لكشف الموظفين هتدخل على ملفك علطول، وبعد كده هتدخل بحساب جوجل ده من غير كود.</p>
-        {req?.status === 'pending' ? (
-          <Alert tone={req.match === 'ok' ? 'ok' : 'info'} title="طلبك عند المدير">
-            {req.match === 'ok' ? <>لقينا اسمك في كشف الموظفين ✔ — أول ما المدير يوافق هتدخل علطول.</> : req.match === 'conflict' ? <>الكود ده اتكتب من حساب تاني كمان، فالمدير هيتأكد بنفسه قبل ما يوافق. لو الكود بتاعك فعلًا كلّم المشرف.</> : <>الاسم اللي كتبته مختلف شوية عن الكشف، فالمدير هيراجعه بنفسه.</>}
-          </Alert>
-        ) : (
-          <div className="space-y-3">
-            {req?.status === 'rejected' && <Alert tone="error" title="الطلب اللي فات اترفض">{req.reason || 'كلّم الإدارة.'}</Alert>}
-            <Field label="كودك في المطعم" hint="نفس الكود اللي في كشف الموظفين (اسأل المشرف لو مش عارفه)"><Input value={form.employeeCode} onChange={(e) => setForm({ ...form, employeeCode: e.target.value })} placeholder="مثال: 105" dir="ltr" inputMode="numeric" /></Field>
-            <Field label="اسمك بالكامل"><Input value={form.fullName} onChange={(e) => setForm({ ...form, fullName: e.target.value })} /></Field>
-            <Field label="رقم الموبايل (اختياري)"><Input value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} dir="ltr" inputMode="tel" /></Field>
-            <Button className="w-full" loading={busy} onClick={submit} disabled={!form.employeeCode.trim() || !form.fullName.trim()}>ابعت للمدير</Button>
+        <p className="text-sm text-muted mb-4">إنت داخل بحساب <b dir="ltr">{user?.email}</b>. السؤال ده <b>أول مرة بس</b>.</p>
+        {m?.status === 'rejected' && <div className="mb-3"><Alert tone="error" title="طلبك اللي فات اترفض">{m.reason || 'كلّم الإدارة.'}</Alert></div>}
+        {!who && (
+          <div className="grid gap-3">
+            <button className="rounded-xl border border-line p-4 text-start hover:border-teal" onClick={() => setWho('manager')}>
+              <div className="flex items-center gap-2 font-bold"><Building2 className="size-5 text-teal" />أنا صاحب مطعم / مدير</div>
+              <p className="mt-1 text-sm text-muted">اعمل مطعمك وجرّب 14 يوم مجانًا.</p>
+            </button>
+            <button className="rounded-xl border border-line p-4 text-start hover:border-teal" onClick={() => setWho('staff')}>
+              <div className="flex items-center gap-2 font-bold"><UserRound className="size-5 text-gold" />أنا موظف</div>
+              <p className="mt-1 text-sm text-muted">هتكتب كود المطعم وكودك.</p>
+            </button>
           </div>
         )}
-        <div className="mt-4 flex justify-between">
-          <Button variant="ghost" size="sm" onClick={refresh}><RefreshCw className="size-4" />تحديث الحالة</Button>
-          <Button variant="ghost" size="sm" onClick={signOut}>تسجيل الخروج</Button>
-        </div>
+        {who === 'manager' && <CreateRestaurant onBack={() => setWho(null)} onDone={refresh} />}
+        {who === 'staff' && <JoinRestaurant initialCode={join} onBack={() => setWho(null)} onDone={refresh} />}
+        <Footer />
+      </Card>
+    </Shell>
+  );
+}
+
+function CreateRestaurant({ onBack, onDone }: { onBack: () => void; onDone: () => Promise<void> }) {
+  const { user } = useAuth();
+  const toast = useToast();
+  const [f, setF] = useState({ name: '', managerName: user?.displayName ?? '', city: '', phone: '' });
+  const [busy, setBusy] = useState(false);
+  async function submit() {
+    setBusy(true);
+    try {
+      await call('createRestaurant', f);
+      toast('ok', 'مطعمك جاهز 🎉 عندك 14 يوم تجربة مجانية');
+      await onDone();
+      window.location.assign('/setup');
+    } catch (e) { toast('error', errorMessage(e)); setBusy(false); }
+  }
+  return (
+    <div className="space-y-3">
+      <Alert tone="info">لو صاحب المطعم ضافك كمدير بإيميلك ده، مش محتاج تعمل مطعم — دوس «تحديث الحالة» وهتدخل علطول.</Alert>
+      <Field label="اسم المطعم"><Input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
+      <Field label="اسمك"><Input value={f.managerName} onChange={(e) => setF({ ...f, managerName: e.target.value })} /></Field>
+      <Field label="المدينة (اختياري)"><Input value={f.city} onChange={(e) => setF({ ...f, city: e.target.value })} /></Field>
+      <Field label="موبايل (اختياري)"><Input value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} dir="ltr" inputMode="tel" /></Field>
+      <Button className="w-full" loading={busy} onClick={submit} disabled={f.name.trim().length < 2 || f.managerName.trim().length < 2}>اعمل المطعم وابدأ التجربة</Button>
+      <Button variant="ghost" size="sm" onClick={onBack}>رجوع</Button>
+    </div>
+  );
+}
+
+function JoinRestaurant({ initialCode, onBack, onDone }: { initialCode: string; onBack: () => void; onDone: () => Promise<void> }) {
+  const { user } = useAuth();
+  const toast = useToast();
+  const [f, setF] = useState({ restaurantCode: initialCode, employeeCode: '', fullName: user?.displayName ?? '', phone: '' });
+  const [busy, setBusy] = useState(false);
+  async function submit() {
+    setBusy(true);
+    try {
+      const r = await call<{ linked?: boolean; matchedName?: string | null }>('requestAccess', f);
+      try { sessionStorage.removeItem(JOIN_KEY); } catch { /* ignore */ }
+      if (r.linked) { toast('ok', `أهلًا ${r.matchedName ?? ''} 👋 اتعرّفنا عليك`); await onDone(); window.location.assign('/profile'); return; }
+      toast('ok', 'تمام، طلبك وصل للمدير');
+      await onDone();
+    } catch (e) { toast('error', errorMessage(e)); }
+    setBusy(false);
+  }
+  return (
+    <div className="space-y-3">
+      <Field label="كود المطعم" hint="خده من المدير، أو افتح لينك الانضمام اللي بعته"><Input value={f.restaurantCode} onChange={(e) => setF({ ...f, restaurantCode: e.target.value.toUpperCase() })} placeholder="مثال: K7M2QX" dir="ltr" /></Field>
+      <Field label="كودك في المطعم" hint="نفس الكود اللي في كشف الموظفين"><Input value={f.employeeCode} onChange={(e) => setF({ ...f, employeeCode: e.target.value })} placeholder="مثال: 105" dir="ltr" /></Field>
+      <Field label="اسمك بالكامل"><Input value={f.fullName} onChange={(e) => setF({ ...f, fullName: e.target.value })} /></Field>
+      <Field label="رقم الموبايل (اختياري)"><Input value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} dir="ltr" inputMode="tel" /></Field>
+      <Button className="w-full" loading={busy} onClick={submit} disabled={!f.restaurantCode.trim() || !f.employeeCode.trim() || !f.fullName.trim()}>ادخل</Button>
+      <Button variant="ghost" size="sm" onClick={onBack}>رجوع</Button>
+    </div>
+  );
+}
+
+export function Pending() {
+  const { refresh } = useAuth();
+  const m = useMembership();
+  useEffect(() => { if (m?.status === 'active') refresh(); }, [m?.status, refresh]);
+  return (
+    <Shell>
+      <Card>
+        <div className="mb-3 flex items-center gap-2 text-gold"><Clock className="size-5" /><p className="font-bold">طلبك عند المدير</p></div>
+        <Alert tone={m?.match === 'ok' ? 'ok' : 'info'}>
+          {m?.match === 'ok' ? <>لقينا اسمك في كشف الموظفين ✔ — أول ما المدير يوافق هتدخل علطول.</> : m?.match === 'conflict' ? <>الكود ده اتكتب من حساب تاني كمان، فالمدير هيتأكد بنفسه قبل ما يوافق.</> : <>المدير هيراجع بياناتك ويوافق.</>}
+        </Alert>
+        <Footer />
       </Card>
     </Shell>
   );

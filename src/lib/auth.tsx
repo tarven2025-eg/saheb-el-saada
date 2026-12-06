@@ -1,16 +1,17 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import { onAuthStateChanged, signInWithPopup, signInWithRedirect, signOut as fbSignOut, type User } from 'firebase/auth';
 import { doc, onSnapshot } from 'firebase/firestore';
-import { auth, db, call, googleProvider, errorMessage } from './firebase';
+import { auth, db, call, googleProvider, errorMessage, setCurrentRid, tp } from './firebase';
 import { atLeast, familyOfPosition, type AccessRole, type RoleFamily } from '@shared/roles';
 import type { EmployeeDoc } from '@shared/types';
 
-type Status = 'loading' | 'signed_out' | 'pending' | 'active' | 'suspended' | 'error';
+type Status = 'loading' | 'signed_out' | 'onboarding' | 'pending' | 'active' | 'suspended' | 'error';
 interface AuthState {
   status: Status;
   user: User | null;
   role: AccessRole | null;
   eid: string | null;
+  rid: string | null;
   employee: (EmployeeDoc & { id: string }) | null;
   family: RoleFamily;
   error: string | null;
@@ -26,16 +27,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [role, setRole] = useState<AccessRole | null>(null);
   const [eid, setEid] = useState<string | null>(null);
+  const [rid, setRid] = useState<string | null>(null);
   const [employee, setEmployee] = useState<AuthState['employee']>(null);
   const [error, setError] = useState<string | null>(null);
 
   const sync = useCallback(async (u: User) => {
     try {
-      const r = await call<{ status: 'active' | 'pending' | 'suspended'; claimsChanged: boolean }>('syncAccount');
+      const r = await call<{ status: 'active' | 'pending' | 'suspended' | 'onboarding'; claimsChanged: boolean }>('syncAccount');
       const tok = await u.getIdTokenResult(r.claimsChanged);
+      const claimRid = (tok.claims.rid as string) ?? null;
+      setCurrentRid(claimRid);
+      setRid(claimRid);
       setRole((tok.claims.role as AccessRole) ?? null);
       setEid((tok.claims.eid as string) ?? null);
-      setStatus(r.status === 'active' && tok.claims.role ? 'active' : r.status === 'suspended' ? 'suspended' : 'pending');
+      setStatus(r.status === 'active' && tok.claims.role && claimRid ? 'active' : r.status === 'suspended' ? 'suspended' : r.status === 'onboarding' ? 'onboarding' : 'pending');
       setError(null);
     } catch (e) {
       setError(errorMessage(e));
@@ -45,14 +50,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => onAuthStateChanged(auth, async (u) => {
     setUser(u);
-    if (!u) { setStatus('signed_out'); setRole(null); setEid(null); setEmployee(null); return; }
+    if (!u) { setStatus('signed_out'); setRole(null); setEid(null); setRid(null); setCurrentRid(null); setEmployee(null); return; }
     setStatus('loading');
     await sync(u);
   }), [sync]);
 
   useEffect(() => {
     if (!eid || status !== 'active') return;
-    return onSnapshot(doc(db, 'employees', eid), (s) => setEmployee(s.exists() ? ({ id: s.id, ...(s.data() as EmployeeDoc) }) : null), () => setEmployee(null));
+    return onSnapshot(doc(db, tp('employees'), eid), (s) => setEmployee(s.exists() ? ({ id: s.id, ...(s.data() as EmployeeDoc) }) : null), () => setEmployee(null));
   }, [eid, status]);
 
   const signIn = useCallback(async () => {
@@ -66,7 +71,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value: AuthState = {
-    status, user, role, eid, employee, error,
+    status, user, role, eid, rid, employee, error,
     family: familyOfPosition(employee?.positionId),
     signIn, signOut: () => fbSignOut(auth), refresh: async () => { if (user) await sync(user); },
     can: (min) => atLeast(role, min),

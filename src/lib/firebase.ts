@@ -46,6 +46,13 @@ if (firebaseConfigured) {
 }
 
 export { app, auth, db, functions, storage };
+
+/** Current restaurant (custom claim `rid`). Every restaurant's data lives under restaurants/{rid}/… */
+let currentRid: string | null = null;
+export const setCurrentRid = (rid: string | null) => { currentRid = rid; };
+export const getCurrentRid = () => currentRid;
+/** Tenant path: 'employees' → 'restaurants/{rid}/employees'. */
+export const tp = (path: string) => (currentRid ? `restaurants/${currentRid}/${path.replace(/^\/+/, '')}` : path);
 export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
 

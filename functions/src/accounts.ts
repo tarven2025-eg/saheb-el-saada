@@ -88,7 +88,7 @@ export const syncAccount = callable<void, SyncResult>(async (r) => {
   const email = lower(tok.email);
   if (!email || tok.email_verified !== true) throw new HttpsError('permission-denied', 'يجب استخدام حساب Google ببريد مُوثَّق.');
   const m = await gdb.collection('memberships').doc(uid).get();
-  let rid: string | null = m.exists ? (m.get('rid') as string) : null;
+  let rid: string | null = m.exists && m.get('status') !== 'rejected' ? (m.get('rid') as string) : null;
   if (!rid) {
     // a manager/employee the restaurant added by email: found in any restaurant's invitations
     const inv = await gdb.collectionGroup('invites').where('email', '==', email).where('status', '==', 'pending').limit(5).get();
@@ -178,7 +178,7 @@ async function requestAccessIn(r: CallableRequest<JoinInput>): Promise<{ ok: tru
     status: 'pending', createdAt: FieldValue.serverTimestamp(),
   });
   await notifyRole('manager', match === 'conflict' ? '⚠️ أكتر من حساب كتب نفس الكود' : 'طلب انضمام جديد', `${fullName} (كود ${code})${match === 'ok' ? ' — مطابق للملف' : match === 'conflict' ? ' — فيه حساب تاني كتب نفس الكود، راجعهم بنفسك' : ' — الاسم مختلف عن الملف'}`, '/employees?tab=requests', 'access_request');
-  await gdb.collection('memberships').doc(r.auth.uid).set({ rid: currentRid(), status: 'pending', role: null, eid: null, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+  await gdb.collection('memberships').doc(r.auth.uid).set({ rid: currentRid(), status: 'pending', role: null, eid: null, match, matchedName: match === 'ok' ? found.get('fullName') : null, reason: null, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
   return { ok: true, match, matchedName: match === 'ok' ? found.get('fullName') : null };
 }
 
@@ -296,6 +296,7 @@ export const reviewAccessRequest = callable<{ uid: string; approve: boolean; pos
   if (!s.exists || s.get('status') !== 'pending') throw new HttpsError('failed-precondition', 'الطلب غير موجود أو تمت مراجعته.');
   if (!r.data.approve) {
     await ref.update({ status: 'rejected', reviewedBy: c.uid, reason: str(r.data.reason, 500), reviewedAt: FieldValue.serverTimestamp() });
+    await gdb.collection('memberships').doc(ref.id).set({ status: 'rejected', reason: str(r.data.reason, 500), updatedAt: FieldValue.serverTimestamp() }, { merge: true });
     await audit(c, 'access.reject', 'accessRequest', ref.id, { reason: str(r.data.reason, 500) });
     return {};
   }

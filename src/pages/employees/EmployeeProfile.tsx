@@ -5,7 +5,7 @@ import { ref as sRef, uploadBytes, getDownloadURL } from 'firebase/storage';
 import { UserRound, Camera, Trophy, CheckCircle2, Circle, Sprout, ChevronLeft } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
 import { useCollection, useDocData } from '@/lib/hooks';
-import { call, errorMessage, storage } from '@/lib/firebase';
+import { call, errorMessage, storage, tp } from '@/lib/firebase';
 import { Badge, BarList, Button, Card, Empty, PageHeader, Progress, Select, Spinner, Table, cx, useToast } from '@/components/ui';
 import { fmtDate, fmtDateTime, fmtNum, fmtPct, monthLabel } from '@/lib/format';
 import { ACCESS_ROLES, DEPARTMENTS, POSITIONS, positionById } from '@shared/roles';
@@ -72,7 +72,7 @@ export default function EmployeeProfile({ self }: { self?: boolean }) {
     if (file.size > 2 * 1024 * 1024) { toast('error', 'الحد الأقصى 2MB'); return; }
     setUploading(true);
     try {
-      const r = sRef(storage, `avatars/${eid}/${Date.now()}.${file.type.split('/')[1] || 'jpg'}`);
+      const r = sRef(storage, tp(`avatars/${eid}/${Date.now()}.${file.type.split('/')[1] || 'jpg'}`));
       await uploadBytes(r, file, { contentType: file.type });
       await call('updateMyProfile', { photoURL: await getDownloadURL(r) });
       toast('ok', 'تم تحديث الصورة');

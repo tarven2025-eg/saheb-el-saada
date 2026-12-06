@@ -3,7 +3,7 @@ import { Navigate, Route, Routes } from 'react-router-dom';
 import { AuthProvider, useAuth } from './lib/auth';
 import { Layout, isSupervisorOnly } from './components/Layout';
 import { Spinner, Empty } from './components/ui';
-import { Login, Pending, Suspended, AuthError } from './pages/Gate';
+import { Login, Onboarding, Pending, Suspended, AuthError } from './pages/Gate';
 import type { AccessRole } from '@shared/roles';
 
 const Home = lazy(() => import('./pages/Home'));
@@ -59,6 +59,7 @@ function Routed() {
   const { status, can } = useAuth();
   if (status === 'loading') return <div className="min-h-dvh grid place-items-center"><Spinner label="جارٍ التحقق من الحساب…" /></div>;
   if (status === 'signed_out') return <Login />;
+  if (status === 'onboarding') return <Onboarding />;
   if (status === 'pending') return <Pending />;
   if (status === 'suspended') return <Suspended />;
   if (status === 'error') return <AuthError />;

@@ -9,7 +9,7 @@ let current: User | null = null;
 function read(): DemoUserKey | null { try { const v = localStorage.getItem(KEY); return v === 'none' ? null : ((v as DemoUserKey) || 'gm'); } catch { return 'gm'; } }
 function make(key: DemoUserKey): User {
   const id = demoIdentity(key);
-  return { uid: id.uid, email: id.email, displayName: id.name, photoURL: null, getIdToken: async () => 'demo', getIdTokenResult: async () => ({ claims: { role: id.role, eid: id.eid, email: id.email } }) };
+  return { uid: id.uid, email: id.email, displayName: id.name, photoURL: null, getIdToken: async () => 'demo', getIdTokenResult: async () => ({ claims: { role: id.role, eid: id.eid, rid: 'demo', email: id.email } }) };
 }
 async function apply(key: DemoUserKey | null) {
   await loadStore();

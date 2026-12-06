@@ -4,7 +4,7 @@
  * audit log are exactly the same as doing it by hand.
  */
 import { doc, getDoc } from 'firebase/firestore';
-import { call, db, errorMessage } from './firebase';
+import { call, db, errorMessage, tp } from './firebase';
 import { parseEmployeeSheet, parseSheet } from '@shared/dailySheet';
 import { rowsFromColumns, type AiActionInputs, type AiActionKind, type ProposedAction } from '@shared/aiActions';
 
@@ -47,7 +47,7 @@ export async function previewFileAction(a: ProposedAction, file: ChatFile | null
 
 async function employeeFields(ids: string[], field: string) {
   const out: Record<string, unknown> = {};
-  for (const id of ids) out[id] = (await getDoc(doc(db, 'employees', id))).get(field) ?? null;
+  for (const id of ids) out[id] = (await getDoc(doc(db, tp('employees'), id))).get(field) ?? null;
   return out;
 }
 

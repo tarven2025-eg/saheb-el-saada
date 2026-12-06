@@ -7,6 +7,9 @@ import { PrefsProvider } from './lib/prefs';
 import { ToastProvider } from './components/ui';
 import { firebaseConfigured } from './lib/firebase';
 import { SetupRequired } from './pages/SetupRequired';
+import { rememberJoinCode } from './pages/Gate';
+
+rememberJoinCode();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

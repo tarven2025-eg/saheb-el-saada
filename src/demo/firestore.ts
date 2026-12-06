@@ -11,8 +11,10 @@ export const getFirestore = (): Firestore => ({ demo: true });
 export const connectFirestoreEmulator = () => undefined;
 export const serverTimestamp = () => ({ seconds: Math.floor(Date.now() / 1000), nanoseconds: 0 });
 export const documentId = () => DOC_ID;
-export function doc(_db: unknown, ...segs: string[]): DocRef { const path = segs.join('/'); return { type: 'doc', path, id: path.split('/').pop()! }; }
-export function collection(_db: unknown, ...segs: string[]): ColRef { return { type: 'col', path: segs.join('/'), constraints: [] }; }
+// The demo keeps one restaurant locally: drop the tenant prefix restaurants/{rid}/.
+const strip = (p: string) => p.replace(/^restaurants\/[^/]+\//, '');
+export function doc(_db: unknown, ...segs: string[]): DocRef { const path = strip(segs.join('/')); return { type: 'doc', path, id: path.split('/').pop()! }; }
+export function collection(_db: unknown, ...segs: string[]): ColRef { return { type: 'col', path: strip(segs.join('/')), constraints: [] }; }
 export const where = (field: string, op: string, value: any): QueryConstraint => ({ kind: 'where', field, op, value });
 export const orderBy = (field: string, dir = 'asc'): QueryConstraint => ({ kind: 'orderBy', field, dir });
 export const limit = (n: number): QueryConstraint => ({ kind: 'limit', n });

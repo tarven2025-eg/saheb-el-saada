@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { collection, doc, getDoc, getDocs } from 'firebase/firestore';
 import { MessageCircle, Send, X, Sparkles, RotateCcw, Paperclip, FileSpreadsheet, Check, Ban, Loader2, Zap } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
-import { call, db, errorMessage } from '@/lib/firebase';
+import { call, db, errorMessage, tp } from '@/lib/firebase';
 import { readRows } from '@/lib/sheetFile';
 import { previewFileAction, runAiAction, undoAiAction, type ChatFile, type UndoInfo } from '@/lib/aiActions';
 import { AI_ACTION_LABEL, AI_ACTION_SENSITIVE, sheetToText, type ActionState, type ProposedAction } from '@shared/aiActions';
@@ -89,11 +89,11 @@ export function ChatPanel({ className, onClose }: { className?: string; onClose?
     const today = localDate(); const month = monthKey(today);
     const safe = async <T,>(f: () => Promise<T>, d: T) => { try { return await f(); } catch { return d; } };
     const [kpi, daily, drill, prog, ov] = await Promise.all([
-      safe(async () => (eid ? (await getDoc(doc(db, 'monthlyKPI', `${eid}_${month}`))).data() : undefined), undefined),
-      safe(async () => (eid ? (await getDoc(doc(db, 'dailyStats', `${eid}_${month}`))).data() : undefined), undefined),
-      safe(async () => (eid ? (await getDoc(doc(db, 'dailyDrills', `${eid}_${today}`))).data() : undefined), undefined),
-      safe(async () => (eid ? (await getDoc(doc(db, 'trainingProgress', eid))).data() : undefined), undefined),
-      safe(async () => Object.fromEntries((await getDocs(collection(db, 'menuOverrides'))).docs.map((d) => [d.id, d.data()])), {}),
+      safe(async () => (eid ? (await getDoc(doc(db, tp('monthlyKPI'), `${eid}_${month}`))).data() : undefined), undefined),
+      safe(async () => (eid ? (await getDoc(doc(db, tp('dailyStats'), `${eid}_${month}`))).data() : undefined), undefined),
+      safe(async () => (eid ? (await getDoc(doc(db, tp('dailyDrills'), `${eid}_${today}`))).data() : undefined), undefined),
+      safe(async () => (eid ? (await getDoc(doc(db, tp('trainingProgress'), eid))).data() : undefined), undefined),
+      safe(async () => Object.fromEntries((await getDocs(collection(db, tp('menuOverrides')))).docs.map((d) => [d.id, d.data()])), {}),
     ]);
     const cards = ((prog?.cards ?? {}) as Record<string, CardState>);
     staffCtx.current = {

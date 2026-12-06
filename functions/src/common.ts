@@ -87,7 +87,7 @@ async function serviceOn(rid: string) {
  *  `always`: keeps working after the trial/subscription ends (sign-in, billing). */
 export function callable<T, R>(handler: (req: CallableRequest<T>) => Promise<R>, extra: { secrets?: string[]; timeoutSeconds?: number; memory?: '256MiB' | '512MiB' | '1GiB'; always?: boolean } = {}) {
   const { always, ...opts } = extra;
-  return onCall<T>({ enforceAppCheck: ENFORCE_APP_CHECK, cors: true, memory: '256MiB', timeoutSeconds: 120, ...opts }, async (req) => {
+  return onCall<T>({ enforceAppCheck: ENFORCE_APP_CHECK, cors: true, invoker: 'public', memory: '256MiB', timeoutSeconds: 120, ...opts }, async (req) => {
     try {
       const rid = (req.auth?.token as Record<string, unknown> | undefined)?.rid;
       if (typeof rid !== 'string' || !rid) return await handler(req);

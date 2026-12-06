@@ -20,7 +20,7 @@ gdb.settings({ ignoreUndefinedProperties: true });
  * (custom claim `rid`) through AsyncLocalStorage, so one restaurant can never touch another's data.
  */
 const tenantStore = new AsyncLocalStorage<{ rid: string }>();
-export const GLOBAL_COLLECTIONS = new Set(['restaurants', 'memberships', 'joinCodes', 'billingEvents']);
+export const GLOBAL_COLLECTIONS = new Set(['restaurants', 'memberships', 'joinCodes', 'billingEvents', 'servioMeta']);
 export const currentRid = (): string | null => tenantStore.getStore()?.rid ?? null;
 export function withTenant<T>(rid: string, fn: () => Promise<T>): Promise<T> { return tenantStore.run({ rid }, fn); }
 export function tenantRoot(rid = currentRid()) {

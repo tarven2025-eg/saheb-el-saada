@@ -8,6 +8,7 @@ import { CAREER_LEVELS } from '../../shared/career';
 import { DEFAULT_SHIFTS } from '../../shared/attendance';
 import { namesMatch, normCode } from '../../shared/dailySheet';
 import type { CallableRequest } from 'firebase-functions/v2/https';
+import { ensureLegacyMigrated } from './legacyMigration';
 
 const lower = (e: unknown) => (typeof e === 'string' ? e.trim().toLowerCase() : '');
 
@@ -87,11 +88,13 @@ export const syncAccount = callable<void, SyncResult>(async (r) => {
   const tok = r.auth.token as Record<string, any>;
   const email = lower(tok.email);
   if (!email || tok.email_verified !== true) throw new HttpsError('permission-denied', 'يجب استخدام حساب Google ببريد مُوثَّق.');
+  await ensureLegacyMigrated();
   const m = await gdb.collection('memberships').doc(uid).get();
   let rid: string | null = m.exists && m.get('status') !== 'rejected' ? (m.get('rid') as string) : null;
   if (!rid) {
     // a manager/employee the restaurant added by email: found in any restaurant's invitations
-    const inv = await gdb.collectionGroup('invites').where('email', '==', email).where('status', '==', 'pending').limit(5).get();
+    let inv: FirebaseFirestore.QuerySnapshot | { docs: FirebaseFirestore.QueryDocumentSnapshot[] } = { docs: [] };
+    try { inv = await gdb.collectionGroup('invites').where('email', '==', email).where('status', '==', 'pending').limit(5).get(); } catch (e) { console.warn('invites index not ready', e); }
     const valid = inv.docs.find((d) => (d.get('expiresAtMs') as number) > Date.now() && d.ref.parent.parent?.parent.id === 'restaurants');
     rid = valid?.ref.parent.parent?.id ?? null;
   }
@@ -100,7 +103,7 @@ export const syncAccount = callable<void, SyncResult>(async (r) => {
     return { status: 'onboarding', role: null, eid: null, rid: null, claimsChanged: !!tok.rid };
   }
   return withTenant(rid, () => syncInRestaurant(uid, email, tok));
-}, { always: true });
+}, { always: true, timeoutSeconds: 300 });
 
 /**
  * First sign-in: the employee types his code (from the file the manager imported) and his name.

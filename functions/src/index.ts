@@ -7,5 +7,6 @@ export { upsertShift } from './attendance';
 export { uploadDailyAttendance, editAttendanceDay, attendanceTemplate, importEmployees } from './attendanceSheet';
 export { updateSettings, setMenuOverride, approveLearningModule, aiAssistant, saveAiDraft, reviewAiDraft } from './settings';
 export { registerPushToken, refreshLeaderboard, refreshLeaderboardNow, dailyNudges, eveningNudge, remindUntrained, sendTeamMessage, monthlyManagerReport, sendMonthlyReportNow } from './engagement';
+export { createRestaurant, addBranch } from './tenants';
 export { getDailyDrill, answerDailyQuestion } from './daily';
 export { startPromotionExam, openPromotionExam, submitChecklist, getWeeklyReport, weeklyManagerDigest } from './growth';

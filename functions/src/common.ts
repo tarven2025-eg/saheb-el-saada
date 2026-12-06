@@ -1,14 +1,51 @@
+import { planActive } from '../../shared/plans';
 import { initializeApp, getApps } from 'firebase-admin/app';
-import { getFirestore, FieldValue, type DocumentReference, type Transaction } from 'firebase-admin/firestore';
+import { getFirestore, FieldValue, type DocumentReference, type Transaction, type Firestore } from 'firebase-admin/firestore';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { getAuth } from 'firebase-admin/auth';
 import { onCall, HttpsError, type CallableRequest } from 'firebase-functions/v2/https';
+import { onSchedule, type ScheduleOptions } from 'firebase-functions/v2/scheduler';
 import { setGlobalOptions } from 'firebase-functions/v2';
 import { atLeast, isAccessRole, type AccessRole } from '../../shared/roles';
 import { localDate } from '../../shared/dates';
 
 if (!getApps().length) initializeApp();
-export const db = getFirestore();
-db.settings({ ignoreUndefinedProperties: true });
+/** The raw (global) database: restaurants, memberships, join codes, billing events. */
+export const gdb = getFirestore();
+gdb.settings({ ignoreUndefinedProperties: true });
+
+/**
+ * Multi-restaurant: every restaurant's data lives under restaurants/{rid}/<collection>.
+ * Code keeps calling db.collection('employees') etc.; the restaurant comes from the request
+ * (custom claim `rid`) through AsyncLocalStorage, so one restaurant can never touch another's data.
+ */
+const tenantStore = new AsyncLocalStorage<{ rid: string }>();
+export const GLOBAL_COLLECTIONS = new Set(['restaurants', 'memberships', 'joinCodes', 'billingEvents']);
+export const currentRid = (): string | null => tenantStore.getStore()?.rid ?? null;
+export function withTenant<T>(rid: string, fn: () => Promise<T>): Promise<T> { return tenantStore.run({ rid }, fn); }
+export function tenantRoot(rid = currentRid()) {
+  if (!rid) throw new Error('No restaurant in context');
+  return gdb.collection('restaurants').doc(rid);
+}
+export const db: Firestore = new Proxy(gdb, {
+  get(target, prop) {
+    if (prop === 'collection') return (name: string) => (GLOBAL_COLLECTIONS.has(name) ? target.collection(name) : tenantRoot().collection(name));
+    const v = (target as unknown as Record<string | symbol, unknown>)[prop];
+    return typeof v === 'function' ? (v as (...a: unknown[]) => unknown).bind(target) : v;
+  },
+});
+
+/** Runs fn once per restaurant that is allowed to run (trial or paid), each inside its own tenant context. */
+export async function forEachRestaurant(fn: (rid: string) => Promise<void>) {
+  const snap = await gdb.collection('restaurants').get();
+  for (const r of snap.docs) {
+    if (!isServiceOn(r.data())) continue;
+    try { await withTenant(r.id, () => fn(r.id)); } catch (e) { console.error('restaurant', r.id, e); }
+  }
+}
+
+/** A restaurant can use the system while its trial or subscription is running (grace: 3 days). */
+export function isServiceOn(r: Record<string, any> | undefined) { return planActive(r?.plan); }
 export const auth = getAuth();
 export { FieldValue, HttpsError };
 
@@ -19,6 +56,7 @@ setGlobalOptions({ region: REGION, maxInstances: 10 });
 const ENFORCE_APP_CHECK = process.env.ENFORCE_APP_CHECK === 'true';
 
 export interface Caller {
+  rid: string;
   uid: string;
   email: string;
   role: AccessRole;
@@ -30,16 +68,31 @@ export function callerOf(req: CallableRequest<unknown>, min: AccessRole = 'staff
   if (!req.auth) throw new HttpsError('unauthenticated', 'يجب تسجيل الدخول أولًا.');
   const t = req.auth.token as Record<string, unknown>;
   const role = t.role;
-  if (!isAccessRole(role) || typeof t.eid !== 'string') throw new HttpsError('permission-denied', 'حسابك غير مفعّل بعد. تواصل مع الإدارة.');
+  if (!isAccessRole(role) || typeof t.eid !== 'string' || typeof t.rid !== 'string') throw new HttpsError('permission-denied', 'حسابك غير مفعّل بعد. تواصل مع الإدارة.');
   if (!atLeast(role, min)) throw new HttpsError('permission-denied', 'ليست لديك صلاحية لهذا الإجراء.');
-  return { uid: req.auth.uid, email: String(t.email ?? ''), role, eid: t.eid, name: String(t.name ?? t.email ?? '') };
+  return { rid: t.rid, uid: req.auth.uid, email: String(t.email ?? ''), role, eid: t.eid, name: String(t.name ?? t.email ?? '') };
 }
 
 /** Callable wrapper: region, optional App Check, and uniform error handling. */
-export function callable<T, R>(handler: (req: CallableRequest<T>) => Promise<R>, extra: { secrets?: string[]; timeoutSeconds?: number } = {}) {
-  return onCall<T>({ enforceAppCheck: ENFORCE_APP_CHECK, cors: true, memory: '256MiB', timeoutSeconds: 120, ...extra }, async (req) => {
+const planCache = new Map<string, { on: boolean; at: number }>();
+async function serviceOn(rid: string) {
+  const c = planCache.get(rid);
+  if (c && Date.now() - c.at < 60000) return c.on;
+  const on = isServiceOn((await gdb.collection('restaurants').doc(rid).get()).data());
+  planCache.set(rid, { on, at: Date.now() });
+  return on;
+}
+
+/** Callable wrapper: region, optional App Check, restaurant context + subscription check, uniform error handling.
+ *  `always`: keeps working after the trial/subscription ends (sign-in, billing). */
+export function callable<T, R>(handler: (req: CallableRequest<T>) => Promise<R>, extra: { secrets?: string[]; timeoutSeconds?: number; memory?: '256MiB' | '512MiB' | '1GiB'; always?: boolean } = {}) {
+  const { always, ...opts } = extra;
+  return onCall<T>({ enforceAppCheck: ENFORCE_APP_CHECK, cors: true, memory: '256MiB', timeoutSeconds: 120, ...opts }, async (req) => {
     try {
-      return await handler(req);
+      const rid = (req.auth?.token as Record<string, unknown> | undefined)?.rid;
+      if (typeof rid !== 'string' || !rid) return await handler(req);
+      if (!always && !(await serviceOn(rid))) throw new HttpsError('failed-precondition', 'اشتراك المطعم انتهى. المدير يقدر يجدده من صفحة الاشتراك.');
+      return await withTenant(rid, () => handler(req));
     } catch (e) {
       if (e instanceof HttpsError) throw e;
       console.error(e);
@@ -124,4 +177,9 @@ export async function createIfAbsent(ref: DocumentReference, data: Record<string
     if (e?.code === 6 || /already exists/i.test(String(e?.message))) return false;
     throw e;
   }
+}
+
+/** A scheduled job that runs once for every restaurant whose service is on. */
+export function scheduled(opts: ScheduleOptions, fn: () => Promise<unknown>) {
+  return onSchedule(opts, async () => { await forEachRestaurant(async () => { await fn(); }); });
 }

@@ -1,8 +1,7 @@
 /** Monthly KPI computation, locking and audited reopening. */
-import { callable, callerOf, db, FieldValue, HttpsError, audit, notify, getSetting, str, req, isMonth, type Caller } from './common';
+import { callable, callerOf, db, FieldValue, HttpsError, audit, notify, getSetting, str, req, isMonth, type Caller, scheduled, currentRid } from './common';
 import { computeKpi, withKpiDefaults, validateKpiConfig, type KpiConfig, type KpiInputs, type OfficialExamResult } from '../../shared/kpi';
 import { summarizeMonth } from '../../shared/attendance';
-import { onSchedule } from 'firebase-functions/v2/scheduler';
 import { localDate, monthKey, monthDays } from '../../shared/dates';
 import { expectedTrainingDays } from '../../shared/daily';
 import { addDays } from '../../shared/srs';
@@ -132,19 +131,19 @@ export const setPracticalScore = callable<{ employeeId: string; month: string; s
   return { ok: true };
 });
 
-const SYSTEM: Caller = { uid: 'system', email: '', role: 'gm', eid: 'system', name: 'النظام (تلقائي)' };
+const systemCaller = (): Caller => ({ uid: 'system', email: '', role: 'gm', eid: 'system', name: 'النظام (تلقائي)', rid: currentRid() ?? '' });
 
 async function computeAll(month: string) {
   const cfg = withKpiDefaults(await getSetting<Partial<KpiConfig>>('kpi', {}));
   if (validateKpiConfig(cfg).length) return 0;
   const emps = (await db.collection('employees').where('status', 'in', ['active', 'invited', 'unlinked']).get()).docs.filter((d) => !['gm', 'manager'].includes(d.get('accessRole')));
   let n = 0;
-  for (const e of emps) { const r = await computeOne(SYSTEM, e.id, month, cfg); if (!('skipped' in r)) n++; }
+  for (const e of emps) { const r = await computeOne(systemCaller(), e.id, month, cfg); if (!('skipped' in r)) n++; }
   return n;
 }
 
 /** KPI computes itself every morning (after the attendance day closes) — no button needed. */
-export const autoComputeKpi = onSchedule({ schedule: '0 7 * * *', timeZone: 'Africa/Cairo' }, async () => {
+export const autoComputeKpi = scheduled({ schedule: '0 7 * * *', timeZone: 'Africa/Cairo' }, async () => {
   const today = localDate();
   const months = [monthKey(today)];
   // First days of a new month: keep finishing last month too (until the manager locks it).

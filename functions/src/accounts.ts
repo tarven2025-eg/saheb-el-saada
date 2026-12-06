@@ -2,20 +2,27 @@
  * Accounts, invitations, access requests and employee management.
  * Roles are ONLY assigned here (custom claims) — never from client writes.
  */
-import { callable, callerOf, db, auth, FieldValue, HttpsError, audit, notify, notifyRole, getEmployee, addHistory, str, req, type Caller } from './common';
-import { BOOTSTRAP_ADMIN_EMAIL, DEFAULT_BRANCH, positionById, isAccessRole, atLeast, type AccessRole } from '../../shared/roles';
+import { callable, callerOf, db, gdb, auth, currentRid, tenantRoot, withTenant, FieldValue, HttpsError, audit, notify, notifyRole, getEmployee, addHistory, str, req, type Caller } from './common';
+import { DEFAULT_BRANCH, positionById, isAccessRole, atLeast, type AccessRole } from '../../shared/roles';
 import { CAREER_LEVELS } from '../../shared/career';
 import { DEFAULT_SHIFTS } from '../../shared/attendance';
 import { namesMatch, normCode } from '../../shared/dailySheet';
+import type { CallableRequest } from 'firebase-functions/v2/https';
 
 const lower = (e: unknown) => (typeof e === 'string' ? e.trim().toLowerCase() : '');
 
-async function setClaims(uid: string, role: AccessRole | null, eid: string | null) {
+export async function setClaims(uid: string, role: AccessRole | null, eid: string | null, pendingRid?: string) {
+  const rid = currentRid();
   const u = await auth.getUser(uid);
   const cur = (u.customClaims ?? {}) as Record<string, unknown>;
-  if (cur.role === role && cur.eid === eid) return false;
-  await auth.setCustomUserClaims(uid, role && eid ? { role, eid } : {});
-  await db.collection('users').doc(uid).set({ role: role ?? null, employeeId: eid ?? null, claimsUpdatedAt: FieldValue.serverTimestamp() }, { merge: true });
+  const want = role && eid && rid ? { role, eid, rid } : {};
+  // membership = which restaurant this Google account belongs to (one restaurant per account)
+  if (role && eid && rid) await gdb.collection('memberships').doc(uid).set({ rid, status: 'active', role, eid, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+  else if (pendingRid) await gdb.collection('memberships').doc(uid).set({ rid: pendingRid, status: 'pending', role: null, eid: null, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+  else if (rid) { const m = await gdb.collection('memberships').doc(uid).get(); if (m.exists && m.get('rid') === rid) await m.ref.delete(); }
+  if (cur.role === (want as any).role && cur.eid === (want as any).eid && cur.rid === (want as any).rid) return false;
+  await auth.setCustomUserClaims(uid, want);
+  if (rid) await db.collection('users').doc(uid).set({ role: role ?? null, employeeId: eid ?? null, claimsUpdatedAt: FieldValue.serverTimestamp() }, { merge: true });
   return true;
 }
 
@@ -27,47 +34,19 @@ async function nextEmployeeCode(): Promise<string> {
     tx.set(ref, { value: v });
     return v;
   });
-  return `SS-${String(n).padStart(4, '0')}`;
+  const prefix = ((await tenantRoot().get()).get('codePrefix') as string | undefined) || 'E';
+  return `${prefix}-${String(n).padStart(4, '0')}`;
 }
 
-/** Called by the client after every sign-in. Bootstraps the main admin, accepts invites, refreshes claims. */
-export const syncAccount = callable<void, { status: 'active' | 'pending' | 'suspended'; role: AccessRole | null; eid: string | null; claimsChanged: boolean }>(async (r) => {
-  if (!r.auth) throw new HttpsError('unauthenticated', 'يجب تسجيل الدخول.');
-  const uid = r.auth.uid;
-  const tok = r.auth.token;
-  const email = lower(tok.email);
-  if (!email || tok.email_verified !== true) throw new HttpsError('permission-denied', 'يجب استخدام حساب Google ببريد مُوثَّق.');
-  const provider = (tok.firebase as { sign_in_provider?: string } | undefined)?.sign_in_provider;
+type SyncResult = { status: 'active' | 'pending' | 'suspended' | 'onboarding'; role: AccessRole | null; eid: string | null; rid: string | null; claimsChanged: boolean };
+
+/** Inside one restaurant: linked employee, or a pending email invitation → activate. */
+async function syncInRestaurant(uid: string, email: string, tok: Record<string, any>): Promise<SyncResult> {
+  const rid = currentRid()!;
   const userRef = db.collection('users').doc(uid);
   await userRef.set({ uid, email, displayName: tok.name ?? email, photoURL: tok.picture ?? null, lastLoginAt: FieldValue.serverTimestamp() }, { merge: true });
-
-  // 1) Already linked employee?
   const linked = await db.collection('employees').where('uid', '==', uid).limit(1).get();
-  let emp = linked.docs[0];
-
-  // 2) Bootstrap main administrator (verified Google email only).
-  if (!emp && email === BOOTSTRAP_ADMIN_EMAIL && provider === 'google.com') {
-    const byEmail = await db.collection('employees').where('email', '==', email).limit(1).get();
-    if (byEmail.docs[0]) emp = byEmail.docs[0];
-    else {
-      const ref = db.collection('employees').doc();
-      await ref.set({
-        employeeCode: await nextEmployeeCode(), fullName: tok.name ?? 'الإدارة العليا', email, photoURL: tok.picture ?? null,
-        positionId: 'general_manager', department: 'management', family: 'management', accessRole: 'gm', branchId: DEFAULT_BRANCH.id,
-        employmentDate: null, supervisorId: null, shiftId: null, weeklyOffDays: [], deviceUserId: null, status: 'active', uid, careerLevel: 'team_leader',
-        createdAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp(),
-      });
-      emp = await ref.get() as any;
-    }
-    await emp.ref.update({ uid, status: 'active', accessRole: 'gm', updatedAt: FieldValue.serverTimestamp() });
-    await db.collection('branches').doc(DEFAULT_BRANCH.id).set({ code: DEFAULT_BRANCH.code, nameAr: DEFAULT_BRANCH.nameAr, active: true }, { merge: true });
-    const shifts = await db.collection('shifts').limit(1).get();
-    if (shifts.empty) for (const { id, ...sh } of DEFAULT_SHIFTS) await db.collection('shifts').doc(id).set({ ...sh, updatedAt: FieldValue.serverTimestamp() });
-    await audit({ uid, email, role: 'gm' }, 'admin.bootstrap', 'employee', emp.id);
-    emp = await emp.ref.get() as any;
-  }
-
-  // 3) Pending invitation for this verified email?
+  let emp: any = linked.docs[0];
   if (!emp) {
     const inv = await db.collection('invites').where('email', '==', email).where('status', '==', 'pending').limit(5).get();
     const valid = inv.docs.find((d) => (d.get('expiresAtMs') as number) > Date.now());
@@ -82,22 +61,46 @@ export const syncAccount = callable<void, { status: 'active' | 'pending' | 'susp
       });
       await audit({ uid, email }, 'invite.accepted', 'employee', eRef.id, { inviteId: valid.id });
       await addHistory(eRef.id, 'system', 'account_linked', `تم ربط الحساب ${email} عبر دعوة`);
-      emp = await eRef.get() as any;
+      emp = await eRef.get();
     }
   }
-
   if (!emp) {
+    const reqDoc = await db.collection('accessRequests').doc(uid).get();
     await userRef.set({ status: 'pending', role: null, employeeId: null }, { merge: true });
-    const changed = await setClaims(uid, null, null);
-    return { status: 'pending', role: null, eid: null, claimsChanged: changed };
+    const changed = await setClaims(uid, null, null, reqDoc.exists && reqDoc.get('status') === 'pending' ? rid : undefined);
+    return reqDoc.exists && reqDoc.get('status') === 'pending'
+      ? { status: 'pending', role: null, eid: null, rid, claimsChanged: changed }
+      : { status: 'onboarding', role: null, eid: null, rid: null, claimsChanged: changed };
   }
-
   const status = emp.get('status') === 'suspended' ? 'suspended' : 'active';
   const role = status === 'active' ? (emp.get('accessRole') as AccessRole) : null;
   await userRef.set({ status, employeeId: emp.id, role }, { merge: true });
   const changed = await setClaims(uid, role, status === 'active' ? emp.id : null);
-  return { status, role, eid: status === 'active' ? emp.id : null, claimsChanged: changed };
-});
+  return { status, role, eid: status === 'active' ? emp.id : null, rid, claimsChanged: changed };
+}
+
+/** Called by the client after every sign-in. Finds the account's restaurant (membership or email invitation) and refreshes claims.
+ *  No restaurant yet → 'onboarding' (the app asks once: manager → create restaurant, employee → restaurant code). */
+export const syncAccount = callable<void, SyncResult>(async (r) => {
+  if (!r.auth) throw new HttpsError('unauthenticated', 'يجب تسجيل الدخول.');
+  const uid = r.auth.uid;
+  const tok = r.auth.token as Record<string, any>;
+  const email = lower(tok.email);
+  if (!email || tok.email_verified !== true) throw new HttpsError('permission-denied', 'يجب استخدام حساب Google ببريد مُوثَّق.');
+  const m = await gdb.collection('memberships').doc(uid).get();
+  let rid: string | null = m.exists ? (m.get('rid') as string) : null;
+  if (!rid) {
+    // a manager/employee the restaurant added by email: found in any restaurant's invitations
+    const inv = await gdb.collectionGroup('invites').where('email', '==', email).where('status', '==', 'pending').limit(5).get();
+    const valid = inv.docs.find((d) => (d.get('expiresAtMs') as number) > Date.now() && d.ref.parent.parent?.parent.id === 'restaurants');
+    rid = valid?.ref.parent.parent?.id ?? null;
+  }
+  if (!rid) {
+    if (tok.rid) await auth.setCustomUserClaims(uid, {});
+    return { status: 'onboarding', role: null, eid: null, rid: null, claimsChanged: !!tok.rid };
+  }
+  return withTenant(rid, () => syncInRestaurant(uid, email, tok));
+}, { always: true });
 
 /**
  * First sign-in: the employee types his code (from the file the manager imported) and his name.
@@ -105,7 +108,26 @@ export const syncAccount = callable<void, { status: 'active' | 'pending' | 'susp
  * A wrong code is refused right away; a name that doesn't match the file is flagged for the manager.
  * After approval the Google account stays linked, so the code is never asked again.
  */
-export const requestAccess = callable<{ employeeCode?: string; fullName: string; phone?: string; note?: string; branchCode?: string; positionId?: string }, { ok: true; match: JoinMatch; matchedName: string | null; linked?: boolean }>(async (r) => {
+type JoinInput = { restaurantCode?: string; employeeCode?: string; fullName: string; phone?: string; note?: string; branchCode?: string; positionId?: string };
+/** Employee joins: restaurant code (or join link) + his code from the manager's staff file. */
+export const requestAccess = callable<JoinInput, { ok: true; match: JoinMatch; matchedName: string | null; linked?: boolean }>(async (r) => {
+  if (!r.auth) throw new HttpsError('unauthenticated', 'يجب تسجيل الدخول.');
+  let rid = currentRid();
+  if (!rid) {
+    const rc = str(r.data.restaurantCode, 20).toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (!rc) throw new HttpsError('invalid-argument', 'اكتب كود المطعم (خده من المدير أو من لينك الانضمام).');
+    const j = await gdb.collection('joinCodes').doc(rc).get();
+    if (!j.exists) throw new HttpsError('not-found', 'كود المطعم ده مش موجود. اتأكد منه من المدير.');
+    rid = j.get('rid') as string;
+    if (!r.data.branchCode) r.data.branchCode = rc;
+    const m = await gdb.collection('memberships').doc(r.auth.uid).get();
+    if (m.exists && m.get('status') === 'active' && m.get('rid') !== rid) throw new HttpsError('already-exists', 'الحساب ده مربوط بمطعم تاني بالفعل.');
+  }
+  return withTenant(rid, () => requestAccessIn(r));
+}, { always: true });
+
+async function requestAccessIn(r: CallableRequest<JoinInput>): Promise<{ ok: true; match: JoinMatch; matchedName: string | null; linked?: boolean }> {
+  if (!r.auth) throw new HttpsError('unauthenticated', 'يجب تسجيل الدخول.');
   if (!r.auth) throw new HttpsError('unauthenticated', 'يجب تسجيل الدخول.');
   if (r.auth.token.email_verified !== true) throw new HttpsError('permission-denied', 'البريد غير موثّق.');
   const fullName = req(str(r.data.fullName, 120), 'الاسم مطلوب');
@@ -156,8 +178,9 @@ export const requestAccess = callable<{ employeeCode?: string; fullName: string;
     status: 'pending', createdAt: FieldValue.serverTimestamp(),
   });
   await notifyRole('manager', match === 'conflict' ? '⚠️ أكتر من حساب كتب نفس الكود' : 'طلب انضمام جديد', `${fullName} (كود ${code})${match === 'ok' ? ' — مطابق للملف' : match === 'conflict' ? ' — فيه حساب تاني كتب نفس الكود، راجعهم بنفسك' : ' — الاسم مختلف عن الملف'}`, '/employees?tab=requests', 'access_request');
+  await gdb.collection('memberships').doc(r.auth.uid).set({ rid: currentRid(), status: 'pending', role: null, eid: null, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
   return { ok: true, match, matchedName: match === 'ok' ? found.get('fullName') : null };
-});
+}
 
 type JoinMatch = 'ok' | 'name_mismatch' | 'conflict';
 

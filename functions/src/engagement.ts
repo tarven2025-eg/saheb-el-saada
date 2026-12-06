@@ -1,7 +1,6 @@
 /** Engagement: daily nudges (web push), monthly leaderboard, monthly manager report e-mail. */
 import { getMessaging } from 'firebase-admin/messaging';
-import { onSchedule } from 'firebase-functions/v2/scheduler';
-import { callable, callerOf, db, FieldValue, HttpsError, audit, notify, str, today, type Caller } from './common';
+import { callable, callerOf, db, FieldValue, HttpsError, audit, notify, str, today, type Caller, scheduled } from './common';
 import { pickNudge, shortName } from '../../shared/nudges';
 import { buildQueue } from '../../shared/srs';
 import { MENU_ITEMS } from '../../shared/data/menu2026';
@@ -34,7 +33,7 @@ async function buildLeaderboard(month: string) {
   return rows;
 }
 
-export const refreshLeaderboard = onSchedule({ schedule: 'every 60 minutes', timeZone: 'Africa/Cairo' }, async () => { await buildLeaderboard(monthKey(today())); await buildDeptCup(); });
+export const refreshLeaderboard = scheduled({ schedule: 'every 60 minutes', timeZone: 'Africa/Cairo' }, async () => { await buildLeaderboard(monthKey(today())); await buildDeptCup(); });
 export const refreshLeaderboardNow = callable<void, { count: number }>(async (r) => {
   callerOf(r, 'staff');
   const rows = await buildLeaderboard(monthKey(today()));
@@ -43,7 +42,7 @@ export const refreshLeaderboardNow = callable<void, { count: number }>(async (r)
 });
 
 /** Once a day: a friendly nudge to everyone who hasn't practised yet today. */
-export const dailyNudges = onSchedule({ schedule: '0 13 * * *', timeZone: 'Africa/Cairo' }, async () => {
+export const dailyNudges = scheduled({ schedule: '0 13 * * *', timeZone: 'Africa/Cairo' }, async () => {
   const day = today();
   const month = monthKey(day);
   const week = isoWeek(day);
@@ -101,7 +100,7 @@ async function sendMonthlyReport(actor: Caller | 'system', month: string) {
   return { recipients: to.length, employees: rows.length };
 }
 
-export const monthlyManagerReport = onSchedule({ schedule: '0 9 1 * *', timeZone: 'Africa/Cairo' }, async () => {
+export const monthlyManagerReport = scheduled({ schedule: '0 9 1 * *', timeZone: 'Africa/Cairo' }, async () => {
   await sendMonthlyReport('system', prevMonths(monthKey(today()), 2)[1]);
 });
 export const sendMonthlyReportNow = callable<{ month: string }, { recipients: number; employees: number }>(async (r) => {
@@ -139,7 +138,7 @@ const EVENING = [
 ];
 
 /** Second (and last) reminder of the day, at night, only for who hasn't trained yet. */
-export const eveningNudge = onSchedule({ schedule: '30 21 * * *', timeZone: 'Africa/Cairo' }, async () => {
+export const eveningNudge = scheduled({ schedule: '30 21 * * *', timeZone: 'Africa/Cairo' }, async () => {
   const { emps, day } = await untrainedToday(null);
   const pick = EVENING[Number(day.slice(8, 10)) % EVENING.length];
   let sent = 0;

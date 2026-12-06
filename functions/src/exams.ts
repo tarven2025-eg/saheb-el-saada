@@ -3,8 +3,7 @@
  * Answer keys live in `examKeys/{sessionId}` which no client can read.
  */
 import { randomInt } from 'node:crypto';
-import { onSchedule } from 'firebase-functions/v2/scheduler';
-import { callable, callerOf, db, FieldValue, HttpsError, audit, notify, notifyRole, getEmployee, assertCanManageEmployee, str, req, isMonth, today, type Caller } from './common';
+import { callable, callerOf, db, FieldValue, HttpsError, audit, notify, notifyRole, getEmployee, assertCanManageEmployee, str, req, isMonth, today, type Caller, scheduled } from './common';
 import { buildExam, gradeSession, mulberry32, pickOralFollowUps, validateQuestion, summarize, type ExamTemplate, type Question, type SessionKeyEntry, type SessionQuestion, type Answer, type GradedItem, EXAM_KINDS } from '../../shared/exam';
 import { generateMenuQuestions } from '../../shared/menuQuestions';
 import { academySeedQuestions } from '../../shared/academy';
@@ -271,7 +270,7 @@ export const submitExam = callable<{ sessionId: string; answers?: Record<string,
 });
 
 /** Auto-submits expired sessions with the answers already saved. */
-export const expireExamSessions = onSchedule({ schedule: 'every 5 minutes', timeZone: 'Africa/Cairo' }, async () => {
+export const expireExamSessions = scheduled({ schedule: 'every 5 minutes', timeZone: 'Africa/Cairo' }, async () => {
   const s = await db.collection('examSessions').where('status', '==', 'in_progress').where('expiresAtMs', '<', Date.now() - GRACE_MS).limit(100).get();
   for (const d of s.docs) await finalize(d.id, 'system').catch((e) => console.error('auto-submit failed', d.id, e));
 });

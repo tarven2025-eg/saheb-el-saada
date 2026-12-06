@@ -3,8 +3,7 @@
  * surprise assessments, development meetings, improvement plans, training assignments.
  */
 import { randomInt } from 'node:crypto';
-import { onSchedule } from 'firebase-functions/v2/scheduler';
-import { callable, callerOf, db, FieldValue, HttpsError, audit, notify, getEmployee, assertCanManageEmployee, isMonthLocked, str, req, isDate, today, type Caller } from './common';
+import { callable, callerOf, db, FieldValue, HttpsError, audit, notify, getEmployee, assertCanManageEmployee, isMonthLocked, str, req, isDate, today, type Caller, scheduled } from './common';
 import { templateById, scoreAssessment, weakCompetencies, type CompetencyRating, type Competency } from '../../shared/practical';
 import { MENU_ITEMS } from '../../shared/data/menu2026';
 import { LEARNING_PATHS } from '../../shared/academy';
@@ -302,7 +301,7 @@ async function generateWeekly(actor: Caller | 'system') {
   return { week, created };
 }
 
-export const weeklyMicroTraining = onSchedule({ schedule: '0 7 * * 6', timeZone: 'Africa/Cairo' }, async () => { await generateWeekly('system'); });
+export const weeklyMicroTraining = scheduled({ schedule: '0 7 * * 6', timeZone: 'Africa/Cairo' }, async () => { await generateWeekly('system'); });
 export const runWeeklyTrainingNow = callable<void, { week: string; created: number }>(async (r) => generateWeekly(callerOf(r, 'manager')));
 
 export const recordPracticeActivity = callable<{ kind: string; score: number; total: number; meta?: Record<string, unknown> }, { ok: true }>(async (r) => {

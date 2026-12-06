@@ -2,8 +2,7 @@
  * Promotion exam, shift checklists, weekly section cup and the manager's weekly report.
  */
 import { randomInt } from 'node:crypto';
-import { onSchedule } from 'firebase-functions/v2/scheduler';
-import { callable, callerOf, db, FieldValue, HttpsError, audit, notify, notifyRole, getEmployee, str, today } from './common';
+import { callable, callerOf, db, FieldValue, HttpsError, audit, notify, notifyRole, getEmployee, str, today, scheduled } from './common';
 import { POSITIONS } from '../../shared/roles';
 import { mulberry32, type SessionQuestion } from '../../shared/exam';
 import { buildPromotionExam, PROMOTION } from '../../shared/promotion';
@@ -117,7 +116,7 @@ export const getWeeklyReport = callable<{ weeksAgo?: number }, { from: string; t
 });
 
 /** Friday night: the week's summary to management (in-app notification). */
-export const weeklyManagerDigest = onSchedule({ schedule: '0 22 * * 5', timeZone: 'Africa/Cairo' }, async () => {
+export const weeklyManagerDigest = scheduled({ schedule: '0 22 * * 5', timeZone: 'Africa/Cairo' }, async () => {
   const to = today();
   const from = weekStart(to);
   const { emps, drills, cls } = await weekData(from, to);

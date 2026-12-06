@@ -1,0 +1,430 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<title>Servio</title>
+<style>
+@font-face { font-family: 'Cairo'; font-weight: 400; src: url(fonts/cairo-arabic-400-normal.woff2) format('woff2'); unicode-range: U+0600-06FF, U+0750-077F, U+200C-200E, U+FB50-FDFF, U+FE70-FEFC; }
+@font-face { font-family: 'Cairo'; font-weight: 700; src: url(fonts/cairo-arabic-700-normal.woff2) format('woff2'); unicode-range: U+0600-06FF, U+0750-077F, U+200C-200E, U+FB50-FDFF, U+FE70-FEFC; }
+@font-face { font-family: 'Cairo'; font-weight: 800; src: url(fonts/cairo-arabic-800-normal.woff2) format('woff2'); unicode-range: U+0600-06FF, U+0750-077F, U+200C-200E, U+FB50-FDFF, U+FE70-FEFC; }
+@font-face { font-family: 'Cairo'; font-weight: 900; src: url(fonts/cairo-arabic-900-normal.woff2) format('woff2'); unicode-range: U+0600-06FF, U+0750-077F, U+200C-200E, U+FB50-FDFF, U+FE70-FEFC; }
+@font-face { font-family: 'Cairo'; font-weight: 400; src: url(fonts/cairo-latin-400-normal.woff2) format('woff2'); unicode-range: U+0000-00FF, U+2000-206F; }
+@font-face { font-family: 'Cairo'; font-weight: 700 800; src: url(fonts/cairo-latin-700-normal.woff2) format('woff2'); unicode-range: U+0000-00FF, U+2000-206F; }
+@font-face { font-family: 'Cairo'; font-weight: 900; src: url(fonts/cairo-latin-900-normal.woff2) format('woff2'); unicode-range: U+0000-00FF, U+2000-206F; }
+:root { --ink:#0a0b10; --ink2:#14161e; --saf:#ffb020; --saf2:#ffd27a; --cor:#ff4f3b; --vio:#7b61ff; --ice:#eef1f6; --lime:#b6f36a; --mut:#9aa3b2; }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { width: 100vw; height: 100vh; overflow: hidden; background: var(--ink); font-family: 'Cairo', sans-serif; color: var(--ice); }
+#stage { position: absolute; inset: 0; overflow: hidden; }
+.scene { position: absolute; inset: 0; visibility: hidden; overflow: hidden; background: var(--ink); }
+.orb { position: absolute; border-radius: 50%; filter: blur(120px); }
+.floor { position: absolute; left: -50%; width: 200%; height: 70%; bottom: -14%; transform-origin: 50% 0; opacity: .5;
+  background-image: linear-gradient(rgba(255,176,32,.22) 2px, transparent 2px), linear-gradient(90deg, rgba(255,176,32,.22) 2px, transparent 2px); background-size: 120px 120px;
+  -webkit-mask-image: linear-gradient(transparent, #000 40%, #000); mask-image: linear-gradient(transparent, #000 40%, #000); }
+.grain { position: absolute; inset: 0; pointer-events: none; opacity: .5; background-image: radial-gradient(rgba(255,255,255,.045) 1px, transparent 1px); background-size: 3px 3px; }
+.scan { position: absolute; inset: 0; pointer-events: none; background: repeating-linear-gradient(0deg, rgba(255,255,255,.018) 0 2px, transparent 2px 5px); }
+.vign { position: absolute; inset: 0; background: radial-gradient(ellipse at center, transparent 50%, rgba(0,0,0,.65) 100%); pointer-events: none; z-index: 90; }
+.flash { position: absolute; inset: 0; background: #fff8e6; pointer-events: none; z-index: 95; opacity: 0; mix-blend-mode: screen; }
+.kin { position: absolute; font-weight: 900; line-height: 1.22; white-space: nowrap; text-align: center; }
+.kin .wd { display: inline-block; white-space: pre; will-change: transform, opacity, filter; position: relative; }
+.kin .wd.saf { color: var(--saf); }
+.kin .wd.saf::after { content: ''; position: absolute; left: -4px; right: -4px; bottom: .12em; height: .16em; background: var(--saf); opacity: .28; border-radius: 4px; transform: scaleX(var(--u, 1)); transform-origin: right; }
+.kin .wd.cor { color: var(--cor); }
+.k0 { font-size: 168px; letter-spacing: -2px; }
+.k1 { font-size: 112px; letter-spacing: -1px; }
+.k2 { font-size: 74px; }
+.k3 { font-size: 44px; font-weight: 700; color: var(--mut); }
+.eyebrow { position: absolute; display: inline-flex; align-items: center; gap: 14px; padding: 10px 24px; border-radius: 999px; border: 2px solid rgba(255,176,32,.55); color: var(--saf2); font-weight: 800; font-size: 30px; background: rgba(255,176,32,.08); white-space: nowrap; }
+.eyebrow b { font-family: 'Cairo'; font-weight: 900; color: var(--ink); background: var(--saf); border-radius: 999px; padding: 0 12px; font-size: 24px; }
+.panel { position: absolute; border-radius: 26px; overflow: hidden; background: #0f1117; box-shadow: 0 60px 140px rgba(0,0,0,.7), 0 0 0 2px rgba(255,255,255,.1), 0 0 120px rgba(255,176,32,.16); }
+.panel .bar { height: 50px; background: linear-gradient(#1b1e27, #13151c); display: flex; align-items: center; gap: 10px; padding: 0 22px; direction: ltr; }
+.panel .bar i { width: 13px; height: 13px; border-radius: 50%; display: inline-block; background: #3a3f4c; }
+.panel .bar .url { margin-left: 18px; height: 30px; border-radius: 10px; background: rgba(255,255,255,.06); color: #c9cfda; font: 800 17px 'Cairo'; display: flex; align-items: center; gap: 8px; padding: 0 16px; }
+.panel .bar .url s { width: 9px; height: 9px; border-radius: 50%; background: var(--saf); text-decoration: none; box-shadow: 0 0 10px var(--saf); }
+.panel .vp { position: relative; overflow: hidden; background: #f6f1e7; }
+.panel .cam { position: absolute; left: 0; top: 0; transform-origin: 0 0; will-change: transform; }
+.panel .cam img { display: block; width: 100%; }
+.hlbox { position: absolute; border-radius: 14px; border: 4px solid var(--saf); box-shadow: 0 0 0 9999px rgba(10,11,16,.28), 0 0 50px rgba(255,176,32,.75); pointer-events: none; }
+.sheen { position: absolute; inset: 0; pointer-events: none; background: linear-gradient(105deg, transparent 38%, rgba(255,255,255,.14) 48%, transparent 58%); mix-blend-mode: screen; }
+.phone { position: absolute; width: 400px; height: 864px; border-radius: 62px; background: #07080b; padding: 13px; box-shadow: 0 60px 120px rgba(0,0,0,.7), 0 0 0 2px #2a2d36 inset, 0 0 0 4px rgba(255,176,32,.35), 0 0 90px rgba(255,176,32,.22); }
+.phone .vp { position: relative; width: 100%; height: 100%; border-radius: 50px; overflow: hidden; background: #f6f1e7; }
+.phone .vp img { position: absolute; left: 0; top: 0; width: 100%; }
+.phone .notch { position: absolute; top: 24px; left: 50%; width: 118px; height: 32px; margin-left: -59px; border-radius: 20px; background: #07080b; z-index: 3; }
+.chip { position: absolute; display: inline-flex; align-items: center; gap: 18px; padding: 20px 34px; border-radius: 24px; background: rgba(20,22,30,.86); border: 2px solid rgba(255,255,255,.12); box-shadow: 0 30px 70px rgba(0,0,0,.45); font-weight: 800; font-size: 40px; white-space: nowrap; backdrop-filter: blur(10px); }
+.chip i { font-style: normal; display: grid; place-items: center; width: 64px; height: 64px; border-radius: 18px; background: rgba(255,176,32,.14); color: var(--saf); font-size: 36px; font-weight: 900; }
+.chip.hot { border-color: var(--saf); box-shadow: 0 0 60px rgba(255,176,32,.35), 0 30px 70px rgba(0,0,0,.45); }
+.big { position: absolute; text-align: center; }
+.big .n { font-size: 210px; font-weight: 900; line-height: .95; color: var(--saf); font-feature-settings: 'tnum'; direction: ltr; }
+.big .t { font-size: 40px; font-weight: 800; color: var(--ice); }
+.stamp { position: absolute; padding: 18px 46px; border: 8px solid var(--cor); color: var(--cor); border-radius: 22px; font-size: 92px; font-weight: 900; white-space: nowrap; background: rgba(255,79,59,.08); }
+.tile { position: absolute; border-radius: 34px; padding: 40px 46px; background: linear-gradient(160deg, rgba(255,255,255,.08), rgba(255,255,255,.02)); border: 2px solid rgba(255,255,255,.12); box-shadow: 0 40px 90px rgba(0,0,0,.5); }
+.tile .ic { font-size: 70px; line-height: 1; }
+.tile .tt { margin-top: 22px; font-size: 52px; font-weight: 900; line-height: 1.2; }
+.tile.hot { background: linear-gradient(160deg, var(--saf), #ff8a1f); color: var(--ink); border-color: transparent; box-shadow: 0 40px 120px rgba(255,160,32,.45); }
+.logo { position: absolute; direction: ltr; font-weight: 900; letter-spacing: -6px; color: var(--ice); white-space: nowrap; line-height: 1; }
+.logo .o { color: var(--saf); }
+.logo .dot { display: inline-block; width: .16em; height: .16em; border-radius: 50%; background: var(--saf); margin-left: .05em; box-shadow: 0 0 40px var(--saf); }
+.cta { position: absolute; display: inline-flex; align-items: center; gap: 20px; padding: 30px 64px; border-radius: 999px; background: var(--saf); color: var(--ink); font-size: 56px; font-weight: 900; white-space: nowrap; box-shadow: 0 30px 90px rgba(255,176,32,.5); }
+.qm { position: absolute; font-weight: 900; color: var(--cor); }
+.stars { position: absolute; display: flex; gap: 18px; direction: ltr; font-size: 120px; }
+.stars span { color: #3a3f4c; } .stars span.on { color: var(--saf); text-shadow: 0 0 40px rgba(255,176,32,.6); }
+.vs { position: absolute; font-size: 64px; font-weight: 900; color: var(--mut); }
+.ring { position: absolute; border-radius: 50%; border: 3px solid var(--saf); pointer-events: none; }
+.spot { position: absolute; inset: 0; background: radial-gradient(900px 700px at 50% 45%, rgba(255,176,32,.16), transparent 70%); }
+.conf { position: absolute; width: 16px; height: 28px; border-radius: 4px; }
+.bubble { position: absolute; padding: 22px 34px; border-radius: 30px 30px 8px 30px; background: var(--saf); color: var(--ink); font-size: 46px; font-weight: 900; white-space: nowrap; box-shadow: 0 30px 80px rgba(255,176,32,.35); }
+.ok { position: absolute; display: inline-flex; align-items: center; gap: 16px; padding: 18px 34px; border-radius: 22px; background: rgba(182,243,106,.14); border: 2px solid var(--lime); color: var(--lime); font-size: 44px; font-weight: 900; white-space: nowrap; }
+</style>
+</head>
+<body>
+<div id="stage"></div>
+<div class="vign"></div>
+<div class="flash" id="flash"></div>
+<script>
+const W = innerWidth, H = innerHeight, V = H > W;
+const L = (a, b) => (V ? b : a);
+const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
+const smooth = (x) => { x = clamp(x); return x * x * (3 - 2 * x); };
+const easeOut = (x) => 1 - Math.pow(1 - clamp(x), 3);
+const easeOut5 = (x) => 1 - Math.pow(1 - clamp(x), 5);
+const easeIO = (x) => { x = clamp(x); return x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2; };
+const easeBack = (x) => { x = clamp(x); const c = 1.6; return 1 + (c + 1) * Math.pow(x - 1, 3) + c * Math.pow(x - 1, 2); };
+const lerp = (a, b, k) => a + (b - a) * k;
+const tv = (x, d) => (typeof x === 'string' ? parseFloat(x.replace(/^f/, '')) * d : x);
+const rnd = (i) => { const x = Math.sin(i * 12.9898 + 78.233) * 43758.5453; return x - Math.floor(x); };
+const h = (tag, cls, css, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (css) e.style.cssText = css; if (html != null) e.innerHTML = html; return e; };
+const STAGE = document.getElementById('stage'); const FLASH = document.getElementById('flash');
+const CLIP = {}; const EVENTS = []; let LOADS = []; const FLASHES = [];
+const ev = (t, type, gain = 1) => EVENTS.push({ t: +t.toFixed(3), type, gain });
+ev.later = []; ev.later.push = function (fn) { Array.prototype.push.call(this, { fn, i: window.__bi }); };
+const at = (t0, type, gain) => ev.later.push((T0, d) => ev(T0 + tv(t0, d), type, gain));
+const flashAt = (t0, k = 0.8) => ev.later.push((T0, d) => FLASHES.push([T0 + tv(t0, d), k]));
+const cx = (w) => (W - w) / 2;
+
+// ---------- background: drifting colour orbs + perspective grid floor + grain ----------
+function background(root, seed, mood = 'warm') {
+  const cols = { warm: ['rgba(255,176,32,.42)', 'rgba(123,97,255,.34)'], tense: ['rgba(255,79,59,.40)', 'rgba(60,20,30,.6)'], night: ['rgba(255,176,32,.22)', 'rgba(40,46,70,.6)'], gold: ['rgba(255,176,32,.6)', 'rgba(255,120,40,.35)'] }[mood];
+  const o1 = h('div', 'orb', `width:${W * .7}px;height:${W * .7}px;background:${cols[0]}`), o2 = h('div', 'orb', `width:${W * .6}px;height:${W * .6}px;background:${cols[1]}`);
+  root.appendChild(o1); root.appendChild(o2);
+  const fl = h('div', 'floor'); root.appendChild(fl); root.appendChild(h('div', 'grain')); root.appendChild(h('div', 'scan'));
+  return { update(lt) {
+    o1.style.transform = `translate(${W * .45 + Math.sin(lt * .25 + seed) * W * .18}px, ${-H * .2 + Math.cos(lt * .2 + seed) * H * .12}px)`;
+    o2.style.transform = `translate(${-W * .15 + Math.cos(lt * .22 + seed * 2) * W * .14}px, ${H * .45 + Math.sin(lt * .3 + seed) * H * .1}px)`;
+    fl.style.transform = `perspective(700px) rotateX(72deg) translateY(${(lt * 60) % 120}px)`;
+  } };
+}
+
+// ---------- kinetic text: *x* = saffron, ~x~ = coral ----------
+function kin(root, text, cls, css, t0, opts = {}) {
+  const el = h('div', 'kin ' + cls, css); root.appendChild(el);
+  const words = [];
+  text.split(/(\*[^*]+\*|~[^~]+~)/).filter(Boolean).forEach((p) => {
+    const c = p.startsWith('*') ? ' saf' : p.startsWith('~') ? ' cor' : '';
+    p.replace(/[*~]/g, '').split(/(\s+)/).forEach((w) => { if (!w) return; if (/^\s+$/.test(w)) { el.appendChild(document.createTextNode(' ')); return; } const s = h('span', 'wd' + c); s.textContent = w; el.appendChild(s); words.push(s); });
+  });
+  const st = opts.stagger ?? 0.07, dur = opts.dur ?? 0.5, out = opts.out, mode = opts.mode || 'rise';
+  if (opts.impact) at(t0, 'impact', opts.impact);
+  if (opts.flash) flashAt(t0, opts.flash);
+  return { el, update(lt, d) {
+    const a = tv(t0, d); const o = out == null ? 1e9 : tv(out, d);
+    words.forEach((w, i) => {
+      const p = (lt - a - i * st) / dur; const e = easeOut5(p); const b = easeBack(p);
+      const q = clamp((lt - o - i * 0.025) / 0.3);
+      w.style.opacity = clamp(p * 2.5) * (1 - q);
+      if (mode === 'slam') w.style.transform = `scale(${1.9 - 0.9 * b}) translateY(${-q * 30}px)`;
+      else w.style.transform = `translateY(${(1 - e) * 80 - q * 40}px) rotate(${(1 - e) * -4}deg)`;
+      const bl = (1 - clamp(p * 1.8)) * 16 + q * 12; w.style.filter = bl > 0.3 ? `blur(${bl}px)` : 'none';
+      w.style.setProperty('--u', easeOut((lt - a - i * st - 0.3) / 0.5));
+    });
+  } };
+}
+
+function anim(root, el, t0, kind = 'up', out, extra) {
+  root.appendChild(el); const base = el.style.transform || '';
+  if (extra?.impact) at(t0, 'impact', extra.impact); if (extra?.swish) at(t0, 'swish', extra.swish); if (extra?.flash) flashAt(t0, extra.flash);
+  return { el, update(lt, d) {
+    const a = tv(t0, d); const p = (lt - a) / 0.55; const e = easeOut5(p), b = easeBack(p);
+    const q = out == null ? 0 : clamp((lt - tv(out, d)) / 0.3);
+    let tr = '';
+    if (kind === 'up') tr = `translateY(${(1 - e) * 80}px)`;
+    else if (kind === 'pop') tr = `scale(${0.4 + 0.6 * b})`;
+    else if (kind === 'slam') tr = `scale(${2.2 - 1.2 * b}) rotate(${(1 - e) * -8}deg)`;
+    else if (kind === 'left') tr = `translateX(${-(1 - e) * 200}px)`;
+    else if (kind === 'right') tr = `translateX(${(1 - e) * 200}px)`;
+    else if (kind === 'down') tr = `translateY(${-(1 - e) * 80}px)`;
+    el.style.opacity = clamp(p * 2.5) * (1 - q); el.style.transform = base + ' ' + tr + ` translateY(${-q * 30}px)`;
+    const bl = (1 - clamp(p * 1.8)) * 12 + q * 10; el.style.filter = bl > 0.3 ? `blur(${bl}px)` : 'none';
+  } };
+}
+function counter(el, to, t0, durS = 1.0, suf = '') {
+  ev.later.push((T0, d) => { const a = tv(t0, d); for (let i = 0; i < 7; i++) ev(T0 + a + i * durS / 8, 'tick', 0.8); });
+  return { update(lt, d) { const a = tv(t0, d); const p = easeOut((lt - a) / durS); el.textContent = (lt < a ? 0 : Math.round(to * p)) + suf; } };
+}
+
+// ---------- screen recordings ----------
+function frameSrc(clip, ct) { const n = CLIP[clip].frames; const f = Math.max(0, Math.min(n - 1, Math.floor(ct * 30))); return `clips/${clip}/${String(f).padStart(4, '0')}.jpg`; }
+function setSrc(img, src) { if (img.dataset.cur !== src) { img.dataset.cur = src; img.src = src; LOADS.push(img.decode().catch(() => {})); } }
+const ramp = (u, k = 0.3) => (1 - k) * clamp(u) + k * easeIO(u);
+// clip time: either seg [a,b] spread over the window, or keys [[lt,ct],...] piecewise
+function clipTime(o, lt, d) {
+  if (o.keys) { const k = o.keys.map(([a, b]) => [tv(a, d), b]); if (lt <= k[0][0]) return k[0][1]; for (let i = 1; i < k.length; i++) if (lt <= k[i][0]) return lerp(k[i - 1][1], k[i][1], easeIO((lt - k[i - 1][0]) / (k[i][0] - k[i - 1][0])) * 0.4 + 0.6 * (lt - k[i - 1][0]) / (k[i][0] - k[i - 1][0])); return k[k.length - 1][1] + (lt - k[k.length - 1][0]); }
+  const [a, b] = o.win ? o.win.map((x) => tv(x, d)) : [0, d]; const u = (lt - a) / Math.max(0.3, b - a); return o.seg[0] + (o.seg[1] - o.seg[0]) * ramp(u);
+}
+function panel(root, clip, o) {
+  const Wd = o.w; const meta = CLIP[clip]; const Hh = Math.round(Wd * Math.min(meta.aspect, o.maxAspect ?? 0.625));
+  const el = h('div', 'panel', `left:${o.x}px;top:${o.y}px;width:${Wd}px`);
+  el.innerHTML = `<div class="bar"><i></i><i></i><i></i><div class="url"><s></s>Servio · ${o.title || ''}</div></div>`;
+  const vp = h('div', 'vp', `width:${Wd}px;height:${Hh}px`); const cam = h('div', 'cam', `width:${Wd}px`); const img = h('img'); cam.appendChild(img); vp.appendChild(cam);
+  const hl = h('div', 'hlbox'); cam.appendChild(hl); vp.appendChild(h('div', 'sheen')); el.appendChild(vp); root.appendChild(el);
+  const want = o.boxes || [];
+  const boxes = (meta.boxes || []).filter((b) => want.includes(b.label));
+  const camAt = (ct) => {
+    let best = null, bw = 0;
+    for (const b of boxes) { const w = smooth((ct - b.t + 0.1) / 0.5) * (1 - smooth((ct - b.t - b.hold + 0.35) / 0.5)); if (w > bw) { bw = w; best = b; } }
+    if (!best || bw < 0.001) return { z: 1, x0: 0, y0: 0, w: 0, b: null };
+    const asp = Hh / Wd; const zt = Math.min(o.maxZoom ?? 2.0, 0.9 / best.w, 0.82 * asp / Math.max(best.h, 0.01));
+    const z = 1 + (Math.max(1, zt) - 1) * bw; const cxx = lerp(0.5, best.x + best.w / 2, bw), cyy = lerp(asp / 2, best.y + best.h / 2, bw);
+    return { z, x0: clamp(cxx - 0.5 / z, 0, 1 - 1 / z), y0: clamp(cyy - asp / 2 / z, 0, Math.max(0, meta.aspect - asp / z)), w: bw, b: best };
+  };
+  const ctAt = (lt, d) => clipTime(o, lt, d);
+  const self = { el, ctAt, clicks: meta.taps || [], update(lt, d) {
+    const [a, b] = o.win ? o.win.map((x) => tv(x, d)) : [-1, 1e9];
+    const vis = lt >= a && lt < b; el.style.visibility = vis ? 'visible' : 'hidden'; if (!vis) return;
+    const ct = ctAt(lt, d); setSrc(img, frameSrc(clip, ct));
+    const c = camAt(ct), c2 = camAt(ctAt(lt - 1 / 30, d));
+    cam.style.transform = `scale(${c.z}) translate(${-c.x0 * Wd}px, ${-c.y0 * Wd}px)`;
+    const vel = Math.abs(c.z - c2.z) * 40 + (Math.abs(c.x0 - c2.x0) + Math.abs(c.y0 - c2.y0)) * 300;
+    img.style.filter = vel > 0.25 ? `blur(${Math.min(2.2, vel)}px)` : 'none';
+    if (c.b && o.hl !== false) hl.style.cssText = `left:${c.b.x * Wd - 8}px;top:${c.b.y * Wd - 8}px;width:${c.b.w * Wd + 16}px;height:${c.b.h * Wd + 16}px;opacity:${smooth((c.w - 0.55) / 0.4)};border-width:${4 / c.z}px;border-radius:${14 / c.z}px`; else hl.style.opacity = 0;
+    const ins = o.inAt != null ? tv(o.inAt, d) : Math.max(0, a); const p = easeOut5((lt - ins) / 0.8);
+    const q = o.outAt != null ? easeIO((lt - tv(o.outAt, d)) / 0.5) : 0;
+    el.style.opacity = clamp((lt - ins) / 0.25) * (1 - q);
+    el.style.transform = `perspective(2400px) translate3d(${(o.dx ?? 0) * (1 - p) + (o.ox ?? 0) * q}px, ${(o.dy ?? 120) * (1 - p) + Math.cos(lt * .3) * 6}px, ${(o.dz ?? -600) * (1 - p)}px) rotateX(${(o.rx ?? 14) * (1 - p) + Math.sin(lt * .5) * 1.2}deg) rotateY(${(o.ry ?? 0) * (1 - p) + (o.tiltY ?? 0) + Math.sin(lt * .4 + 1) * 1.8}deg) scale(${(o.s ?? 1) * (1 + 0.03 * clamp(lt / d))})`;
+    el.querySelector('.sheen').style.transform = `translateX(${(((lt * 0.35 + o.x / 2000) % 1.6) - 0.8) * 160}%)`;
+  } };
+  return self;
+}
+function phone(root, clip, o) {
+  const el = h('div', 'phone', `left:${o.x}px;top:${o.y}px`); el.innerHTML = '<div class="notch"></div>';
+  const vp = h('div', 'vp'); const img = h('img'); vp.appendChild(img); vp.appendChild(h('div', 'sheen')); el.appendChild(vp); root.appendChild(el);
+  const ctAt = (lt, d) => clipTime(o, lt, d);
+  return { el, ctAt, clicks: o.clicks || CLIP[clip].taps || [], update(lt, d) {
+    const [a, b] = o.win ? o.win.map((x) => tv(x, d)) : [-1, 1e9]; const vis = lt >= a && lt < b + 0.3; el.style.visibility = vis ? 'visible' : 'hidden'; if (!vis) return;
+    setSrc(img, frameSrc(clip, ctAt(lt, d)));
+    const ins = o.inAt != null ? tv(o.inAt, d) : Math.max(0, a); const p = easeOut5((lt - ins) / 0.7);
+    const q = easeIO((lt - b) / 0.3);
+    el.style.opacity = clamp((lt - ins) / 0.2) * (1 - q);
+    el.style.transform = `perspective(1800px) translate3d(${(o.dx ?? 0) * (1 - p) + (o.qx ?? 0) * q}px, ${Math.sin(lt * 1.1) * 10 + (o.dy ?? 400) * (1 - p)}px, 0) rotateY(${(o.ry ?? 0) * (1 - p) + (o.tilt ?? 0) + Math.sin(lt * .8) * 5}deg) rotateZ(${(o.rz ?? 8) * (1 - p) + (o.rot ?? 0)}deg) scale(${(o.s ?? 1) * (1 - 0.15 * q)})`;
+    vp.querySelector('.sheen').style.transform = `translateX(${(((lt * 0.3 + o.x / 1500) % 1.6) - 0.8) * 160}%)`;
+  } };
+}
+const raw = (fn) => ({ update: fn });
+
+// ---------- scenes ----------
+const SCENES = [];
+function scene(id, enter, build) { const root = h('section', 'scene'); root.id = id; STAGE.appendChild(root); SCENES.push({ id, enter, root, build }); }
+const S = (n) => n; // vo-relative helpers: scene time = vo_start + word time
+const LOGO = (size) => `<span>Serv</span><span class="o">io</span><span class="dot"></span>`;
+
+// 01 HOOK — "آخر مرة رقّيت حد في مطعمك… رقّيته عشان شاطر؟ ولا عشان قديم؟"
+scene('s01', 'none', (r, d) => {
+  const it = [background(r, 1, 'night')];
+  it.push(kin(r, 'آخر مرة *رقّيت* حد', 'k1', `top:${L(250, 560)}px;left:0;right:0`, 0.3, { out: 2.62 }));
+  it.push(kin(r, 'في مطعمك…', 'k1', `top:${L(400, 710)}px;left:0;right:0`, 1.55, { out: 2.62 }));
+  it.push(kin(r, 'رقّيته عشان…', 'k2', `top:${L(150, 420)}px;left:0;right:0;color:var(--mut)`, 2.75));
+  const a = h('div', 'kin k0', `top:${L(400, 640)}px;${V ? 'left:0;right:0' : 'right:240px'};color:var(--saf)`, 'شاطر؟');
+  const b = h('div', 'kin k0', `top:${L(400, 1060)}px;${V ? 'left:0;right:0' : 'left:240px'};color:var(--cor)`, 'قديم؟');
+  const vs = h('div', 'vs', `top:${L(470, 925)}px;left:0;right:0;text-align:center`, 'ولا');
+  it.push(anim(r, a, 3.7, 'slam', null, { impact: 0.7, flash: 0.35 }), anim(r, vs, 4.85, 'pop', null, { swish: 0.8 }), anim(r, b, 5.66, 'slam', null, { impact: 0.9, flash: 0.45 }));
+  at(0.0, 'tick', 0.7); for (let i = 1; i < 6; i++) at(i * 0.5, 'tick', 0.5);
+  return it;
+});
+
+// 02 — "ولو زبون اشتكى النهارده… تعرف الغلطة جت منين؟"
+scene('s02', 'shutter', (r, d) => {
+  const it = [background(r, 2, 'tense')];
+  const st = h('div', 'stars', `top:${L(200, 660)}px;left:${cx(L(700, 700))}px;width:700px;justify-content:center`); const sp = Array.from({ length: 5 }, () => { const s = h('span', 'on', '', '★'); st.appendChild(s); return s; });
+  r.appendChild(st);
+  it.push(raw((lt) => { st.style.opacity = clamp(lt / 0.3); const k = clamp((lt - 0.7) / 0.9); const on = 5 - Math.floor(k * 4); sp.forEach((s, i) => { s.className = i < on ? 'on' : ''; s.style.transform = i === on ? `translateY(${Math.sin(lt * 40) * 6}px)` : ''; }); st.style.transform = `translateX(${k > 0 && k < 1 ? Math.sin(lt * 60) * 8 : 0}px)`; }));
+  ev.later.push((T0) => { for (let i = 0; i < 4; i++) ev(T0 + 0.7 + i * 0.22, 'click', 0.9); });
+  it.push(kin(r, 'زبون *اشتكى*…', 'k2', `top:${L(380, 860)}px;left:0;right:0`, 0.25));
+  it.push(kin(r, 'الغلطة جت ~منين؟~', 'k1', `top:${L(560, 1080)}px;left:0;right:0`, 2.0, { impact: 0.6 }));
+  for (let i = 0; i < 9; i++) { const q = h('div', 'qm', `font-size:${60 + rnd(i) * 110}px;left:${rnd(i * 3) * (W - 150)}px;top:${rnd(i * 7 + 1) * (H - 200)}px;opacity:.0`, '؟'); r.appendChild(q); it.push(raw((lt) => { const p = clamp((lt - 2.2 - i * 0.07) / 0.4); q.style.opacity = p * 0.35; q.style.transform = `scale(${0.3 + 0.7 * easeBack(p)}) rotate(${(rnd(i * 5) - .5) * 40}deg)`; })); }
+  return it;
+});
+
+// 03 BRAND — "ده «سيرفيو»… سيستم بيدرّب فريق مطعمك كل يوم، ويقيسه بالأرقام."
+scene('s03', 'flash', (r, d) => {
+  const it = [background(r, 3, 'gold')];
+  const pn = panel(r, 'dash', { x: L(360, 60), y: L(450, 1050), w: L(1200, 960), seg: [0, 4.5], win: [0, 99], inAt: 1.2, title: 'لوحة المدير', dy: 300, rx: 30 });
+  it.push(pn);
+  const lg = h('div', 'logo', `font-size:${L(230, 220)}px;top:${L(80, 380)}px;left:0;right:0;text-align:center`, LOGO()); r.appendChild(lg);
+  const rings = [0, 1, 2].map((i) => { const g = h('div', 'ring', ''); r.appendChild(g); return g; });
+  it.push(raw((lt) => {
+    const p = easeBack((lt - 0.2) / 0.6); const e = easeOut5((lt - 0.2) / 0.6);
+    lg.style.opacity = clamp((lt - 0.2) / 0.2); lg.style.transform = `scale(${0.3 + 0.7 * p}) translateY(${-easeIO((lt - 1.0) / 0.6) * L(20, 0)}px)`; lg.style.filter = `blur(${(1 - e) * 20}px)`; lg.style.letterSpacing = `${-6 + (1 - e) * 60}px`;
+    rings.forEach((g, i) => { const k = clamp((lt - 0.25 - i * 0.12) / 1.0); const s = 200 + k * (W * 0.9); g.style.cssText = `width:${s}px;height:${s}px;left:${W / 2 - s / 2}px;top:${L(200, 500) - s / 2}px;opacity:${(1 - k) * 0.8}`; });
+  }));
+  at(0.2, 'impact', 1.0); flashAt(0.2, 0.9);
+  it.push(kin(r, 'يدرّب. يقيس. *بالأرقام.*', 'k3', `top:${L(330, 640)}px;left:0;right:0;color:var(--ice);font-size:${L(52, 54)}px`, 1.3, { stagger: 0.12 }));
+  return it;
+});
+
+// 04 VALUE — daily training on the phone
+// "كل موظف، دقيقتين على موبايله: خمس أسئلة من شغله هو… ومواقف حقيقية من الصالة والبار والمطبخ."
+scene('s04', 'wipe', (r, d) => {
+  const it = [background(r, 4, 'warm')];
+  it.push(anim(r, h('div', 'eyebrow', `top:${L(110, 150)}px;${V ? `left:${cx(420)}px` : 'right:140px'}`, '<b>01</b> التدريب اليومي'), 0.1, 'down'));
+  it.push(kin(r, 'كل موظف…', 'k1', V ? 'top:250px;left:0;right:0' : 'top:200px;right:140px;text-align:right', 0.2));
+  it.push(phone(r, 'daily', { x: L(260, 110), y: L(120, 980), seg: [0, 5.2], win: [0.3, 'f0.52'], s: L(1, .95) }));
+  it.push(phone(r, 'scen', { x: L(260, 110), y: L(120, 980), seg: [0.6, 5.5], win: ['f0.52', 99], dy: 0, dx: -500, rz: -6, s: L(1, .95) }));
+  const chips = [['⏱', 'دقيقتين في اليوم', 1.4], ['5', 'أسئلة من شغله هو', 2.7], ['🎭', 'مواقف حقيقية', 4.75]];
+  chips.forEach(([i, t, a], k) => { const c = h('div', 'chip' + (k === 2 ? ' hot' : ''), V ? `top:${430 + k * 140}px;right:${80}px` : `top:${430 + k * 150}px;right:140px`, `<i>${i}</i>${t}`); it.push(anim(r, c, a, 'right', null, { swish: 0.8 })); });
+  it.push(kin(r, 'صالة · بار · *مطبخ*', 'k2', V ? 'top:860px;right:80px;font-size:56px' : 'top:900px;right:140px;font-size:60px', 6.2, { stagger: 0.18 }));
+  return it;
+});
+
+// 05 VALUE — listen / traps / POS: fast cuts
+// "يسمع الأوردر بصوت زبون حقيقي، ويفرّق بين الأصناف اللي شبه بعض، ويتمرّن على الكاشير… قبل ما يغلط قدام الزبون."
+scene('s05', 'push', (r, d) => {
+  const it = [background(r, 5, 'warm')];
+  const cuts = [['listen', [0.4, 4.2], 0, 2.2, '🎧', 'يسمع الأوردر *بصوت حقيقي*'], ['traps', [0.2, 3.8], 2.2, 4.75, '🔍', 'يفرّق بين *الأصناف المتشابهة*'], ['pos', [0.4, 5.3], 4.75, 6.0, '🧾', 'يتمرّن على *الكاشير*']];
+  cuts.forEach(([c, seg, a, b, ic, txt], k) => {
+    it.push(phone(r, c, { x: L(1360 - k * 0, 340), y: L(110, 820), seg, win: [a, b], inAt: a, dx: L(-600, 0), dy: L(0, 300), rz: k % 2 ? -10 : 10, s: L(1, .9) }));
+    it.push(kin(r, txt, 'k2', V ? `top:${300}px;left:0;right:0;font-size:70px` : `top:${430}px;right:640px;text-align:right`, a + 0.1, { out: b - 0.05 }));
+    it.push(anim(r, h('div', 'eyebrow', V ? `top:150px;left:${cx(330)}px` : 'top:330px;right:640px', `<b>0${k + 2}</b> ${['اسمع الطلب', 'الأصناف المتشابهة', 'محاكي الكاشير'][k]}`), a, 'down', b - 0.05));
+  });
+  it.push(kin(r, 'قبل ما *يغلط*', 'k0', `top:${L(300, 640)}px;left:0;right:0`, 6.05, { mode: 'slam', impact: 0.7, flash: 0.4 }));
+  it.push(kin(r, 'قدام الزبون.', 'k1', `top:${L(520, 880)}px;left:0;right:0;color:var(--mut)`, 6.75));
+  return it;
+});
+
+// 06 VALUE — the manager sees everything
+// "وإنت شايف كل ده: تقييم عملي بمعيار واحد للكل، وKPI شهري واضح لكل موظف، وتقرير كل أسبوع."
+scene('s06', 'shutter', (r, d) => {
+  const it = [background(r, 6, 'night')];
+  it.push(kin(r, 'وإنت *شايف كل ده*', 'k1', `top:${L(90, 170)}px;left:0;right:0`, 0.1));
+  const P = [['eval', 'تقييم عملي', [0.4, 6.5], 1.7, 4.25, 'بمعيار واحد للكل', ['criteria']], ['kpi', 'KPI شهري', [0, 6.2], 4.25, 7.05, 'KPI شهري لكل موظف', []], ['weekly', 'التقرير الأسبوعي', [0, 5.3], 7.05, 99, 'تقرير كل أسبوع', ['stats']]];
+  P.forEach(([c, title, seg, a, b, lbl, boxes], k) => {
+    it.push(panel(r, c, { x: L(280, 40), y: L(300, 600), w: L(1360, 1000), seg, win: [a, b], inAt: a, title, boxes, dx: L(900, 0), dy: L(0, 300), dz: -300, rx: 6, ry: L(-20, 0) }));
+    const ch = h('div', 'chip hot', V ? `top:${1360}px;left:${cx(560)}px;width:560px;justify-content:center` : `top:${880}px;left:${cx(640)}px;width:640px;justify-content:center`, `<i>${['📏', '📊', '🗓'][k]}</i>${lbl}`);
+    it.push(anim(r, ch, a + 0.25, 'pop', b === 99 ? null : b - 0.1, { swish: 0.7 }));
+  });
+  return it;
+});
+
+// 07 MARKETING — promotion on merit
+// "والترقية؟ بامتحان. عشرين سؤال من شغل الوظيفة الأعلى، والنجاح من تمانين في المية. لا أقدمية… ولا واسطة."
+scene('s07', 'flash', (r, d) => {
+  const it = [background(r, 7, 'gold')];
+  it.push(kin(r, 'الترقية؟ *بامتحان.*', 'k1', `top:${L(70, 140)}px;left:0;right:0`, 0.1, { impact: 0.5 }));
+  it.push(panel(r, 'promo', { x: L(110, 40), y: L(290, 330), w: L(980, 1000), seg: [0.5, 10.5], win: [0.3, 99], title: 'امتحان الترقية', boxes: ['card'], maxZoom: 1.8, ry: L(14, 0), tiltY: L(6, 0) }));
+  it.push(phone(r, 'promoph', { x: L(1440, 600), y: L(150, 1000), seg: [3.5, 9.5], win: [0.6, 99], s: L(.95, .85), rz: -8, tilt: L(-6, 0) }));
+  const b1 = h('div', 'big', V ? 'top:1050px;left:40px;width:520px' : 'top:860px;left:1110px;width:320px'); b1.innerHTML = '<div class="n">0</div><div class="t">سؤال من شغل الوظيفة الأعلى</div>'; b1.querySelector('.t').style.fontSize = '30px';
+  const b2 = h('div', 'big', V ? 'top:1350px;left:40px;width:520px' : 'top:560px;left:1110px;width:320px'); b2.innerHTML = '<div class="n">0</div><div class="t">نسبة النجاح</div>';
+  it.push(anim(r, b1, 1.85, 'pop', 5.9), counter(b1.querySelector('.n'), 20, 1.85, 0.8), anim(r, b2, 4.75, 'pop', 5.9), counter(b2.querySelector('.n'), 80, 4.75, 0.7, '%'));
+  const s1 = h('div', 'stamp', `top:${L(330, 760)}px;left:${cx(L(620, 640))}px;transform:rotate(-8deg)`, 'لا أقدمية ✕');
+  const s2 = h('div', 'stamp', `top:${L(560, 1000)}px;left:${cx(L(560, 580))}px;transform:rotate(6deg)`, 'ولا واسطة ✕');
+  const dim = h('div', '', 'position:absolute;inset:0;background:rgba(10,11,16,.72)'); r.appendChild(dim); it.push(raw((lt) => { dim.style.opacity = smooth((lt - 5.75) / 0.25); }));
+  it.push(anim(r, s1, 5.85, 'slam', null, { impact: 1.0, flash: 0.4 }), anim(r, s2, 6.75, 'slam', null, { impact: 1.0, flash: 0.4 }));
+  return it;
+});
+
+// 08 MARKETING — what the restaurant gains
+// "يعني خدمة ثابتة، وغلطات أقل، والجديد بيلحق الفريق أسرع… وكل واحد بياخد حقه."
+scene('s08', 'zoom', (r, d) => {
+  const it = [background(r, 8, 'warm')];
+  it.push(kin(r, 'مطعمك *بيكسب إيه؟*', 'k2', `top:${L(80, 200)}px;left:0;right:0;color:var(--mut)`, 0.0));
+  const T8 = [['⭐', 'خدمة ثابتة', 0.4], ['✅', 'غلطات أقل', 1.3], ['🚀', 'الجديد بيلحق أسرع', 2.3], ['⚖️', 'كل واحد بياخد حقه', 4.25]];
+  T8.forEach(([ic, tt, a], k) => {
+    const hot = k === 3;
+    const css = V ? `top:${380 + k * 330}px;left:80px;width:920px;height:290px` : (hot ? `top:610px;left:300px;width:1320px;height:300px;text-align:center` : `top:230px;left:${1240 - k * 470}px;width:440px;height:340px`);
+    const t = h('div', 'tile' + (hot ? ' hot' : ''), css, `<div class="ic">${ic}</div><div class="tt" style="${hot ? `font-size:${L(84, 64)}px` : ''}">${tt}</div>`);
+    it.push(anim(r, t, a, hot ? 'slam' : 'up', null, hot ? { impact: 0.9, flash: 0.35 } : { swish: 0.8 }));
+  });
+  return it;
+});
+
+// 09 SURPRISE — the AI assistant
+// "ولسه… المفاجأة! عندك مساعد ذكي بتكلّمه مصري. تقوله: ذكّر اللي لسه متدرّبوش النهارده… يجهّزلك الإشعار، وإنت تدوس «نفّذ». بس كده."
+scene('s09', 'iris', (r, d) => {
+  const it = [background(r, 9, 'night')]; r.appendChild(h('div', 'spot'));
+  const gift = h('div', 'kin k0', `top:${L(330, 720)}px;left:0;right:0`, '🎁 <span style="color:var(--saf)">المفاجأة</span>');
+  it.push(anim(r, gift, 0.95, 'slam', 1.95, { impact: 0.8, flash: 0.6 }));
+  it.push(kin(r, 'مساعد ذكي… *بتكلّمه مصري*', 'k2', `top:${L(70, 180)}px;left:0;right:0`, 2.0, { out: 8.9 }));
+  it.push(panel(r, 'ai', { x: L(260, 40), y: L(230, 520), w: L(1400, 1000), keys: [[2.2, 0.6], [3.9, 1.4], [6.2, 5.0], [6.75, 6.2], [8.2, 8.0], [8.6, 8.5]], win: [2.1, 99], title: 'المساعد الذكي', boxes: ['chat'], maxZoom: L(1.9, 1.6), hl: false, dy: 260, rx: 24 }));
+  const bub = h('div', 'bubble', V ? `top:1300px;left:${cx(760)}px` : `top:900px;left:${cx(800)}px`, '«ذكّر اللي لسه متدرّبوش»'); it.push(anim(r, bub, 4.5, 'pop', 7.9, { swish: 0.8 }));
+  const okb = h('div', 'ok', V ? `top:1300px;left:${cx(520)}px` : `top:900px;left:${cx(560)}px`, '✓ اتبعت تذكير لـ 10');
+  it.push(anim(r, okb, 8.35, 'pop', null, { impact: 1.0, flash: 0.5 }));
+  const cf = Array.from({ length: 46 }, (_, i) => { const c = h('div', 'conf', `background:${['var(--saf)', 'var(--lime)', 'var(--ice)', 'var(--cor)'][i % 4]};opacity:0`); r.appendChild(c); return c; });
+  it.push(raw((lt) => { const k = lt - 8.35; cf.forEach((c, i) => { if (k < 0) { c.style.opacity = 0; return; } const ang = rnd(i) * Math.PI * 2, sp = 500 + rnd(i * 3) * 900; const x = W / 2 + Math.cos(ang) * sp * k, y = L(900, 1350) + Math.sin(ang) * sp * k * 0.7 + 900 * k * k; c.style.opacity = clamp(1.6 - k); c.style.transform = `translate(${x}px, ${y}px) rotate(${k * 600 * (rnd(i * 9) - .5)}deg)`; }); }));
+  it.push(kin(r, 'بس كده.', 'k1', `top:${L(130, 260)}px;left:0;right:0`, 9.15, {}));
+  return it;
+});
+
+// 10 CTA
+// "«سيرفيو»… فريق بيتدرّب كل يوم، وترقية بالشطارة. كلّمنا النهارده، ونوريك السيستم شغّال على مطعمك."
+scene('s10', 'flash', (r, d) => {
+  const it = [background(r, 10, 'gold')];
+  const lg = h('div', 'logo', `font-size:${L(240, 230)}px;top:${L(90, 520)}px;left:0;right:0;text-align:center`, LOGO()); r.appendChild(lg);
+  it.push(raw((lt) => { const p = easeBack((lt - 0.2) / 0.6); lg.style.opacity = clamp((lt - 0.2) / 0.2); lg.style.transform = `scale(${0.5 + 0.5 * p})`; lg.style.filter = `blur(${(1 - easeOut5((lt - 0.2) / 0.6)) * 16}px)`; }));
+  at(0.2, 'impact', 0.9); flashAt(0.2, 0.7);
+  it.push(kin(r, 'فريق *بيتدرّب كل يوم*', 'k2', `top:${L(390, 860)}px;left:0;right:0`, 1.1));
+  it.push(kin(r, 'وترقية *بالشطارة*', 'k2', `top:${L(500, 970)}px;left:0;right:0`, 2.75));
+  const c = h('div', 'cta', `top:${L(660, 1260)}px;left:${cx(L(720, 720))}px;width:720px;justify-content:center`, 'كلّمنا النهارده ←');
+  it.push(anim(r, c, 4.0, 'pop', null, { impact: 0.6 }), raw((lt) => { if (lt > 4.6) c.style.boxShadow = `0 30px 90px rgba(255,176,32,${0.35 + 0.25 * Math.sin(lt * 5)})`; }));
+  it.push(kin(r, 'ونوريك السيستم *شغّال على مطعمك*', 'k3', `top:${L(830, 1440)}px;left:0;right:0;color:var(--ice);font-size:${L(44, 42)}px`, 4.9));
+  it.push(kin(r, 'نظام تدريب وإدارة أداء فريق المطعم', 'k3', `top:${L(960, 1660)}px;left:0;right:0;font-size:30px;font-weight:700`, 7.4));
+  return it;
+});
+
+// ---------- timeline ----------
+let T = null; const TR = 0.45;
+function enterStyle(kind, p) {
+  const e = easeIO(p);
+  switch (kind) {
+    case 'iris': return { clip: `circle(${e * 85}% at 50% 50%)`, tr: `scale(${1.15 - 0.15 * e})`, blur: 0 };
+    case 'wipe': return { clip: `inset(0 0 0 ${(1 - e) * 100}%)`, tr: `translateX(${(1 - e) * -80}px)`, blur: 0 };
+    case 'shutter': return { clip: `inset(${(1 - e) * 50}% 0 ${(1 - e) * 50}% 0)`, tr: `scale(${1.08 - 0.08 * e})`, blur: 0 };
+    case 'push': return { clip: 'none', tr: `translateY(${(1 - e) * 100}%)`, blur: (1 - e) * 10 };
+    case 'zoom': return { clip: 'none', tr: `scale(${1.6 - 0.6 * e})`, blur: (1 - e) * 18, op: e };
+    case 'flash': return { clip: 'none', tr: `scale(${1.2 - 0.2 * easeOut5(p)})`, blur: (1 - easeOut5(p)) * 10 };
+    default: return { clip: 'none', tr: '', blur: 0 };
+  }
+}
+async function render(t) {
+  if (!T) return; LOADS = [];
+  T.forEach((s, i) => {
+    const sc = SCENES[i]; const lt = t - s.start; const next = T[i + 1];
+    const end = next ? next.start + TR : s.start + s.dur + 1;
+    const on = lt >= 0 && t < end;
+    sc.root.style.visibility = on ? 'visible' : 'hidden'; if (!on) return;
+    sc.items.forEach((it) => it.update && it.update(lt, s.dur));
+    const p = clamp(lt / TR); const es = enterStyle(sc.enter, p);
+    let tr = es.tr, blur = es.blur, op = es.op ?? 1;
+    if (next && t >= next.start) { const q = easeIO((t - next.start) / TR); tr += ` scale(${1 + 0.08 * q})`; blur += q * 8; sc.root.style.filter = `blur(${blur}px) brightness(${1 - 0.5 * q})`; }
+    else sc.root.style.filter = blur > 0.3 ? `blur(${blur}px)` : 'none';
+    sc.root.style.clipPath = p < 1 ? es.clip : 'none'; sc.root.style.transform = tr; sc.root.style.opacity = op; sc.root.style.zIndex = i + 1;
+  });
+  let f = 0; FLASHES.forEach(([a, k]) => { const x = t - a; if (x >= -0.03 && x < 0.35) f = Math.max(f, k * (1 - clamp(x / 0.35))); });
+  T.forEach((s, i) => { if (i && SCENES[i].enter === 'flash') { const x = t - s.start; if (x >= 0 && x < 0.3) f = Math.max(f, 0.85 * (1 - x / 0.3)); } });
+  FLASH.style.opacity = f;
+  await Promise.all(LOADS);
+}
+window.render = render; window.EVENTS = EVENTS;
+window.ready = (async () => {
+  await document.fonts.ready;
+  T = await (await fetch('timing.json')).json();
+  for (const c of ['dash', 'daily', 'scen', 'listen', 'traps', 'pos', 'eval', 'kpi', 'weekly', 'promo', 'promoph', 'ai']) CLIP[c] = await (await fetch(`clips/${c}/meta.json`)).json();
+  // VO-relative: scene builders use times measured from the scene start; VO starts at vo_start
+  SCENES.forEach((sc, i) => { window.__bi = i; sc.items = sc.build(sc.root, T[i].dur); });
+  ev.later.forEach(({ fn, i }) => fn(T[i].start, T[i].dur));
+  T.forEach((s, i) => {
+    if (i) ev(s.start - 0.1, SCENES[i].enter === 'flash' ? 'impact' : 'whoosh', SCENES[i].enter === 'flash' ? 0.5 : 0.9);
+    SCENES[i].items.forEach((it) => { if (it.clicks && it.ctAt) it.clicks.forEach((c) => { for (let lt = 0; lt < s.dur; lt += 1 / 30) { if (Math.abs(it.ctAt(lt, s.dur) - c) < 0.06) { ev(s.start + lt, 'click', 0.7); break; } } }); });
+  });
+  EVENTS.sort((a, b) => a.t - b.t);
+  return true;
+})();
+</script>
+</body>
+</html>

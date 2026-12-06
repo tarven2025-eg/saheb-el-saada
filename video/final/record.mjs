@@ -209,4 +209,66 @@ if (want('promoph')) {
   }, 800);
   await p.context().close();
 }
+
+if (want('ai')) {
+  const d = await open('generalManager', 'desk', '/ai');
+  await record(d, 'ai', async ({ mark, box }) => {
+    await d.mouse.move(900, 300); await sleep(500);
+    const inp = main(d).getByLabel('رسالتك').first();
+    await inp.scrollIntoViewIfNeeded(); await glide(d, inp); await sleep(200); TAPS.push(Date.now() / 1000); await inp.click();
+    mark('type'); await inp.pressSequentially('ذكّر اللي لسه متدربوش النهارده', { delay: 85 }); await sleep(400);
+    const send = main(d).locator('button[type=submit]').first(); await tap(d, send, 300); mark('sent');
+    const run = main(d).getByRole('button', { name: /نفّذ/ }).first();
+    await run.waitFor({ timeout: 8000 }); await sleep(500); mark('card');
+    await box(run, 'card', 2.6); await glide(d, run, 26); await sleep(1500);
+    TAPS.push(Date.now() / 1000); await run.click(); mark('run'); await sleep(2200);
+  }, 1800);
+  await d.context().close();
+}
+
+if (want('weekly')) {
+  const d = await open('generalManager', 'desk', '/weekly');
+  await record(d, 'weekly', async ({ mark, box }) => {
+    await d.mouse.move(900, 220); await sleep(500);
+    await box(main(d).locator('.grid').first(), 'stats', 2.2); await sleep(1800);
+    await scroll(d, 380, 1400); await sleep(1200);
+  }, 1800);
+  await d.context().close();
+}
+
+if (want('traps')) {
+  const p = await open('barista', 'phone', '/menu/traps');
+  await record(p, 'traps', async ({ mark }) => {
+    await sleep(900); await scroll(p, 260, 900); await sleep(700); await scroll(p, -260, 600);
+    const t = main(p).getByRole('button', { name: /اختبر نفسك/ }).first();
+    if (await t.count()) { await tap(p, t, 1100); mark('quiz'); }
+    const o = main(p).locator('button.rounded-xl.border').first();
+    if (await o.count()) { await tap(p, o, 1500); mark('ans'); }
+    await sleep(800);
+  }, 800);
+  await p.context().close();
+}
+
+if (want('pos')) {
+  const p = await open('barista', 'phone', '/menu/pos');
+  await record(p, 'pos', async ({ mark }) => {
+    await sleep(800); await scroll(p, 300, 900);
+    const items = main(p).locator('button.rounded-lg.border');
+    for (const i of [0, 2, 3]) { if (await items.nth(i).count()) await tap(p, items.nth(i), 550); }
+    mark('added'); await scroll(p, 700, 1300); await sleep(1300);
+  }, 800);
+  await p.context().close();
+}
+
+if (want('rush')) {
+  const p = await open('barista', 'phone', '/menu/rush');
+  await record(p, 'rush', async ({ mark }) => {
+    await sleep(700);
+    const b = main(p).getByRole('button', { name: /ابدأ/ }).first();
+    if (await b.count()) { await tap(p, b, 900); mark('go'); }
+    for (let k = 0; k < 3; k++) { const o = main(p).locator('button.rounded-xl.border, .grid button').first(); if (await o.count()) await tap(p, o, 750); }
+    await sleep(800);
+  }, 800);
+  await p.context().close();
+}
 await browser.close();

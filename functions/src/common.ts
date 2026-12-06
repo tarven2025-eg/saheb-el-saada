@@ -50,7 +50,7 @@ export const auth = getAuth();
 export { FieldValue, HttpsError };
 
 export const REGION = 'europe-west1';
-setGlobalOptions({ region: REGION, maxInstances: 10 });
+setGlobalOptions({ region: REGION, maxInstances: 2, cpu: 'gcf_gen1' });
 
 /** Set ENFORCE_APP_CHECK=true in functions/.env once App Check is configured in the web app. */
 const ENFORCE_APP_CHECK = process.env.ENFORCE_APP_CHECK === 'true';

@@ -17,6 +17,8 @@ const project = args[args.indexOf('--project') + 1];
 const DRY = args.includes('--dry');
 const RID = 'saada';
 const JOIN = 'SAADA2026';
+/** Saheb El Saada's management account (restaurant owner inside Servio). */
+const ADMIN_EMAIL = 'tarven2025@gmail.com';
 const GLOBAL = new Set(['restaurants', 'memberships', 'joinCodes', 'billingEvents']);
 
 initializeApp({ projectId: project });
@@ -44,7 +46,7 @@ for (const c of cols) { const n = await copyTree(c, root.collection(c.id)); tota
 const owner = (await db.collection('employees').where('accessRole', '==', 'gm').limit(1).get()).docs[0];
 if (!DRY) {
   await root.set({
-    name: 'صاحب السعادة – مسرح ومطعم', joinCode: JOIN, codePrefix: 'SS', ownerUid: owner?.get('uid') ?? null, ownerEmail: owner?.get('email') ?? null,
+    name: 'صاحب السعادة – مسرح ومطعم', joinCode: JOIN, codePrefix: 'SS', ownerUid: owner?.get('uid') ?? null, ownerEmail: ADMIN_EMAIL,
     plan: { tier: 'lifetime', status: 'lifetime', trialEndsAtMs: null, paidThroughMs: null, extraBranches: 0 }, branchCount: 1,
     setup: { status: 'done' }, createdAt: FieldValue.serverTimestamp(),
   }, { merge: true });
@@ -60,4 +62,26 @@ for (const e of linked) {
     try { await auth.setCustomUserClaims(uid, { role, eid: e.id, rid: RID }); } catch (err) { console.warn('claims', uid, err.message); }
   }
 }
+// Management account: linked now if it already signed in, otherwise invited (links itself on first Google sign-in).
+const emps = root.collection('employees');
+const already = (await emps.where('email', '==', ADMIN_EMAIL).limit(1).get()).docs[0];
+let adminUser = null; try { adminUser = await auth.getUserByEmail(ADMIN_EMAIL); } catch { /* not signed in yet */ }
+if (!DRY) {
+  const eRef = already ? already.ref : emps.doc();
+  if (!already) await eRef.set({
+    employeeCode: 'SS-ADMIN', fullName: 'إدارة صاحب السعادة', email: ADMIN_EMAIL, photoURL: null, positionId: 'general_manager', department: 'management', family: 'management',
+    accessRole: 'gm', branchId: 'saada-main', employmentDate: null, supervisorId: null, shiftId: null, weeklyOffDays: [], deviceUserId: null,
+    status: 'invited', uid: null, careerLevel: 'trainee', phone: null, notes: null, isDemo: false, createdAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp(), createdBy: 'migration',
+  });
+  else await eRef.update({ accessRole: 'gm', updatedAt: FieldValue.serverTimestamp() });
+  if (adminUser) {
+    await eRef.update({ uid: adminUser.uid, status: 'active' });
+    await db.collection('memberships').doc(adminUser.uid).set({ rid: RID, status: 'active', role: 'gm', eid: eRef.id, updatedAt: FieldValue.serverTimestamp() });
+    await auth.setCustomUserClaims(adminUser.uid, { role: 'gm', eid: eRef.id, rid: RID });
+    await root.update({ ownerUid: adminUser.uid });
+  } else {
+    await root.collection('invites').add({ email: ADMIN_EMAIL, employeeId: eRef.id, status: 'pending', createdBy: 'migration', createdByName: 'Servio', createdAt: FieldValue.serverTimestamp(), expiresAtMs: Date.now() + 365 * 86400000 });
+  }
+}
+console.log(`admin ${ADMIN_EMAIL}: ${adminUser ? 'linked' : 'invited'}`);
 console.log(`${DRY ? '[dry] ' : ''}copied ${total} docs into restaurants/${RID}; memberships: ${linked.length}`);

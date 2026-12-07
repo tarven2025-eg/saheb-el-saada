@@ -7,7 +7,7 @@ import jobDescriptions from './data/jobDescriptions.json';
 export type AccessRole = 'gm' | 'manager' | 'supervisor' | 'staff';
 
 /** The word "المالك" is shown only to the owner himself; everyone else sees "الإدارة العليا". */
-export const roleLabel = (role: AccessRole | null | undefined, self = false) => (!role ? '' : role === 'gm' && self ? 'المالك' : ACCESS_ROLES[role].ar);
+export const roleLabel = (role: AccessRole | null | undefined, self = false) => (!role ? '' : role === 'gm' && self ? 'صاحب المطعم' : ACCESS_ROLES[role].ar);
 
 export const ACCESS_ROLES: Record<AccessRole, { ar: string; en: string; rank: number }> = {
   gm: { ar: 'الإدارة العليا', en: 'Top management', rank: 4 },

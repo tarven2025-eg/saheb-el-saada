@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import {
-  LogIn, Sparkles, GraduationCap, CalendarCheck, BarChart3, Trophy, ShieldCheck, Bot, Building2, UserRound, Check,
+  LogIn, GraduationCap, CalendarCheck, BarChart3, Trophy, ShieldCheck, Bot, Building2, UserRound, Check,
   FileUp, Users, Zap, ChevronDown, Smartphone, Lock, Award, Menu as MenuIcon, X,
 } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
@@ -78,7 +78,6 @@ export function Landing() {
         {/* Hero */}
         <section className="mx-auto grid max-w-6xl items-center gap-10 px-4 py-14 md:grid-cols-2 md:py-20">
           <div>
-            <span className="inline-flex items-center gap-1 rounded-full bg-gold-soft px-3 py-1 text-xs font-bold text-gold"><Sparkles className="size-4" />مدعوم بالذكاء الاصطناعي</span>
             <h1 className="mt-4 text-4xl font-black leading-tight md:text-5xl">فريق مطعمك متدرب<br /><span className="text-teal">كل يوم، من غير مجهود منك</span></h1>
             <p className="mt-4 text-lg text-muted">Servio بيدرّب الويترز والكباتن والمطبخ على منيو مطعمك إنت، ويتابع الحضور والأداء والترقيات — كله من الموبايل.</p>
             {IS_DEMO && <div className="mt-4"><Alert tone="info" title="نسخة تجريبية">دوس دخول وهتتفرج على الموقع من غير حساب.</Alert></div>}

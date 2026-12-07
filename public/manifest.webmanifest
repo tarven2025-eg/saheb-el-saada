@@ -1,14 +1,14 @@
 {
-  "name": "صاحب السعادة – التدريب والأداء",
-  "short_name": "صاحب السعادة",
+  "name": "Servio – تدريب وأداء فريق المطعم",
+  "short_name": "Servio",
   "lang": "ar",
   "dir": "rtl",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#f4f1ea",
-  "theme_color": "#0e7874",
+  "theme_color": "#0d7a73",
   "icons": [
-    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" },
-    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+    { "src": "/servio-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/servio-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
   ]
 }

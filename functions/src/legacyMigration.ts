@@ -8,7 +8,7 @@ import type { CollectionReference } from 'firebase-admin/firestore';
 
 const RID = 'saada';
 const JOIN = 'SAADA2026';
-const ADMIN_EMAIL = 'tarven2025@gmail.com';
+const ADMIN_EMAIL = 'tarven2050@gmail.com'; // Saheb El Saada's own manager account (the platform owner uses another)
 const GLOBAL = new Set(['restaurants', 'memberships', 'joinCodes', 'billingEvents', 'servioMeta']);
 const flag = () => gdb.collection('servioMeta').doc('legacyMigration');
 

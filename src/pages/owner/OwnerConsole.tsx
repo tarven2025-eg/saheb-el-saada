@@ -518,6 +518,7 @@ function SettingsPage() {
           </div>
           <p className="mt-2 text-xs text-muted">بتتطبق على المطاعم اللي هتسجل من دلوقتي. لمطعم موجود استخدم "مد التجربة" من صفحته.</p>
         </Card>
+        <KeysCard />
         <Card title="الأمان">
           <ul className="list-disc space-y-1 ps-5 text-sm text-muted">
             <li>اللوحة دي بتفتح لإيميلك بس، والسيرفر بيرفض أي حد تاني حتى لو عرف اللينك.</li>
@@ -527,5 +528,68 @@ function SettingsPage() {
         </Card>
       </div>
     </>
+  );
+}
+
+type KeysInfo = { gemini: { set: boolean; masked: string }; paypal: { set: boolean; clientId: string; mode: 'live' | 'sandbox' } };
+
+/** Gemini + PayPal keys: typed here (never in chat), stored on the server, shown back masked. */
+function KeysCard() {
+  const toast = useToast();
+  const [info, setInfo] = useState<KeysInfo | null>(null);
+  const [gem, setGem] = useState('');
+  const [pid, setPid] = useState('');
+  const [psec, setPsec] = useState('');
+  const [mode, setMode] = useState<'live' | 'sandbox'>('live');
+  const [busy, setBusy] = useState<string | null>(null);
+  const [res, setRes] = useState<Record<string, { ok: boolean; message: string }>>({});
+  const load = useCallback(async () => {
+    try { const k = await call<KeysInfo>('platformKeysGet'); setInfo(k); setMode(k.paypal.mode); } catch (e) { toast('error', errorMessage(e)); }
+  }, [toast]);
+  useEffect(() => { void load(); }, [load]);
+  const save = async (k: string, data: Record<string, unknown>, after: () => void) => {
+    setBusy(k);
+    try { await call('platformKeysSet', data); after(); toast('ok', 'اتحفظ'); await load(); await test(k as 'gemini' | 'paypal'); }
+    catch (e) { toast('error', errorMessage(e)); }
+    setBusy(null);
+  };
+  const test = async (which: 'gemini' | 'paypal') => {
+    setBusy('t' + which);
+    try { const r = await call<{ ok: boolean; message: string }>('platformKeysTest', { which }); setRes((x) => ({ ...x, [which]: r })); }
+    catch (e) { setRes((x) => ({ ...x, [which]: { ok: false, message: errorMessage(e) } })); }
+    setBusy(null);
+  };
+  return (
+    <Card title="الربط والمفاتيح" subtitle="بتتحفظ على السيرفر بس — محدش يقدر يشوفها حتى إنت (بتظهر متخبية)" className="lg:col-span-2">
+      <div className="grid gap-5 md:grid-cols-2">
+        <div className="space-y-2">
+          <p className="font-bold">الذكاء الاصطناعي (Google Gemini)</p>
+          <p className="text-xs text-muted">الحالي: {info ? (info.gemini.set ? <b dir="ltr">{info.gemini.masked}</b> : <span className="text-crimson">مش متحط</span>) : '…'}</p>
+          <Input dir="ltr" type="password" placeholder="AIza…" value={gem} onChange={(e) => setGem(e.target.value)} autoComplete="off" />
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" loading={busy === 'gemini'} disabled={!gem.trim()} onClick={() => save('gemini', { geminiKey: gem.trim() }, () => setGem(''))}>حفظ</Button>
+            <Button size="sm" variant="secondary" loading={busy === 'tgemini'} onClick={() => test('gemini')}>اختبار</Button>
+          </div>
+          {res.gemini && <Alert tone={res.gemini.ok ? 'ok' : 'error'}>{res.gemini.message}</Alert>}
+        </div>
+        <div className="space-y-2">
+          <p className="font-bold">PayPal (استقبال الاشتراكات)</p>
+          <p className="text-xs text-muted">الحالي: {info ? (info.paypal.set ? <><b dir="ltr">{info.paypal.clientId}</b> — {info.paypal.mode === 'live' ? 'حقيقي' : 'تجريبي'}</> : <span className="text-crimson">مش متحط</span>) : '…'}</p>
+          <Input dir="ltr" placeholder="Client ID" value={pid} onChange={(e) => setPid(e.target.value)} autoComplete="off" />
+          <Input dir="ltr" type="password" placeholder="Secret" value={psec} onChange={(e) => setPsec(e.target.value)} autoComplete="off" />
+          <div className="flex gap-2 text-sm">
+            {(['live', 'sandbox'] as const).map((m) => (
+              <button key={m} type="button" onClick={() => setMode(m)} className={cx('rounded-lg border px-3 py-1', mode === m ? 'border-teal bg-teal-soft text-teal' : 'border-line')}>{m === 'live' ? 'حقيقي (Live)' : 'تجريبي (Sandbox)'}</button>
+            ))}
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" loading={busy === 'paypal'} disabled={!(pid.trim() && psec.trim()) && mode === info?.paypal.mode}
+              onClick={() => save('paypal', { paypalClientId: pid.trim() || undefined, paypalSecret: psec.trim() || undefined, paypalMode: mode }, () => { setPid(''); setPsec(''); })}>حفظ</Button>
+            <Button size="sm" variant="secondary" loading={busy === 'tpaypal'} onClick={() => test('paypal')}>اختبار</Button>
+          </div>
+          {res.paypal && <Alert tone={res.paypal.ok ? 'ok' : 'error'}>{res.paypal.message}</Alert>}
+        </div>
+      </div>
+    </Card>
   );
 }

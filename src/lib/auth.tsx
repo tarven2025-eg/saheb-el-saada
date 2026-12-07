@@ -1,5 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
-import { onAuthStateChanged, signInWithPopup, signInWithRedirect, signOut as fbSignOut, type User } from 'firebase/auth';
+import {
+  onAuthStateChanged, signInWithPopup, signInWithRedirect, signOut as fbSignOut, createUserWithEmailAndPassword, signInWithEmailAndPassword,
+  sendEmailVerification, sendPasswordResetEmail, updateProfile, type User,
+} from 'firebase/auth';
 import { doc, onSnapshot } from 'firebase/firestore';
 import { auth, db, call, googleProvider, errorMessage, setCurrentRid, tp } from './firebase';
 import { atLeast, familyOfPosition, type AccessRole, type RoleFamily } from '@shared/roles';
@@ -7,7 +10,7 @@ import type { EmployeeDoc } from '@shared/types';
 import { loadTenantMenu } from './tenantMenu';
 import type { RestaurantPlan } from '@shared/plans';
 
-type Status = 'loading' | 'signed_out' | 'onboarding' | 'pending' | 'active' | 'suspended' | 'review' | 'blocked' | 'error';
+type Status = 'loading' | 'signed_out' | 'verify' | 'onboarding' | 'pending' | 'active' | 'suspended' | 'review' | 'blocked' | 'error';
 interface AuthState {
   status: Status;
   user: User | null;
@@ -18,6 +21,12 @@ interface AuthState {
   family: RoleFamily;
   error: string | null;
   signIn: () => Promise<void>;
+  /** Email + password: sign in to an existing account. Throws an Arabic message. */
+  emailSignIn: (email: string, password: string) => Promise<void>;
+  /** Email + password: new account; a verification link is emailed. Throws an Arabic message. */
+  emailSignUp: (name: string, email: string, password: string) => Promise<void>;
+  resetPassword: (email: string) => Promise<void>;
+  resendVerification: () => Promise<void>;
   signOut: () => Promise<void>;
   refresh: () => Promise<void>;
   can: (min: AccessRole) => boolean;
@@ -60,6 +69,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => onAuthStateChanged(auth, async (u) => {
     setUser(u);
     if (!u) { setStatus('signed_out'); setRole(null); setEid(null); setRid(null); setCurrentRid(null); setEmployee(null); return; }
+    // an email/password account must confirm its email first (Google accounts are verified already)
+    if (!u.emailVerified && u.providerData.some((p) => p.providerId === 'password')) { setStatus('verify'); return; }
     setStatus('loading');
     await sync(u);
   }), [sync]);
@@ -91,13 +102,59 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  const emailSignIn = useCallback(async (email: string, password: string) => {
+    try { await signInWithEmailAndPassword(auth, email.trim(), password); } catch (e) { throw new Error(authMsg(e)); }
+  }, []);
+  const emailSignUp = useCallback(async (name: string, email: string, password: string) => {
+    try {
+      const c = await createUserWithEmailAndPassword(auth, email.trim(), password);
+      if (name.trim()) await updateProfile(c.user, { displayName: name.trim() });
+      auth.languageCode = 'ar';
+      await sendEmailVerification(c.user, { url: window.location.origin });
+      setStatus('verify');
+    } catch (e) { throw new Error(authMsg(e)); }
+  }, []);
+  const resetPassword = useCallback(async (email: string) => {
+    try { auth.languageCode = 'ar'; await sendPasswordResetEmail(auth, email.trim(), { url: window.location.origin }); } catch (e) { throw new Error(authMsg(e)); }
+  }, []);
+  const resendVerification = useCallback(async () => {
+    if (!auth.currentUser) return;
+    try { auth.languageCode = 'ar'; await sendEmailVerification(auth.currentUser, { url: window.location.origin }); } catch (e) { throw new Error(authMsg(e)); }
+  }, []);
+  const refresh = useCallback(async () => {
+    const u = auth.currentUser;
+    if (!u) return;
+    await u.reload();
+    if (!u.emailVerified && u.providerData.some((p) => p.providerId === 'password')) { setStatus('verify'); return; }
+    await u.getIdToken(true);
+    setStatus('loading');
+    await sync(u);
+  }, [sync]);
+
   const value: AuthState = {
     status, user, role, eid, rid, employee, error,
     family: familyOfPosition(employee?.positionId),
-    signIn, signOut: () => fbSignOut(auth), refresh: async () => { if (user) await sync(user); },
+    signIn, emailSignIn, emailSignUp, resetPassword, resendVerification, signOut: () => fbSignOut(auth), refresh,
     can: (min) => atLeast(role, min),
     restaurant,
   };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 export const useAuth = () => useContext(Ctx);
+
+function authMsg(e: unknown): string {
+  const code = (e as { code?: string }).code ?? '';
+  const m: Record<string, string> = {
+    'auth/invalid-email': 'الإيميل مكتوب غلط.',
+    'auth/missing-password': 'اكتب الباسورد.',
+    'auth/weak-password': 'الباسورد ضعيف — لازم 6 حروف أو أرقام على الأقل.',
+    'auth/email-already-in-use': 'الإيميل ده عامل حساب قبل كده — ادخل من "تسجيل الدخول".',
+    'auth/invalid-credential': 'الإيميل أو الباسورد غلط.',
+    'auth/wrong-password': 'الإيميل أو الباسورد غلط.',
+    'auth/user-not-found': 'مفيش حساب بالإيميل ده — اعمل حساب جديد.',
+    'auth/too-many-requests': 'محاولات كتير — استنى شوية وجرب تاني.',
+    'auth/network-request-failed': 'مفيش إنترنت — اتأكد من الاتصال.',
+    'auth/user-disabled': 'الحساب ده موقوف.',
+  };
+  return m[code] ?? errorMessage(e);
+}

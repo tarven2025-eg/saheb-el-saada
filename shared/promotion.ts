@@ -27,8 +27,9 @@ export function positionBank(positionId?: string | null): Question[] {
 }
 
 /** 20 questions from the target position: its job, its department, its menu and its situations. */
-export function buildPromotionExam(targetPositionId: string, rand: () => number, avoid: Set<string> = new Set()): BuildResult {
-  const bank = positionBank(targetPositionId);
+/** `ownMenu: false` = a restaurant with its own menu: the built-in (Saheb El Saada) menu questions are left out. */
+export function buildPromotionExam(targetPositionId: string, rand: () => number, avoid: Set<string> = new Set(), ownMenu = true): BuildResult {
+  const bank = positionBank(targetPositionId).filter((q) => ownMenu || (!q.menuItemId && q.competency !== 'menu'));
   const fresh = (arr: Question[]) => [...shuffle(arr.filter((q) => !avoid.has(q.id)), rand), ...shuffle(arr.filter((q) => avoid.has(q.id)), rand)];
   const picked: Question[] = [];
   const take = (arr: Question[], n: number) => { for (const q of fresh(arr)) { if (n <= 0 || picked.length >= PROMOTION.questions) break; if (!picked.includes(q)) { picked.push(q); n--; } } };

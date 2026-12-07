@@ -1,4 +1,5 @@
 /** System settings, menu verification overrides, learning-module approval, AI assistant. */
+import { geminiKey } from './keys';
 import { geminiGenerate, GEMINI_SECRET, type GContent, type GPart } from './gemini';
 import { callable, callerOf, db, FieldValue, HttpsError, audit, str, req, isMonth, isDate, type Caller } from './common';
 import { DEFAULT_BILLING_POLICY, type BillingPolicy } from '../../shared/billing';
@@ -250,7 +251,7 @@ export const aiAssistant = callable<{ messages?: ChatTurn[]; prompt?: string; mo
   if (!atLeast(c.role, 'supervisor')) throw new HttpsError('permission-denied', 'مساعد الموظفين بيشتغل من بيانات الموقع من غير ذكاء اصطناعي.');
   const general = await db.collection('systemSettings').doc('general').get();
   if (general.exists && general.get('aiEnabled') === false) throw new HttpsError('failed-precondition', 'المساعد الذكي مقفول من الإعدادات.');
-  if (!process.env[GEMINI_SECRET]) throw new HttpsError('failed-precondition', 'المساعد الذكي لسه متفعلش: محتاج مفتاح Gemini يتحط على السيرفر.');
+  if (!(await geminiKey())) throw new HttpsError('failed-precondition', 'الذكاء الاصطناعي لسه متفعلش: صاحب المنصة لازم يحط مفتاح Gemini.');
   // Conversation history from the client: last 20 turns, alternating, starting with the user. A turn may carry an attached sheet.
   let turns: ChatTurn[] = (r.data.messages ?? (r.data.prompt ? [{ role: 'user', content: r.data.prompt }] : []))
     .filter((t) => (t.role === 'user' || t.role === 'assistant') && typeof t.content === 'string' && t.content.trim())

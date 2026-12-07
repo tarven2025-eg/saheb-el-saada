@@ -1,6 +1,7 @@
+import { prepareMenuFiles } from '@/lib/menuFiles';
 import { useEffect, useState } from 'react';
 import { doc, onSnapshot } from 'firebase/firestore';
-import { Store, Copy, Plus, Sparkles, Upload, CreditCard, MessageCircle, RefreshCw, ShieldCheck } from 'lucide-react';
+import { Store, Copy, XCircle, Plus, Sparkles, Upload, CreditCard, MessageCircle, RefreshCw, ShieldCheck } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
 import { useCollection } from '@/lib/hooks';
 import { call, db, errorMessage } from '@/lib/firebase';
@@ -53,22 +54,7 @@ export default function Restaurant() {
         {can('gm') && <AddBranch />}
       </Card>
 
-      <Card title="الاشتراك" subtitle="المدير بس هو اللي بيدفع — الموظفين مش بيشوفوا الصفحة دي">
-        <div className="mb-3 flex items-center gap-2"><CreditCard className="size-5 text-gold" />
-          {r.plan.status === 'trial' ? <Badge tone="gold">تجربة مجانية — باقي {days} يوم</Badge> : r.plan.status === 'lifetime' ? <Badge tone="ok">مفعّل دايمًا</Badge> : <Badge tone={planActive(r.plan) ? 'ok' : 'crimson'}>{PLANS[r.plan.tier as 'starter' | 'pro']?.nameAr ?? r.plan.tier}</Badge>}
-        </div>
-        <div className="grid gap-3 sm:grid-cols-2">
-          {(Object.keys(PLANS) as (keyof typeof PLANS)[]).map((k) => (
-            <div key={k} className="rounded-xl border border-line p-3">
-              <p className="font-bold">{PLANS[k].nameAr}</p>
-              <p className="text-2xl font-black" dir="ltr">${PLANS[k].priceUsd}<span className="text-sm font-normal text-muted">/month</span></p>
-              <ul className="mt-2 list-disc ps-5 text-sm text-muted">{PLANS[k].featuresAr.map((f) => <li key={f}>{f}</li>)}</ul>
-              <Button className="mt-3 w-full" variant="secondary" disabled title="الدفع هيتفعل قريب">اشترك (قريبًا)</Button>
-            </div>
-          ))}
-        </div>
-        <p className="mt-2 text-xs text-muted">كل فرع زيادة: ${EXTRA_BRANCH_USD} في الشهر.</p>
-      </Card>
+      {can('gm') && <Subscription plan={r.plan} days={days} branches={branches.data?.filter((b) => b.active).length ?? 1} />}
     </div>
   );
 }
@@ -126,49 +112,117 @@ function AddBranch() {
   );
 }
 
-const toBase64 = (f: File) => new Promise<string>((res, rej) => {
-  const r = new FileReader();
-  r.onload = () => res(String(r.result).split(',')[1] ?? '');
-  r.onerror = () => rej(r.error);
-  r.readAsDataURL(f);
-});
-const MAX_BYTES = 7 * 1024 * 1024;
-
 function AiSetup({ done, summary, items }: { done: boolean; summary?: string; items?: number }) {
   const toast = useToast();
   const [files, setFiles] = useState<File[]>([]);
   const [desc, setDesc] = useState('');
   const [busy, setBusy] = useState(false);
+  const [step, setStep] = useState('');
   const total = files.reduce((n, f) => n + f.size, 0);
   async function run() {
-    if (total > MAX_BYTES) { toast('error', 'الملفات أكبر من 7 ميجا. صوّر صفحات المنيو بجودة أقل أو قسّم الملف.'); return; }
     setBusy(true);
     try {
-      const payload = await Promise.all(files.map(async (f) => ({ name: f.name, mimeType: f.type, data: await toBase64(f) })));
+      const payload = files.length ? await prepareMenuFiles(files, setStep) : [];
+      setStep('الذكاء الاصطناعي بيقرا المنيو… ده ممكن ياخد دقيقة أو اتنين، متقفلش الصفحة.');
       const r = await call<{ items: number; categories: number }>('setupRestaurantAI', { files: payload, description: desc });
       toast('ok', r.items ? `تمام — اتضاف ${r.items} صنف في ${r.categories} قسم` : 'تمام — اتظبط ملف المطعم');
       setTimeout(() => window.location.reload(), 1200);
-    } catch (e) { toast('error', errorMessage(e)); }
-    setBusy(false);
+    } catch (e) { toast('error', e instanceof Error && !('code' in e) ? e.message : errorMessage(e)); }
+    setBusy(false); setStep('');
   }
   return (
     <Card title="تجهيز الموقع لمطعمك بالذكاء الاصطناعي" subtitle="ارفع المنيو واكتب إزاي المطعم بيشتغل — والموقع هيتظبط لوحده: المنيو بالأسعار، أسئلة التدريب اليومي على أصنافك، الخدمة والضريبة">
       {done && <div className="mb-3"><Alert tone="ok" title="مطعمك متجهّز">{summary} {items ? `— ${items} صنف في المنيو.` : ''} تقدر تعيد التجهيز في أي وقت.</Alert></div>}
       {!done && <div className="mb-3"><Alert tone="info" title="أول خطوة بعد ما عملت مطعمك">من غير المنيو، التدريب اليومي هيكون على الخدمة والوظايف بس. ارفعه والفريق يبدأ يتدرب على أصنافك إنت.</Alert></div>}
       <div className="space-y-3">
-        <Field label="المنيو (PDF أو صور الصفحات — لحد 6 ملفات و7 ميجا)">
+        <Field label="المنيو (PDF أو صور الصفحات — أي حجم)">
           <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-dashed border-line p-3 text-sm">
             <Upload className="size-4" />{files.length ? files.map((f) => f.name).join('، ') : 'اختار ملف المنيو أو صور الصفحات'}
-            <input type="file" multiple accept="application/pdf,image/png,image/jpeg,image/webp" className="hidden" onChange={(e) => setFiles(Array.from(e.target.files ?? []).slice(0, 6))} />
+            <input type="file" multiple accept="application/pdf,image/png,image/jpeg,image/webp" className="hidden" onChange={(e) => setFiles(Array.from(e.target.files ?? []))} />
           </label>
-          {total > MAX_BYTES && <p className="mt-1 text-xs text-crimson">الحجم {(total / 1048576).toFixed(1)} ميجا — أكبر من المسموح.</p>}
+          {files.length > 0 && <p className="mt-1 text-xs text-muted">{files.length} ملف — {(total / 1048576).toFixed(1)} ميجا. الملفات الكبيرة بتتضغط لوحدها قبل الرفع.</p>}
         </Field>
         <Field label="اوصف مطعمك وطريقة شغله" hint="نوع الأكل، طريقة الخدمة، الوظايف، قواعد مهمة (مثلاً: الويتر بيرحب في أول دقيقة، الطلب بيتأكد قدام الضيف، الخدمة 12% والضريبة 14%…)">
           <Textarea rows={5} value={desc} onChange={(e) => setDesc(e.target.value)} />
         </Field>
         <Button loading={busy} onClick={run} disabled={!files.length && desc.trim().length < 20}><Sparkles className="size-4" />جهّز الموقع</Button>
-        {busy && <p className="text-xs text-muted">الذكاء الاصطناعي بيقرا المنيو… ده ممكن ياخد دقيقة أو اتنين حسب حجمه، متقفلش الصفحة.</p>}
+        {busy && step && <p className="text-xs text-muted">{step}</p>}
       </div>
+    </Card>
+  );
+}
+
+/** Plans + PayPal checkout. Only the restaurant's GM sees it. */
+function Subscription({ plan, days, branches }: { plan: RestaurantPlan; days: number | null; branches: number }) {
+  const toast = useToast();
+  const [extra, setExtra] = useState(Math.max(0, branches - 1));
+  const [busy, setBusy] = useState<string | null>(null);
+  const [note, setNote] = useState<{ tone: 'ok' | 'info' | 'error'; text: string } | null>(null);
+  const live = plan.status === 'active' && !!plan.paypalSubscriptionId && planActive(plan);
+
+  // back from PayPal: confirm the subscription
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search);
+    const back = q.get('paypal');
+    if (!back) return;
+    window.history.replaceState(null, '', window.location.pathname);
+    if (back === 'cancel') { setNote({ tone: 'info', text: 'لغيت الدفع — مفيش فلوس اتسحبت.' }); return; }
+    setBusy('confirm');
+    call<{ status: string }>('paypalConfirm', { subscriptionId: q.get('subscription_id') ?? undefined })
+      .then((r) => setNote(r.status === 'active' ? { tone: 'ok', text: 'الاشتراك اتفعّل ✔ شكرًا!' } : { tone: 'info', text: 'PayPal لسه بيأكد الدفع — هيتفعل لوحده خلال دقايق.' }))
+      .catch((e) => setNote({ tone: 'error', text: errorMessage(e) }))
+      .finally(() => setBusy(null));
+  }, []);
+
+  const subscribe = async (tier: 'starter' | 'pro') => {
+    setBusy(tier);
+    try {
+      const r = await call<{ approveUrl: string }>('paypalSubscribe', { tier, extraBranches: extra, origin: window.location.origin });
+      window.location.href = r.approveUrl;
+    } catch (e) { toast('error', errorMessage(e)); setBusy(null); }
+  };
+  const cancel = async () => {
+    if (!confirm('متأكد إنك عايز تلغي الاشتراك؟ هيفضل شغال لحد آخر يوم مدفوع.')) return;
+    setBusy('cancel');
+    try { await call('paypalCancel'); toast('ok', 'الاشتراك اتلغى — شغال لحد آخر يوم مدفوع'); } catch (e) { toast('error', errorMessage(e)); }
+    setBusy(null);
+  };
+  const until = plan.paidThroughMs ? new Date(plan.paidThroughMs).toLocaleDateString('ar-EG', { day: 'numeric', month: 'long', year: 'numeric' }) : null;
+
+  return (
+    <Card title="الاشتراك" subtitle="الدفع بـ PayPal أو أي كارت فيزا/ماستر — بيتجدد كل شهر لوحده وتقدر تلغيه في أي وقت">
+      <div className="mb-3 flex flex-wrap items-center gap-2"><CreditCard className="size-5 text-gold" />
+        {plan.status === 'trial' ? <Badge tone="gold">تجربة مجانية — باقي {days} يوم</Badge>
+          : plan.status === 'lifetime' ? <Badge tone="ok">مفعّل دايمًا</Badge>
+          : <Badge tone={planActive(plan) ? 'ok' : 'crimson'}>{PLANS[plan.tier as 'starter' | 'pro']?.nameAr ?? plan.tier}{plan.status === 'canceled' ? ' — ملغي' : ''}</Badge>}
+        {until && plan.status !== 'trial' && plan.status !== 'lifetime' && <span className="text-xs text-muted">{plan.status === 'canceled' ? 'شغال لحد' : 'التجديد الجاي'} {until}</span>}
+      </div>
+      {busy === 'confirm' && <Alert tone="info">بنأكد الدفع مع PayPal…</Alert>}
+      {note && <div className="mb-3"><Alert tone={note.tone}>{note.text}</Alert></div>}
+      {plan.status === 'lifetime' ? <p className="text-sm text-muted">مطعمك مفعّل دايمًا — مش محتاج تدفع.</p> : (
+        <>
+          <div className="mb-3 flex flex-wrap items-center gap-2 text-sm">
+            <span>فروع زيادة عن الأول:</span>
+            <Input type="number" min={0} max={20} value={extra} onChange={(e) => setExtra(Math.max(0, Math.min(20, Number(e.target.value) || 0)))} className="w-20" disabled={live} />
+            <span className="text-xs text-muted">(${EXTRA_BRANCH_USD} لكل فرع في الشهر)</span>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            {(Object.keys(PLANS) as (keyof typeof PLANS)[]).map((k) => {
+              const current = live && plan.tier === k;
+              return (
+                <div key={k} className={`rounded-xl border p-3 ${current ? 'border-teal bg-teal-soft/40' : 'border-line'}`}>
+                  <p className="font-bold">{PLANS[k].nameAr} {current && <Badge tone="teal">باقتك</Badge>}</p>
+                  <p className="text-2xl font-black" dir="ltr">${PLANS[k].priceUsd + extra * EXTRA_BRANCH_USD}<span className="text-sm font-normal text-muted">/month</span></p>
+                  <ul className="mt-2 list-disc ps-5 text-sm text-muted">{PLANS[k].featuresAr.map((f) => <li key={f}>{f}</li>)}</ul>
+                  {!current && <Button className="mt-3 w-full" loading={busy === k} disabled={!!busy || live} onClick={() => subscribe(k)}>اشترك بـ PayPal</Button>}
+                </div>
+              );
+            })}
+          </div>
+          {live && <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-muted">عايز تغير الباقة؟ الغي الحالية الأول وبعدين اشترك في الجديدة.
+            <Button size="sm" variant="ghost" loading={busy === 'cancel'} onClick={cancel}><XCircle className="size-4" />إلغاء الاشتراك</Button></div>}
+        </>
+      )}
     </Card>
   );
 }

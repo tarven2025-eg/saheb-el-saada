@@ -2,6 +2,7 @@
  * Servio AI setup: the manager uploads the menu PDF and describes how the restaurant works;
  * Gemini reads both and the restaurant is configured (menu, service/tax, profile) automatically.
  */
+import { geminiKey } from './keys';
 import { geminiGenerate, GEMINI_SECRET, type GPart, type GTool } from './gemini';
 import { getStorage } from 'firebase-admin/storage';
 import { callable, callerOf, db, tenantRoot, currentRid, FieldValue, HttpsError, audit, str } from './common';
@@ -71,12 +72,12 @@ export const setupRestaurantAI = callable<{ menuPath?: string; files?: MenuFile[
   const rid = currentRid()!;
   const description = str(r.data.description, 8000);
   const menuPath = str(r.data.menuPath, 300);
-  const files = (Array.isArray(r.data.files) ? r.data.files : []).slice(0, 6).filter((f) => f && typeof f.data === 'string' && OK_TYPES.test(String(f.mimeType)));
-  if (files.reduce((n, f) => n + f.data.length, 0) > MAX_TOTAL_B64) throw new HttpsError('invalid-argument', 'الملفات كبيرة. ارفع ملف أصغر من 7 ميجا (أو صور الصفحات).');
+  const files = (Array.isArray(r.data.files) ? r.data.files : []).slice(0, 60).filter((f) => f && typeof f.data === 'string' && OK_TYPES.test(String(f.mimeType)));
+  if (files.reduce((n, f) => n + f.data.length, 0) > MAX_TOTAL_B64) throw new HttpsError('invalid-argument', 'الملفات كبيرة. حدّث الصفحة وجرب تاني.');
   const hasMenu = !!menuPath || files.length > 0;
   if (!hasMenu && description.length < 20) throw new HttpsError('invalid-argument', 'ارفع المنيو أو اكتب وصف للمطعم.');
   if (menuPath && !menuPath.startsWith(`restaurants/${rid}/setup/`)) throw new HttpsError('permission-denied', 'ملف غير مسموح.');
-  if (!process.env[GEMINI_SECRET]) throw new HttpsError('failed-precondition', 'الذكاء الاصطناعي مش متفعّل على السيرفر لسه.');
+  if (!(await geminiKey())) throw new HttpsError('failed-precondition', 'الذكاء الاصطناعي لسه متفعلش: صاحب المنصة لازم يحط مفتاح Gemini.');
 
   const content: GPart[] = [];
   if (menuPath) {

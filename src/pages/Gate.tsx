@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { doc, onSnapshot } from 'firebase/firestore';
-import { LogIn, Clock, ShieldOff, RefreshCw, Building2, UserRound } from 'lucide-react';
+import { LogIn, Clock, ShieldOff, RefreshCw, Building2, UserRound, MailCheck } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
 import { call, db, errorMessage, IS_DEMO } from '@/lib/firebase';
 import { Alert, Button, Card, Field, Input, useToast } from '@/components/ui';
@@ -229,6 +229,42 @@ export function AuthError() {
       <Card>
         <Alert tone="error" title="تعذر التحقق من الحساب">{error}</Alert>
         <div className="mt-4 flex gap-2"><Button onClick={refresh} className="flex-1">إعادة المحاولة</Button><Button variant="secondary" onClick={signOut}>خروج</Button></div>
+      </Card>
+    </Shell>
+  );
+}
+
+/** A new email/password account: confirm the email (link sent on sign-up) before using the site. */
+export function VerifyEmail() {
+  const { user, refresh, resendVerification, signOut } = useAuth();
+  const [busy, setBusy] = useState<string | null>(null);
+  const [msg, setMsg] = useState<{ tone: 'ok' | 'error' | 'info'; text: string } | null>(null);
+  useEffect(() => {
+    // pick up the confirmation automatically when the user comes back to this tab
+    const f = () => { if (document.visibilityState === 'visible') void refresh(); };
+    document.addEventListener('visibilitychange', f);
+    return () => document.removeEventListener('visibilitychange', f);
+  }, [refresh]);
+  return (
+    <Shell>
+      <Card>
+        <div className="mb-3 flex items-center gap-2 text-teal"><MailCheck className="size-5" /><p className="font-bold">أكّد الإيميل بتاعك</p></div>
+        <p className="text-sm text-muted">بعتنا لينك تأكيد على <b dir="ltr">{user?.email}</b>. افتحه من الإيميل (لو مش لاقيه بص في Spam)، وبعدين ارجع هنا ودوس "أكدت".</p>
+        {msg && <div className="mt-3"><Alert tone={msg.tone}>{msg.text}</Alert></div>}
+        <div className="mt-4 flex flex-wrap gap-2">
+          <Button loading={busy === 'check'} onClick={async () => {
+            setBusy('check'); setMsg(null);
+            await refresh();
+            setBusy(null);
+            setMsg({ tone: 'info', text: 'لسه الإيميل متأكدش — افتح اللينك اللي في الإيميل الأول.' });
+          }}><RefreshCw className="size-4" />أكدت</Button>
+          <Button variant="secondary" loading={busy === 'send'} onClick={async () => {
+            setBusy('send'); setMsg(null);
+            try { await resendVerification(); setMsg({ tone: 'ok', text: 'بعتنا اللينك تاني ✔' }); } catch (e) { setMsg({ tone: 'error', text: (e as Error).message }); }
+            setBusy(null);
+          }}>ابعت اللينك تاني</Button>
+          <Button variant="ghost" onClick={signOut}>تسجيل الخروج</Button>
+        </div>
       </Card>
     </Shell>
   );

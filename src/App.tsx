@@ -3,7 +3,7 @@ import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { AuthProvider, useAuth } from './lib/auth';
 import { Layout, isSupervisorOnly } from './components/Layout';
 import { Spinner, Empty } from './components/ui';
-import { Onboarding, Pending, Suspended, AuthError, RestaurantClosed } from './pages/Gate';
+import { Onboarding, Pending, Suspended, AuthError, RestaurantClosed, VerifyEmail } from './pages/Gate';
 import { isPlatformAdmin } from '@shared/platform';
 import { Landing } from './pages/Landing';
 import type { AccessRole } from '@shared/roles';
@@ -75,6 +75,7 @@ function Routed() {
       </Suspense>
     );
   }
+  if (status === 'verify') return <VerifyEmail />;
   if (status === 'onboarding') return <Onboarding />;
   if (status === 'pending') return <Pending />;
   if (status === 'suspended') return <Suspended />;

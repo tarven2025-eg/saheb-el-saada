@@ -8,6 +8,9 @@ import { isPlatformAdmin } from '../../shared/platform';
 import { planActive, PLANS, EXTRA_BRANCH_USD, TRIAL_DAYS, type RestaurantPlan } from '../../shared/plans';
 import { localDate } from '../../shared/dates';
 import { addDays } from '../../shared/srs';
+import { platformKeys, clearKeysCache, mask } from './keys';
+import { testPaypal } from './paypal';
+import { geminiGenerate, GEMINI_SECRET } from './gemini';
 
 const DAY = 86400000;
 
@@ -165,3 +168,42 @@ export const platformRestaurant = callable<{ rid: string }, unknown>(async (r) =
     pendingRequests: pending.size,
   };
 }, { always: true });
+
+/** Owner console → "الربط والمفاتيح": Gemini + PayPal keys (only masked values ever leave the server). */
+export const platformKeysGet = callable<void, unknown>(async (r) => {
+  assertPlatformAdmin(r);
+  const k = await platformKeys();
+  return {
+    gemini: { set: !!(k.geminiKey || process.env.GEMINI_API_KEY), masked: mask(k.geminiKey) || (process.env.GEMINI_API_KEY ? 'من Secret Manager' : '') },
+    paypal: { set: !!(k.paypalClientId && k.paypalSecret), clientId: mask(k.paypalClientId), mode: k.paypalMode === 'sandbox' ? 'sandbox' : 'live' },
+  };
+}, { always: true, secrets: [GEMINI_SECRET] });
+
+export const platformKeysSet = callable<{ geminiKey?: string; paypalClientId?: string; paypalSecret?: string; paypalMode?: 'sandbox' | 'live' }, { ok: true }>(async (r) => {
+  const admin = assertPlatformAdmin(r);
+  const patch: Record<string, unknown> = {};
+  const g = str(r.data.geminiKey, 200);
+  if (g) { if (!/^[A-Za-z0-9_\-]{20,}$/.test(g)) throw new HttpsError('invalid-argument', 'مفتاح Gemini شكله غلط — انسخه كامل من Google AI Studio.'); patch.geminiKey = g; }
+  const id = str(r.data.paypalClientId, 200); const sec = str(r.data.paypalSecret, 200);
+  if (id) patch.paypalClientId = id;
+  if (sec) patch.paypalSecret = sec;
+  if (r.data.paypalMode === 'sandbox' || r.data.paypalMode === 'live') patch.paypalMode = r.data.paypalMode;
+  if (!Object.keys(patch).length) throw new HttpsError('invalid-argument', 'مفيش حاجة اتكتبت.');
+  await gdb.collection('servioMeta').doc('keys').set(patch, { merge: true });
+  clearKeysCache();
+  await gdb.collection('servioMeta').doc('platform').collection('log').add({ rid: null, action: 'keys', details: { fields: Object.keys(patch) }, byEmail: admin.email, at: FieldValue.serverTimestamp() });
+  return { ok: true };
+}, { always: true });
+
+/** Tries the saved keys for real and says what works. */
+export const platformKeysTest = callable<{ which: 'gemini' | 'paypal' }, { ok: boolean; message: string }>(async (r) => {
+  assertPlatformAdmin(r);
+  clearKeysCache();
+  try {
+    if (r.data.which === 'paypal') { const mode = await testPaypal(); return { ok: true, message: `PayPal شغال ✔ (${mode === 'live' ? 'حقيقي — فلوس حقيقية' : 'تجريبي Sandbox'})` }; }
+    const res = await geminiGenerate({ contents: [{ role: 'user', parts: [{ text: 'رد بكلمة واحدة: تمام' }] }], maxOutputTokens: 50, timeoutMs: 30000 });
+    return { ok: true, message: `الذكاء الاصطناعي شغال ✔ (${res.model})` };
+  } catch (e) {
+    return { ok: false, message: e instanceof HttpsError ? e.message : 'فشل الاختبار.' };
+  }
+}, { always: true, secrets: [GEMINI_SECRET] });

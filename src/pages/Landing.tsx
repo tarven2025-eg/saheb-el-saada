@@ -4,6 +4,7 @@ import {
   FileUp, Users, Zap, ChevronDown, Smartphone, Lock, Award, Menu as MenuIcon, X,
 } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
+import { AuthDialog, type AuthMode } from '@/components/AuthDialog';
 import { IS_DEMO } from '@/lib/firebase';
 import { Alert, Button } from '@/components/ui';
 import { PLANS, EXTRA_BRANCH_USD, TRIAL_DAYS } from '@shared/plans';
@@ -11,13 +12,15 @@ import { PLANS, EXTRA_BRANCH_USD, TRIAL_DAYS } from '@shared/plans';
 const JOIN_KEY = 'servio_join';
 const savedJoin = () => { try { return sessionStorage.getItem(JOIN_KEY) ?? ''; } catch { return ''; } };
 
-function GoogleButton({ label, size = 'lg', className }: { label: string; size?: 'md' | 'lg'; className?: string }) {
-  const { signIn } = useAuth();
-  const [busy, setBusy] = useState(false);
+function GoogleButton({ label, size = 'lg', className, mode = 'signup', secondary }: { label: string; size?: 'md' | 'lg'; className?: string; mode?: AuthMode; secondary?: boolean }) {
+  const [open, setOpen] = useState(false);
   return (
-    <Button size={size} className={className} loading={busy} onClick={async () => { setBusy(true); await signIn(); setBusy(false); }}>
-      <LogIn className="size-5" /> {label}
-    </Button>
+    <>
+      <Button size={size} variant={secondary ? 'secondary' : 'primary'} className={className} onClick={() => setOpen(true)}>
+        <LogIn className="size-5" /> {label}
+      </Button>
+      {open && <AuthDialog open initial={mode} onClose={() => setOpen(false)} />}
+    </>
   );
 }
 
@@ -33,13 +36,13 @@ const FEATURES: { icon: ReactNode; title: string; body: string }[] = [
 ];
 
 const STEPS: { icon: ReactNode; title: string; body: string }[] = [
-  { icon: <Building2 className="size-6" />, title: 'اعمل مطعمك', body: `ادخل بحساب Google واعمل مطعمك في دقيقة — ${TRIAL_DAYS} يوم تجربة مجانية من غير فيزا.` },
+  { icon: <Building2 className="size-6" />, title: 'اعمل مطعمك', body: `اعمل حساب (بالإيميل أو Google) واعمل مطعمك في دقيقة — ${TRIAL_DAYS} يوم تجربة مجانية من غير فيزا.` },
   { icon: <FileUp className="size-6" />, title: 'ارفع المنيو', body: 'الذكاء الاصطناعي يقرا المنيو بالأسعار والمكونات ويجهز التدريب على مطعمك إنت.' },
   { icon: <Users className="size-6" />, title: 'ابعت اللينك للفريق', body: 'كل موظف يدخل بكود المطعم وكوده، ويبدأ يتدرب من موبايله علطول.' },
 ];
 
 const FAQ: [string, string][] = [
-  ['الموظف بيدخل إزاي؟', 'بحساب Google بتاعه، وبيكتب كود المطعم (من المدير) وكوده في كشف الموظفين. أول مرة بس — بعد كده بيدخل علطول.'],
+  ['الموظف بيدخل إزاي؟', 'بيعمل حساب بإيميله أو بحساب Google، وبيكتب كود المطعم (من المدير) وكوده في كشف الموظفين. أول مرة بس — بعد كده بيدخل علطول.'],
   ['لو كود المطعم اتسرب، حد غريب يقدر يدخل؟', 'لأ. الكود لوحده مش كفاية: لازم كود موظف موجود فعلًا في كشف مطعمك واسمه مطابق، وإلا الطلب بيروح للمدير يوافق أو يرفض. وتقدر تغيّر كود المطعم في أي وقت، وتقفل الدخول التلقائي خالص.'],
   ['هل مطعم تاني يقدر يشوف بياناتي؟', 'مستحيل. كل مطعم بياناته منفصلة تمامًا، وكل حساب مربوط بمطعم واحد بس، والسيرفر بيرفض أي طلب على مطعم مش بتاعك.'],
   ['محتاج أجهزة أو برامج؟', 'لأ. الموقع بيشتغل من أي موبايل أو كمبيوتر، ويتثبت على الموبايل زي التطبيق.'],
@@ -63,13 +66,14 @@ export function Landing() {
           <nav className="ms-6 hidden items-center gap-5 text-sm font-semibold text-muted md:flex">
             {nav.map(([h, l]) => <a key={h} href={h} className="hover:text-teal">{l}</a>)}
           </nav>
-          <div className="ms-auto hidden md:block"><GoogleButton label="دخول" size="md" /></div>
+          <div className="ms-auto hidden items-center gap-2 md:flex"><GoogleButton label="تسجيل الدخول" size="md" mode="signin" secondary /><GoogleButton label="حساب جديد" size="md" /></div>
           <button className="ms-auto rounded-lg p-2 md:hidden" onClick={() => setMenu((v) => !v)} aria-label="القائمة">{menu ? <X className="size-5" /> : <MenuIcon className="size-5" />}</button>
         </div>
         {menu && (
           <div className="border-t border-line bg-surface px-4 py-3 md:hidden">
             {nav.map(([h, l]) => <a key={h} href={h} onClick={() => setMenu(false)} className="block py-2 font-semibold">{l}</a>)}
-            <GoogleButton label="دخول بحساب Google" size="md" className="mt-2 w-full" />
+            <GoogleButton label="تسجيل الدخول" size="md" className="mt-2 w-full" mode="signin" secondary />
+            <GoogleButton label="حساب جديد" size="md" className="mt-2 w-full" />
           </div>
         )}
       </header>
@@ -128,11 +132,11 @@ export function Landing() {
             <div>
               <SectionTitle kicker="للموظفين" title="بتشتغل في مطعم بيستخدم Servio؟" start />
               <ol className="mt-6 space-y-3 text-sm">
-                {['خد كود المطعم أو لينك الانضمام من مديرك.', 'ادخل بحساب Google بتاعك.', 'اكتب كود المطعم — هيظهرلك اسم المطعم تتأكد منه.', 'اكتب كودك في كشف الموظفين واسمك، وابدأ تتدرب.'].map((t, i) => (
+                {['خد كود المطعم أو لينك الانضمام من مديرك.', 'اعمل حساب بإيميلك أو ادخل بحساب Google.', 'اكتب كود المطعم — هيظهرلك اسم المطعم تتأكد منه.', 'اكتب كودك في كشف الموظفين واسمك، وابدأ تتدرب.'].map((t, i) => (
                   <li key={t} className="flex gap-3"><span className="grid size-6 shrink-0 place-items-center rounded-full bg-gold-soft text-xs font-black text-gold num">{i + 1}</span>{t}</li>
                 ))}
               </ol>
-              <GoogleButton label="دخول الموظفين" className="mt-6" />
+              <GoogleButton label="دخول الموظفين" className="mt-6" mode="signin" />
             </div>
             <div className="rounded-2xl border border-line bg-surface p-6">
               <div className="flex items-center gap-2 font-bold"><Lock className="size-5 text-teal" />دخول آمن</div>
@@ -168,7 +172,7 @@ export function Landing() {
         <section className="mx-auto max-w-6xl px-4 py-16 text-center">
           <h2 className="text-3xl font-black">جاهز تخلّي فريقك أحسن فريق في المنطقة؟</h2>
           <p className="mt-2 text-muted">ابدأ النهارده — {TRIAL_DAYS} يوم مجانًا.</p>
-          <GoogleButton label="ابدأ مجانًا بحساب Google" className="mt-6" />
+          <GoogleButton label="ابدأ مجانًا" className="mt-6" />
         </section>
       </main>
 
@@ -255,7 +259,7 @@ function JoinLanding({ code }: { code: string }) {
           <p className="text-lg font-bold">اتعزمت تنضم لفريق مطعمك 👋</p>
           <p className="mt-1 text-sm text-muted">كود المطعم: <b dir="ltr" className="tracking-widest">{code}</b>. ادخل بحساب Google بتاعك، وبعدها هتكتب كودك في المطعم.</p>
           {error && <div className="mt-3"><Alert tone="error">{error}</Alert></div>}
-          <GoogleButton label="ادخل بحساب Google" className="mt-5 w-full" />
+          <GoogleButton label="ادخل أو اعمل حساب" className="mt-5 w-full" />
           <button className="mt-3 w-full text-xs text-muted underline" onClick={() => { try { sessionStorage.removeItem(JOIN_KEY); } catch { /* ignore */ } window.location.assign('/'); }}>مش موظف؟ اعرف أكتر عن Servio</button>
         </div>
       </div>

@@ -2,6 +2,7 @@
  * Minimal Google Gemini client (REST, no extra dependency). The key lives in Secret Manager as GEMINI_API_KEY.
  */
 import { HttpsError } from './common';
+import { geminiKey } from './keys';
 
 export const GEMINI_SECRET = 'GEMINI_API_KEY';
 /** Always points at Google's current Flash model (fast, has a free tier). */
@@ -22,8 +23,8 @@ export interface GenOptions {
 }
 
 export async function geminiGenerate(o: GenOptions): Promise<{ content: GContent; text: string; calls: NonNullable<GPart['functionCall']>[]; finishReason: string; model: string }> {
-  const key = process.env[GEMINI_SECRET];
-  if (!key) throw new HttpsError('failed-precondition', 'الذكاء الاصطناعي لسه متفعلش: محتاج مفتاح Gemini يتحط على السيرفر.');
+  const key = await geminiKey();
+  if (!key) throw new HttpsError('failed-precondition', 'الذكاء الاصطناعي لسه متفعلش: صاحب المنصة لازم يحط مفتاح Gemini.');
   const body: Record<string, unknown> = {
     contents: o.contents,
     generationConfig: { maxOutputTokens: o.maxOutputTokens ?? 8192 },

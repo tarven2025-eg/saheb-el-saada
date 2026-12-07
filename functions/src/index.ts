@@ -11,4 +11,5 @@ export { createRestaurant, addBranch, lookupJoinCode, rotateJoinCode, setJoinPol
 export { setupRestaurantAI } from './setupAi';
 export { getDailyDrill, answerDailyQuestion } from './daily';
 export { startPromotionExam, openPromotionExam, submitChecklist, getWeeklyReport, weeklyManagerDigest } from './growth';
-export { platformOverview, platformAction, platformRestaurant } from './platform';
+export { platformOverview, platformAction, platformRestaurant, platformKeysGet, platformKeysSet, platformKeysTest } from './platform';
+export { paypalSubscribe, paypalConfirm, paypalCancel, paypalSync } from './paypal';

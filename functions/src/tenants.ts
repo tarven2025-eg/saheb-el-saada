@@ -4,13 +4,14 @@
  */
 import { callable, callerOf, gdb, db, withTenant, currentRid, tenantRoot, FieldValue, HttpsError, audit, str } from './common';
 import { setClaims } from './accounts';
+import { seedSharedContent, SEED_VERSION } from './seed';
 import { assertJoinAllowed, recordJoinFail } from './joinGuard';
 import { DEFAULT_BRANCH } from '../../shared/roles';
 import { DEFAULT_SHIFTS } from '../../shared/attendance';
 import { TRIAL_DAYS, PLANS, type RestaurantPlan } from '../../shared/plans';
 
 /** Restaurant whose shared content (lessons, exams, general questions) seeds new restaurants. */
-export const TEMPLATE_RID = 'saada';
+export { TEMPLATE_RID } from './seed';
 const ALPHA = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const randCode = (n: number) => Array.from({ length: n }, () => ALPHA[Math.floor(Math.random() * ALPHA.length)]).join('');
 
@@ -23,26 +24,6 @@ async function reserveJoinCode(rid: string, branchId: string): Promise<string> {
 }
 
 /** Copy general (not menu-specific) content from the template restaurant. */
-async function seedSharedContent(rid: string) {
-  if (rid === TEMPLATE_RID) return 0;
-  const src = gdb.collection('restaurants').doc(TEMPLATE_RID);
-  const dst = gdb.collection('restaurants').doc(rid);
-  let n = 0;
-  for (const col of ['learningModules', 'examTemplates', 'questionBank']) {
-    const snap = await src.collection(col).get();
-    let batch = gdb.batch(); let k = 0;
-    for (const d of snap.docs) {
-      const v = d.data();
-      if (v.menuItemId || v.source === 'menu_generator' || v.status === 'retired') continue;
-      if (col === 'questionBank') { delete v.stats; }
-      batch.set(dst.collection(col).doc(d.id), { ...v, seededFrom: TEMPLATE_RID });
-      n++; if (++k === 400) { await batch.commit(); batch = gdb.batch(); k = 0; }
-    }
-    if (k) await batch.commit();
-  }
-  return n;
-}
-
 export const createRestaurant = callable<{ name: string; city?: string; phone?: string; branchName?: string; managerName: string }, { rid: string; joinCode: string }>(async (r) => {
   if (!r.auth) throw new HttpsError('unauthenticated', 'يجب تسجيل الدخول.');
   if (r.auth.token.email_verified !== true) throw new HttpsError('permission-denied', 'البريد غير موثّق.');
@@ -84,7 +65,7 @@ export const createRestaurant = callable<{ name: string; city?: string; phone?: 
     await batch.commit();
     await setClaims(uid, 'gm', eRef.id);
     const seeded = await seedSharedContent(rid);
-    await ref.update({ seededItems: seeded });
+    await ref.update({ seededItems: seeded, seedVersion: SEED_VERSION });
     await audit({ uid, email: String(r.auth!.token.email ?? ''), role: 'gm', eid: eRef.id, name: managerName, rid }, 'restaurant.create', 'restaurant', rid, { name, seeded });
     return { rid, joinCode };
   });

@@ -10,6 +10,7 @@ import { namesMatch, normCode } from '../../shared/dailySheet';
 import type { CallableRequest } from 'firebase-functions/v2/https';
 import { ensureLegacyMigrated } from './legacyMigration';
 import { platformBlock } from '../../shared/platform';
+import { seedSharedContent, SEED_VERSION } from './seed';
 import { assertJoinAllowed, recordJoinFail } from './joinGuard';
 
 const lower = (e: unknown) => (typeof e === 'string' ? e.trim().toLowerCase() : '');
@@ -107,8 +108,16 @@ export const syncAccount = callable<void, SyncResult>(async (r) => {
   const res = await withTenant(rid, () => syncInRestaurant(uid, email, tok));
   if (res.status === 'active') {
     // the platform owner can hold a new restaurant for review or stop one
-    const block = platformBlock((await gdb.collection('restaurants').doc(rid).get()).data());
+    const rdoc = await gdb.collection('restaurants').doc(rid).get();
+    const block = platformBlock(rdoc.data());
     if (block) return { ...res, status: block === 'review' ? 'review' : 'blocked' };
+    // restaurants made before a content update get the new shared lessons / exams / questions
+    if (rdoc.exists && (Number(rdoc.get('seedVersion')) || 0) < SEED_VERSION) {
+      try {
+        const n = await seedSharedContent(rid);
+        await rdoc.ref.set({ seedVersion: SEED_VERSION, seededItems: FieldValue.increment(n) }, { merge: true });
+      } catch (e) { console.warn('seed failed', rid, e); }
+    }
   }
   return res;
 }, { always: true, timeoutSeconds: 300 });

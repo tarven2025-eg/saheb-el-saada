@@ -11,6 +11,7 @@ import { monthKey } from '../../shared/dates';
 import { checklistFor, checklistId, CHECKLIST_KINDS, type ChecklistKind } from '../../shared/checklists';
 import { deptBoard, weekStart, weeklyReport, WEEKLY_TAGS, type CChecklist, type CDrill, type CEmp } from '../../shared/competition';
 import { addDays } from '../../shared/srs';
+import { tenantMenu, isBuiltInMenu } from './menu';
 
 // ───────────── Promotion exam ─────────────
 
@@ -42,7 +43,7 @@ export const startPromotionExam = callable<{ target: string }, { sessionId: stri
   const used = mine.docs.filter((d) => d.get('status') !== 'voided' && d.get('month') === month).length;
   if (used >= PROMOTION.attemptsPerMonth) throw new HttpsError('resource-exhausted', `استخدمت المحاولتين بتوع الشهر ده. حاول الشهر الجاي.`);
   const avoid = new Set<string>(mine.docs.flatMap((d) => (d.get('questions') as SessionQuestion[]).map((q) => q.qid)));
-  const built = buildPromotionExam(target, mulberry32(randomInt(2 ** 31)), avoid);
+  const built = buildPromotionExam(target, mulberry32(randomInt(2 ** 31)), avoid, isBuiltInMenu(await tenantMenu()));
   if (built.questions.length < 10) throw new HttpsError('failed-precondition', 'الأسئلة مش كفاية للامتحان ده.');
   const title = `امتحان ترقية: ${positionById(target)?.titleAr ?? target}`;
   const ref = db.collection('examSessions').doc();

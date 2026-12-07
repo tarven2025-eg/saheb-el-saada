@@ -6,7 +6,7 @@ import { atLeast, familyOfPosition, type AccessRole, type RoleFamily } from '@sh
 import type { EmployeeDoc } from '@shared/types';
 import { loadTenantMenu } from './tenantMenu';
 
-type Status = 'loading' | 'signed_out' | 'onboarding' | 'pending' | 'active' | 'suspended' | 'error';
+type Status = 'loading' | 'signed_out' | 'onboarding' | 'pending' | 'active' | 'suspended' | 'review' | 'blocked' | 'error';
 interface AuthState {
   status: Status;
   user: User | null;
@@ -34,7 +34,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const sync = useCallback(async (u: User) => {
     try {
-      const r = await call<{ status: 'active' | 'pending' | 'suspended' | 'onboarding'; claimsChanged: boolean }>('syncAccount');
+      const r = await call<{ status: 'active' | 'pending' | 'suspended' | 'onboarding' | 'review' | 'blocked'; claimsChanged: boolean }>('syncAccount');
       const tok = await u.getIdTokenResult(r.claimsChanged);
       const claimRid = (tok.claims.rid as string) ?? null;
       setCurrentRid(claimRid);
@@ -42,7 +42,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (r.status === 'active') await loadTenantMenu(claimRid);
       setRole((tok.claims.role as AccessRole) ?? null);
       setEid((tok.claims.eid as string) ?? null);
-      setStatus(r.status === 'active' && tok.claims.role && claimRid ? 'active' : r.status === 'suspended' ? 'suspended' : r.status === 'onboarding' ? 'onboarding' : 'pending');
+      setStatus(r.status === 'active' && tok.claims.role && claimRid ? 'active' : r.status === 'review' || r.status === 'blocked' || r.status === 'suspended' || r.status === 'onboarding' ? r.status : 'pending');
       setError(null);
     } catch (e) {
       setError(errorMessage(e));

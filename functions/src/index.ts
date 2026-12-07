@@ -11,3 +11,4 @@ export { createRestaurant, addBranch } from './tenants';
 export { setupRestaurantAI } from './setupAi';
 export { getDailyDrill, answerDailyQuestion } from './daily';
 export { startPromotionExam, openPromotionExam, submitChecklist, getWeeklyReport, weeklyManagerDigest } from './growth';
+export { platformOverview, platformAction } from './platform';

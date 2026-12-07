@@ -22,7 +22,9 @@ export const EXTRA_BRANCH_USD = 15;
 
 export function planActive(p: RestaurantPlan | undefined | null, now = Date.now()): boolean {
   if (!p) return false;
-  if (p.status === 'lifetime' || p.status === 'active') return true;
+  if (p.status === 'lifetime') return true;
+  // 'active' with no end date = a live PayPal subscription; with paidThroughMs = paid/granted until that day
+  if (p.status === 'active' && !p.paidThroughMs) return true;
   const until = Math.max(p.trialEndsAtMs ?? 0, p.paidThroughMs ?? 0);
   return until + GRACE_DAYS * 86400000 > now;
 }

@@ -9,6 +9,7 @@ import { DEFAULT_SHIFTS } from '../../shared/attendance';
 import { namesMatch, normCode } from '../../shared/dailySheet';
 import type { CallableRequest } from 'firebase-functions/v2/https';
 import { ensureLegacyMigrated } from './legacyMigration';
+import { platformBlock } from '../../shared/platform';
 
 const lower = (e: unknown) => (typeof e === 'string' ? e.trim().toLowerCase() : '');
 
@@ -39,7 +40,7 @@ async function nextEmployeeCode(): Promise<string> {
   return `${prefix}-${String(n).padStart(4, '0')}`;
 }
 
-type SyncResult = { status: 'active' | 'pending' | 'suspended' | 'onboarding'; role: AccessRole | null; eid: string | null; rid: string | null; claimsChanged: boolean };
+type SyncResult = { status: 'active' | 'pending' | 'suspended' | 'onboarding' | 'review' | 'blocked'; role: AccessRole | null; eid: string | null; rid: string | null; claimsChanged: boolean };
 
 /** Inside one restaurant: linked employee, or a pending email invitation → activate. */
 async function syncInRestaurant(uid: string, email: string, tok: Record<string, any>): Promise<SyncResult> {
@@ -102,7 +103,13 @@ export const syncAccount = callable<void, SyncResult>(async (r) => {
     if (tok.rid) await auth.setCustomUserClaims(uid, {});
     return { status: 'onboarding', role: null, eid: null, rid: null, claimsChanged: !!tok.rid };
   }
-  return withTenant(rid, () => syncInRestaurant(uid, email, tok));
+  const res = await withTenant(rid, () => syncInRestaurant(uid, email, tok));
+  if (res.status === 'active') {
+    // the platform owner can hold a new restaurant for review or stop one
+    const block = platformBlock((await gdb.collection('restaurants').doc(rid).get()).data());
+    if (block) return { ...res, status: block === 'review' ? 'review' : 'blocked' };
+  }
+  return res;
 }, { always: true, timeoutSeconds: 300 });
 
 /**

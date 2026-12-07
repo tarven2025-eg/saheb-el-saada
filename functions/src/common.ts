@@ -1,4 +1,5 @@
 import { planActive } from '../../shared/plans';
+import { platformBlock } from '../../shared/platform';
 import { initializeApp, getApps } from 'firebase-admin/app';
 import { getFirestore, FieldValue, type DocumentReference, type Transaction, type Firestore } from 'firebase-admin/firestore';
 import { AsyncLocalStorage } from 'node:async_hooks';
@@ -45,7 +46,7 @@ export async function forEachRestaurant(fn: (rid: string) => Promise<void>) {
 }
 
 /** A restaurant can use the system while its trial or subscription is running (grace: 3 days). */
-export function isServiceOn(r: Record<string, any> | undefined) { return planActive(r?.plan); }
+export function isServiceOn(r: Record<string, any> | undefined) { return planActive(r?.plan) && !platformBlock(r); }
 export const auth = getAuth();
 export { FieldValue, HttpsError };
 

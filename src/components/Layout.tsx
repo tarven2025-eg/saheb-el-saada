@@ -15,6 +15,8 @@ import { call, IS_DEMO } from '@/lib/firebase';
 import { fmtDateTime } from '@/lib/format';
 import { positionById, roleLabel, type AccessRole } from '@shared/roles';
 import { cx } from './ui';
+import { isPlatformAdmin } from '@shared/platform';
+import { Crown } from 'lucide-react';
 import { SearchPalette } from './SearchPalette';
 import { ChatWidget } from './ChatWidget';
 
@@ -63,11 +65,17 @@ export const navFor = (can: (r: AccessRole) => boolean) =>
   isSupervisorOnly(can) ? NAV.filter((n) => n.to === '/attendance') : NAV.filter((n) => can(n.min) && !(n.learnerOnly && isManagement(can)));
 
 function NavList({ onNavigate }: { onNavigate?: () => void }) {
-  const { can, employee } = useAuth();
+  const { can, employee, user } = useAuth();
   const promo = employee;
+  const owner = isPlatformAdmin(user?.email);
   const items = navFor(can).filter((n) => n.inMenu !== false && (n.to !== '/promotion' || !!promotionTarget(promo) || !!promo?.promotionReady));
   return (
     <nav className="space-y-4">
+      {owner && (
+        <NavLink to="/admin" onClick={onNavigate} className={({ isActive }) => cx('flex items-center gap-2.5 rounded-xl border border-gold/40 px-3 py-2 text-sm font-bold transition-all', isActive ? 'bg-gold-soft text-gold' : 'text-gold hover:bg-gold-soft')}>
+          <Crown className="size-4" />لوحة صاحب المنصة
+        </NavLink>
+      )}
       {(Object.keys(GROUPS) as (keyof typeof GROUPS)[]).map((g) => {
         const list = items.filter((i) => i.group === g);
         if (!list.length) return null;

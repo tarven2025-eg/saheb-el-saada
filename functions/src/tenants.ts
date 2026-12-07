@@ -58,10 +58,11 @@ export const createRestaurant = callable<{ name: string; city?: string; phone?: 
   const rid = ref.id;
   const branchId = DEFAULT_BRANCH.id;
   const joinCode = await reserveJoinCode(rid, branchId);
+  const requireApproval = (await gdb.collection('servioMeta').doc('platform').get()).get('requireApproval') === true;
   const plan: RestaurantPlan = { tier: 'trial', status: 'trial', trialEndsAtMs: Date.now() + TRIAL_DAYS * 86400000, paidThroughMs: null, extraBranches: 0 };
   await ref.set({
     name, city: str(r.data.city, 60), phone: str(r.data.phone, 30), ownerUid: uid, ownerEmail: r.auth.token.email ?? null,
-    joinCode, codePrefix: 'E', plan, branchCount: 1, setup: { status: 'pending' }, createdAt: FieldValue.serverTimestamp(),
+    joinCode, codePrefix: 'E', plan, branchCount: 1, setup: { status: 'pending' }, approval: requireApproval ? 'pending' : 'approved', suspended: false, createdAt: FieldValue.serverTimestamp(),
   });
 
   return withTenant(rid, async () => {

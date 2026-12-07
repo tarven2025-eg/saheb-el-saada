@@ -182,6 +182,23 @@ export function Suspended() {
   );
 }
 
+/** The platform owner is reviewing a new restaurant, or stopped it. */
+export function RestaurantClosed({ review }: { review: boolean }) {
+  const { signOut, refresh } = useAuth();
+  return (
+    <Shell>
+      <Card>
+        <div className={`mb-2 flex items-center gap-2 ${review ? 'text-gold' : 'text-crimson'}`}>{review ? <Clock className="size-5" /> : <ShieldOff className="size-5" />}<p className="font-bold">{review ? 'مطعمك تحت المراجعة' : 'المطعم موقوف'}</p></div>
+        <p className="text-sm text-muted">{review ? 'سجلنا مطعمك ✔ — فريق Servio بيراجعه وهيتفعل قريب. ادخل تاني بعد شوية.' : 'الخدمة متوقفة للمطعم ده حاليًا. تواصل مع فريق Servio.'}</p>
+        <div className="mt-4 grid grid-cols-2 gap-2">
+          <Button variant="secondary" onClick={refresh}>تحديث الحالة</Button>
+          <Button variant="ghost" onClick={signOut}>تسجيل الخروج</Button>
+        </div>
+      </Card>
+    </Shell>
+  );
+}
+
 export function AuthError() {
   const { error, refresh, signOut } = useAuth();
   return (

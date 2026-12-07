@@ -3,7 +3,8 @@ import { Navigate, Route, Routes } from 'react-router-dom';
 import { AuthProvider, useAuth } from './lib/auth';
 import { Layout, isSupervisorOnly } from './components/Layout';
 import { Spinner, Empty } from './components/ui';
-import { Login, Onboarding, Pending, Suspended, AuthError } from './pages/Gate';
+import { Login, Onboarding, Pending, Suspended, AuthError, RestaurantClosed } from './pages/Gate';
+import { isPlatformAdmin } from '@shared/platform';
 import type { AccessRole } from '@shared/roles';
 
 const Home = lazy(() => import('./pages/Home'));
@@ -44,6 +45,7 @@ const ListenOrder = lazy(() => import('./pages/menu/ListenOrder'));
 const Checklist = lazy(() => import('./pages/Checklist'));
 const WeeklyReport = lazy(() => import('./pages/WeeklyReport'));
 const Restaurant = lazy(() => import('./pages/Restaurant'));
+const PlatformAdmin = lazy(() => import('./pages/PlatformAdmin'));
 
 function Guard({ min, children }: { min: AccessRole; children: ReactNode }) {
   const { can } = useAuth();
@@ -56,6 +58,11 @@ function Learner({ children }: { children: ReactNode }) {
   return can('manager') ? <Navigate to="/manager" replace /> : <>{children}</>;
 }
 
+function OwnerOnly({ children }: { children: ReactNode }) {
+  const { user } = useAuth();
+  return isPlatformAdmin(user?.email) ? <>{children}</> : <Empty title="غير مصرح">الصفحة دي لصاحب المنصة بس.</Empty>;
+}
+
 function Routed() {
   const { status, can } = useAuth();
   if (status === 'loading') return <div className="min-h-dvh grid place-items-center"><Spinner label="جارٍ التحقق من الحساب…" /></div>;
@@ -63,6 +70,7 @@ function Routed() {
   if (status === 'onboarding') return <Onboarding />;
   if (status === 'pending') return <Pending />;
   if (status === 'suspended') return <Suspended />;
+  if (status === 'review' || status === 'blocked') return <RestaurantClosed review={status === 'review'} />;
   if (status === 'error') return <AuthError />;
   if (isSupervisorOnly(can)) {
     // Supervisors have one job here: upload today's attendance file.
@@ -119,6 +127,7 @@ function Routed() {
           <Route path="reports" element={<Guard min="manager"><Reports /></Guard>} />
           <Route path="settings" element={<Guard min="manager"><Settings /></Guard>} />
           <Route path="setup" element={<Guard min="manager"><Restaurant /></Guard>} />
+          <Route path="admin" element={<OwnerOnly><PlatformAdmin /></OwnerOnly>} />
           <Route path="join/*" element={<Navigate to="/" replace />} />
           <Route path="ai" element={<Assistant />} />
           <Route path="leaderboard" element={<Leaderboard />} />

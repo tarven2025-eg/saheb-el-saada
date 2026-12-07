@@ -484,12 +484,15 @@ export const updateMyProfile = callable<{ photoURL?: string | null; phone?: stri
   const c = callerOf(r, 'staff');
   const patch: Record<string, unknown> = {};
   if (r.data.photoURL !== undefined) {
-    const u = str(r.data.photoURL, 500);
-    if (u && !/^https:\/\//.test(u)) throw new HttpsError('invalid-argument', 'رابط الصورة غير صالح');
+    const raw = typeof r.data.photoURL === 'string' ? r.data.photoURL.trim() : '';
+    // Small resized photo stored inline (no Storage bucket needed), or an https link.
+    const isData = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(raw) && raw.length <= 150000;
+    const u = isData ? raw : str(r.data.photoURL, 500);
+    if (u && !isData && !/^https:\/\//.test(u)) throw new HttpsError('invalid-argument', 'الصورة غير صالحة');
     patch.photoURL = u || null;
   }
   if (r.data.phone !== undefined) patch.phone = str(r.data.phone, 30) || null;
   await db.collection('employees').doc(c.eid).update({ ...patch, updatedAt: FieldValue.serverTimestamp() });
-  await addHistory(c.eid, c, 'profile_self_update', 'تحديث الملف الشخصي بواسطة الموظف', patch);
+  await addHistory(c.eid, c, 'profile_self_update', 'تحديث الملف الشخصي بواسطة الموظف', { ...patch, ...(typeof patch.photoURL === 'string' && patch.photoURL.startsWith('data:') ? { photoURL: '(صورة جديدة)' } : {}) });
   return { ok: true };
 });

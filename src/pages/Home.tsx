@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { where } from 'firebase/firestore';
-import { BookOpen, GraduationCap, Trophy, Target, Bell, ClipboardList, Zap, Sprout, BarChart3, Sparkles, CheckCircle2, XCircle, Wrench, ListChecks, Swords, Ear, Award } from 'lucide-react';
+import { BookOpen, GraduationCap, Trophy, Target, Bell, ClipboardList, Zap, Sprout, BarChart3, Sparkles, CheckCircle2, XCircle, Wrench, ListChecks, Swords, Ear, Award, Lock } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
 import { useCollection, useProgress } from '@/lib/hooks';
 import { usePrefs } from '@/lib/prefs';
@@ -174,7 +174,9 @@ export default function Home() {
             { to: '/checklist', icon: <ListChecks className="size-7" />, title: 'شيك ليست الوردية', sub: 'فتح وقفل' },
             { to: '/academy/scenarios', icon: <Swords className="size-7" />, title: 'مواقف الشغل', sub: 'تعمل إيه لو…؟' },
             ...(MAIN_ITEMS.length ? [{ to: '/menu/listen', icon: <Ear className="size-7" />, title: 'اسمع الطلب', sub: 'تدريب بالصوت' }] : []),
-            ...(promotionTarget(employee) ? [{ to: '/promotion', icon: <Award className="size-7" />, title: 'امتحان الترقية مفتوح ليك 🎯', sub: positionById(promotionTarget(employee)!)?.titleAr ?? '' }] : []),
+            promotionTarget(employee)
+              ? { to: '/promotion', icon: <Award className="size-7" />, title: 'امتحان الترقية مفتوح ليك 🎯', sub: positionById(promotionTarget(employee)!)?.titleAr ?? '' }
+              : { to: '/promotion', icon: <Lock className="size-7" />, title: 'امتحان الترقية 🔒', sub: 'بيتفتح لما المدير يسمحلك' },
           ]),
           ...(can('manager')
             ? [{ to: '/kpi', icon: <BarChart3 className="size-7" />, title: 'الدرجات والتقييم', sub: 'إدخال العملي وحساب الشهر' }]

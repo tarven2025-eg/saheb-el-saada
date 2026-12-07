@@ -12,7 +12,7 @@ import { useAuth } from '@/lib/auth';
 import { usePrefs } from '@/lib/prefs';
 import { call, errorMessage } from '@/lib/firebase';
 import { Alert, Badge, Button, Card, Checkbox, Input, Spinner, Stat, Textarea, cx, useToast } from '@/components/ui';
-import { PLANS, EXTRA_BRANCH_USD, trialDaysLeft, type RestaurantPlan } from '@shared/plans';
+import { PLANS, EXTRA_BRANCH_USD, fmtEgp, trialDaysLeft, type RestaurantPlan } from '@shared/plans';
 
 /* ───────────── data ───────────── */
 
@@ -173,7 +173,7 @@ function OverviewPage() {
         <Stat label="كل المطاعم" value={rows.length} icon={<Store className="size-5" />} />
         <Stat label="مشتركين" value={rows.filter(isPaid).length} icon={<CheckCircle2 className="size-5" />} />
         <Stat label="في التجربة" value={rows.filter(inTrial).length} icon={<Clock className="size-5" />} tone="gold" />
-        <Stat label="الإيراد الشهري" value={<span dir="ltr">${data!.mrr}</span>} hint="من الاشتراكات المدفوعة" icon={<TrendingUp className="size-5" />} />
+        <Stat label="الإيراد الشهري" value={<span>{fmtEgp(data!.mrr)}</span>} hint="من الاشتراكات المدفوعة" icon={<TrendingUp className="size-5" />} />
       </div>
       <div className="mt-3 grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat label="موظفين على المنصة" value={rows.reduce((s, r) => s + r.employees, 0)} icon={<Users className="size-5" />} />
@@ -452,8 +452,8 @@ function SubscriptionsPage() {
     <>
       <Title title="الاشتراكات والإيرادات" sub="مين دافع، مين بيجرب، ومين اشتراكه خلص" />
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Stat label="الإيراد الشهري المتكرر" value={<span dir="ltr">${data!.mrr}</span>} icon={<TrendingUp className="size-5" />} />
-        <Stat label="الإيراد السنوي المتوقع" value={<span dir="ltr">${data!.mrr * 12}</span>} icon={<TrendingUp className="size-5" />} />
+        <Stat label="الإيراد الشهري المتكرر" value={<span>{fmtEgp(data!.mrr)}</span>} icon={<TrendingUp className="size-5" />} />
+        <Stat label="الإيراد السنوي المتوقع" value={<span>{fmtEgp(data!.mrr * 12)}</span>} icon={<TrendingUp className="size-5" />} />
         <Stat label="نسبة التحويل" value={`${rows.length ? Math.round((rows.filter(isPaid).length / rows.length) * 100) : 0}%`} hint="من التجربة لاشتراك" icon={<CheckCircle2 className="size-5" />} tone="gold" />
         <Stat label="مطاعم منتهية" value={rows.filter((r) => !r.active).length} icon={<CreditCard className="size-5" />} tone="crimson" />
       </div>
@@ -462,11 +462,11 @@ function SubscriptionsPage() {
           {(Object.keys(PLANS) as (keyof typeof PLANS)[]).map((k) => (
             <div key={k} className="rounded-xl border border-line p-3">
               <p className="font-bold">{PLANS[k].nameAr}</p>
-              <p className="text-2xl font-black" dir="ltr">${PLANS[k].priceUsd}<span className="text-sm font-normal text-muted">/mo</span></p>
+              <p className="text-2xl font-black">{fmtEgp(PLANS[k].priceUsd)}<span className="text-sm font-normal text-muted"> / شهر</span></p>
               <p className="text-xs text-muted">{rows.filter((r) => r.plan?.tier === k && r.active).length} مطعم</p>
             </div>
           ))}
-          <div className="rounded-xl border border-line p-3"><p className="font-bold">فرع زيادة</p><p className="text-2xl font-black" dir="ltr">${EXTRA_BRANCH_USD}<span className="text-sm font-normal text-muted">/mo</span></p></div>
+          <div className="rounded-xl border border-line p-3"><p className="font-bold">فرع زيادة</p><p className="text-2xl font-black">{fmtEgp(EXTRA_BRANCH_USD)}<span className="text-sm font-normal text-muted"> / شهر</span></p></div>
         </div>
         <p className="mt-3 text-xs text-muted">الدفع الأونلاين (PayPal) لسه متفعّلش — لحد ما يتفعل، تقدر تدي أي مطعم اشتراك يدوي من صفحته بعد ما يدفعلك.</p>
       </Card>

@@ -1,11 +1,11 @@
 import { useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { where, orderBy, limit } from 'firebase/firestore';
-import { ref as sRef, uploadBytes, getDownloadURL } from 'firebase/storage';
+import { shrinkImage } from '@/lib/image';
 import { UserRound, Camera, Trophy, CheckCircle2, Circle, Sprout, ChevronLeft } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
 import { useCollection, useDocData } from '@/lib/hooks';
-import { call, errorMessage, storage, tp } from '@/lib/firebase';
+import { call, errorMessage } from '@/lib/firebase';
 import { Badge, BarList, Button, Card, Empty, PageHeader, Progress, Select, Spinner, Table, cx, useToast } from '@/components/ui';
 import { fmtDate, fmtDateTime, fmtNum, fmtPct, monthLabel } from '@/lib/format';
 import { ACCESS_ROLES, DEPARTMENTS, POSITIONS, positionById } from '@shared/roles';
@@ -69,12 +69,10 @@ export default function EmployeeProfile({ self }: { self?: boolean }) {
 
   async function upload(file: File) {
     if (!eid || !self) return;
-    if (file.size > 2 * 1024 * 1024) { toast('error', 'الحد الأقصى 2MB'); return; }
+    if (!file.type.startsWith('image/')) { toast('error', 'اختار صورة'); return; }
     setUploading(true);
     try {
-      const r = sRef(storage, tp(`avatars/${eid}/${Date.now()}.${file.type.split('/')[1] || 'jpg'}`));
-      await uploadBytes(r, file, { contentType: file.type });
-      await call('updateMyProfile', { photoURL: await getDownloadURL(r) });
+      await call('updateMyProfile', { photoURL: await shrinkImage(file) });
       toast('ok', 'تم تحديث الصورة');
     } catch (e) { toast('error', errorMessage(e)); }
     setUploading(false);

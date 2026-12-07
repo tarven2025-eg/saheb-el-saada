@@ -1,11 +1,11 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { where } from 'firebase/firestore';
-import { Award, Play, CheckCircle2 } from 'lucide-react';
+import { Award, Play, CheckCircle2, Lock } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
 import { useCollection } from '@/lib/hooks';
 import { call, errorMessage } from '@/lib/firebase';
-import { Alert, Badge, Button, Card, Empty, PageHeader, useToast } from '@/components/ui';
+import { Alert, Badge, Button, Card, PageHeader, useToast } from '@/components/ui';
 import { positionById } from '@shared/roles';
 import { PROMOTION } from '@shared/promotion';
 import { promotionTarget } from '@/lib/promo';
@@ -38,7 +38,14 @@ export default function Promotion() {
     <div className="max-w-3xl mx-auto">
       <PageHeader title="امتحان الترقية" subtitle="لو عديته، الإدارة بتتبلّغ إنك جاهز للخطوة الجاية" icon={<Award className="size-6" />} />
       {ready && <Alert tone="ok" title="إنت جاهز للترقية 🎉">نجحت في امتحان {positionById(ready.target)?.titleAr} بنسبة {ready.percent}% يوم {ready.date}. الإدارة اتبلّغت.</Alert>}
-      {!targets.length ? <Empty title="امتحان الترقية مقفول">بيتفتح من المدير بس، لما يشوفك جاهز لوظيفة أعلى. اشتغل على تدريبك اليومي وهو هيبان.</Empty> : (
+      {!targets.length ? (
+        <div className="mt-3 rounded-2xl border border-line bg-surface p-8 text-center">
+          <span className="mx-auto grid size-16 place-items-center rounded-full bg-surface-2 text-muted"><Lock className="size-8" /></span>
+          <p className="mt-3 text-lg font-black">امتحان الترقية مقفول 🔒</p>
+          <p className="mt-1 text-sm text-muted">بيتفتح لك إنت بس لما المدير يسمحلك من عنده ويختار الوظيفة اللي هتترقى لها. أول ما يتفتح هيوصلك إشعار. لحد ده الوقت كمّل تدريبك اليومي.</p>
+          <Button className="mt-4" variant="secondary" onClick={() => nav('/daily')}>تدريب النهارده</Button>
+        </div>
+      ) : (
         <div className="space-y-3 mt-3">
           <Alert tone="info">{PROMOTION.questions} سؤال من شغل الوظيفة الجديدة (وصفها الوظيفي، أسرار القسم، المنيو بتاعها، ومواقف حقيقية). الوقت {PROMOTION.seconds / 60} دقيقة، والنجاح من {PROMOTION.passPercent}%. عندك {PROMOTION.attemptsPerMonth} محاولات في الشهر، وكل محاولة أسئلة مختلفة.</Alert>
           {targets.map((t) => {

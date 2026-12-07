@@ -19,6 +19,9 @@ export const PLANS: Record<'starter' | 'pro', { nameAr: string; priceUsd: number
   pro: { nameAr: 'الاحترافية', priceUsd: 59, maxEmployees: 200, branchesIncluded: 1, ai: true, featuresAr: ['كل مميزات الأساسية', 'مساعد ذكاء اصطناعي للمدير', 'لحد 200 موظف', 'تقارير شهرية متقدمة'] },
 };
 export const EXTRA_BRANCH_USD = 15;
+/** Prices are shown in Egyptian pounds; PayPal can't bill EGP, so it charges the USD equivalent. */
+export const EGP_PER_USD = 50;
+export const fmtEgp = (usd: number) => `${Math.round(usd * EGP_PER_USD).toLocaleString('en-US')} ج.م`;
 
 export function planActive(p: RestaurantPlan | undefined | null, now = Date.now()): boolean {
   if (!p) return false;

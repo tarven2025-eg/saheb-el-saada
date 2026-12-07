@@ -7,7 +7,7 @@ import { useAuth } from '@/lib/auth';
 import { AuthDialog, type AuthMode } from '@/components/AuthDialog';
 import { IS_DEMO } from '@/lib/firebase';
 import { Alert, Button } from '@/components/ui';
-import { PLANS, EXTRA_BRANCH_USD, TRIAL_DAYS } from '@shared/plans';
+import { PLANS, EXTRA_BRANCH_USD, TRIAL_DAYS, fmtEgp } from '@shared/plans';
 
 const JOIN_KEY = 'servio_join';
 const savedJoin = () => { try { return sessionStorage.getItem(JOIN_KEY) ?? ''; } catch { return ''; } };
@@ -47,7 +47,7 @@ const FAQ: [string, string][] = [
   ['هل مطعم تاني يقدر يشوف بياناتي؟', 'مستحيل. كل مطعم بياناته منفصلة تمامًا، وكل حساب مربوط بمطعم واحد بس، والسيرفر بيرفض أي طلب على مطعم مش بتاعك.'],
   ['محتاج أجهزة أو برامج؟', 'لأ. الموقع بيشتغل من أي موبايل أو كمبيوتر، ويتثبت على الموبايل زي التطبيق.'],
   ['بعد التجربة المجانية إيه اللي بيحصل؟', 'بتختار الباقة اللي تناسبك. لو مشتركتش، بياناتك بتفضل محفوظة لحد ما تشترك.'],
-  ['ينفع أكتر من فرع؟', `أيوه. كل باقة فيها فرع، وكل فرع زيادة بـ $${EXTRA_BRANCH_USD} في الشهر.`],
+  ['ينفع أكتر من فرع؟', `أيوه. كل باقة فيها فرع، وكل فرع زيادة بـ ${fmtEgp(EXTRA_BRANCH_USD)} في الشهر.`],
 ];
 
 export function Landing() {
@@ -154,11 +154,11 @@ export function Landing() {
         <section id="pricing" className="mx-auto max-w-6xl px-4 py-16">
           <SectionTitle kicker="أسعار واضحة" title="اختار الباقة اللي تناسب مطعمك" />
           <div className="mt-10 grid gap-4 md:grid-cols-3">
-            <PriceCard name="تجربة مجانية" price="$0" period={`${TRIAL_DAYS} يوم`} features={['كل المميزات مفتوحة', 'من غير فيزا', 'بياناتك بتفضل محفوظة']} cta="ابدأ دلوقتي" />
-            <PriceCard name={PLANS.starter.nameAr} price={`$${PLANS.starter.priceUsd}`} period="في الشهر" features={PLANS.starter.featuresAr} cta="ابدأ بالتجربة" />
-            <PriceCard name={PLANS.pro.nameAr} price={`$${PLANS.pro.priceUsd}`} period="في الشهر" features={PLANS.pro.featuresAr} cta="ابدأ بالتجربة" featured />
+            <PriceCard name="تجربة مجانية" price="0 ج.م" period={`${TRIAL_DAYS} يوم`} features={['كل المميزات مفتوحة', 'من غير فيزا', 'بياناتك بتفضل محفوظة']} cta="ابدأ دلوقتي" />
+            <PriceCard name={PLANS.starter.nameAr} price={fmtEgp(PLANS.starter.priceUsd)} period="في الشهر" features={PLANS.starter.featuresAr} cta="ابدأ بالتجربة" />
+            <PriceCard name={PLANS.pro.nameAr} price={fmtEgp(PLANS.pro.priceUsd)} period="في الشهر" features={PLANS.pro.featuresAr} cta="ابدأ بالتجربة" featured />
           </div>
-          <p className="mt-4 text-center text-sm text-muted">كل فرع زيادة: <b dir="ltr">${EXTRA_BRANCH_USD}</b> في الشهر.</p>
+          <p className="mt-4 text-center text-sm text-muted">كل فرع زيادة: <b>{fmtEgp(EXTRA_BRANCH_USD)}</b> في الشهر.</p>
         </section>
 
         {/* FAQ */}

@@ -6,7 +6,7 @@ import { useAuth } from '@/lib/auth';
 import { useCollection } from '@/lib/hooks';
 import { call, db, errorMessage } from '@/lib/firebase';
 import { Alert, Badge, Button, Card, Checkbox, Field, Input, PageHeader, Spinner, Textarea, useToast } from '@/components/ui';
-import { PLANS, EXTRA_BRANCH_USD, trialDaysLeft, planActive, type RestaurantPlan } from '@shared/plans';
+import { PLANS, EXTRA_BRANCH_USD, fmtEgp, trialDaysLeft, planActive, type RestaurantPlan } from '@shared/plans';
 
 type RestaurantDoc = { name: string; joinCode: string; plan: RestaurantPlan; ownerUid: string; joinPolicy?: { autoLink?: boolean }; setup?: { status: string; profile?: { summaryAr?: string }; menuItems?: number } };
 type Branch = { id: string; nameAr: string; code: string; active: boolean };
@@ -204,7 +204,7 @@ function Subscription({ plan, days, branches }: { plan: RestaurantPlan; days: nu
           <div className="mb-3 flex flex-wrap items-center gap-2 text-sm">
             <span>فروع زيادة عن الأول:</span>
             <Input type="number" min={0} max={20} value={extra} onChange={(e) => setExtra(Math.max(0, Math.min(20, Number(e.target.value) || 0)))} className="w-20" disabled={live} />
-            <span className="text-xs text-muted">(${EXTRA_BRANCH_USD} لكل فرع في الشهر)</span>
+            <span className="text-xs text-muted">({fmtEgp(EXTRA_BRANCH_USD)} لكل فرع في الشهر)</span>
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
             {(Object.keys(PLANS) as (keyof typeof PLANS)[]).map((k) => {
@@ -212,7 +212,7 @@ function Subscription({ plan, days, branches }: { plan: RestaurantPlan; days: nu
               return (
                 <div key={k} className={`rounded-xl border p-3 ${current ? 'border-teal bg-teal-soft/40' : 'border-line'}`}>
                   <p className="font-bold">{PLANS[k].nameAr} {current && <Badge tone="teal">باقتك</Badge>}</p>
-                  <p className="text-2xl font-black" dir="ltr">${PLANS[k].priceUsd + extra * EXTRA_BRANCH_USD}<span className="text-sm font-normal text-muted">/month</span></p>
+                  <p className="text-2xl font-black">{fmtEgp(PLANS[k].priceUsd + extra * EXTRA_BRANCH_USD)}<span className="text-sm font-normal text-muted"> / شهر</span></p><p className="text-[11px] text-muted">بيتدفع على PayPal بما يعادلها: <span dir="ltr">${PLANS[k].priceUsd + extra * EXTRA_BRANCH_USD}</span></p>
                   <ul className="mt-2 list-disc ps-5 text-sm text-muted">{PLANS[k].featuresAr.map((f) => <li key={f}>{f}</li>)}</ul>
                   {!current && <Button className="mt-3 w-full" loading={busy === k} disabled={!!busy || live} onClick={() => subscribe(k)}>اشترك بـ PayPal</Button>}
                 </div>

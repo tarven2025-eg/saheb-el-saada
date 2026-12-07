@@ -17,7 +17,7 @@ import { positionById, roleLabel, type AccessRole } from '@shared/roles';
 import { cx } from './ui';
 import { isPlatformAdmin } from '@shared/platform';
 import { trialDaysLeft, planActive } from '@shared/plans';
-import { Crown } from 'lucide-react';
+import { Crown, Lock } from 'lucide-react';
 import { SearchPalette } from './SearchPalette';
 import { ChatWidget } from './ChatWidget';
 
@@ -94,7 +94,8 @@ function NavList({ onNavigate }: { onNavigate?: () => void }) {
   const { can, employee, user } = useAuth();
   const promo = employee;
   const owner = isPlatformAdmin(user?.email);
-  const items = navFor(can).filter((n) => n.inMenu !== false && (n.to !== '/promotion' || !!promotionTarget(promo) || !!promo?.promotionReady));
+  const items = navFor(can).filter((n) => n.inMenu !== false);
+  const promoLocked = !promotionTarget(promo) && !promo?.promotionReady;
   return (
     <nav className="space-y-4">
       {owner && (
@@ -111,7 +112,7 @@ function NavList({ onNavigate }: { onNavigate?: () => void }) {
             {list.map((n) => (
               <NavLink key={n.to} to={n.to} end={n.to === '/' || n.to === '/exams' || n.to === '/development' || n.to === '/daily'} onClick={onNavigate}
                 className={({ isActive }) => cx('relative flex items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-semibold transition-all duration-200', isActive ? 'bg-gradient-to-l from-teal-soft to-transparent text-teal before:absolute before:inset-y-1.5 before:start-0 before:w-1 before:rounded-full before:bg-teal' : 'text-ink/80 hover:bg-surface-2 hover:ps-4')}>
-                {n.icon}{n.label}
+                {n.icon}{n.label}{n.to === '/promotion' && promoLocked && <Lock className="ms-auto size-3.5 text-muted" aria-label="مقفول" />}
               </NavLink>
             ))}
           </div>

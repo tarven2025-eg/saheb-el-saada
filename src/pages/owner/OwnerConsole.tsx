@@ -565,7 +565,7 @@ function KeysCard() {
         <div className="space-y-2">
           <p className="font-bold">الذكاء الاصطناعي (Google Gemini)</p>
           <p className="text-xs text-muted">الحالي: {info ? (info.gemini.set ? <b dir="ltr">{info.gemini.masked}</b> : <span className="text-crimson">مش متحط</span>) : '…'}</p>
-          <Input dir="ltr" type="password" placeholder="AIza…" value={gem} onChange={(e) => setGem(e.target.value)} autoComplete="off" />
+          <Input dir="ltr" type="password" placeholder="AIza… أو AQ.…" value={gem} onChange={(e) => setGem(e.target.value)} autoComplete="off" />
           <div className="flex flex-wrap gap-2">
             <Button size="sm" loading={busy === 'gemini'} disabled={!gem.trim()} onClick={() => save('gemini', { geminiKey: gem.trim() }, () => setGem(''))}>حفظ</Button>
             <Button size="sm" variant="secondary" loading={busy === 'tgemini'} onClick={() => test('gemini')}>اختبار</Button>

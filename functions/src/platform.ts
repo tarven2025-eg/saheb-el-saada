@@ -183,7 +183,7 @@ export const platformKeysSet = callable<{ geminiKey?: string; paypalClientId?: s
   const admin = assertPlatformAdmin(r);
   const patch: Record<string, unknown> = {};
   const g = str(r.data.geminiKey, 200);
-  if (g) { if (!/^[A-Za-z0-9_\-]{20,}$/.test(g)) throw new HttpsError('invalid-argument', 'مفتاح Gemini شكله غلط — انسخه كامل من Google AI Studio.'); patch.geminiKey = g; }
+  if (g) { if (!/^[A-Za-z0-9_.\-]{20,}$/.test(g)) throw new HttpsError('invalid-argument', 'مفتاح Gemini شكله غلط — انسخه كامل من Google AI Studio.'); patch.geminiKey = g; }
   const id = str(r.data.paypalClientId, 200); const sec = str(r.data.paypalSecret, 200);
   if (id) patch.paypalClientId = id;
   if (sec) patch.paypalSecret = sec;

@@ -20,7 +20,7 @@ export const PLANS: Record<'starter' | 'pro', { nameAr: string; priceUsd: number
 };
 export const EXTRA_BRANCH_USD = 15;
 /** Prices are shown in Egyptian pounds; PayPal can't bill EGP, so it charges the USD equivalent. */
-export const EGP_PER_USD = 50;
+export const EGP_PER_USD = 56;
 export const fmtEgp = (usd: number) => `${Math.round(usd * EGP_PER_USD).toLocaleString('en-US')} ج.م`;
 
 export function planActive(p: RestaurantPlan | undefined | null, now = Date.now()): boolean {

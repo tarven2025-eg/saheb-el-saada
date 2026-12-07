@@ -7,7 +7,7 @@ import { geminiKey } from './keys';
 export const GEMINI_SECRET = 'GEMINI_API_KEY';
 /** Always points at Google's current Flash model (fast, has a free tier). */
 export const GEMINI_MODEL = 'gemini-flash-latest';
-const GEMINI_FALLBACKS = [GEMINI_MODEL, 'gemini-2.5-flash', 'gemini-flash-lite-latest', 'gemini-2.5-flash-lite'];
+const GEMINI_FALLBACKS = [GEMINI_MODEL, 'gemini-flash-lite-latest', 'gemini-3.7-flash', 'gemini-3.5-flash-lite'];
 
 export type GPart = { text?: string; inlineData?: { mimeType: string; data: string }; functionCall?: { name: string; args?: Record<string, unknown>; id?: string }; functionResponse?: { name: string; response: Record<string, unknown>; id?: string }; thoughtSignature?: string; thought?: boolean };
 export type GContent = { role: 'user' | 'model'; parts: GPart[] };

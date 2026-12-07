@@ -5,6 +5,7 @@
 import { callable, callerOf, gdb, db, withTenant, currentRid, tenantRoot, FieldValue, HttpsError, audit, str } from './common';
 import { setClaims } from './accounts';
 import { seedSharedContent, SEED_VERSION } from './seed';
+import { normPhone } from '../../shared/phone';
 import { assertJoinAllowed, recordJoinFail } from './joinGuard';
 import { DEFAULT_BRANCH } from '../../shared/roles';
 import { DEFAULT_SHIFTS } from '../../shared/attendance';
@@ -24,13 +25,18 @@ async function reserveJoinCode(rid: string, branchId: string): Promise<string> {
 }
 
 /** Copy general (not menu-specific) content from the template restaurant. */
-export const createRestaurant = callable<{ name: string; city?: string; phone?: string; branchName?: string; managerName: string }, { rid: string; joinCode: string }>(async (r) => {
+export const createRestaurant = callable<{ name: string; city?: string; address?: string; phone?: string; branchName?: string; managerName: string }, { rid: string; joinCode: string }>(async (r) => {
   if (!r.auth) throw new HttpsError('unauthenticated', 'يجب تسجيل الدخول.');
   if (r.auth.token.email_verified !== true) throw new HttpsError('permission-denied', 'البريد غير موثّق.');
   const uid = r.auth.uid;
   const name = str(r.data.name, 80); const managerName = str(r.data.managerName, 80);
   if (name.length < 2) throw new HttpsError('invalid-argument', 'اكتب اسم المطعم.');
   if (managerName.length < 2) throw new HttpsError('invalid-argument', 'اكتب اسمك.');
+  const phone = normPhone(r.data.phone);
+  if (!phone) throw new HttpsError('invalid-argument', 'اكتب رقم موبايل صحيح.');
+  const city = str(r.data.city, 60); const address = str(r.data.address, 200);
+  if (city.length < 2) throw new HttpsError('invalid-argument', 'اكتب المدينة.');
+  if (address.length < 5) throw new HttpsError('invalid-argument', 'اكتب عنوان المطعم.');
   const m = await gdb.collection('memberships').doc(uid).get();
   if (m.exists && m.get('status') === 'active') throw new HttpsError('already-exists', 'الحساب ده مربوط بمطعم بالفعل.');
   const owned = await gdb.collection('restaurants').where('ownerUid', '==', uid).limit(1).get();
@@ -46,7 +52,7 @@ export const createRestaurant = callable<{ name: string; city?: string; phone?: 
   if (meta.get('signupsOpen') === false) throw new HttpsError('failed-precondition', 'التسجيل مقفول مؤقتًا. جرب تاني بعدين.');
   const plan: RestaurantPlan = { tier: 'trial', status: 'trial', trialEndsAtMs: Date.now() + trialDays * 86400000, paidThroughMs: null, extraBranches: 0 };
   await ref.set({
-    name, city: str(r.data.city, 60), phone: str(r.data.phone, 30), ownerUid: uid, ownerEmail: r.auth.token.email ?? null,
+    name, city, address, phone, ownerUid: uid, ownerEmail: r.auth.token.email ?? null,
     joinCode, codePrefix: 'E', plan, branchCount: 1, setup: { status: 'pending' }, approval: requireApproval ? 'pending' : 'approved', suspended: false, createdAt: FieldValue.serverTimestamp(),
   });
 
@@ -59,7 +65,7 @@ export const createRestaurant = callable<{ name: string; city?: string; phone?: 
     batch.set(eRef, {
       employeeCode: 'E-0001', fullName: managerName, email: r.auth!.token.email ?? null, photoURL: null, positionId: 'general_manager', department: 'management', family: 'management',
       accessRole: 'gm', branchId, employmentDate: null, supervisorId: null, shiftId: null, weeklyOffDays: [], deviceUserId: null, status: 'active', uid,
-      careerLevel: 'trainee', phone: str(r.data.phone, 30) || null, notes: null, isDemo: false, createdAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp(), createdBy: uid,
+      careerLevel: 'trainee', phone, notes: null, isDemo: false, createdAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp(), createdBy: uid,
     });
     batch.set(db.collection('users').doc(uid), { email: r.auth!.token.email ?? null, displayName: managerName, status: 'active', createdAt: FieldValue.serverTimestamp() }, { merge: true });
     await batch.commit();

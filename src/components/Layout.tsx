@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { where, orderBy, limit } from 'firebase/firestore';
 import {
-  Home, Zap, BookOpen, GraduationCap, Sprout, FileCheck2, UserRound, Bot, ClipboardCheck, LayoutDashboard, Users, Library, Settings2,
+  Home, Zap, ShieldCheck, BookOpen, GraduationCap, Sprout, FileCheck2, UserRound, Bot, ClipboardCheck, LayoutDashboard, Users, Library, Settings2,
   BarChart3, CalendarCheck, FileSpreadsheet, ScrollText, Moon, Sun, Trophy, Volume2, VolumeX, Search, Bell, LogOut, Menu as MenuIcon, X, Workflow, ListChecks,
   History, ClipboardList, Award, CalendarRange,
   Store,
@@ -77,6 +77,7 @@ export const NAV: NavItem[] = [
 
   { to: '/reports', label: 'التقارير والتصدير', icon: <FileSpreadsheet className="size-4" />, min: 'manager', group: 'admin' },
   { to: '/audit', label: 'سجل التدقيق', icon: <ScrollText className="size-4" />, min: 'manager', group: 'admin' },
+  { to: '/account', label: 'حسابي والأمان', icon: <ShieldCheck className="size-4" />, min: 'manager', group: 'admin' },
   { to: '/setup', label: 'مطعمي والاشتراك', icon: <Store className="size-4" />, min: 'manager', group: 'admin' },
   { to: '/settings', label: 'الإعدادات', icon: <Settings2 className="size-4" />, min: 'manager', group: 'admin' },
 ];
@@ -214,13 +215,13 @@ export function Layout() {
             <button onClick={toggleSound} className="rounded-lg p-2 hover:bg-surface-2" aria-label={sound ? 'كتم الأصوات' : 'تشغيل الأصوات'}>{sound ? <Volume2 className="size-5" /> : <VolumeX className="size-5" />}</button>
             <button onClick={toggleDark} className="rounded-lg p-2 hover:bg-surface-2" aria-label="تبديل المظهر">{dark ? <Sun className="size-5" /> : <Moon className="size-5" />}</button>
             <Notifications />
-            <div className="hidden md:flex items-center gap-2 border-s border-line ps-3 ms-1">
+            <Link to="/account" title="حسابي" className="hidden md:flex items-center gap-2 border-s border-line ps-3 ms-1 rounded-lg hover:bg-surface-2">
               {user?.photoURL ? <img src={user.photoURL} alt="" className="size-8 rounded-full" referrerPolicy="no-referrer" /> : <div className="size-8 rounded-full bg-teal-soft" />}
               <div className="leading-tight">
                 <p className="text-sm font-semibold max-w-40 truncate">{employee?.fullName ?? user?.displayName}</p>
                 <p className="text-[11px] text-muted">{roleLabel(role, true)} · {positionById(employee?.positionId)?.titleAr ?? ''}</p>
               </div>
-            </div>
+            </Link>
             <button onClick={signOut} className="rounded-lg p-2 hover:bg-surface-2" aria-label="تسجيل الخروج"><LogOut className="size-5" /></button>
           </div>
         </div>
@@ -255,7 +256,7 @@ export function Layout() {
               <RestaurantMark className="h-9" />
               <button onClick={() => setDrawer(false)} className="rounded-lg p-2 hover:bg-surface-2" aria-label="إغلاق"><X className="size-5" /></button>
             </div>
-            <p className="mb-3 px-3 text-sm"><span className="font-semibold">{employee?.fullName}</span><br /><span className="text-xs text-muted">{roleLabel(role, true)}</span></p>
+            <Link to="/account" onClick={() => setDrawer(false)} className="mb-3 block rounded-lg px-3 py-1 text-sm hover:bg-surface-2"><span className="font-semibold">{employee?.fullName}</span><br /><span className="text-xs text-muted">{roleLabel(role, true)} · حسابي</span></Link>
             <NavList onNavigate={() => setDrawer(false)} />
           </aside>
         </div>

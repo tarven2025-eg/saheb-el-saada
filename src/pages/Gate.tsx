@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { doc, onSnapshot } from 'firebase/firestore';
 import { LogIn, Clock, ShieldOff, RefreshCw, Building2, UserRound, MailCheck } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
+import { normPhone } from '@shared/phone';
 import { call, db, errorMessage, IS_DEMO } from '@/lib/firebase';
 import { Alert, Button, Card, Field, Input, useToast } from '@/components/ui';
 
@@ -100,7 +101,9 @@ export function Onboarding() {
 function CreateRestaurant({ onBack, onDone }: { onBack: () => void; onDone: () => Promise<void> }) {
   const { user } = useAuth();
   const toast = useToast();
-  const [f, setF] = useState({ name: '', managerName: user?.displayName ?? '', city: '', phone: '' });
+  const savedPhone = (() => { try { return localStorage.getItem('servio_signup_phone') ?? ''; } catch { return ''; } })();
+  const [f, setF] = useState({ name: '', managerName: user?.displayName ?? '', city: '', address: '', phone: savedPhone });
+  const ready = f.name.trim().length >= 2 && f.managerName.trim().length >= 2 && f.city.trim().length >= 2 && f.address.trim().length >= 5 && !!normPhone(f.phone);
   const [busy, setBusy] = useState(false);
   async function submit() {
     setBusy(true);
@@ -116,9 +119,11 @@ function CreateRestaurant({ onBack, onDone }: { onBack: () => void; onDone: () =
       <Alert tone="info">لو صاحب المطعم ضافك كمدير بإيميلك ده، مش محتاج تعمل مطعم — دوس «تحديث الحالة» وهتدخل علطول.</Alert>
       <Field label="اسم المطعم"><Input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
       <Field label="اسمك"><Input value={f.managerName} onChange={(e) => setF({ ...f, managerName: e.target.value })} /></Field>
-      <Field label="المدينة (اختياري)"><Input value={f.city} onChange={(e) => setF({ ...f, city: e.target.value })} /></Field>
-      <Field label="موبايل (اختياري)"><Input value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} dir="ltr" inputMode="tel" /></Field>
-      <Button className="w-full" loading={busy} onClick={submit} disabled={f.name.trim().length < 2 || f.managerName.trim().length < 2}>اعمل المطعم وابدأ التجربة</Button>
+      <Field label="رقم الموبايل"><Input value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} dir="ltr" inputMode="tel" placeholder="01xxxxxxxxx" /></Field>
+      <Field label="المدينة"><Input value={f.city} onChange={(e) => setF({ ...f, city: e.target.value })} placeholder="مثلاً: القاهرة" /></Field>
+      <Field label="عنوان المطعم"><Input value={f.address} onChange={(e) => setF({ ...f, address: e.target.value })} placeholder="الشارع، المنطقة" /></Field>
+      <p className="text-xs text-muted">كل الخانات مطلوبة.</p>
+      <Button className="w-full" loading={busy} onClick={submit} disabled={!ready}>اعمل المطعم وابدأ التجربة</Button>
       <Button variant="ghost" size="sm" onClick={onBack}>رجوع</Button>
     </div>
   );

@@ -10,6 +10,7 @@ import { namesMatch, normCode } from '../../shared/dailySheet';
 import type { CallableRequest } from 'firebase-functions/v2/https';
 import { ensureLegacyMigrated } from './legacyMigration';
 import { platformBlock } from '../../shared/platform';
+import { mirrorEmail } from './account';
 import { seedSharedContent, SEED_VERSION } from './seed';
 import { assertJoinAllowed, recordJoinFail } from './joinGuard';
 
@@ -77,6 +78,7 @@ async function syncInRestaurant(uid: string, email: string, tok: Record<string, 
       : { status: 'onboarding', role: null, eid: null, rid: null, claimsChanged: changed };
   }
   const status = emp.get('status') === 'suspended' ? 'suspended' : 'active';
+  if (status === 'active' && email) await mirrorEmail(uid, emp.id, email);
   const role = status === 'active' ? (emp.get('accessRole') as AccessRole) : null;
   await userRef.set({ status, employeeId: emp.id, role }, { merge: true });
   const changed = await setClaims(uid, role, status === 'active' ? emp.id : null);

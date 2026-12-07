@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { LogIn, Mail, KeyRound, UserRound, ArrowRight } from 'lucide-react';
+import { LogIn, Mail, KeyRound, UserRound, ArrowRight, Phone } from 'lucide-react';
+import { normPhone } from '@shared/phone';
 import { useAuth } from '@/lib/auth';
 import { Alert, Button, Field, Input, Modal, cx } from '@/components/ui';
 
@@ -12,6 +13,7 @@ export function AuthDialog({ open, onClose, initial = 'signup' }: { open: boolea
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [pass, setPass] = useState('');
+  const [phone, setPhone] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [ok, setOk] = useState<string | null>(null);
@@ -23,7 +25,11 @@ export function AuthDialog({ open, onClose, initial = 'signup' }: { open: boolea
   const submit = () => run('email', async () => {
     if (mode === 'signup') {
       if (name.trim().length < 2) throw new Error('اكتب اسمك.');
-      if (pass.length < 6) throw new Error('الباسورد لازم 6 حروف أو أرقام على الأقل.');
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim())) throw new Error('اكتب إيميل صحيح.');
+      const ph = normPhone(phone);
+      if (!ph) throw new Error('اكتب رقم موبايل صحيح.');
+      if (pass.length < 8 || !/\d/.test(pass) || !/[^\d]/.test(pass)) throw new Error('الباسورد لازم 8 على الأقل وفيه حروف وأرقام.');
+      try { localStorage.setItem('servio_signup_phone', ph); } catch { /* private mode */ }
       await emailSignUp(name, email, pass);
     } else if (mode === 'signin') await emailSignIn(email, pass);
     else { await resetPassword(email); setOk('بعتنا لينك تغيير الباسورد على إيميلك — افتحه وغيّر الباسورد وارجع ادخل.'); }
@@ -54,9 +60,12 @@ export function AuthDialog({ open, onClose, initial = 'signup' }: { open: boolea
         {mode === 'signup' && (
           <Field label="اسمك"><div className="relative"><UserRound className="pointer-events-none absolute start-3 top-2.5 size-5 text-muted" /><Input className="ps-10" value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" /></div></Field>
         )}
+        {mode === 'signup' && (
+          <Field label="رقم الموبايل"><div className="relative"><Phone className="pointer-events-none absolute start-3 top-2.5 size-5 text-muted" /><Input className="ps-10" dir="ltr" inputMode="tel" placeholder="01xxxxxxxxx" value={phone} onChange={(e) => setPhone(e.target.value)} autoComplete="tel" /></div></Field>
+        )}
         <Field label="الإيميل"><div className="relative"><Mail className="pointer-events-none absolute start-3 top-2.5 size-5 text-muted" /><Input className="ps-10" dir="ltr" type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" /></div></Field>
         {mode !== 'reset' && (
-          <Field label="الباسورد" hint={mode === 'signup' ? '6 حروف أو أرقام على الأقل' : undefined}>
+          <Field label="الباسورد" hint={mode === 'signup' ? '8 على الأقل — حروف وأرقام' : undefined}>
             <div className="relative"><KeyRound className="pointer-events-none absolute start-3 top-2.5 size-5 text-muted" /><Input className="ps-10" dir="ltr" type="password" value={pass} onChange={(e) => setPass(e.target.value)} autoComplete={mode === 'signup' ? 'new-password' : 'current-password'} /></div>
           </Field>
         )}

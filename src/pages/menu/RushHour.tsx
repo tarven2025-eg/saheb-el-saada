@@ -3,7 +3,8 @@ import { Link } from 'react-router-dom';
 import { Timer, Play } from 'lucide-react';
 import { useProgress } from '@/lib/hooks';
 import { usePrefs } from '@/lib/prefs';
-import { Alert, Button, Card, PageHeader, cx } from '@/components/ui';
+import { Alert, Button, Card, Empty, PageHeader, cx } from '@/components/ui';
+import { MENU_ITEMS } from '@shared/data/menu2026';
 import { practiceQuestion } from '@shared/menuQuestions';
 import { XP_RULES } from '@shared/gamification';
 import { useSection } from '@/lib/section';
@@ -14,7 +15,8 @@ export default function RushHour() {
   const [state, setState] = useState<'idle' | 'run' | 'end'>('idle');
   const [left, setLeft] = useState(DURATION);
   const { allowedItems } = useSection();
-  const next = () => practiceQuestion(Math.random, allowedItems.length ? allowedItems : undefined);
+  const enough = MENU_ITEMS.filter((i) => !i.isAddon).length >= 4;
+  const next = () => (enough ? practiceQuestion(Math.random, allowedItems.length ? allowedItems : undefined) : null);
   const [q, setQ] = useState(next);
   const [stats, setStats] = useState({ ok: 0, bad: 0 });
   const [flash, setFlash] = useState<'ok' | 'bad' | null>(null);
@@ -45,8 +47,16 @@ export default function RushHour() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state]);
 
+  if (!q) return (
+    <div className="max-w-2xl mx-auto">
+      <PageHeader title="تحدي ساعة الذروة" icon={<Timer className="size-6" />} actions={<Link to="/menu"><Button variant="secondary" size="sm">رجوع</Button></Link>} />
+      <Empty title="المنيو لسه مترفعش">التحدي ده بيشتغل على أصناف وأسعار منيو مطعمك. أول ما المدير يرفع المنيو هيتفتح.</Empty>
+    </div>
+  );
+
   function start() { setStats({ ok: 0, bad: 0 }); setLeft(DURATION); setQ(next()); setState('run'); }
   function answer(i: number) {
+    if (!q) return;
     const ok = i === q.correctIndex;
     play(ok ? 'ok' : 'bad');
     setFlash(ok ? 'ok' : 'bad');

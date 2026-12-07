@@ -5,8 +5,13 @@ import { db } from './firebase';
 /** Restaurants whose menu is the built-in printed dataset. Every other restaurant uses its own (from the AI setup). */
 const BUILT_IN = new Set(['saada', 'demo']);
 
+let builtIn = true;
+/** True while the signed-in restaurant uses the built-in printed menu (Saheb El Saada / demo). */
+export const usesBuiltInMenu = () => builtIn;
+
 export async function loadTenantMenu(rid: string | null) {
-  if (!rid || BUILT_IN.has(rid)) return;
+  builtIn = !rid || BUILT_IN.has(rid);
+  if (builtIn) return;
   let items: MenuItem[] = [], cats: MenuCategory[] = [];
   try {
     const s = await getDoc(doc(db, `restaurants/${rid}/menu/current`));

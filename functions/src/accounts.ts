@@ -227,6 +227,15 @@ interface EmployeeInput {
   phone?: string | null; notes?: string | null; careerLevel?: string; employeeCode?: string; photoURL?: string | null;
 }
 
+/** A profile photo is an https link or a small inline JPEG/PNG/WebP (what the profile page uploads). */
+function cleanPhoto(v: unknown): string | null {
+  const raw = typeof v === 'string' ? v.trim() : '';
+  if (!raw) return null;
+  if (/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(raw) && raw.length <= 150000) return raw;
+  if (raw.startsWith('data:')) throw new HttpsError('invalid-argument', 'الصورة كبيرة أو نوعها مش مدعوم.');
+  return str(raw, 500) || null;
+}
+
 function cleanEmployee(d: Partial<EmployeeInput>) {
   const out: Record<string, unknown> = {};
   if (d.fullName !== undefined) out.fullName = req(str(d.fullName, 120), 'الاسم مطلوب');
@@ -245,7 +254,7 @@ function cleanEmployee(d: Partial<EmployeeInput>) {
   if (d.branchId !== undefined) out.branchId = str(d.branchId, 60) || DEFAULT_BRANCH.id;
   if (d.phone !== undefined) out.phone = str(d.phone, 30) || null;
   if (d.notes !== undefined) out.notes = str(d.notes, 1000) || null;
-  if (d.photoURL !== undefined) out.photoURL = str(d.photoURL, 500) || null;
+  if (d.photoURL !== undefined) out.photoURL = cleanPhoto(d.photoURL);
   if (d.careerLevel !== undefined) {
     if (!CAREER_LEVELS.some((l) => l.id === d.careerLevel)) throw new HttpsError('invalid-argument', 'المستوى الوظيفي غير صحيح');
     out.careerLevel = d.careerLevel;
@@ -484,11 +493,8 @@ export const updateMyProfile = callable<{ photoURL?: string | null; phone?: stri
   const c = callerOf(r, 'staff');
   const patch: Record<string, unknown> = {};
   if (r.data.photoURL !== undefined) {
-    const raw = typeof r.data.photoURL === 'string' ? r.data.photoURL.trim() : '';
-    // Small resized photo stored inline (no Storage bucket needed), or an https link.
-    const isData = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(raw) && raw.length <= 150000;
-    const u = isData ? raw : str(r.data.photoURL, 500);
-    if (u && !isData && !/^https:\/\//.test(u)) throw new HttpsError('invalid-argument', 'الصورة غير صالحة');
+    const u = cleanPhoto(r.data.photoURL);
+    if (u && !u.startsWith('data:') && !/^https:\/\//.test(u)) throw new HttpsError('invalid-argument', 'رابط الصورة غير صالح');
     patch.photoURL = u || null;
   }
   if (r.data.phone !== undefined) patch.phone = str(r.data.phone, 30) || null;

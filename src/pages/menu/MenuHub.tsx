@@ -5,6 +5,7 @@ import { Layers, Crown, Timer, Split, Calculator, BookMarked, BookOpen, Ear } fr
 import { useProgress } from '@/lib/hooks';
 import { Button, Card, PageHeader, Progress, Badge, Alert } from '@/components/ui';
 import { MENU_CATEGORIES, MENU_ITEMS, MENU_STATS, MENU_SOURCE } from '@shared/data/menu2026';
+import { usesBuiltInMenu } from '@/lib/tenantMenu';
 import { masteryPercent, isWeak } from '@shared/srs';
 
 const SECTIONS = [
@@ -29,7 +30,7 @@ export default function MenuHub() {
   const sections = SECTIONS.filter((s) => floor || (s.to !== '/menu/pos' && s.to !== '/menu/captain'));
   return (
     <div>
-      <PageHeader title="تعلم المنيو" subtitle={sec.allowed === null ? `منيو ${MENU_SOURCE.year} الرسمي: ${MENU_STATS.items} صنفًا و ${MENU_STATS.addons} إضافة في ${MENU_STATS.categories} قسمًا` : `اللي يخص قسمك من منيو ${MENU_SOURCE.year} الرسمي: ${sec.allowedItems.length} صنف`} icon={<BookOpen className="size-6" />} />
+      <PageHeader title="تعلم المنيو" subtitle={sec.allowed === null ? `${usesBuiltInMenu() ? `منيو ${MENU_SOURCE.year} الرسمي` : 'منيو المطعم'}: ${MENU_STATS.items} صنف${MENU_STATS.addons ? ` و ${MENU_STATS.addons} إضافة` : ''} في ${MENU_STATS.categories} قسم` : `اللي يخص قسمك من ${usesBuiltInMenu() ? `منيو ${MENU_SOURCE.year} الرسمي` : 'منيو المطعم'}: ${sec.allowedItems.length} صنف`} icon={<BookOpen className="size-6" />} />
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
         {sections.map((s) => (
           <Link key={s.to} to={s.to} className="group rounded-2xl border border-line bg-surface p-4 hover:border-teal transition">

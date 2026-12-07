@@ -4,7 +4,7 @@ import { useAuth } from '@/lib/auth';
 import { useBillingPolicy, useCollection, useDocData, useKpiConfig } from '@/lib/hooks';
 import { call, errorMessage } from '@/lib/firebase';
 import { Alert, Badge, Button, Card, Checkbox, Field, Input, PageHeader, Select, Tabs, Textarea, useToast } from '@/components/ui';
-import { computeBill, type BillingPolicy } from '@shared/billing';
+import { computeBill, DEFAULT_BILLING_POLICY, type BillingPolicy } from '@shared/billing';
 import { validateKpiConfig, type KpiConfig } from '@shared/kpi';
 import { LEARNING_PATHS } from '@shared/academy';
 import { PRACTICAL_TEMPLATES, PRACTICAL_CATEGORIES, type Competency } from '@shared/practical';
@@ -17,19 +17,23 @@ function useSave() {
 }
 
 function Billing() {
-  const cur = useBillingPolicy();
+  const { restaurant } = useAuth();
+  const saada = !!restaurant?.isSaada;
+  const raw = useBillingPolicy();
+  // The built-in notes/source describe Saheb El Saada's printed menu; other restaurants start clean.
+  const cur = saada || raw.notes !== DEFAULT_BILLING_POLICY.notes ? raw : { ...raw, notes: '' };
   const [p, setP] = useState<BillingPolicy>(cur);
-  useEffect(() => setP(cur), [cur.serviceRatePercent, cur.taxRatePercent, cur.taxBase, cur.showFeePerPerson, cur.verified]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => setP(cur), [cur.notes, cur.serviceRatePercent, cur.taxRatePercent, cur.taxBase, cur.showFeePerPerson, cur.verified]); // eslint-disable-line react-hooks/exhaustive-deps
   const { busy, save } = useSave();
   const sample = computeBill([{ itemId: 'x', nameAr: 'مثال', unitPrice: 1000, qty: 1 }], { guests: 2, attendingShow: p.showFeePerPerson != null }, { ...p, verified: true });
   return (
-    <Card title="سياسة الفوترة (محاكي POS)" subtitle={`المصدر المطبوع: "${MENU_SOURCE.billingNoteAr}" — "${MENU_SOURCE.showFeeNoteAr}"`}>
-      {!p.verified && <div className="mb-3"><Alert tone="warn">ترتيب الحساب وقيمة رسوم الحفلة غير مذكورين في المنيو. أكّدها مع المحاسب ثم فعّل "معتمدة".</Alert></div>}
+    <Card title="سياسة الفوترة (محاكي POS)" subtitle={saada ? `المصدر المطبوع: "${MENU_SOURCE.billingNoteAr}" — "${MENU_SOURCE.showFeeNoteAr}"` : 'نسب الخدمة والضريبة اللي بيتدرب عليها الفريق في محاكي الحساب'}>
+      {!p.verified && <div className="mb-3"><Alert tone="warn">{saada ? 'ترتيب الحساب وقيمة رسوم الحفلة غير مذكورين في المنيو. أكّدها مع المحاسب ثم فعّل "معتمدة".' : 'راجع النسب وترتيب الحساب مع المحاسب، وبعدين فعّل "معتمدة".'}</Alert></div>}
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="نسبة الخدمة %"><Input type="number" value={p.serviceRatePercent} onChange={(e) => setP({ ...p, serviceRatePercent: Number(e.target.value) })} /></Field>
         <Field label="نسبة الضريبة %"><Input type="number" value={p.taxRatePercent} onChange={(e) => setP({ ...p, taxRatePercent: Number(e.target.value) })} /></Field>
         <Field label="وعاء الضريبة (ترتيب الحساب)"><Select value={p.taxBase} onChange={(e) => setP({ ...p, taxBase: e.target.value as BillingPolicy['taxBase'] })}><option value="subtotal">على الأصناف فقط</option><option value="subtotal_plus_service">على الأصناف + الخدمة</option><option value="subtotal_plus_service_plus_fee">على الأصناف + الخدمة + رسوم الحفلة</option></Select></Field>
-        <Field label="رسوم الحفلة لكل فرد (ج.م)" hint="اتركها فارغة إن لم تُحدد"><Input type="number" value={p.showFeePerPerson ?? ''} onChange={(e) => setP({ ...p, showFeePerPerson: e.target.value === '' ? null : Number(e.target.value) })} /></Field>
+        <Field label={saada ? "رسوم الحفلة لكل فرد (ج.م)" : "رسوم إضافية لكل فرد (حفلة/عرض) ج.م"} hint="اتركها فارغة لو مفيش"><Input type="number" value={p.showFeePerPerson ?? ''} onChange={(e) => setP({ ...p, showFeePerPerson: e.target.value === '' ? null : Number(e.target.value) })} /></Field>
         <Field label="التقريب"><Select value={p.rounding} onChange={(e) => setP({ ...p, rounding: e.target.value as BillingPolicy['rounding'] })}><option value="none">بدون (قرشين)</option><option value="nearest_0_5">لأقرب 0.5</option><option value="nearest_1">لأقرب جنيه</option></Select></Field>
         <div className="flex flex-col justify-end gap-2"><Checkbox checked={p.serviceOnShowFee} onChange={(v) => setP({ ...p, serviceOnShowFee: v })} label="تطبيق الخدمة على رسوم الحفلة" /><Checkbox checked={p.verified} onChange={(v) => setP({ ...p, verified: v })} label="السياسة معتمدة من الإدارة/المحاسب" /></div>
         <Field label="ملاحظات" className="sm:col-span-2"><Textarea value={p.notes ?? ''} onChange={(e) => setP({ ...p, notes: e.target.value })} /></Field>
@@ -117,10 +121,11 @@ function Templates() {
 }
 
 function SystemSettings() {
+  const { restaurant } = useAuth();
   const gen = useDocData<{ aiEnabled: boolean; aiModel?: 'haiku' | 'sonnet' | 'opus'; restaurantNameAr: string }>('systemSettings/general');
   const branches = useCollection<{ code: string; nameAr: string; active: boolean }>('branches', [], 'br');
-  const [g, setG] = useState<{ aiEnabled: boolean; aiModel: 'haiku' | 'sonnet' | 'opus'; restaurantNameAr: string }>({ aiEnabled: true, aiModel: 'haiku', restaurantNameAr: 'صاحب السعادة – مسرح ومطعم' });
-  useEffect(() => { if (gen.data) setG({ aiEnabled: gen.data.aiEnabled !== false, aiModel: gen.data.aiModel ?? 'haiku', restaurantNameAr: gen.data.restaurantNameAr }); }, [gen.data]);
+  const [g, setG] = useState<{ aiEnabled: boolean; aiModel: 'haiku' | 'sonnet' | 'opus'; restaurantNameAr: string }>({ aiEnabled: true, aiModel: 'haiku', restaurantNameAr: restaurant?.isSaada ? 'صاحب السعادة – مسرح ومطعم' : restaurant?.name ?? '' });
+  useEffect(() => { if (gen.data) setG({ aiEnabled: gen.data.aiEnabled !== false, aiModel: gen.data.aiModel ?? 'haiku', restaurantNameAr: gen.data.restaurantNameAr || (restaurant?.name ?? '') }); }, [gen.data]); // eslint-disable-line react-hooks/exhaustive-deps
   const { busy, save } = useSave();
   return (
     <div className="grid gap-4 lg:grid-cols-2">

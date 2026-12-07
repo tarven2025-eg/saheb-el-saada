@@ -520,10 +520,11 @@ add('soft_drinks', 26, [
 
 export const MENU_ITEMS: MenuItem[] = items;
 
+/** Live counts (the arrays are swapped for a restaurant's own menu at sign-in). */
 export const MENU_STATS = {
-  categories: MENU_CATEGORIES.length,
-  items: items.filter((i) => !i.isAddon).length,
-  addons: items.filter((i) => i.isAddon).length,
+  get categories() { return MENU_CATEGORIES.length; },
+  get items() { return MENU_ITEMS.filter((i) => !i.isAddon).length; },
+  get addons() { return MENU_ITEMS.filter((i) => i.isAddon).length; },
 };
 
 export function categoryById(id: string): MenuCategory | undefined {

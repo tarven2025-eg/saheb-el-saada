@@ -6,7 +6,8 @@ import { useAuth } from '@/lib/auth';
 import { useSection } from '@/lib/section';
 import { call, errorMessage } from '@/lib/firebase';
 import { Alert, Badge, Button, Card, Checkbox, Field, Input, Modal, PageHeader, Select, Textarea, useToast } from '@/components/ui';
-import { MENU_CATEGORIES, MENU_SOURCE, categoryById } from '@shared/data/menu2026';
+import { MENU_CATEGORIES, MENU_ITEMS, MENU_SOURCE, categoryById } from '@shared/data/menu2026';
+import { usesBuiltInMenu } from '@/lib/tenantMenu';
 import { mandatoryGuestQuestions, searchMenu, similarItemTraps, type MergedMenuItem } from '@shared/menuInsights';
 
 function EditOverride({ item, onClose }: { item: MergedMenuItem; onClose: () => void }) {
@@ -43,7 +44,7 @@ function EditOverride({ item, onClose }: { item: MergedMenuItem; onClose: () => 
         <Field label="معلومات التقديم"><Input value={f.servingInfoAr} onChange={(e) => setF({ ...f, servingInfoAr: e.target.value })} /></Field>
         <Field label="أسئلة إضافية للضيف (سطر لكل سؤال)"><Textarea value={f.extraGuestQuestions} onChange={(e) => setF({ ...f, extraGuestQuestions: e.target.value })} /></Field>
         <Field label="أخطاء طلب شائعة (سطر لكل خطأ)"><Textarea value={f.commonMistakes} onChange={(e) => setF({ ...f, commonMistakes: e.target.value })} /></Field>
-        {role === 'gm' && <Field label="تحديث السعر (صاحب المطعم فقط)" hint={`السعر في المنيو المطبوع: ${item.price} ج.م — اتركه فارغًا لاستخدامه`}><Input type="number" value={f.price} onChange={(e) => setF({ ...f, price: e.target.value })} /></Field>}
+        {role === 'gm' && <Field label="تحديث السعر (صاحب المطعم فقط)" hint={`السعر الأصلي في المنيو: ${item.price} ج.م — اتركه فارغًا لاستخدامه`}><Input type="number" value={f.price} onChange={(e) => setF({ ...f, price: e.target.value })} /></Field>}
         <Checkbox checked={f.available} onChange={(v) => setF({ ...f, available: v })} label="الصنف متاح حاليًا" />
         <Checkbox checked={f.verified} onChange={(v) => setF({ ...f, verified: v })} label="تم التحقق من بيانات الصنف بالكامل" />
         <Field label="السبب / المصدر (إلزامي)"><Input value={f.reason} onChange={(e) => setF({ ...f, reason: e.target.value })} /></Field>
@@ -68,8 +69,8 @@ export default function MenuReference() {
 
   return (
     <div>
-      <PageHeader title={sec.allowed === null ? 'مرجع المنيو الكامل' : 'مرجع منيو قسمك'} subtitle={`المصدر: ${MENU_SOURCE.file} · ${MENU_SOURCE.billingNoteAr}`} icon={<BookMarked className="size-6" />} actions={<Link to="/menu"><Button variant="secondary" size="sm">رجوع</Button></Link>} />
-      <Alert tone="info">{MENU_SOURCE.showFeeNoteAr}.</Alert>
+      <PageHeader title={sec.allowed === null ? 'مرجع المنيو الكامل' : 'مرجع منيو قسمك'} subtitle={usesBuiltInMenu() ? `المصدر: ${MENU_SOURCE.file} · ${MENU_SOURCE.billingNoteAr}` : `${MENU_ITEMS.length} صنف في منيو المطعم`} icon={<BookMarked className="size-6" />} actions={<Link to="/menu"><Button variant="secondary" size="sm">رجوع</Button></Link>} />
+      {usesBuiltInMenu() && <Alert tone="info">{MENU_SOURCE.showFeeNoteAr}.</Alert>}
       <div className="my-4 grid gap-2 sm:grid-cols-[1fr_260px]">
         <Input placeholder="ابحث: ام علي، شوربه، Kofta…" value={q} onChange={(e) => setQ(e.target.value)} />
         <Select value={cat} onChange={(e) => setCat(e.target.value)}>{sec.options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}</Select>

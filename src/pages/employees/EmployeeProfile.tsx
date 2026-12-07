@@ -61,7 +61,9 @@ export default function EmployeeProfile({ self }: { self?: boolean }) {
     menuMasteryPercent: mastery, leadershipAvg: leadVals.length ? leadVals.reduce((s, x) => s + x, 0) / leadVals.length : null, openImprovementPlans: plans.data.filter((x) => x.status === 'active').length,
   });
   const att = summarizeMonth(days.data);
+  const branchList = useCollection<{ id: string; nameAr: string }>('branches', [], 'brn');
 
+  const branchName = (id?: string | null) => branchList.data.find((b) => b.id === id)?.nameAr ?? (id === 'saada-main' ? 'الفرع الرئيسي' : id ?? '—');
   if (loading) return <Spinner />;
   if (!emp) return <Empty title="الملف غير متاح" />;
   const lvl = levelOf(p?.xp ?? 0);
@@ -110,7 +112,7 @@ export default function EmployeeProfile({ self }: { self?: boolean }) {
           <p><b>كود الموظف:</b> <span className="num">{emp.employeeCode}</span></p>
           <p><b>البريد:</b> <span dir="ltr">{emp.email ?? '—'}</span></p>
           <p><b>تاريخ التعيين:</b> {emp.employmentDate ? fmtDate(emp.employmentDate) : '—'}</p>
-          <p><b>الفرع:</b> {emp.branchId}</p>
+          <p><b>الفرع:</b> {branchName(emp.branchId)}</p>
           <p><b>المشرف:</b> {sup.data?.fullName ?? (emp.supervisorId ? '—' : 'لا يوجد')}</p>
           <p><b>الوردية:</b> {shift.data ? `${shift.data.nameAr} (${shift.data.start}–${shift.data.end})` : 'غير محددة'}</p>
           <p><b>الحالة:</b> {emp.status}</p>

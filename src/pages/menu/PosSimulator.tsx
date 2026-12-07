@@ -87,7 +87,7 @@ export default function PosSimulator() {
           <Card title="الفاتورة">
             <div className="grid grid-cols-2 gap-2 mb-3">
               <Field label="عدد الأفراد"><Input type="number" min={1} value={guests} onChange={(e) => setGuests(Math.max(1, Number(e.target.value)))} /></Field>
-              <div className="flex items-end pb-2"><Checkbox checked={show} onChange={setShow} label="حضور العرض الفني" /></div>
+              {policy.showFeePerPerson != null && <div className="flex items-end pb-2"><Checkbox checked={show} onChange={setShow} label="حضور العرض الفني" /></div>}
             </div>
             {lines.length === 0 ? <p className="text-sm text-muted">أضف أصنافًا من القائمة.</p> : (
               <ul className="mb-3 divide-y divide-line">
@@ -117,7 +117,7 @@ export default function PosSimulator() {
       ) : (
         <Card title="احسب الإجمالي المستحق" subtitle="تمرين: احسب الفاتورة يدويًا ثم تحقق" actions={<Button size="sm" variant="secondary" onClick={() => { setEx(newExercise()); setAnswer(''); setChecked(null); }}><RefreshCw className="size-4" />طلب جديد</Button>}>
           <ul className="mb-3 text-sm space-y-1">{ex.lines.map((l) => <li key={l.itemId} className="flex justify-between"><span>{l.qty} × {l.nameAr}</span><span className="num">{l.unitPrice} ج.م</span></li>)}</ul>
-          <p className="text-sm text-muted mb-3">عدد الأفراد: <span className="num">{ex.guests}</span> · {ex.show ? 'يحضرون العرض الفني' : 'بدون عرض'}</p>
+          <p className="text-sm text-muted mb-3">عدد الأفراد: <span className="num">{ex.guests}</span> · {policy.showFeePerPerson != null ? (ex.show ? 'يحضرون العرض الفني' : 'بدون عرض') : ''}</p>
           <div className="flex gap-2 max-w-sm">
             <Input type="number" step="0.01" placeholder="الإجمالي بالجنيه" value={answer} onChange={(e) => setAnswer(e.target.value)} />
             <Button onClick={async () => { const ok = Math.abs(Number(answer) - exBill.total) <= 0.5; setChecked(ok); play(ok ? 'ok' : 'bad'); if (ok) await update(() => ({}), XP_RULES.challengeCorrect); }}><Check className="size-4" />تحقق</Button>

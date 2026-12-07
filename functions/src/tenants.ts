@@ -4,6 +4,7 @@
  */
 import { callable, callerOf, gdb, db, withTenant, currentRid, tenantRoot, FieldValue, HttpsError, audit, str } from './common';
 import { setClaims } from './accounts';
+import { assertJoinAllowed, recordJoinFail } from './joinGuard';
 import { DEFAULT_BRANCH } from '../../shared/roles';
 import { DEFAULT_SHIFTS } from '../../shared/attendance';
 import { TRIAL_DAYS, PLANS, type RestaurantPlan } from '../../shared/plans';
@@ -58,8 +59,11 @@ export const createRestaurant = callable<{ name: string; city?: string; phone?: 
   const rid = ref.id;
   const branchId = DEFAULT_BRANCH.id;
   const joinCode = await reserveJoinCode(rid, branchId);
-  const requireApproval = (await gdb.collection('servioMeta').doc('platform').get()).get('requireApproval') === true;
-  const plan: RestaurantPlan = { tier: 'trial', status: 'trial', trialEndsAtMs: Date.now() + TRIAL_DAYS * 86400000, paidThroughMs: null, extraBranches: 0 };
+  const meta = await gdb.collection('servioMeta').doc('platform').get();
+  const requireApproval = meta.get('requireApproval') === true;
+  const trialDays = Number(meta.get('trialDays')) >= 1 ? Math.min(90, Number(meta.get('trialDays'))) : TRIAL_DAYS;
+  if (meta.get('signupsOpen') === false) throw new HttpsError('failed-precondition', 'التسجيل مقفول مؤقتًا. جرب تاني بعدين.');
+  const plan: RestaurantPlan = { tier: 'trial', status: 'trial', trialEndsAtMs: Date.now() + trialDays * 86400000, paidThroughMs: null, extraBranches: 0 };
   await ref.set({
     name, city: str(r.data.city, 60), phone: str(r.data.phone, 30), ownerUid: uid, ownerEmail: r.auth.token.email ?? null,
     joinCode, codePrefix: 'E', plan, branchCount: 1, setup: { status: 'pending' }, approval: requireApproval ? 'pending' : 'approved', suspended: false, createdAt: FieldValue.serverTimestamp(),
@@ -103,4 +107,53 @@ export const addBranch = callable<{ nameAr: string }, { branchId: string; joinCo
   await tenantRoot().update({ branchCount: count + 1 });
   await audit(c, 'branch.create', 'branch', bRef.id, { nameAr });
   return { branchId: bRef.id, joinCode };
+});
+
+/* ───────────── Joining safely ───────────── */
+
+/** Employee typed a restaurant code: show the restaurant + branch name so he confirms it's his. */
+export const lookupJoinCode = callable<{ code: string }, { restaurantName: string; branchName: string | null }>(async (r) => {
+  if (!r.auth) throw new HttpsError('unauthenticated', 'يجب تسجيل الدخول.');
+  await assertJoinAllowed(r.auth.uid);
+  const code = str(r.data.code, 20).toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const j = code.length >= 4 ? await gdb.collection('joinCodes').doc(code).get() : null;
+  if (!j?.exists) {
+    await recordJoinFail(r.auth.uid);
+    throw new HttpsError('not-found', 'كود المطعم ده مش موجود. اتأكد منه من المدير.');
+  }
+  const rid = j.get('rid') as string;
+  const rest = await gdb.collection('restaurants').doc(rid).get();
+  if (!rest.exists) throw new HttpsError('not-found', 'المطعم ده مش موجود.');
+  const b = j.get('branchId') ? await rest.ref.collection('branches').doc(j.get('branchId')).get() : null;
+  return { restaurantName: rest.get('name') as string, branchName: b?.exists ? (b.get('nameAr') as string) : null };
+}, { always: true });
+
+/** Manager: new join code (the old one stops working at once) — for a leaked code. */
+export const rotateJoinCode = callable<{ branchId?: string }, { joinCode: string }>(async (r) => {
+  const c = callerOf(r, 'manager');
+  const rid = currentRid()!;
+  const rest = await tenantRoot().get();
+  const mainCode = rest.get('joinCode') as string;
+  const branchId = str(r.data.branchId, 60);
+  const bRef = branchId ? db.collection('branches').doc(branchId) : null;
+  const b = bRef ? await bRef.get() : null;
+  if (bRef && !b?.exists) throw new HttpsError('not-found', 'الفرع مش موجود.');
+  const oldCode = (b?.get('code') as string | undefined) ?? mainCode;
+  const isMain = !b || oldCode === mainCode;
+  const targetBranch = b?.id ?? (await db.collection('branches').where('code', '==', mainCode).limit(1).get()).docs[0]?.id ?? DEFAULT_BRANCH.id;
+  const code = await reserveJoinCode(rid, targetBranch);
+  if (oldCode) await gdb.collection('joinCodes').doc(oldCode).delete();
+  if (isMain) await tenantRoot().update({ joinCode: code, legacyJoinOff: true });
+  const branchRef = db.collection('branches').doc(targetBranch);
+  if ((await branchRef.get()).exists) await branchRef.update({ code });
+  await audit(c, 'joincode.rotate', 'restaurant', rid, { branchId: targetBranch, main: isMain });
+  return { joinCode: code };
+});
+
+/** Manager: let staff whose code + name match the roster in at once, or approve every join by hand. */
+export const setJoinPolicy = callable<{ autoLink: boolean }, { ok: true }>(async (r) => {
+  const c = callerOf(r, 'manager');
+  await tenantRoot().set({ joinPolicy: { autoLink: r.data.autoLink !== false } }, { merge: true });
+  await audit(c, 'joinpolicy.update', 'restaurant', currentRid()!, { autoLink: r.data.autoLink !== false });
+  return { ok: true };
 });

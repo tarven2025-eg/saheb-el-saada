@@ -1,10 +1,11 @@
 import { lazy, Suspense, type ReactNode } from 'react';
-import { Navigate, Route, Routes } from 'react-router-dom';
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { AuthProvider, useAuth } from './lib/auth';
 import { Layout, isSupervisorOnly } from './components/Layout';
 import { Spinner, Empty } from './components/ui';
-import { Login, Onboarding, Pending, Suspended, AuthError, RestaurantClosed } from './pages/Gate';
+import { Onboarding, Pending, Suspended, AuthError, RestaurantClosed } from './pages/Gate';
 import { isPlatformAdmin } from '@shared/platform';
+import { Landing } from './pages/Landing';
 import type { AccessRole } from '@shared/roles';
 
 const Home = lazy(() => import('./pages/Home'));
@@ -45,7 +46,7 @@ const ListenOrder = lazy(() => import('./pages/menu/ListenOrder'));
 const Checklist = lazy(() => import('./pages/Checklist'));
 const WeeklyReport = lazy(() => import('./pages/WeeklyReport'));
 const Restaurant = lazy(() => import('./pages/Restaurant'));
-const PlatformAdmin = lazy(() => import('./pages/PlatformAdmin'));
+const OwnerConsole = lazy(() => import('./pages/owner/OwnerConsole'));
 
 function Guard({ min, children }: { min: AccessRole; children: ReactNode }) {
   const { can } = useAuth();
@@ -58,15 +59,22 @@ function Learner({ children }: { children: ReactNode }) {
   return can('manager') ? <Navigate to="/manager" replace /> : <>{children}</>;
 }
 
-function OwnerOnly({ children }: { children: ReactNode }) {
-  const { user } = useAuth();
-  return isPlatformAdmin(user?.email) ? <>{children}</> : <Empty title="غير مصرح">الصفحة دي لصاحب المنصة بس.</Empty>;
-}
-
 function Routed() {
-  const { status, can } = useAuth();
+  const { status, can, user } = useAuth();
+  const loc = useLocation();
   if (status === 'loading') return <div className="min-h-dvh grid place-items-center"><Spinner label="جارٍ التحقق من الحساب…" /></div>;
-  if (status === 'signed_out') return <Login />;
+  if (status === 'signed_out') return <Landing />;
+  // The platform owner has his own console (separate from any restaurant); "/" takes him there.
+  if (isPlatformAdmin(user?.email) && status !== 'error' && (loc.pathname === '/' || loc.pathname.startsWith('/admin'))) {
+    return (
+      <Suspense fallback={<Spinner />}>
+        <Routes>
+          <Route path="admin/*" element={<OwnerConsole />} />
+          <Route path="*" element={<Navigate to="/admin" replace />} />
+        </Routes>
+      </Suspense>
+    );
+  }
   if (status === 'onboarding') return <Onboarding />;
   if (status === 'pending') return <Pending />;
   if (status === 'suspended') return <Suspended />;
@@ -127,7 +135,6 @@ function Routed() {
           <Route path="reports" element={<Guard min="manager"><Reports /></Guard>} />
           <Route path="settings" element={<Guard min="manager"><Settings /></Guard>} />
           <Route path="setup" element={<Guard min="manager"><Restaurant /></Guard>} />
-          <Route path="admin" element={<OwnerOnly><PlatformAdmin /></OwnerOnly>} />
           <Route path="join/*" element={<Navigate to="/" replace />} />
           <Route path="ai" element={<Assistant />} />
           <Route path="leaderboard" element={<Leaderboard />} />

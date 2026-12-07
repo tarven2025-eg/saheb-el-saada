@@ -1,0 +1,531 @@
+/**
+ * Servio owner console — a separate place for the platform owner only (like a store-platform admin):
+ * every restaurant, new sign-ups, subscriptions, activity log and platform settings.
+ */
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { NavLink, Navigate, Route, Routes, useNavigate, useParams } from 'react-router-dom';
+import {
+  Crown, LayoutDashboard, Store, Clock, CreditCard, ScrollText, Settings2, ArrowRightLeft, LogOut, RefreshCw, Search, Ban, CheckCircle2,
+  Users, Gift, CalendarPlus, Menu as MenuIcon, TrendingUp, GraduationCap, Building2, ChevronLeft, Moon, Sun,
+} from 'lucide-react';
+import { useAuth } from '@/lib/auth';
+import { usePrefs } from '@/lib/prefs';
+import { call, errorMessage } from '@/lib/firebase';
+import { Alert, Badge, Button, Card, Checkbox, Input, Spinner, Stat, Textarea, cx, useToast } from '@/components/ui';
+import { PLANS, EXTRA_BRANCH_USD, trialDaysLeft, type RestaurantPlan } from '@shared/plans';
+
+/* ───────────── data ───────────── */
+
+export type Row = {
+  id: string; name: string; city: string; phone: string; ownerEmail: string | null; createdAtMs: number | null;
+  plan: RestaurantPlan | null; active: boolean; branchCount: number; employees: number;
+  suspended: boolean; approval: 'approved' | 'pending' | 'rejected'; joinCode: string; setupDone: boolean; note: string;
+};
+type LogRow = { id: string; rid: string | null; name: string | null; action: string; details: Record<string, unknown>; byEmail: string; atMs: number | null };
+type Overview = {
+  restaurants: Row[]; mrr: number; signups: { month: string; count: number }[]; log: LogRow[];
+  settings: { requireApproval: boolean; signupsOpen: boolean; trialDays: number };
+};
+type Ctx = { data: Overview | null; err: string | null; load: () => Promise<void>; act: (p: Record<string, unknown>, ok: string) => Promise<boolean> };
+const OwnerCtx = createContext<Ctx>(null as never);
+const useOwner = () => useContext(OwnerCtx);
+
+const fmtDate = (ms: number | null) => (ms ? new Date(ms).toLocaleDateString('ar-EG', { year: 'numeric', month: 'short', day: 'numeric' }) : '—');
+const fmtTime = (ms: number | null) => (ms ? new Date(ms).toLocaleString('ar-EG', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '—');
+const isPaid = (r: Row) => r.active && (r.plan?.status === 'active' || r.plan?.status === 'lifetime');
+const isStopped = (r: Row) => r.suspended || r.approval === 'rejected';
+const inTrial = (r: Row) => r.plan?.status === 'trial' && r.active;
+
+function planLabel(r: Pick<Row, 'plan' | 'active'>) {
+  const p = r.plan;
+  if (!p) return { text: 'بدون خطة', tone: 'neutral' as const };
+  if (p.status === 'lifetime') return { text: 'مدى الحياة', tone: 'ok' as const };
+  if (p.status === 'trial') return { text: r.active ? `تجربة — باقي ${trialDaysLeft(p)} يوم` : 'التجربة خلصت', tone: r.active ? ('gold' as const) : ('crimson' as const) };
+  const name = PLANS[p.tier as 'starter' | 'pro']?.nameAr ?? p.tier;
+  return { text: r.active ? `${name}${p.paidThroughMs ? ` لحد ${fmtDate(p.paidThroughMs)}` : ''}` : `${name} — منتهي`, tone: r.active ? ('teal' as const) : ('crimson' as const) };
+}
+
+const ACTION_AR: Record<string, string> = {
+  approve: 'وافق على المطعم', reject: 'رفض المطعم', suspend: 'أوقف المطعم', activate: 'فعّل المطعم', extendTrial: 'مد التجربة',
+  grant: 'ادّى اشتراك', note: 'كتب ملاحظة', setRequireApproval: 'غيّر شرط الموافقة', settings: 'غيّر إعدادات المنصة',
+};
+
+/* ───────────── shell ───────────── */
+
+const NAV = [
+  { to: '/admin', label: 'نظرة عامة', icon: <LayoutDashboard className="size-4" />, end: true },
+  { to: '/admin/restaurants', label: 'المطاعم', icon: <Store className="size-4" /> },
+  { to: '/admin/requests', label: 'طلبات جديدة', icon: <Clock className="size-4" />, badge: 'review' as const },
+  { to: '/admin/subscriptions', label: 'الاشتراكات والإيرادات', icon: <CreditCard className="size-4" /> },
+  { to: '/admin/log', label: 'سجل العمليات', icon: <ScrollText className="size-4" /> },
+  { to: '/admin/settings', label: 'إعدادات المنصة', icon: <Settings2 className="size-4" /> },
+];
+
+export default function OwnerConsole() {
+  const toast = useToast();
+  const [data, setData] = useState<Overview | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const load = useCallback(async () => {
+    try { setErr(null); setData(await call<Overview>('platformOverview')); } catch (e) { setErr(errorMessage(e)); }
+  }, []);
+  useEffect(() => { load(); }, [load]);
+  const act = useCallback(async (payload: Record<string, unknown>, okMsg: string) => {
+    try { await call('platformAction', payload); toast('ok', okMsg); await load(); return true; } catch (e) { toast('error', errorMessage(e)); return false; }
+  }, [load, toast]);
+  const value = useMemo(() => ({ data, err, load, act }), [data, err, load, act]);
+
+  return (
+    <OwnerCtx.Provider value={value}>
+      <Shell>
+        {err ? <Alert tone="error" title="تعذر تحميل البيانات">{err}</Alert> : !data ? <Spinner label="بنجيب بيانات المنصة…" /> : (
+          <Routes>
+            <Route index element={<OverviewPage />} />
+            <Route path="restaurants" element={<RestaurantsPage />} />
+            <Route path="restaurants/:rid" element={<RestaurantPage />} />
+            <Route path="requests" element={<RestaurantsPage only="review" />} />
+            <Route path="subscriptions" element={<SubscriptionsPage />} />
+            <Route path="log" element={<LogPage />} />
+            <Route path="settings" element={<SettingsPage />} />
+            <Route path="*" element={<Navigate to="/admin" replace />} />
+          </Routes>
+        )}
+      </Shell>
+    </OwnerCtx.Provider>
+  );
+}
+
+function Shell({ children }: { children: ReactNode }) {
+  const { user, signOut, status } = useAuth();
+  const { dark, toggleDark } = usePrefs();
+  const { data, load } = useOwner();
+  const [drawer, setDrawer] = useState(false);
+  const review = data?.restaurants.filter((r) => r.approval === 'pending').length ?? 0;
+  const nav = (onClick?: () => void) => (
+    <nav className="space-y-1">
+      {NAV.map((n) => (
+        <NavLink key={n.to} to={n.to} end={n.end} onClick={onClick}
+          className={({ isActive }) => cx('flex items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-semibold transition-colors', isActive ? 'bg-white/15 text-white' : 'text-white/75 hover:bg-white/10 hover:text-white')}>
+          {n.icon}<span className="flex-1">{n.label}</span>
+          {n.badge === 'review' && review > 0 && <span className="grid min-w-5 place-items-center rounded-full bg-gold px-1.5 text-[11px] font-bold text-[#1d1500] num">{review}</span>}
+        </NavLink>
+      ))}
+      {status === 'active' && (
+        <NavLink to="/manager" onClick={onClick} className="mt-4 flex items-center gap-2.5 rounded-xl border border-white/20 px-3 py-2 text-sm font-semibold text-white/85 hover:bg-white/10">
+          <ArrowRightLeft className="size-4" />ادخل مطعمي
+        </NavLink>
+      )}
+    </nav>
+  );
+  const side = (onClick?: () => void) => (
+    <div className="flex h-full flex-col bg-gradient-to-b from-[#0b3d3a] to-[#082826] p-4 text-white">
+      <div className="mb-6 flex items-center gap-2">
+        <span className="grid size-10 place-items-center rounded-xl bg-gold text-[#1d1500]"><Crown className="size-5" /></span>
+        <div className="leading-tight"><p className="text-xl font-black" dir="ltr">Servio</p><p className="text-[11px] text-white/70">لوحة صاحب المنصة</p></div>
+      </div>
+      {nav(onClick)}
+      <div className="mt-auto border-t border-white/15 pt-3 text-xs text-white/70">
+        <p className="truncate" dir="ltr">{user?.email}</p>
+        <button onClick={signOut} className="mt-2 flex items-center gap-1.5 text-white/85 hover:text-white"><LogOut className="size-4" />تسجيل الخروج</button>
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="min-h-dvh bg-canvas lg:grid lg:grid-cols-[260px_1fr]">
+      <aside className="sticky top-0 hidden h-dvh lg:block">{side()}</aside>
+      {drawer && <div className="fixed inset-0 z-50 bg-black/50 lg:hidden" onClick={() => setDrawer(false)}><aside className="h-full w-72 max-w-[85vw]" onClick={(e) => e.stopPropagation()}>{side(() => setDrawer(false))}</aside></div>}
+      <div className="min-w-0">
+        <header className="sticky top-0 z-30 flex h-14 items-center gap-2 border-b border-line bg-surface/95 px-3 backdrop-blur sm:px-6">
+          <button className="rounded-lg p-2 hover:bg-surface-2 lg:hidden" onClick={() => setDrawer(true)} aria-label="القائمة"><MenuIcon className="size-5" /></button>
+          <span className="flex items-center gap-1.5 text-sm font-bold text-gold lg:hidden"><Crown className="size-4" />Servio</span>
+          <div className="ms-auto flex items-center gap-1">
+            <button onClick={load} className="rounded-lg p-2 hover:bg-surface-2" aria-label="تحديث" title="تحديث"><RefreshCw className="size-5" /></button>
+            <button onClick={toggleDark} className="rounded-lg p-2 hover:bg-surface-2" aria-label="تبديل المظهر">{dark ? <Sun className="size-5" /> : <Moon className="size-5" />}</button>
+          </div>
+        </header>
+        <main className="mx-auto max-w-6xl px-3 py-6 sm:px-6">{children}</main>
+      </div>
+    </div>
+  );
+}
+
+function Title({ title, sub, actions }: { title: string; sub?: string; actions?: ReactNode }) {
+  return (
+    <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
+      <div><h1 className="text-2xl font-black">{title}</h1>{sub && <p className="mt-0.5 text-sm text-muted">{sub}</p>}</div>
+      {actions}
+    </div>
+  );
+}
+
+/* ───────────── pages ───────────── */
+
+function OverviewPage() {
+  const { data } = useOwner();
+  const rows = data!.restaurants;
+  const review = rows.filter((r) => r.approval === 'pending');
+  const ending = rows.filter((r) => inTrial(r) && (trialDaysLeft(r.plan) ?? 99) <= 3);
+  const maxSignups = Math.max(1, ...data!.signups.map((s) => s.count));
+  return (
+    <>
+      <Title title="نظرة عامة" sub="حالة المنصة كلها النهارده" />
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <Stat label="كل المطاعم" value={rows.length} icon={<Store className="size-5" />} />
+        <Stat label="مشتركين" value={rows.filter(isPaid).length} icon={<CheckCircle2 className="size-5" />} />
+        <Stat label="في التجربة" value={rows.filter(inTrial).length} icon={<Clock className="size-5" />} tone="gold" />
+        <Stat label="الإيراد الشهري" value={<span dir="ltr">${data!.mrr}</span>} hint="من الاشتراكات المدفوعة" icon={<TrendingUp className="size-5" />} />
+      </div>
+      <div className="mt-3 grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <Stat label="موظفين على المنصة" value={rows.reduce((s, r) => s + r.employees, 0)} icon={<Users className="size-5" />} />
+        <Stat label="مستنية موافقتك" value={review.length} icon={<Clock className="size-5" />} tone={review.length ? 'gold' : 'teal'} />
+        <Stat label="منتهي الاشتراك" value={rows.filter((r) => !r.active).length} icon={<CreditCard className="size-5" />} tone="crimson" />
+        <Stat label="موقوفة" value={rows.filter(isStopped).length} icon={<Ban className="size-5" />} tone="crimson" />
+      </div>
+
+      <div className="mt-5 grid gap-4 lg:grid-cols-2">
+        <Card title="مطاعم جديدة كل شهر">
+          <div className="flex h-40 items-end gap-2">
+            {data!.signups.map((s) => (
+              <div key={s.month} className="flex flex-1 flex-col items-center gap-1">
+                <span className="text-xs font-bold num">{s.count}</span>
+                <div className="w-full rounded-t-lg bg-teal" style={{ height: `${Math.max(4, (s.count / maxSignups) * 110)}px` }} />
+                <span className="text-[11px] text-muted num">{s.month.slice(5)}/{s.month.slice(2, 4)}</span>
+              </div>
+            ))}
+          </div>
+        </Card>
+        <Card title="محتاج منك انتباه">
+          {!review.length && !ending.length ? <p className="text-sm text-muted">كله تمام 👌</p> : (
+            <ul className="divide-y divide-line text-sm">
+              {review.map((r) => <AttnRow key={r.id} r={r} text="مستني موافقتك" tone="gold" />)}
+              {ending.map((r) => <AttnRow key={r.id} r={r} text={`التجربة بتخلص بعد ${trialDaysLeft(r.plan)} يوم`} tone="crimson" />)}
+            </ul>
+          )}
+        </Card>
+      </div>
+
+      <Card title="آخر المطاعم المسجلة" className="mt-4">
+        <RestaurantTable rows={rows.slice(0, 8)} />
+      </Card>
+    </>
+  );
+}
+
+function AttnRow({ r, text, tone }: { r: Row; text: string; tone: 'gold' | 'crimson' }) {
+  return (
+    <li className="flex items-center justify-between gap-2 py-2">
+      <NavLink to={`/admin/restaurants/${r.id}`} className="font-semibold hover:text-teal">{r.name}</NavLink>
+      <Badge tone={tone}>{text}</Badge>
+    </li>
+  );
+}
+
+function RestaurantTable({ rows }: { rows: Row[] }) {
+  const nav = useNavigate();
+  if (!rows.length) return <p className="py-6 text-center text-sm text-muted">مفيش مطاعم هنا.</p>;
+  return (
+    <div className="-mx-4 overflow-x-auto sm:mx-0">
+      <table className="w-full min-w-[640px] text-sm">
+        <thead><tr className="border-b border-line text-start text-xs text-muted">
+          <th className="px-3 py-2 text-start">المطعم</th><th className="px-3 py-2 text-start">الاشتراك</th><th className="px-3 py-2 text-start">الموظفين</th><th className="px-3 py-2 text-start">الفروع</th><th className="px-3 py-2 text-start">سجل في</th><th />
+        </tr></thead>
+        <tbody>
+          {rows.map((r) => {
+            const pl = planLabel(r);
+            return (
+              <tr key={r.id} className="cursor-pointer border-b border-line/60 hover:bg-surface-2" onClick={() => nav(`/admin/restaurants/${r.id}`)}>
+                <td className="px-3 py-2.5">
+                  <p className="font-bold">{r.name}</p>
+                  <p className="text-xs text-muted" dir="ltr">{r.ownerEmail ?? '—'}</p>
+                </td>
+                <td className="px-3 py-2.5"><div className="flex flex-wrap gap-1">
+                  {r.approval === 'pending' && <Badge tone="gold">مستني موافقة</Badge>}
+                  {isStopped(r) && <Badge tone="crimson">موقوف</Badge>}
+                  <Badge tone={pl.tone}>{pl.text}</Badge>
+                </div></td>
+                <td className="px-3 py-2.5 num">{r.employees}</td>
+                <td className="px-3 py-2.5 num">{r.branchCount}</td>
+                <td className="px-3 py-2.5">{fmtDate(r.createdAtMs)}</td>
+                <td className="px-3 py-2.5 text-muted"><ChevronLeft className="size-4" /></td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+type Filter = 'all' | 'review' | 'trial' | 'paid' | 'expired' | 'stopped';
+function RestaurantsPage({ only }: { only?: Filter }) {
+  const { data } = useOwner();
+  const rows = data!.restaurants;
+  const [q, setQ] = useState('');
+  const [filter, setFilter] = useState<Filter>(only ?? 'all');
+  useEffect(() => { setFilter(only ?? 'all'); }, [only]);
+  const test = (r: Row, f: Filter) => f === 'all' ? true : f === 'review' ? r.approval === 'pending' : f === 'trial' ? inTrial(r) : f === 'paid' ? isPaid(r) : f === 'expired' ? !r.active : isStopped(r);
+  const shown = rows.filter((r) => test(r, filter) && (!q.trim() || `${r.name} ${r.ownerEmail ?? ''} ${r.city} ${r.joinCode}`.toLowerCase().includes(q.trim().toLowerCase())));
+  const tabs: [Filter, string][] = [['all', 'الكل'], ['review', 'طلبات جديدة'], ['trial', 'تجربة'], ['paid', 'مشتركين'], ['expired', 'منتهي'], ['stopped', 'موقوف']];
+  return (
+    <>
+      <Title title={only === 'review' ? 'طلبات جديدة' : 'المطاعم'} sub={only === 'review' ? 'مطاعم سجلت ومستنية موافقتك (لو شرط الموافقة مفعّل من الإعدادات)' : 'كل المطاعم المشتركة في Servio — اضغط على أي مطعم لتفاصيله والتحكم فيه'} />
+      {only === 'review' && !data!.settings.requireApproval && <div className="mb-4"><Alert tone="info">شرط الموافقة مقفول، فالمطاعم الجديدة بتشتغل علطول. تقدر تفعّله من <NavLink to="/admin/settings" className="underline">إعدادات المنصة</NavLink>.</Alert></div>}
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        {!only && tabs.map(([k, label]) => (
+          <button key={k} onClick={() => setFilter(k)} className={cx('rounded-full border px-3 py-1 text-sm font-semibold', filter === k ? 'border-teal bg-teal-soft text-teal' : 'border-line text-muted')}>{label} <span className="num">({rows.filter((r) => test(r, k)).length})</span></button>
+        ))}
+        <div className="relative ms-auto w-full sm:w-72">
+          <Search className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted" />
+          <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="دور بالاسم أو الإيميل أو الكود" className="ps-9" />
+        </div>
+      </div>
+      {only === 'review'
+        ? (shown.length ? <div className="grid gap-3 lg:grid-cols-2">{shown.map((r) => <ReviewCard key={r.id} r={r} />)}</div> : <Card><p className="text-center text-sm text-muted">مفيش طلبات جديدة.</p></Card>)
+        : <Card><RestaurantTable rows={shown} /></Card>}
+    </>
+  );
+}
+
+function ReviewCard({ r }: { r: Row }) {
+  const { act } = useOwner();
+  const [busy, setBusy] = useState(false);
+  const run = async (p: Record<string, unknown>, ok: string) => { setBusy(true); await act({ rid: r.id, ...p }, ok); setBusy(false); };
+  return (
+    <Card>
+      <p className="text-lg font-bold">{r.name}</p>
+      <p className="text-xs text-muted" dir="ltr">{r.ownerEmail}</p>
+      <p className="mt-2 text-sm text-muted">{[r.city, r.phone].filter(Boolean).join(' · ') || 'من غير مدينة/تليفون'} · سجل {fmtDate(r.createdAtMs)}</p>
+      <div className="mt-3 flex gap-2">
+        <Button size="sm" loading={busy} onClick={() => run({ action: 'approve' }, 'المطعم اتفعل')}><CheckCircle2 className="size-4" />موافقة</Button>
+        <Button size="sm" variant="secondary" loading={busy} onClick={() => { if (window.confirm(`ترفض "${r.name}"؟`)) run({ action: 'reject' }, 'اترفض'); }}>رفض</Button>
+        <NavLink to={`/admin/restaurants/${r.id}`} className="ms-auto self-center text-sm text-teal underline">التفاصيل</NavLink>
+      </div>
+    </Card>
+  );
+}
+
+type Detail = {
+  id: string; name: string; city: string; phone: string; ownerEmail: string | null; createdAtMs: number | null; plan: RestaurantPlan | null; active: boolean;
+  suspended: boolean; approval: 'approved' | 'pending' | 'rejected'; joinCode: string; note: string; reason: string; joinAutoLink: boolean;
+  setup: { done: boolean; summaryAr: string; cuisineAr: string; serviceStyleAr: string; rulesAr: string[]; menuItems: number };
+  managers: { name: string; email: string | null; role: string; linked: boolean }[];
+  branches: { id: string; nameAr: string; code: string; active: boolean }[];
+  team: { total: number; linked: number; roles: Record<string, number> };
+  training: { perDay: { date: string; count: number }[]; activeTrainees: number };
+  pendingRequests: number;
+};
+
+function RestaurantPage() {
+  const { rid = '' } = useParams();
+  const { act } = useOwner();
+  const [d, setD] = useState<Detail | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [days, setDays] = useState('14');
+  const [months, setMonths] = useState('1');
+  const [note, setNote] = useState('');
+  const load = useCallback(async () => {
+    try { const x = await call<Detail>('platformRestaurant', { rid }); setD(x); setNote(x.note); } catch (e) { setErr(errorMessage(e)); }
+  }, [rid]);
+  useEffect(() => { load(); }, [load]);
+  if (err) return <Alert tone="error">{err}</Alert>;
+  if (!d) return <Spinner />;
+  const run = async (p: Record<string, unknown>, ok: string, confirmMsg?: string) => {
+    if (confirmMsg && !window.confirm(confirmMsg)) return;
+    setBusy(true); if (await act({ rid, ...p }, ok)) await load(); setBusy(false);
+  };
+  const pl = planLabel(d);
+  const maxDay = Math.max(1, ...d.training.perDay.map((x) => x.count));
+  const stopped = d.suspended || d.approval === 'rejected';
+  return (
+    <>
+      <NavLink to="/admin/restaurants" className="mb-2 inline-flex items-center gap-1 text-sm text-muted hover:text-teal">→ كل المطاعم</NavLink>
+      <Title title={d.name} sub={`${d.ownerEmail ?? ''}${d.city ? ` · ${d.city}` : ''}${d.phone ? ` · ${d.phone}` : ''}`} actions={
+        <div className="flex flex-wrap gap-1">
+          {d.approval === 'pending' && <Badge tone="gold">مستني موافقة</Badge>}
+          {stopped && <Badge tone="crimson">موقوف</Badge>}
+          <Badge tone={pl.tone}>{pl.text}</Badge>
+        </div>
+      } />
+
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <Stat label="الموظفين" value={d.team.total} hint={`${d.team.linked} داخلين بحساباتهم`} icon={<Users className="size-5" />} />
+        <Stat label="اتدربوا آخر 7 أيام" value={d.training.activeTrainees} icon={<GraduationCap className="size-5" />} />
+        <Stat label="الفروع" value={d.branches.filter((b) => b.active).length} icon={<Building2 className="size-5" />} />
+        <Stat label="أصناف المنيو" value={d.setup.menuItems} hint={d.setup.done ? 'متجهّز بالذكاء الاصطناعي' : 'لسه متجهزش'} icon={<Store className="size-5" />} tone={d.setup.done ? 'teal' : 'gold'} />
+      </div>
+
+      <div className="mt-4 grid gap-4 lg:grid-cols-[1fr_360px]">
+        <div className="space-y-4">
+          <Card title="التدريب اليومي آخر أسبوع">
+            <div className="flex h-32 items-end gap-2">
+              {d.training.perDay.map((x) => (
+                <div key={x.date} className="flex flex-1 flex-col items-center gap-1">
+                  <span className="text-xs font-bold num">{x.count}</span>
+                  <div className="w-full rounded-t-lg bg-gold" style={{ height: `${Math.max(3, (x.count / maxDay) * 90)}px` }} />
+                  <span className="text-[11px] text-muted num">{x.date.slice(8)}</span>
+                </div>
+              ))}
+            </div>
+          </Card>
+          <Card title="الإدارة">
+            {d.managers.length ? <ul className="divide-y divide-line text-sm">{d.managers.map((m) => (
+              <li key={`${m.name}${m.email}`} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                <span className="font-semibold">{m.name} <span className="text-xs text-muted">({m.role === 'gm' ? 'مدير عام' : 'مدير'})</span></span>
+                <span className="text-xs text-muted" dir="ltr">{m.email ?? '—'} {m.linked ? '✔' : ''}</span>
+              </li>))}</ul> : <p className="text-sm text-muted">—</p>}
+            <p className="mt-3 text-xs text-muted">الفريق: {d.team.roles.supervisor ?? 0} مشرف · {d.team.roles.staff ?? 0} موظف · طلبات انضمام مستنية: {d.pendingRequests} · الدخول التلقائي للمطابقين: {d.joinAutoLink ? 'شغال' : 'مقفول'}</p>
+          </Card>
+          <Card title="الفروع وأكواد الانضمام">
+            <ul className="divide-y divide-line text-sm">{d.branches.map((b) => (
+              <li key={b.id} className="flex items-center justify-between py-2"><span>{b.nameAr} {!b.active && <Badge>مقفول</Badge>}</span><b dir="ltr">{b.code}</b></li>
+            ))}</ul>
+          </Card>
+          <Card title="ملف المطعم (من الذكاء الاصطناعي)">
+            {d.setup.done ? (
+              <div className="space-y-2 text-sm">
+                <p>{d.setup.summaryAr}</p>
+                <p className="text-muted">المطبخ: {d.setup.cuisineAr || '—'} · الخدمة: {d.setup.serviceStyleAr || '—'}</p>
+                {d.setup.rulesAr.length > 0 && <ul className="list-disc ps-5 text-muted">{d.setup.rulesAr.map((x) => <li key={x}>{x}</li>)}</ul>}
+              </div>
+            ) : <p className="text-sm text-muted">المطعم لسه مرفعش المنيو ولا وصف المطعم.</p>}
+          </Card>
+        </div>
+
+        <div className="space-y-4">
+          <Card title="التحكم">
+            <div className="space-y-2">
+              {d.approval === 'pending' && <div className="grid grid-cols-2 gap-2">
+                <Button loading={busy} onClick={() => run({ action: 'approve' }, 'المطعم اتفعل')}><CheckCircle2 className="size-4" />موافقة</Button>
+                <Button variant="secondary" loading={busy} onClick={() => run({ action: 'reject' }, 'اترفض', `ترفض "${d.name}"؟`)}>رفض</Button>
+              </div>}
+              {d.approval !== 'pending' && (stopped
+                ? <Button className="w-full" loading={busy} onClick={() => run({ action: 'activate' }, 'المطعم رجع يشتغل')}>تفعيل المطعم</Button>
+                : <Button className="w-full" variant="secondary" loading={busy} onClick={() => run({ action: 'suspend' }, 'المطعم اتوقف', `توقف "${d.name}"؟ كل موظفينه مش هيقدروا يدخلوا لحد ما تفعّله.`)}><Ban className="size-4" />إيقاف المطعم</Button>)}
+              {d.reason && <p className="text-xs text-muted">السبب: {d.reason}</p>}
+            </div>
+          </Card>
+          <Card title="الاشتراك">
+            <div className="space-y-3 text-sm">
+              <div className="flex flex-wrap items-center gap-2">
+                <CalendarPlus className="size-4 text-gold" />مد التجربة
+                <Input type="number" min={1} max={365} value={days} onChange={(e) => setDays(e.target.value)} className="w-20" />يوم
+                <Button size="sm" variant="secondary" loading={busy} onClick={() => run({ action: 'extendTrial', days: Number(days) }, `التجربة اتمدت ${days} يوم`)}>مد</Button>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <Gift className="size-4 text-teal" />اشتراك مجاني
+                <Input type="number" min={1} max={36} value={months} onChange={(e) => setMonths(e.target.value)} className="w-20" />شهر
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                <Button size="sm" variant="secondary" loading={busy} onClick={() => run({ action: 'grant', tier: 'starter', months: Number(months) }, 'اتفعلت الأساسية')}>الأساسية</Button>
+                <Button size="sm" variant="secondary" loading={busy} onClick={() => run({ action: 'grant', tier: 'pro', months: Number(months) }, 'اتفعلت الاحترافية')}>الاحترافية</Button>
+                <Button size="sm" variant="secondary" loading={busy} onClick={() => run({ action: 'grant', tier: 'lifetime' }, 'بقى مدى الحياة', `تدي "${d.name}" اشتراك مجاني مدى الحياة؟`)}>مدى الحياة</Button>
+              </div>
+            </div>
+          </Card>
+          <Card title="ملاحظاتك" subtitle="محدش غيرك بيشوفها">
+            <Textarea rows={4} value={note} onChange={(e) => setNote(e.target.value)} placeholder="مثلاً: اتكلمت معاه يوم كذا، عايز خصم…" />
+            <Button size="sm" variant="secondary" className="mt-2" loading={busy} onClick={() => run({ action: 'note', note }, 'اتحفظت')}>حفظ</Button>
+          </Card>
+          <Card title="بيانات">
+            <dl className="space-y-1 text-sm">
+              <div className="flex justify-between"><dt className="text-muted">سجل في</dt><dd>{fmtDate(d.createdAtMs)}</dd></div>
+              <div className="flex justify-between"><dt className="text-muted">كود المطعم</dt><dd dir="ltr" className="font-bold">{d.joinCode}</dd></div>
+              <div className="flex justify-between"><dt className="text-muted">المعرّف</dt><dd dir="ltr" className="text-xs">{d.id}</dd></div>
+            </dl>
+          </Card>
+        </div>
+      </div>
+    </>
+  );
+}
+
+function SubscriptionsPage() {
+  const { data } = useOwner();
+  const rows = data!.restaurants;
+  const groups: [string, Row[], 'teal' | 'gold' | 'crimson' | 'ok'][] = [
+    ['مشتركين (مدفوع أو مجاني)', rows.filter(isPaid), 'ok'],
+    ['في التجربة', rows.filter(inTrial), 'gold'],
+    ['اشتراكهم خلص', rows.filter((r) => !r.active), 'crimson'],
+  ];
+  return (
+    <>
+      <Title title="الاشتراكات والإيرادات" sub="مين دافع، مين بيجرب، ومين اشتراكه خلص" />
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <Stat label="الإيراد الشهري المتكرر" value={<span dir="ltr">${data!.mrr}</span>} icon={<TrendingUp className="size-5" />} />
+        <Stat label="الإيراد السنوي المتوقع" value={<span dir="ltr">${data!.mrr * 12}</span>} icon={<TrendingUp className="size-5" />} />
+        <Stat label="نسبة التحويل" value={`${rows.length ? Math.round((rows.filter(isPaid).length / rows.length) * 100) : 0}%`} hint="من التجربة لاشتراك" icon={<CheckCircle2 className="size-5" />} tone="gold" />
+        <Stat label="مطاعم منتهية" value={rows.filter((r) => !r.active).length} icon={<CreditCard className="size-5" />} tone="crimson" />
+      </div>
+      <Card title="الباقات" className="mt-4">
+        <div className="grid gap-3 sm:grid-cols-3">
+          {(Object.keys(PLANS) as (keyof typeof PLANS)[]).map((k) => (
+            <div key={k} className="rounded-xl border border-line p-3">
+              <p className="font-bold">{PLANS[k].nameAr}</p>
+              <p className="text-2xl font-black" dir="ltr">${PLANS[k].priceUsd}<span className="text-sm font-normal text-muted">/mo</span></p>
+              <p className="text-xs text-muted">{rows.filter((r) => r.plan?.tier === k && r.active).length} مطعم</p>
+            </div>
+          ))}
+          <div className="rounded-xl border border-line p-3"><p className="font-bold">فرع زيادة</p><p className="text-2xl font-black" dir="ltr">${EXTRA_BRANCH_USD}<span className="text-sm font-normal text-muted">/mo</span></p></div>
+        </div>
+        <p className="mt-3 text-xs text-muted">الدفع الأونلاين (PayPal) لسه متفعّلش — لحد ما يتفعل، تقدر تدي أي مطعم اشتراك يدوي من صفحته بعد ما يدفعلك.</p>
+      </Card>
+      {groups.map(([t, list]) => <Card key={t} title={`${t} (${list.length})`} className="mt-4"><RestaurantTable rows={list} /></Card>)}
+    </>
+  );
+}
+
+function LogPage() {
+  const { data } = useOwner();
+  return (
+    <>
+      <Title title="سجل العمليات" sub="كل حاجة اتعملت من اللوحة دي — مين وإمتى" />
+      <Card>
+        {!data!.log.length ? <p className="py-6 text-center text-sm text-muted">لسه مفيش عمليات.</p> : (
+          <ul className="divide-y divide-line text-sm">
+            {data!.log.map((l) => (
+              <li key={l.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
+                <span><b>{ACTION_AR[l.action] ?? l.action}</b>{l.name ? <> — <NavLink className="text-teal hover:underline" to={`/admin/restaurants/${l.rid}`}>{l.name}</NavLink></> : ''}
+                  {l.action === 'extendTrial' && l.details.days ? ` (${String(l.details.days)} يوم)` : ''}{l.action === 'grant' && l.details.tier ? ` (${String(l.details.tier)}${l.details.months ? ` · ${String(l.details.months)} شهر` : ''})` : ''}</span>
+                <span className="text-xs text-muted">{fmtTime(l.atMs)}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Card>
+    </>
+  );
+}
+
+function SettingsPage() {
+  const { data, act } = useOwner();
+  const s = data!.settings;
+  const [days, setDays] = useState(String(s.trialDays));
+  return (
+    <>
+      <Title title="إعدادات المنصة" sub="بتسري على المطاعم الجديدة" />
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Card title="التسجيل">
+          <div className="space-y-3">
+            <Checkbox checked={s.signupsOpen} label="التسجيل مفتوح لمطاعم جديدة" onChange={(v) => act({ action: 'settings', signupsOpen: v }, v ? 'التسجيل اتفتح' : 'التسجيل اتقفل')} />
+            <Checkbox checked={s.requireApproval} label="المطعم الجديد ميشتغلش غير بعد موافقتي" onChange={(v) => act({ action: 'settings', requireApproval: v }, v ? 'المطاعم الجديدة هتستنى موافقتك' : 'المطاعم الجديدة هتشتغل علطول')} />
+          </div>
+        </Card>
+        <Card title="فترة التجربة المجانية">
+          <div className="flex items-center gap-2">
+            <Input type="number" min={1} max={90} value={days} onChange={(e) => setDays(e.target.value)} className="w-24" /><span className="text-sm">يوم</span>
+            <Button size="sm" onClick={() => act({ action: 'settings', trialDays: Number(days) }, 'اتحفظت')}>حفظ</Button>
+          </div>
+          <p className="mt-2 text-xs text-muted">بتتطبق على المطاعم اللي هتسجل من دلوقتي. لمطعم موجود استخدم "مد التجربة" من صفحته.</p>
+        </Card>
+        <Card title="الأمان">
+          <ul className="list-disc space-y-1 ps-5 text-sm text-muted">
+            <li>اللوحة دي بتفتح لإيميلك بس، والسيرفر بيرفض أي حد تاني حتى لو عرف اللينك.</li>
+            <li>كل مطعم بياناته منفصلة، وكل حساب مربوط بمطعم واحد.</li>
+            <li>أكواد الانضمام بتتقفل على أي حساب يغلط فيها كتير، والمدير يقدر يغيرها.</li>
+          </ul>
+        </Card>
+      </div>
+    </>
+  );
+}

@@ -6,6 +6,7 @@ import { randomInt } from 'node:crypto';
 import { callable, callerOf, db, FieldValue, HttpsError, audit, notify, notifyRole, getEmployee, assertCanManageEmployee, str, req, isMonth, today, type Caller, scheduled } from './common';
 import { buildExam, gradeSession, mulberry32, pickOralFollowUps, validateQuestion, summarize, type ExamTemplate, type Question, type SessionKeyEntry, type SessionQuestion, type Answer, type GradedItem, EXAM_KINDS } from '../../shared/exam';
 import { generateMenuQuestions } from '../../shared/menuQuestions';
+import { tenantMenu, withMenuSync } from './menu';
 import { academySeedQuestions } from '../../shared/academy';
 import { jobQuestions } from '../../shared/jobTrack';
 import { familyOfPosition, atLeast, positionById } from '../../shared/roles';
@@ -63,7 +64,8 @@ export const setQuestionStatus = callable<{ ids: string[]; status: 'approved' | 
 /** Imports draft questions generated from the official menu / academy seed. Never overwrites existing ones. */
 export const generateQuestionDrafts = callable<{ source: 'menu' | 'academy' }, { created: number; skipped: number }>(async (r) => {
   const c = callerOf(r, 'manager');
-  const qs = r.data.source === 'academy' ? [...academySeedQuestions(), ...jobQuestions()] : generateMenuQuestions();
+  const menu = await tenantMenu();
+  const qs = r.data.source === 'academy' ? [...academySeedQuestions(), ...jobQuestions()] : withMenuSync(menu, () => generateMenuQuestions());
   let created = 0, skipped = 0;
   for (let i = 0; i < qs.length; i += 300) {
     const chunk = qs.slice(i, i + 300);

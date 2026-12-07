@@ -5,7 +5,9 @@
 import type { CallableRequest } from 'firebase-functions/v2/https';
 import { callable, gdb, FieldValue, HttpsError, str } from './common';
 import { isPlatformAdmin } from '../../shared/platform';
-import { planActive, type RestaurantPlan } from '../../shared/plans';
+import { planActive, PLANS, EXTRA_BRANCH_USD, TRIAL_DAYS, type RestaurantPlan } from '../../shared/plans';
+import { localDate } from '../../shared/dates';
+import { addDays } from '../../shared/srs';
 
 const DAY = 86400000;
 
@@ -33,7 +35,24 @@ export const platformOverview = callable<void, unknown>(async (r) => {
     };
   }));
   restaurants.sort((a, b) => (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0));
-  return { restaurants, requireApproval: meta.get('requireApproval') === true };
+  // monthly recurring revenue from paid, running plans (lifetime / granted-for-free count as 0)
+  let mrr = 0;
+  for (const x of restaurants) {
+    const p = x.plan as RestaurantPlan | null;
+    if (!p || !x.active || x.suspended || p.status !== 'active' || !p.paypalSubscriptionId) continue;
+    mrr += (PLANS[p.tier as 'starter' | 'pro']?.priceUsd ?? 0) + (p.extraBranches ?? 0) * EXTRA_BRANCH_USD;
+  }
+  const byMonth = new Map<string, number>();
+  for (let i = 5; i >= 0; i--) { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - i); byMonth.set(d.toISOString().slice(0, 7), 0); }
+  for (const x of restaurants) { const k = x.createdAtMs ? new Date(x.createdAtMs).toISOString().slice(0, 7) : null; if (k && byMonth.has(k)) byMonth.set(k, byMonth.get(k)! + 1); }
+  const logSnap = await meta.ref.collection('log').orderBy('at', 'desc').limit(60).get();
+  const names = new Map(restaurants.map((x) => [x.id, x.name]));
+  const log = logSnap.docs.map((d) => ({ id: d.id, rid: d.get('rid') ?? null, name: d.get('rid') ? names.get(d.get('rid')) ?? d.get('rid') : null, action: d.get('action'), details: d.get('details') ?? {}, byEmail: d.get('byEmail'), atMs: ms(d.get('at')) }));
+  return {
+    restaurants, mrr, signups: [...byMonth.entries()].map(([month, count]) => ({ month, count })), log,
+    settings: { requireApproval: meta.get('requireApproval') === true, signupsOpen: meta.get('signupsOpen') !== false, trialDays: Number(meta.get('trialDays')) || TRIAL_DAYS },
+    requireApproval: meta.get('requireApproval') === true,
+  };
 }, { always: true, timeoutSeconds: 120 });
 
 type Action =
@@ -41,7 +60,8 @@ type Action =
   | { action: 'extendTrial'; rid: string; days: number }
   | { action: 'grant'; rid: string; tier: 'starter' | 'pro' | 'lifetime'; months?: number }
   | { action: 'note'; rid: string; note: string }
-  | { action: 'setRequireApproval'; value: boolean };
+  | { action: 'setRequireApproval'; value: boolean }
+  | { action: 'settings'; signupsOpen?: boolean; trialDays?: number; requireApproval?: boolean };
 
 export const platformAction = callable<Action, { ok: true }>(async (r) => {
   const admin = assertPlatformAdmin(r);
@@ -52,6 +72,20 @@ export const platformAction = callable<Action, { ok: true }>(async (r) => {
   if (a.action === 'setRequireApproval') {
     await gdb.collection('servioMeta').doc('platform').set({ requireApproval: a.value === true }, { merge: true });
     await log(null, { value: a.value === true });
+    return { ok: true };
+  }
+
+  if (a.action === 'settings') {
+    const patch: Record<string, unknown> = {};
+    if (typeof a.signupsOpen === 'boolean') patch.signupsOpen = a.signupsOpen;
+    if (typeof a.requireApproval === 'boolean') patch.requireApproval = a.requireApproval;
+    if (a.trialDays !== undefined) {
+      const d = Math.round(Number(a.trialDays));
+      if (!(d >= 1 && d <= 90)) throw new HttpsError('invalid-argument', 'أيام التجربة من 1 لـ 90.');
+      patch.trialDays = d;
+    }
+    await gdb.collection('servioMeta').doc('platform').set(patch, { merge: true });
+    await log(null, patch);
     return { ok: true };
   }
 
@@ -90,4 +124,44 @@ export const platformAction = callable<Action, { ok: true }>(async (r) => {
   await ref.set(patch, { merge: true });
   await log(rid, { ...a, rid: undefined });
   return { ok: true };
+}, { always: true });
+
+/** One restaurant in depth: managers, branches, team size by role, training activity, setup profile. */
+export const platformRestaurant = callable<{ rid: string }, unknown>(async (r) => {
+  assertPlatformAdmin(r);
+  const rid = str(r.data.rid, 60);
+  const ref = gdb.collection('restaurants').doc(rid);
+  const doc = await ref.get();
+  if (!doc.exists) throw new HttpsError('not-found', 'المطعم مش موجود.');
+  const v = doc.data()!;
+  const since = addDays(localDate(), -6);
+  const [emps, branches, drills, pending, menu] = await Promise.all([
+    ref.collection('employees').get(),
+    ref.collection('branches').get(),
+    ref.collection('dailyDrills').where('date', '>=', since).get(),
+    ref.collection('accessRequests').where('status', '==', 'pending').get(),
+    ref.collection('menu').doc('current').get(),
+  ]);
+  const roles: Record<string, number> = { gm: 0, manager: 0, supervisor: 0, staff: 0 };
+  let linked = 0;
+  for (const e of emps.docs) {
+    if (e.get('status') === 'suspended' || e.get('status') === 'archived') continue;
+    roles[e.get('accessRole') ?? 'staff'] = (roles[e.get('accessRole') ?? 'staff'] ?? 0) + 1;
+    if (e.get('uid')) linked++;
+  }
+  const perDay = new Map<string, number>();
+  for (let i = 6; i >= 0; i--) perDay.set(addDays(localDate(), -i), 0);
+  const trainers = new Set<string>();
+  for (const d of drills.docs) { if (d.get('status') !== 'done') continue; perDay.set(d.get('date'), (perDay.get(d.get('date')) ?? 0) + 1); trainers.add(d.get('employeeId')); }
+  return {
+    id: rid, name: v.name, city: v.city ?? '', phone: v.phone ?? '', ownerEmail: v.ownerEmail ?? null, createdAtMs: ms(v.createdAt),
+    plan: v.plan ?? null, active: planActive(v.plan), suspended: v.suspended === true, approval: v.approval ?? 'approved', joinCode: v.joinCode ?? '',
+    note: v.platformNote ?? '', reason: v.platformReason ?? '', joinAutoLink: v.joinPolicy?.autoLink !== false,
+    setup: { done: v.setup?.status === 'done', summaryAr: v.setup?.profile?.summaryAr ?? '', cuisineAr: v.setup?.profile?.cuisineAr ?? '', serviceStyleAr: v.setup?.profile?.serviceStyleAr ?? '', rulesAr: v.setup?.profile?.rulesAr ?? [], menuItems: ((menu.get('items') as unknown[] | undefined) ?? []).length },
+    managers: emps.docs.filter((e) => ['gm', 'manager'].includes(e.get('accessRole')) && e.get('status') !== 'suspended').map((e) => ({ name: e.get('fullName'), email: e.get('email') ?? null, role: e.get('accessRole'), linked: !!e.get('uid') })),
+    branches: branches.docs.map((b) => ({ id: b.id, nameAr: b.get('nameAr'), code: b.get('code'), active: b.get('active') !== false })),
+    team: { total: Object.values(roles).reduce((a, b) => a + b, 0), linked, roles },
+    training: { perDay: [...perDay.entries()].map(([date, count]) => ({ date, count })), activeTrainees: trainers.size },
+    pendingRequests: pending.size,
+  };
 }, { always: true });

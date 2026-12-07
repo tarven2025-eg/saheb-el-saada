@@ -4,7 +4,7 @@ import { callable, callerOf, db, FieldValue, HttpsError, audit, str, req, isMont
 import { DEFAULT_BILLING_POLICY, type BillingPolicy } from '../../shared/billing';
 import { withKpiDefaults, validateKpiConfig, type KpiConfig } from '../../shared/kpi';
 import { summarizeMonth } from '../../shared/attendance';
-import { MENU_ITEMS, MENU_CATEGORIES, categoryById } from '../../shared/data/menu2026';
+import { tenantMenu } from './menu';
 import { LEARNING_PATHS } from '../../shared/academy';
 import { PRACTICAL_TEMPLATES, type Competency, PRACTICAL_CATEGORIES } from '../../shared/practical';
 import { atLeast, POSITIONS } from '../../shared/roles';
@@ -94,7 +94,7 @@ export const updateSettings = callable<{ key: SettingKey; value: Record<string, 
 
 export const setMenuOverride = callable<{ itemId: string; patch: Record<string, unknown>; reason: string }, { ok: true }>(async (r) => {
   const c = callerOf(r, 'manager');
-  const item = MENU_ITEMS.find((i) => i.id === r.data.itemId);
+  const item = (await tenantMenu()).items.find((i) => i.id === r.data.itemId);
   if (!item) throw new HttpsError('not-found', 'الصنف غير موجود');
   const reason = req(str(r.data.reason, 500), 'سبب التعديل/المصدر مطلوب');
   const p = r.data.patch ?? {};
@@ -142,8 +142,10 @@ export const approveLearningModule = callable<{ pathId: string; approved: boolea
 async function contextFor(c: Caller, month: string, date?: string): Promise<{ text: string; scope: AiScope }> {
   const lines: string[] = [];
   const today = localDate();
-  lines.push(`# المنيو الرسمي 2026 (المصدر الوحيد لأسماء وأسعار وأوصاف الأصناف؛ الحساسية والمكونات الكاملة غير متوفرة)`);
-  for (const i of MENU_ITEMS) lines.push(`- ${i.nameAr} | ${i.nameEn} | ${i.price} ج.م | ${categoryById(i.categoryId)?.nameAr}${i.descAr ? ' | ' + i.descAr : ''}${i.serves ? ' | يكفي فردين' : ''}`);
+  const menu = await tenantMenu();
+  const catName = (id: string) => menu.categories.find((x) => x.id === id)?.nameAr ?? '';
+  lines.push(menu.items.length ? `# المنيو الرسمي للمطعم (المصدر الوحيد لأسماء وأسعار وأوصاف الأصناف؛ الحساسية والمكونات الكاملة غير متوفرة)` : '# المطعم لسه مرفعش المنيو');
+  for (const i of menu.items) lines.push(`- ${i.nameAr} | ${i.nameEn} | ${i.price} ${menu.currency} | ${catName(i.categoryId)}${i.descAr ? ' | ' + i.descAr : ''}${i.serves ? ' | يكفي فردين' : ''}`);
   const scopeEmployees = (atLeast(c.role, 'manager')
     ? (await db.collection('employees').where('status', 'in', ['active', 'invited', 'unlinked']).get()).docs
     : [...(await db.collection('employees').where('supervisorId', '==', c.eid).get()).docs, await db.collection('employees').doc(c.eid).get()]
@@ -172,7 +174,7 @@ async function contextFor(c: Caller, month: string, date?: string): Promise<{ te
       db.collection('dailyDrills').doc(`${e.id}_${today}`).get(),
     ]);
     const cards = (prog.get('cards') ?? {}) as Record<string, CardState>;
-    const weakItems = Object.entries(cards).filter(([, cc]) => isWeak(cc)).map(([id]) => MENU_ITEMS.find((i) => i.id === id)).filter(Boolean);
+    const weakItems = Object.entries(cards).filter(([, cc]) => isWeak(cc)).map(([id]) => menu.items.find((i) => i.id === id)).filter(Boolean);
     weakItems.forEach((i) => catWeak.set(i!.categoryId, (catWeak.get(i!.categoryId) ?? 0) + 1));
     const dd = date ? att.docs.find((d) => d.get('date') === date) : undefined;
     if (date) {
@@ -207,7 +209,7 @@ async function contextFor(c: Caller, month: string, date?: string): Promise<{ te
     `- أسماء متشابهة (لازم تسأل المستخدم يقصد مين بالكود): ${dup.map((v) => v.join(' / ')).join(' — ') || 'مفيش'}`,
   );
   if (date) lines.push(`\n# حضور يوم ${date} (من ملف المشرف)`, ...dayLines);
-  if (catWeak.size) lines.push(`\n# أقسام المنيو الأضعف (عدد الأصناف الضعيفة): ${[...catWeak.entries()].sort((a, b) => b[1] - a[1]).map(([k, v]) => `${MENU_CATEGORIES.find((x) => x.id === k)?.nameAr}: ${v}`).join('، ')}`);
+  if (catWeak.size) lines.push(`\n# أقسام المنيو الأضعف (عدد الأصناف الضعيفة): ${[...catWeak.entries()].sort((a, b) => b[1] - a[1]).map(([k, v]) => `${catName(k)}: ${v}`).join('، ')}`);
   lines.push(`\n# الورديات (id: الاسم): ${shifts.map((sh) => `${sh.id}: ${sh.nameAr} ${sh.start}–${sh.end}`).join(' | ')}`);
   lines.push(`# الوظايف (id: الاسم): ${POSITIONS.map((p) => `${p.id}: ${p.titleAr}`).join(' | ')}`);
   if (atLeast(c.role, 'manager')) {

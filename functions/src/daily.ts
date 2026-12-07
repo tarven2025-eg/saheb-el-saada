@@ -5,7 +5,7 @@
 import { scenarioQuestions } from '../../shared/scenarios';
 import { allIngredients, ingredientQuestions } from '../../shared/ingredients';
 import { randomInt } from 'node:crypto';
-import { callable, callerOf, db, FieldValue, HttpsError, audit, notify, getEmployee, req, today } from './common';
+import { callable, callerOf, currentRid, db, FieldValue, HttpsError, audit, notify, getEmployee, req, today } from './common';
 import { gradeOne, mulberry32, type Question, type SessionKeyEntry, type SessionQuestion, type Answer } from '../../shared/exam';
 import { generateMenuQuestions } from '../../shared/menuQuestions';
 import { academySeedQuestions } from '../../shared/academy';
@@ -13,6 +13,7 @@ import { jobQuestions } from '../../shared/jobTrack';
 import { proQuestions } from '../../shared/proKnowledge';
 import { factoryQuestions } from '../../shared/questionFactory';
 import { focusMenuIds } from '../../shared/positionFocus';
+import { tenantMenu, withMenuSync, isBuiltInMenu, type TenantMenu } from './menu';
 import { familyOfPosition } from '../../shared/roles';
 import { monthKey } from '../../shared/dates';
 import { addDays } from '../../shared/srs';
@@ -39,20 +40,39 @@ function generatedBank(): Question[] {
 
 /** Ingredient questions rebuilt from the manager's approved recipes (menu overrides), when there are any. */
 let recipeCache: { key: string; items: Set<string>; qs: Question[] } | null = null;
+/** Questions about the built-in (Saheb El Saada) menu: other restaurants get questions from their own menu instead. */
+const isMenuQuestion = (q: Question) => !!(q as Question & { menuItemId?: string }).menuItemId || q.competency === 'menu';
+const tenantMenuCache = new Map<string, { key: string; qs: Question[] }>();
+async function bankFor(): Promise<{ generated: Question[]; menu: TenantMenu }> {
+  const menu = await tenantMenu();
+  if (isBuiltInMenu(menu)) return { generated: generatedBank(), menu };
+  const rid = currentRid()!;
+  const key = `${menu.items.length}:${menu.items.map((i) => i.id).join(',').length}`;
+  let c = tenantMenuCache.get(rid);
+  if (c?.key !== key) {
+    const own = withMenuSync(menu, () => generateMenuQuestions()).filter(isAutoGradable);
+    c = { key, qs: [...generatedBank().filter((q) => !isMenuQuestion(q)), ...own] };
+    tenantMenuCache.set(rid, c);
+  }
+  return { generated: c.qs, menu };
+}
+
 async function recipeQuestions() {
   const snap = await db.collection('menuOverrides').get();
   const notes: Record<string, string> = {};
   snap.docs.forEach((d) => { const n = d.get('ingredientsNoteAr'); if (typeof n === 'string' && n.trim()) notes[d.id] = n; });
-  const key = JSON.stringify(notes);
+  const key = `${currentRid()}:${JSON.stringify(notes)}`;
   if (recipeCache?.key !== key) {
-    const list = allIngredients(notes);
-    recipeCache = { key, items: new Set(Object.keys(notes)), qs: ingredientQuestions(list).filter((q) => !!q.menuItemId && q.menuItemId in notes) };
+    const menu = await tenantMenu();
+    const qs = withMenuSync(menu, () => ingredientQuestions(allIngredients(notes)));
+    recipeCache = { key, items: new Set(Object.keys(notes)), qs: qs.filter((q) => !!q.menuItemId && q.menuItemId in notes) };
   }
   return recipeCache;
 }
 
-async function loadBank(): Promise<Question[]> {
+async function loadBank(): Promise<{ bank: Question[]; menu: TenantMenu }> {
   const recipes = await recipeQuestions();
+  const { generated, menu } = await bankFor();
   const snap = await db.collection('questionBank').get();
   const all = snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Question, 'id'>) })) as Question[];
   const approved = all.filter((q) => q.status === 'approved' && isAutoGradable(q));
@@ -61,7 +81,7 @@ async function loadBank(): Promise<Question[]> {
   const blocked = new Set(all.filter((q) => q.status === 'archived').map((q) => q.id));
   const have = new Set(approved.map((q) => q.id));
   const replaced = (q: Question) => q.id.startsWith('ing_') && !!q.menuItemId && recipes.items.has(q.menuItemId);
-  return [...approved, ...generatedBank().filter((q) => !blocked.has(q.id) && !have.has(q.id) && !replaced(q)), ...recipes.qs];
+  return { bank: [...approved, ...generated.filter((q) => !blocked.has(q.id) && !have.has(q.id) && !replaced(q)), ...recipes.qs], menu };
 }
 
 function view(id: string, d: FirebaseFirestore.DocumentData): DrillView {
@@ -95,7 +115,9 @@ export const getDailyDrill = callable<{ peek?: boolean }, DrillView | { drillId:
     const retry = Array.from(new Set(past.flatMap((p) => ((p.get('results') ?? []) as Result[]).filter((x) => !x.correct).map((x) => x.qid))));
     const totals = await db.collection('dailyTotals').doc(c.eid).get();
     const harder = (totals.get('days') ?? 0) >= 10 && (totals.get('correct') ?? 0) / Math.max(1, totals.get('total') ?? 0) >= 0.85;
-    const { questions, key } = pickDaily(await loadBank(), familyOfPosition(emp.positionId), recent, mulberry32(randomInt(2 ** 31)), DAILY_QUESTIONS, { positionId: emp.positionId, retry, harder, menuIds: focusMenuIds(emp.positionId) });
+    const { bank, menu } = await loadBank();
+    const menuIds = withMenuSync(menu, () => focusMenuIds(emp.positionId));
+    const { questions, key } = pickDaily(bank, familyOfPosition(emp.positionId), recent, mulberry32(randomInt(2 ** 31)), DAILY_QUESTIONS, { positionId: emp.positionId, retry, harder, menuIds });
     if (questions.length < DAILY_QUESTIONS) throw new HttpsError('failed-precondition', 'مفيش أسئلة كفاية في بنك الأسئلة لسه. كلّم المدير.');
     await db.runTransaction(async (tx) => {
       const again = await tx.get(ref);

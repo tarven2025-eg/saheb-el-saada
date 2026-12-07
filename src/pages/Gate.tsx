@@ -128,25 +128,48 @@ function JoinRestaurant({ initialCode, onBack, onDone }: { initialCode: string; 
   const { user } = useAuth();
   const toast = useToast();
   const [f, setF] = useState({ restaurantCode: initialCode, employeeCode: '', fullName: user?.displayName ?? '', phone: '' });
+  const [found, setFound] = useState<{ restaurantName: string; branchName: string | null } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+
+  async function check(code = f.restaurantCode) {
+    setBusy(true); setErr(null);
+    try { setFound(await call<{ restaurantName: string; branchName: string | null }>('lookupJoinCode', { code })); }
+    catch (e) { setErr(errorMessage(e)); setFound(null); }
+    setBusy(false);
+  }
+  useEffect(() => { if (initialCode) check(initialCode); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
   async function submit() {
-    setBusy(true);
+    setBusy(true); setErr(null);
     try {
       const r = await call<{ linked?: boolean; matchedName?: string | null }>('requestAccess', f);
       try { sessionStorage.removeItem(JOIN_KEY); } catch { /* ignore */ }
       if (r.linked) { toast('ok', `أهلًا ${r.matchedName ?? ''} 👋 اتعرّفنا عليك`); await onDone(); window.location.assign('/profile'); return; }
       toast('ok', 'تمام، طلبك وصل للمدير');
       await onDone();
-    } catch (e) { toast('error', errorMessage(e)); }
+    } catch (e) { setErr(errorMessage(e)); }
     setBusy(false);
   }
+
+  if (!found) return (
+    <div className="space-y-3">
+      <p className="text-sm font-bold">خطوة 1 من 2 — كود المطعم</p>
+      <Field label="كود المطعم" hint="خده من المدير، أو افتح لينك الانضمام اللي بعته"><Input value={f.restaurantCode} onChange={(e) => setF({ ...f, restaurantCode: e.target.value.toUpperCase() })} placeholder="مثال: K7M2QX" dir="ltr" /></Field>
+      {err && <Alert tone="error">{err}</Alert>}
+      <Button className="w-full" loading={busy} onClick={() => check()} disabled={f.restaurantCode.trim().length < 4}>التالي</Button>
+      <Button variant="ghost" size="sm" onClick={onBack}>رجوع</Button>
+    </div>
+  );
   return (
     <div className="space-y-3">
-      <Field label="كود المطعم" hint="خده من المدير، أو افتح لينك الانضمام اللي بعته"><Input value={f.restaurantCode} onChange={(e) => setF({ ...f, restaurantCode: e.target.value.toUpperCase() })} placeholder="مثال: K7M2QX" dir="ltr" /></Field>
-      <Field label="كودك في المطعم" hint="نفس الكود اللي في كشف الموظفين"><Input value={f.employeeCode} onChange={(e) => setF({ ...f, employeeCode: e.target.value })} placeholder="مثال: 105" dir="ltr" /></Field>
-      <Field label="اسمك بالكامل"><Input value={f.fullName} onChange={(e) => setF({ ...f, fullName: e.target.value })} /></Field>
+      <p className="text-sm font-bold">خطوة 2 من 2 — بياناتك</p>
+      <Alert tone="ok" title={found.restaurantName}>{found.branchName ? `فرع: ${found.branchName}. ` : ''}لو ده مش مطعمك <button className="underline" onClick={() => { setFound(null); setErr(null); }}>غيّر الكود</button>.</Alert>
+      <Field label="كودك في المطعم" hint="نفس الكود اللي في كشف الموظفين (اسأل المشرف لو مش عارفه)"><Input value={f.employeeCode} onChange={(e) => setF({ ...f, employeeCode: e.target.value })} placeholder="مثال: 105" dir="ltr" /></Field>
+      <Field label="اسمك بالكامل" hint="زي ما هو مكتوب في كشف المطعم"><Input value={f.fullName} onChange={(e) => setF({ ...f, fullName: e.target.value })} /></Field>
       <Field label="رقم الموبايل (اختياري)"><Input value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} dir="ltr" inputMode="tel" /></Field>
-      <Button className="w-full" loading={busy} onClick={submit} disabled={!f.restaurantCode.trim() || !f.employeeCode.trim() || !f.fullName.trim()}>ادخل</Button>
+      {err && <Alert tone="error">{err}</Alert>}
+      <Button className="w-full" loading={busy} onClick={submit} disabled={!f.employeeCode.trim() || !f.fullName.trim()}>ادخل</Button>
       <Button variant="ghost" size="sm" onClick={onBack}>رجوع</Button>
     </div>
   );

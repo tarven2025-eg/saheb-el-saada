@@ -16,6 +16,7 @@ import { fmtDateTime } from '@/lib/format';
 import { positionById, roleLabel, type AccessRole } from '@shared/roles';
 import { cx } from './ui';
 import { isPlatformAdmin } from '@shared/platform';
+import { trialDaysLeft, planActive } from '@shared/plans';
 import { Crown } from 'lucide-react';
 import { SearchPalette } from './SearchPalette';
 import { ChatWidget } from './ChatWidget';
@@ -25,6 +26,30 @@ import { ChatWidget } from './ChatWidget';
  * inMenu false: reachable (home tiles, profile, search) but kept out of the side menu so staff only see the basics.
  */
 interface NavItem { to: string; label: string; icon: ReactNode; min: AccessRole; group: 'learn' | 'team' | 'admin'; learnerOnly?: true; inMenu?: false }
+/** Managers only: finish the AI setup, trial days left, subscription ended. */
+function ManagerBanners() {
+  const { restaurant, can } = useAuth();
+  const loc = useLocation();
+  if (!restaurant || !can('manager') || restaurant.isSaada || loc.pathname === '/setup') return null;
+  const days = trialDaysLeft(restaurant.plan);
+  const ended = restaurant.plan && !planActive(restaurant.plan);
+  const box = 'mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border px-4 py-3 text-sm no-print';
+  return (
+    <>
+      {ended && <div className={cx(box, 'border-crimson/40 bg-crimson-soft')}><span className="font-semibold text-crimson">الاشتراك انتهى — الموظفين مش هيقدروا يتدربوا.</span><NavLink to="/setup" className="font-bold text-crimson underline">جدد الاشتراك</NavLink></div>}
+      {!ended && !restaurant.setupDone && <div className={cx(box, 'border-teal/40 bg-teal-soft')}><span className="font-semibold text-teal">✨ خطوة واحدة باقية: ارفع المنيو والذكاء الاصطناعي يجهز التدريب على مطعمك.</span><NavLink to="/setup" className="font-bold text-teal underline">جهّز مطعمي</NavLink></div>}
+      {!ended && days !== null && days <= 5 && <div className={cx(box, 'border-gold/40 bg-gold-soft')}><span className="font-semibold text-gold">فاضل {days} يوم في التجربة المجانية.</span><NavLink to="/setup" className="font-bold text-gold underline">اختار باقتك</NavLink></div>}
+    </>
+  );
+}
+
+/** Restaurant logo: Saheb El Saada has its own; every other restaurant gets its initial. */
+export function RestaurantMark({ className }: { className?: string }) {
+  const { restaurant } = useAuth();
+  if (!restaurant || restaurant.isSaada) return <img src="/logo.png" alt="صاحب السعادة" className={cx('w-auto rounded-md', className)} />;
+  return <span className={cx('grid aspect-square place-items-center rounded-xl bg-gradient-to-br from-teal to-teal-2 text-lg font-black text-white', className)}>{restaurant.name.trim().charAt(0) || 'S'}</span>;
+}
+
 export const NAV: NavItem[] = [
   { to: '/', label: 'الرئيسية', icon: <Home className="size-4" />, min: 'staff', group: 'learn', learnerOnly: true },
   { to: '/menu', label: 'المنيو', icon: <BookOpen className="size-4" />, min: 'staff', group: 'learn', learnerOnly: true },
@@ -151,7 +176,7 @@ function DemoBanner() {
 }
 
 export function Layout() {
-  const { employee, role, user, signOut, can } = useAuth();
+  const { employee, role, user, signOut, can, restaurant } = useAuth();
   const { dark, toggleDark, sound, toggleSound } = usePrefs();
   const [drawer, setDrawer] = useState(false);
   const [search, setSearch] = useState(false);
@@ -175,10 +200,10 @@ export function Layout() {
         <div className="mx-auto flex h-16 max-w-[1500px] items-center gap-2 px-3 sm:px-4">
           <button className="lg:hidden rounded-lg p-2 hover:bg-surface-2" onClick={() => setDrawer(true)} aria-label="القائمة"><MenuIcon className="size-5" /></button>
           <NavLink to="/" className="flex items-center gap-2">
-            <img src="/logo.png" alt="صاحب السعادة" className="h-9 w-auto rounded-md" />
+            <RestaurantMark className="h-9" />
             <span className="hidden sm:block leading-tight">
-              <span className="block font-display text-lg font-bold text-teal">صاحب السعادة</span>
-              <span className="block text-[11px] text-muted">نظام التدريب والأداء الذكي</span>
+              <span className="block max-w-56 truncate font-display text-lg font-bold text-teal">{restaurant?.isSaada ? 'صاحب السعادة' : restaurant?.name ?? ''}</span>
+              <span className="block text-[11px] text-muted">نظام التدريب والأداء · Servio</span>
             </span>
           </NavLink>
           <button onClick={() => setSearch(true)} className="ms-auto sm:ms-4 flex h-10 items-center gap-2 rounded-lg border border-line bg-canvas px-3 text-sm text-muted hover:border-teal sm:w-72">
@@ -204,9 +229,10 @@ export function Layout() {
       <div className="mx-auto flex max-w-[1500px]">
         <aside className="sticky top-16 hidden h-[calc(100dvh-4rem)] w-60 shrink-0 overflow-y-auto border-e border-line p-3 lg:block no-print"><NavList /></aside>
         <main className="min-w-0 flex-1 px-3 py-5 pb-24 sm:px-6 lg:pb-8">
+          <ManagerBanners />
           <div key={loc.pathname} className="page-enter"><Outlet /></div>
           <footer className="mt-10 border-t border-line pt-4 text-center text-xs text-muted no-print">
-            صاحب السعادة – مسرح ومطعم · نظام التدريب وإدارة الأداء · <span className="font-semibold">تحت تنفيذ / منيا</span>
+            {restaurant?.isSaada ? 'صاحب السعادة – مسرح ومطعم' : restaurant?.name} · نظام التدريب وإدارة الأداء · <span className="font-semibold" dir="ltr">Servio</span>
           </footer>
         </main>
       </div>
@@ -226,7 +252,7 @@ export function Layout() {
         <div className="fixed inset-0 z-50 bg-black/40 lg:hidden" onClick={() => setDrawer(false)}>
           <aside className="h-full w-72 max-w-[85vw] overflow-y-auto bg-surface p-3" onClick={(e) => e.stopPropagation()}>
             <div className="mb-3 flex items-center justify-between">
-              <img src="/logo.png" alt="صاحب السعادة" className="h-9 rounded-md" />
+              <RestaurantMark className="h-9" />
               <button onClick={() => setDrawer(false)} className="rounded-lg p-2 hover:bg-surface-2" aria-label="إغلاق"><X className="size-5" /></button>
             </div>
             <p className="mb-3 px-3 text-sm"><span className="font-semibold">{employee?.fullName}</span><br /><span className="text-xs text-muted">{roleLabel(role, true)}</span></p>

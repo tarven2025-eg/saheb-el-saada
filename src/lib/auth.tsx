@@ -5,6 +5,7 @@ import { auth, db, call, googleProvider, errorMessage, setCurrentRid, tp } from 
 import { atLeast, familyOfPosition, type AccessRole, type RoleFamily } from '@shared/roles';
 import type { EmployeeDoc } from '@shared/types';
 import { loadTenantMenu } from './tenantMenu';
+import type { RestaurantPlan } from '@shared/plans';
 
 type Status = 'loading' | 'signed_out' | 'onboarding' | 'pending' | 'active' | 'suspended' | 'review' | 'blocked' | 'error';
 interface AuthState {
@@ -20,7 +21,10 @@ interface AuthState {
   signOut: () => Promise<void>;
   refresh: () => Promise<void>;
   can: (min: AccessRole) => boolean;
+  /** The signed-in user's restaurant (name shown in the header, reports, assistant). */
+  restaurant: RestaurantInfo | null;
 }
+export interface RestaurantInfo { id: string; name: string; isSaada: boolean; setupDone: boolean; plan: RestaurantPlan | null }
 const Ctx = createContext<AuthState>(null as never);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -31,11 +35,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [rid, setRid] = useState<string | null>(null);
   const [employee, setEmployee] = useState<AuthState['employee']>(null);
   const [error, setError] = useState<string | null>(null);
+  const [restaurant, setRestaurant] = useState<RestaurantInfo | null>(null);
 
   const sync = useCallback(async (u: User) => {
     try {
       const r = await call<{ status: 'active' | 'pending' | 'suspended' | 'onboarding' | 'review' | 'blocked'; claimsChanged: boolean }>('syncAccount');
-      const tok = await u.getIdTokenResult(r.claimsChanged);
+      let tok = await u.getIdTokenResult(r.claimsChanged);
+      // claims may have been set by another call (e.g. createRestaurant) — refresh if the token is behind
+      if (r.status !== 'onboarding' && !tok.claims.rid) tok = await u.getIdTokenResult(true);
       const claimRid = (tok.claims.rid as string) ?? null;
       setCurrentRid(claimRid);
       setRid(claimRid);
@@ -62,6 +69,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return onSnapshot(doc(db, tp('employees'), eid), (s) => setEmployee(s.exists() ? ({ id: s.id, ...(s.data() as EmployeeDoc) }) : null), () => setEmployee(null));
   }, [eid, status]);
 
+  useEffect(() => {
+    if (!rid || status !== 'active') { setRestaurant(null); return; }
+    const isSaada = rid === 'saada' || rid === 'demo';
+    const fallback = isSaada ? 'صاحب السعادة' : 'مطعمي';
+    return onSnapshot(doc(db, 'restaurants', rid),
+      (s) => {
+        const d = (s.data?.() ?? {}) as { name?: string; setup?: { status?: string }; plan?: RestaurantPlan };
+        setRestaurant({ id: rid, name: d.name || fallback, isSaada, setupDone: isSaada || d.setup?.status === 'done', plan: d.plan ?? null });
+      },
+      () => setRestaurant({ id: rid, name: fallback, isSaada, setupDone: true, plan: null }));
+  }, [rid, status]);
+
   const signIn = useCallback(async () => {
     setError(null);
     try { await signInWithPopup(auth, googleProvider); }
@@ -77,6 +96,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     family: familyOfPosition(employee?.positionId),
     signIn, signOut: () => fbSignOut(auth), refresh: async () => { if (user) await sync(user); },
     can: (min) => atLeast(role, min),
+    restaurant,
   };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

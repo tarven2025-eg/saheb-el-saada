@@ -204,6 +204,7 @@ function Shifts() {
 
 /** Monthly sheet: each employee with days attended / days off, and the KPI that is computed automatically from it. */
 function Sheet() {
+  const { restaurant } = useAuth();
   const [month, setMonth] = useState(monthKey(localDate()));
   const emps = useCollection<EmployeeDoc>('employees', [], 'sheet-e');
   const days = useCollection<Day>('attendanceDays', [where('month', '==', month)], `sheet-d${month}`);
@@ -217,7 +218,7 @@ function Sheet() {
     const k = kpis.data.find((x) => x.employeeId === e.id);
     return [e.employeeCode, e.fullName, positionById(e.positionId)?.titleAr ?? '', s.presentDays, s.lateArrivals, ds.filter((d) => d.lateMinutes > 0 && d.excused).length, s.offDays, s.offUnused, ds.filter((d) => d.status === 'absent' && d.excused).length, s.unexcusedAbsences, k ? k.result.total : '—', k ? k.result.gradeAr : 'لسه بيتحسب'];
   });
-  const exportFile = () => downloadCsv(`كشف-الحضور-${month}.csv`, toCsv([[`كشف الحضور والأجازات — ${monthLabel(month)}`], ['صاحب السعادة – مسرح ومطعم'], [], head, ...rows]));
+  const exportFile = () => downloadCsv(`كشف-الحضور-${month}.csv`, toCsv([[`كشف الحضور والأجازات — ${monthLabel(month)}`], [restaurant?.isSaada ? 'صاحب السعادة – مسرح ومطعم' : (restaurant?.name ?? '')], [], head, ...rows]));
   return (
     <Card title={`كشف ${monthLabel(month)}`} subtitle={`لكل موظف ${allow} أيام أجازة في الشهر (يوم كل أسبوع)، واللي مياخدهاش بتتحسبله في المرتب. الـKPI بيتحسب لوحده كل يوم الصبح.`} actions={<><Input type="month" value={month} onChange={(e) => setMonth(e.target.value)} className="w-44" /><Button onClick={exportFile} disabled={!rows.length}><FileSpreadsheet className="size-4" />تصدير Excel</Button></>}>
       <Table head={head} empty={!rows.length}>

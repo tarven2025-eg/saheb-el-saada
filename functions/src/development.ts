@@ -5,7 +5,7 @@
 import { randomInt } from 'node:crypto';
 import { callable, callerOf, db, FieldValue, HttpsError, audit, notify, getEmployee, assertCanManageEmployee, isMonthLocked, str, req, isDate, today, type Caller, scheduled } from './common';
 import { templateById, scoreAssessment, weakCompetencies, type CompetencyRating, type Competency } from '../../shared/practical';
-import { MENU_ITEMS } from '../../shared/data/menu2026';
+import { tenantMenu, withMenuSync } from './menu';
 import { LEARNING_PATHS } from '../../shared/academy';
 import { weeklyActivities } from '../../shared/micro';
 import { isoWeek, monthKey } from '../../shared/dates';
@@ -133,10 +133,12 @@ export const assignSurpriseAssessment = callable<{ employeeId: string; kind: key
   let promptAr = str(r.data.promptAr, 1000);
   let menuItemId: string | null = null;
   if (r.data.kind === 'menu_item' && !promptAr) {
-    const pool = MENU_ITEMS.filter((i) => !i.isAddon);
+    const menu = await tenantMenu();
+    const pool = menu.items.filter((i) => !i.isAddon);
+    if (!pool.length) throw new HttpsError('failed-precondition', 'لسه مفيش منيو للمطعم. ارفع المنيو من صفحة "مطعمي" الأول.');
     const it = pool[randomInt(pool.length)];
     menuItemId = it.id;
-    promptAr = `اشرح للضيف صنف "${it.nameAr}" (${it.nameEn}): السعر ${it.price} ج.م، القسم، الوصف المطبوع، وأي خيارات يجب سؤال الضيف عنها.`;
+    promptAr = `اشرح للضيف صنف "${it.nameAr}" (${it.nameEn}): السعر ${it.price} ${menu.currency}، القسم، الوصف المطبوع، وأي خيارات يجب سؤال الضيف عنها.`;
   }
   if (!promptAr) promptAr = SURPRISE_KINDS[r.data.kind];
   const ref = await db.collection('surpriseAssessments').add({
@@ -271,6 +273,8 @@ export const completeTrainingAssignment = callable<{ id: string }, { ok: true }>
 async function generateWeekly(actor: Caller | 'system') {
   const week = isoWeek(today());
   const emps = await db.collection('employees').where('status', '==', 'active').get();
+  const tmenu = await tenantMenu();
+  const menuItems = tmenu.items;
   let created = 0;
   for (const e of emps.docs) {
     const exists = await db.collection('trainingAssignments').where('employeeId', '==', e.id).where('week', '==', week).where('assignedBy', '==', 'system').limit(1).get();
@@ -280,11 +284,11 @@ async function generateWeekly(actor: Caller | 'system') {
     const weakCats = new Map<string, number>();
     for (const [itemId, card] of Object.entries(cards)) {
       if (!isWeak(card)) continue;
-      const cat = MENU_ITEMS.find((i) => i.id === itemId)?.categoryId;
+      const cat = menuItems.find((i) => i.id === itemId)?.categoryId;
       if (cat) weakCats.set(cat, (weakCats.get(cat) ?? 0) + 1);
     }
     const weakIds = [...weakCats.entries()].sort((a, b) => b[1] - a[1]).map(([k]) => k);
-    const acts = weeklyActivities(week, e.get('positionId'), weakIds);
+    const acts = withMenuSync(tmenu, () => weeklyActivities(week, e.get('positionId'), weakIds));
     const batch = db.batch();
     for (const a of acts) {
       batch.set(db.collection('trainingAssignments').doc(), {

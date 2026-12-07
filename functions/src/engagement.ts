@@ -3,13 +3,12 @@ import { getMessaging } from 'firebase-admin/messaging';
 import { callable, callerOf, db, FieldValue, HttpsError, audit, notify, str, today, type Caller, scheduled } from './common';
 import { pickNudge, shortName } from '../../shared/nudges';
 import { buildQueue } from '../../shared/srs';
-import { MENU_ITEMS } from '../../shared/data/menu2026';
+import { tenantMenu } from './menu';
 import { isoWeek, monthKey, monthLabel, prevMonths } from '../../shared/dates';
 import { positionById, atLeast } from '../../shared/roles';
 import { buildDeptCup } from './growth';
 import { GRADE_LABELS, type KpiResult } from '../../shared/kpi';
 
-const MAIN_IDS = MENU_ITEMS.filter((i) => !i.isAddon).map((i) => i.id);
 
 export const registerPushToken = callable<{ token: string; enabled?: boolean }, { ok: true }>(async (r) => {
   const c = callerOf(r, 'staff');
@@ -43,6 +42,7 @@ export const refreshLeaderboardNow = callable<void, { count: number }>(async (r)
 
 /** Once a day: a friendly nudge to everyone who hasn't practised yet today. */
 export const dailyNudges = scheduled({ schedule: '0 13 * * *', timeZone: 'Africa/Cairo' }, async () => {
+  const mainIds = (await tenantMenu()).items.filter((i) => !i.isAddon).map((i) => i.id);
   const day = today();
   const month = monthKey(day);
   const week = isoWeek(day);
@@ -63,7 +63,7 @@ export const dailyNudges = scheduled({ schedule: '0 13 * * *', timeZone: 'Africa
       firstName: String(e.get('fullName') ?? '').split(/\s+/)[0],
       streak: (prog.get('streak') as number) ?? 0,
       studiedToday: (await db.collection('dailyDrills').doc(`${e.id}_${day}`).get()).get('status') === 'done',
-      dueCards: buildQueue(MAIN_IDS, (prog.get('cards') ?? {}) as never, day, { limit: 999, newLimit: 0 }).length,
+      dueCards: buildQueue(mainIds, (prog.get('cards') ?? {}) as never, day, { limit: 999, newLimit: 0 }).length,
       weekLeft: assigns.docs.filter((a) => a.get('status') !== 'completed').length,
       rankAhead: idx > 0 ? lb![idx - 1].name : null,
     }, seed + e.id.charCodeAt(0));

@@ -34,7 +34,7 @@ function download(name: string, content: string, type: string) {
 }
 
 export default function Reports() {
-  const { employee } = useAuth();
+  const { employee, restaurant } = useAuth();
   const toast = useToast();
   const cfg = useKpiConfig();
   const [report, setReport] = useState<ReportId>('performance');
@@ -89,9 +89,10 @@ export default function Reports() {
   }, [report, staff, kpis.data, days.data, assigns.data, prog.data, month, cfg]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const title = `${REPORTS[report]} — ${monthLabel(month)}`;
+  const brand = restaurant?.isSaada ? 'صاحب السعادة – مسرح ومطعم' : (restaurant?.name ?? '');
   const generatedAt = new Date().toLocaleString('ar-EG-u-nu-latn');
-  const exportCsv = () => download(`${report}-${month}.csv`, toCsv([[title], [`صاحب السعادة – مسرح ومطعم · أُنشئ ${generatedAt}`], [], table.head, ...table.rows]), 'text/csv;charset=utf-8');
-  const exportTxt = () => download(`${report}-${month}.txt`, toTxtReport(`صاحب السعادة – ${title}`, [
+  const exportCsv = () => download(`${report}-${month}.csv`, toCsv([[title], [`${brand} · أُنشئ ${generatedAt}`], [], table.head, ...table.rows]), 'text/csv;charset=utf-8');
+  const exportTxt = () => download(`${report}-${month}.txt`, toTxtReport(`${brand} – ${title}`, [
     { heading: 'بيانات التقرير', lines: [`تاريخ الإنشاء: ${generatedAt}`, `أنشأه: ${employee?.fullName ?? ''}`, 'التقديرات توصيات لمراجعة الإدارة وليست قرارات وظيفية تلقائية.'] },
     { heading: 'البيانات', lines: table.rows.map((r) => r.map((c, i) => `${table.head[i]}: ${c}`).join(' | ')) },
   ]), 'text/plain;charset=utf-8');
@@ -111,7 +112,7 @@ export default function Reports() {
       <div className="mt-4 print-area">
         <div className="print-only mb-4">
           <div className="flex items-center justify-between border-b-2 border-black pb-2">
-            <div><h1 className="text-2xl font-bold">صاحب السعادة – مسرح ومطعم</h1><p>{title}</p></div>
+            <div><h1 className="text-2xl font-bold">{brand}</h1><p>{title}</p></div>
             <img src="/logo.png" alt="" className="h-14" />
           </div>
           <p className="mt-1 text-xs">تاريخ الإنشاء: {generatedAt} · أنشأه: {employee?.fullName}</p>

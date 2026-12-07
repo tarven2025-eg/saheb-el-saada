@@ -1,6 +1,6 @@
 /**
  * Servio AI setup: the manager uploads the menu PDF and describes how the restaurant works;
- * Claude reads both and the restaurant is configured (menu, service/tax, profile) automatically.
+ * Gemini reads both and the restaurant is configured (menu, service/tax, profile) automatically.
  */
 import { geminiGenerate, GEMINI_SECRET, type GPart, type GTool } from './gemini';
 import { getStorage } from 'firebase-admin/storage';
@@ -62,12 +62,19 @@ function validSetup(v: unknown): v is SetupInput {
 
 const slug = (s: string, i: number) => (s.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '').slice(0, 40) || 'item') + `_${i}`;
 
-export const setupRestaurantAI = callable<{ menuPath?: string; description: string }, { categories: number; items: number; summaryAr: string }>(async (r) => {
+type MenuFile = { mimeType: string; data: string; name?: string };
+const OK_TYPES = /^(application\/pdf|image\/(png|jpeg|webp))$/;
+const MAX_TOTAL_B64 = 9_500_000; // callable requests are capped at 10 MB
+
+export const setupRestaurantAI = callable<{ menuPath?: string; files?: MenuFile[]; description: string }, { categories: number; items: number; summaryAr: string }>(async (r) => {
   const c = callerOf(r, 'manager');
   const rid = currentRid()!;
   const description = str(r.data.description, 8000);
   const menuPath = str(r.data.menuPath, 300);
-  if (!menuPath && description.length < 20) throw new HttpsError('invalid-argument', 'ارفع المنيو أو اكتب وصف للمطعم.');
+  const files = (Array.isArray(r.data.files) ? r.data.files : []).slice(0, 6).filter((f) => f && typeof f.data === 'string' && OK_TYPES.test(String(f.mimeType)));
+  if (files.reduce((n, f) => n + f.data.length, 0) > MAX_TOTAL_B64) throw new HttpsError('invalid-argument', 'الملفات كبيرة. ارفع ملف أصغر من 7 ميجا (أو صور الصفحات).');
+  const hasMenu = !!menuPath || files.length > 0;
+  if (!hasMenu && description.length < 20) throw new HttpsError('invalid-argument', 'ارفع المنيو أو اكتب وصف للمطعم.');
   if (menuPath && !menuPath.startsWith(`restaurants/${rid}/setup/`)) throw new HttpsError('permission-denied', 'ملف غير مسموح.');
   if (!process.env[GEMINI_SECRET]) throw new HttpsError('failed-precondition', 'الذكاء الاصطناعي مش متفعّل على السيرفر لسه.');
 
@@ -79,6 +86,7 @@ export const setupRestaurantAI = callable<{ menuPath?: string; description: stri
     const type = String(meta.contentType ?? 'application/pdf');
     if (type === 'application/pdf' || /^image\/(png|jpeg|webp)$/.test(type)) content.push({ inlineData: { mimeType: type, data: buf.toString('base64') } });
   }
+  for (const f of files) content.push({ inlineData: { mimeType: f.mimeType, data: f.data } });
   const rest = await tenantRoot().get();
   content.push({ text: `اسم المطعم: ${rest.get('name')}\nوصف المدير لطريقة الشغل:\n${description || '(مفيش وصف)'}\n\nاستخرج المنيو كامل كما هو مطبوع (الأسعار بالظبط، صفحة كل صنف)، وملف تعريف المطعم من الوصف. لو مفيش منيو مرفق رجّع categories و items فاضيين. سجّل النتيجة بأداة save_restaurant_setup.` });
 
@@ -93,7 +101,7 @@ export const setupRestaurantAI = callable<{ menuPath?: string; description: stri
 
   const catIds = new Set(out.categories.map((x) => x.id));
   const items = out.items.filter((i) => catIds.has(i.categoryId) && i.price >= 0).map((i, n) => ({ ...i, id: slug(i.nameEn || i.nameAr, n), currency: out.profile.currency || 'EGP' }));
-  if (items.length || !menuPath) {
+  if (items.length || !hasMenu) {
     if (items.length) await db.collection('menu').doc('current').set({ categories: out.categories, items, source: menuPath, updatedAt: FieldValue.serverTimestamp(), updatedBy: c.uid });
   }
   const p = out.profile;

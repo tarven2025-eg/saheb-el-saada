@@ -10,6 +10,7 @@ import { namesMatch, normCode } from '../../shared/dailySheet';
 import type { CallableRequest } from 'firebase-functions/v2/https';
 import { ensureLegacyMigrated } from './legacyMigration';
 import { platformBlock } from '../../shared/platform';
+import { assertJoinAllowed, recordJoinFail } from './joinGuard';
 
 const lower = (e: unknown) => (typeof e === 'string' ? e.trim().toLowerCase() : '');
 
@@ -122,12 +123,13 @@ type JoinInput = { restaurantCode?: string; employeeCode?: string; fullName: str
 /** Employee joins: restaurant code (or join link) + his code from the manager's staff file. */
 export const requestAccess = callable<JoinInput, { ok: true; match: JoinMatch; matchedName: string | null; linked?: boolean }>(async (r) => {
   if (!r.auth) throw new HttpsError('unauthenticated', 'يجب تسجيل الدخول.');
+  await assertJoinAllowed(r.auth.uid);
   let rid = currentRid();
   if (!rid) {
     const rc = str(r.data.restaurantCode, 20).toUpperCase().replace(/[^A-Z0-9]/g, '');
     if (!rc) throw new HttpsError('invalid-argument', 'اكتب كود المطعم (خده من المدير أو من لينك الانضمام).');
     const j = await gdb.collection('joinCodes').doc(rc).get();
-    if (!j.exists) throw new HttpsError('not-found', 'كود المطعم ده مش موجود. اتأكد منه من المدير.');
+    if (!j.exists) { await recordJoinFail(r.auth.uid); throw new HttpsError('not-found', 'كود المطعم ده مش موجود. اتأكد منه من المدير.'); }
     rid = j.get('rid') as string;
     if (!r.data.branchCode) r.data.branchCode = rc;
     const m = await gdb.collection('memberships').doc(r.auth.uid).get();
@@ -152,18 +154,20 @@ async function requestAccessIn(r: CallableRequest<JoinInput>): Promise<{ ok: tru
   const code = str(r.data.employeeCode, 30);
   if (!code) throw new HttpsError('invalid-argument', 'اكتب كودك في المطعم.');
   const found = await findByCode(code);
-  if (!found) throw new HttpsError('not-found', 'الكود ده مش موجود عندنا. اتأكد منه من المشرف.');
+  if (!found) { await recordJoinFail(r.auth.uid); throw new HttpsError('not-found', 'الكود ده مش موجود عندنا. اتأكد منه من المشرف.'); }
   if (found.get('uid') && found.get('uid') !== r.auth.uid) throw new HttpsError('already-exists', 'الكود ده متسجل بحساب تاني. كلّم المشرف.');
   if (found.get('status') === 'suspended') throw new HttpsError('permission-denied', 'الحساب ده موقوف. كلّم الإدارة.');
   // Another account already asked for the same record: nobody is approved automatically, the manager decides.
   const others = (await db.collection('accessRequests').where('matchedEmployeeId', '==', found.id).where('status', '==', 'pending').get()).docs.filter((d) => d.id !== r.auth!.uid);
   const match: JoinMatch = others.length ? 'conflict' : namesMatch(fullName, found.get('fullName')) ? 'ok' : 'name_mismatch';
   for (const o of others) await o.ref.update({ match: 'conflict' });
+  if (match === 'name_mismatch') await recordJoinFail(r.auth.uid);
   const positionId = positionById(found.get('positionId'))?.id ?? (positionById(r.data.positionId)?.id ?? 'waiter');
   // Code + name match the roster, nobody else claimed it, and it is a staff/supervisor record: link at once, no waiting.
   // Management records (manager / owner) still go to a manager by hand.
   const fileRole = (found.get('accessRole') as AccessRole | undefined) ?? 'staff';
-  if (match === 'ok' && !['gm', 'manager'].includes(fileRole)) {
+  const autoLink = (await tenantRoot().get()).get('joinPolicy.autoLink') !== false;
+  if (autoLink && match === 'ok' && !['gm', 'manager'].includes(fileRole)) {
     const uid = r.auth.uid;
     const email = lower(r.auth.token.email);
     const linked = await db.runTransaction(async (tx) => {
@@ -178,6 +182,7 @@ async function requestAccessIn(r: CallableRequest<JoinInput>): Promise<{ ok: tru
       await db.collection('users').doc(uid).set({ status: 'active' }, { merge: true });
       await addHistory(found.id, 'system', 'account_linked', `دخل بنفسه بالكود ${code} والاسم مطابق للكشف (${email})`);
       await audit('system', 'access.auto_link', 'employee', found.id, { uid, email, code });
+      await notifyRole('manager', 'موظف دخل بنفسه', `${found.get('fullName')} (كود ${code}) دخل بحساب ${email}. لو مش هو، افصل الحساب من ملفه.`, `/employees/${found.id}`, 'access_request');
       return { ok: true, match, matchedName: found.get('fullName'), linked: true };
     }
     throw new HttpsError('already-exists', 'الكود ده لسه متسجل بحساب تاني. كلّم المشرف.');

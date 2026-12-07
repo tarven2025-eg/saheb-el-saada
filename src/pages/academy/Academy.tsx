@@ -1,4 +1,7 @@
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { doc, onSnapshot } from 'firebase/firestore';
+import { db } from '@/lib/firebase';
 import { GraduationCap, FileText, CheckCircle2, BadgeCheck, Wrench, Swords } from 'lucide-react';
 import { useProgress, useCollection } from '@/lib/hooks';
 import { Alert, Badge, Card, PageHeader, Progress } from '@/components/ui';
@@ -44,6 +47,7 @@ export default function Academy() {
   return (
     <div>
       <PageHeader title="أكاديمية التدريب" subtitle={`مساراتك كـ${positionById(employee?.positionId)?.titleAr ?? 'موظف'} الأول، وبعدها المسارات العامة والدليل الوظيفي`} icon={<GraduationCap className="size-6" />} />
+      <HouseRules />
       {mine.length > 0 && <div className="mb-4 grid gap-4 md:grid-cols-2">{mine.map((p) => card(p, true))}</div>}
       <Link to="/academy/scenarios" className="mb-4 flex items-center gap-3 rounded-2xl border border-gold bg-gold-soft/40 p-4 hover:border-teal">
         <Swords className="size-8 text-gold" />
@@ -69,5 +73,21 @@ export default function Academy() {
         <div className="flex flex-wrap gap-2">{jobs.map((j) => <Link key={j.id} to={`/academy/jobs/${j.id}`} className="rounded-full border border-line px-3 py-1 text-sm hover:border-teal">{j.titleAr}</Link>)}</div>
       </Card>
     </div>
+  );
+}
+
+/** The restaurant's own work rules (written by the manager / extracted by the AI setup). */
+function HouseRules() {
+  const { restaurant } = useAuth();
+  const [p, setP] = useState<{ summaryAr?: string; rulesAr?: string[] } | null>(null);
+  useEffect(() => {
+    if (!restaurant || restaurant.isSaada) return;
+    return onSnapshot(doc(db, 'restaurants', restaurant.id), (s) => setP(((s.data?.() ?? {}) as { setup?: { profile?: { summaryAr?: string; rulesAr?: string[] } } }).setup?.profile ?? null), () => setP(null));
+  }, [restaurant]);
+  if (!restaurant || restaurant.isSaada || !p?.rulesAr?.length) return null;
+  return (
+    <Card title={`قواعد الشغل في ${restaurant.name}`} subtitle={p.summaryAr} className="mb-4">
+      <ul className="space-y-2 text-sm">{p.rulesAr.map((r, i) => <li key={i} className="flex gap-2"><BadgeCheck className="size-4 shrink-0 text-teal" />{r}</li>)}</ul>
+    </Card>
   );
 }

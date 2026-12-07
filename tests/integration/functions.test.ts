@@ -271,4 +271,57 @@ describe('backend end-to-end (emulators)', () => {
     expect(list.rid).not.toBe(RID);
     expect(await errCode(other.call('requestAccess', { restaurantCode: 'NOPE00', employeeCode: '1', fullName: 'x' }))).not.toBe('ok');
   });
+
+  it('joining: the restaurant code shows the restaurant name; wrong codes lock the account for a while', async () => {
+    const guess = await login('guesser@gmail.com', 'حد بيخمن');
+    const info = await guess.call<any>('lookupJoinCode', { code: JOIN });
+    expect(info.restaurantName).toBe('مطعم تجربة');
+    for (let i = 0; i < 6; i++) expect(await errCode(guess.call('lookupJoinCode', { code: `ZZZZ${i}9` }))).toContain('not-found');
+    expect(await errCode(guess.call('lookupJoinCode', { code: JOIN }))).toContain('resource-exhausted');
+    expect(await errCode(guess.call('requestAccess', { restaurantCode: JOIN, employeeCode: '1', fullName: 'x' }))).toContain('resource-exhausted');
+  }, 60000);
+
+  it('a manager can replace a leaked code and require approval for every join', async () => {
+    const { joinCode } = await gm.call<{ joinCode: string }>('rotateJoinCode', {});
+    expect(joinCode).not.toBe(JOIN);
+    const late = await login('late.joiner@gmail.com', 'متأخر جديد');
+    expect(await errCode(late.call('lookupJoinCode', { code: JOIN }))).toContain('not-found');
+    expect((await late.call<any>('lookupJoinCode', { code: joinCode })).restaurantName).toBe('مطعم تجربة');
+    JOIN = joinCode;
+    await gm.call('setJoinPolicy', { autoLink: false });
+    await gm.call('importEmployees', { rows: [{ code: '0777', name: 'متأخر جديد', position: 'ويتر' }] });
+    const r = await late.call<any>('requestAccess', { restaurantCode: JOIN, employeeCode: '777', fullName: 'متأخر جديد' });
+    expect(r.match).toBe('ok');
+    expect(r.linked).toBeFalsy();
+    expect((await late.call<any>('syncAccount')).status).toBe('pending');
+    await gm.call('setJoinPolicy', { autoLink: true });
+  }, 60000);
+
+  it('platform owner console: only the owner; stop / reopen a restaurant; approve new sign-ups', async () => {
+    expect(await errCode(gm.call('platformOverview'))).toContain('permission-denied');
+    const owner = await login('tarven2025@gmail.com', 'صاحب المنصة');
+    const ov = await owner.call<any>('platformOverview');
+    expect(ov.restaurants.some((x: any) => x.id === RID)).toBe(true);
+    expect((await owner.call<any>('platformRestaurant', { rid: RID })).name).toBe('مطعم تجربة');
+    await owner.call('platformAction', { action: 'suspend', rid: RID });
+    expect((await gm.call<any>('syncAccount')).status).toBe('blocked');
+    await owner.call('platformAction', { action: 'activate', rid: RID });
+    expect((await gm.call<any>('syncAccount')).status).toBe('active');
+    await owner.call('platformAction', { action: 'extendTrial', rid: RID, days: 10 });
+    await owner.call('platformAction', { action: 'grant', rid: RID, tier: 'pro', months: 2 });
+    const d = await owner.call<any>('platformRestaurant', { rid: RID });
+    expect(d.plan.tier).toBe('pro');
+    expect(d.active).toBe(true);
+    await owner.call('platformAction', { action: 'settings', requireApproval: true, trialDays: 21 });
+    const fresh = await login('fresh.owner@gmail.com', 'مطعم جديد');
+    const { rid } = await fresh.call<{ rid: string }>('createRestaurant', { name: 'مطعم مستني', managerName: 'مطعم جديد' });
+    await fresh.auth.currentUser!.getIdToken(true);
+    expect((await fresh.call<any>('syncAccount')).status).toBe('review');
+    await owner.call('platformAction', { action: 'approve', rid });
+    expect((await fresh.call<any>('syncAccount')).status).toBe('active');
+    const fd = await owner.call<any>('platformRestaurant', { rid });
+    expect(Math.round((fd.plan.trialEndsAtMs - Date.now()) / 86400000)).toBe(21);
+    await owner.call('platformAction', { action: 'settings', requireApproval: false, trialDays: 14 });
+    expect((await owner.call<any>('platformOverview')).log.length).toBeGreaterThan(3);
+  }, 120000);
 });

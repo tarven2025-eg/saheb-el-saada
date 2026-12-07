@@ -177,7 +177,7 @@ export const platformKeysGet = callable<void, unknown>(async (r) => {
     gemini: { set: !!(k.geminiKey || process.env.GEMINI_API_KEY), masked: mask(k.geminiKey) || (process.env.GEMINI_API_KEY ? 'من Secret Manager' : '') },
     paypal: { set: !!(k.paypalClientId && k.paypalSecret), clientId: mask(k.paypalClientId), mode: k.paypalMode === 'sandbox' ? 'sandbox' : 'live' },
   };
-}, { always: true, secrets: [GEMINI_SECRET] });
+}, { always: true, secrets: [GEMINI_SECRET], timeoutSeconds: 120 });
 
 export const platformKeysSet = callable<{ geminiKey?: string; paypalClientId?: string; paypalSecret?: string; paypalMode?: 'sandbox' | 'live' }, { ok: true }>(async (r) => {
   const admin = assertPlatformAdmin(r);
@@ -201,9 +201,9 @@ export const platformKeysTest = callable<{ which: 'gemini' | 'paypal' }, { ok: b
   clearKeysCache();
   try {
     if (r.data.which === 'paypal') { const mode = await testPaypal(); return { ok: true, message: `PayPal شغال ✔ (${mode === 'live' ? 'حقيقي — فلوس حقيقية' : 'تجريبي Sandbox'})` }; }
-    const res = await geminiGenerate({ contents: [{ role: 'user', parts: [{ text: 'رد بكلمة واحدة: تمام' }] }], maxOutputTokens: 50, timeoutMs: 30000 });
+    const res = await geminiGenerate({ contents: [{ role: 'user', parts: [{ text: 'رد بكلمة واحدة: تمام' }] }], maxOutputTokens: 50, timeoutMs: 90000 });
     return { ok: true, message: `الذكاء الاصطناعي شغال ✔ (${res.model})` };
   } catch (e) {
     return { ok: false, message: e instanceof HttpsError ? e.message : 'فشل الاختبار.' };
   }
-}, { always: true, secrets: [GEMINI_SECRET] });
+}, { always: true, secrets: [GEMINI_SECRET], timeoutSeconds: 120 });

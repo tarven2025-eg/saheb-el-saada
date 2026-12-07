@@ -7,6 +7,7 @@ import { geminiKey } from './keys';
 export const GEMINI_SECRET = 'GEMINI_API_KEY';
 /** Always points at Google's current Flash model (fast, has a free tier). */
 export const GEMINI_MODEL = 'gemini-flash-latest';
+const GEMINI_FALLBACKS = [GEMINI_MODEL, 'gemini-2.5-flash', 'gemini-flash-lite-latest', 'gemini-2.5-flash-lite'];
 
 export type GPart = { text?: string; inlineData?: { mimeType: string; data: string }; functionCall?: { name: string; args?: Record<string, unknown>; id?: string }; functionResponse?: { name: string; response: Record<string, unknown>; id?: string }; thoughtSignature?: string; thought?: boolean };
 export type GContent = { role: 'user' | 'model'; parts: GPart[] };
@@ -34,24 +35,36 @@ export async function geminiGenerate(o: GenOptions): Promise<{ content: GContent
     body.tools = [{ functionDeclarations: o.tools }];
     if (o.forceTool) body.toolConfig = { functionCallingConfig: { mode: 'ANY', allowedFunctionNames: [o.forceTool] } };
   }
-  let res: Response;
-  try {
-    res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`, {
-      method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': key }, body: JSON.stringify(body),
-      signal: AbortSignal.timeout(o.timeoutMs ?? 240000),
-    });
-  } catch (e) {
-    console.error('Gemini network', e);
-    throw new HttpsError('unavailable', 'الذكاء الاصطناعي مش متاح دلوقتي، جرّب تاني بعد شوية.');
+  // Google's busy models answer 503/timeouts often; fall through a chain of models before giving up.
+  const deadline = Date.now() + (o.timeoutMs ?? 240000);
+  let json: any = null; let lastErr: HttpsError | null = null;
+  for (let i = 0; i < GEMINI_FALLBACKS.length * 2 && !json; i++) {
+    const model = GEMINI_FALLBACKS[i % GEMINI_FALLBACKS.length];
+    const left = deadline - Date.now();
+    if (left < 3000) break;
+    const per = Math.min(left, Math.max(15000, Math.floor((o.timeoutMs ?? 240000) / 2)));
+    let res: Response;
+    try {
+      res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+        method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': key }, body: JSON.stringify(body),
+        signal: AbortSignal.timeout(per),
+      });
+    } catch (e) {
+      console.error('Gemini network', model, e);
+      lastErr = new HttpsError('unavailable', 'الذكاء الاصطناعي مش متاح دلوقتي، جرّب تاني بعد شوية.');
+      continue;
+    }
+    const j = (await res.json().catch(() => ({}))) as any;
+    if (res.ok) { json = j; break; }
+    console.error('Gemini error', model, res.status, j?.error?.message);
+    if (res.status === 400 && /API key/i.test(j?.error?.message ?? '')) throw new HttpsError('failed-precondition', 'مفتاح Gemini اللي على السيرفر غلط.');
+    if (res.status === 401 || res.status === 403) throw new HttpsError('failed-precondition', 'مفتاح Gemini مش مسموحله يستخدم الخدمة دي.');
+    if (res.status === 429) lastErr = new HttpsError('resource-exhausted', 'وصلنا لحد الاستخدام المجاني للذكاء الاصطناعي دلوقتي، جرّب بعد دقيقة.');
+    else if (res.status === 404 || res.status >= 500) lastErr = new HttpsError('unavailable', 'الذكاء الاصطناعي مش متاح دلوقتي، جرّب تاني بعد شوية.');
+    else throw new HttpsError('unavailable', 'الذكاء الاصطناعي مش متاح دلوقتي، جرّب تاني بعد شوية.');
+    await new Promise((r) => setTimeout(r, 400));
   }
-  const json = (await res.json().catch(() => ({}))) as any;
-  if (!res.ok) {
-    console.error('Gemini error', res.status, json?.error?.message);
-    if (res.status === 429) throw new HttpsError('resource-exhausted', 'وصلنا لحد الاستخدام المجاني للذكاء الاصطناعي دلوقتي، جرّب بعد دقيقة.');
-    if (res.status === 400 && /API key/i.test(json?.error?.message ?? '')) throw new HttpsError('failed-precondition', 'مفتاح Gemini اللي على السيرفر غلط.');
-    if (res.status === 403) throw new HttpsError('failed-precondition', 'مفتاح Gemini مش مسموحله يستخدم الخدمة دي.');
-    throw new HttpsError('unavailable', 'الذكاء الاصطناعي مش متاح دلوقتي، جرّب تاني بعد شوية.');
-  }
+  if (!json) throw lastErr ?? new HttpsError('unavailable', 'الذكاء الاصطناعي مش متاح دلوقتي، جرّب تاني بعد شوية.');
   const cand = json.candidates?.[0];
   const content: GContent = { role: 'model', parts: (cand?.content?.parts ?? []) as GPart[] };
   const text = content.parts.filter((p) => p.text && !p.thought).map((p) => p.text).join('').trim();

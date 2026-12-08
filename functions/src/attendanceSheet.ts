@@ -33,6 +33,7 @@ function cleanRows(raw: unknown, max = 500): SheetRow[] {
     status: st.includes(r?.status) ? r.status : 'normal',
     note: str(r?.note, 300),
     ...(typeof r?.date === 'string' && isDate(r.date) ? { date: r.date } : {}),
+    ...(r?.mark === 'late' || r?.mark === 'present' ? { mark: r.mark } : {}),
   }));
 }
 

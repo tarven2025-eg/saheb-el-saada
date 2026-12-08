@@ -53,8 +53,8 @@ export function PageHeader({ title, subtitle, actions, icon }: { title: string; 
   );
 }
 
-export function Badge({ tone = 'neutral', children, className }: { tone?: 'neutral' | 'teal' | 'gold' | 'crimson' | 'ok'; children: ReactNode; className?: string }) {
-  const t = { neutral: 'bg-surface-2 text-muted', teal: 'bg-teal-soft text-teal', gold: 'bg-gold-soft text-gold', crimson: 'bg-crimson-soft text-crimson', ok: 'bg-teal-soft text-ok' }[tone];
+export function Badge({ tone = 'neutral', children, className }: { tone?: 'neutral' | 'teal' | 'gold' | 'crimson' | 'ok' | 'green' | 'black'; children: ReactNode; className?: string }) {
+  const t = { neutral: 'bg-surface-2 text-muted', teal: 'bg-teal-soft text-teal', gold: 'bg-gold-soft text-gold', crimson: 'bg-crimson-soft text-crimson', ok: 'bg-teal-soft text-ok', green: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-200', black: 'bg-neutral-900 text-white dark:bg-neutral-100 dark:text-neutral-900' }[tone];
   return <span className={cx('inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold', t, className)}>{children}</span>;
 }
 

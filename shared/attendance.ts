@@ -210,7 +210,7 @@ export function summarizeMonth(days: (DayResult & { id?: string; excused?: boole
     if (d.status === 'absent' && !d.excused) {
       // The monthly day-off allowance covers absences first (flexible weekly day off).
       // Days written by a supervisor in the daily sheet are taken as written (he marks أجازة himself).
-      if (d.source !== 'daily_sheet' && s.offDays < offAllowance) { s.offDays++; if (d.id) s.offFromAbsenceIds.push(d.id); continue; }
+      if (d.source !== 'daily_sheet' && d.source !== 'month_sheet' && s.offDays < offAllowance) { s.offDays++; if (d.id) s.offFromAbsenceIds.push(d.id); continue; }
       s.unexcusedAbsences++;
     }
     if (d.shiftId) s.scheduledDays++;

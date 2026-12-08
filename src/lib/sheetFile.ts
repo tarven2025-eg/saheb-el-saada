@@ -11,6 +11,17 @@ export async function readRows(file: File): Promise<unknown[][]> {
   throw new Error('الملف لازم يكون Excel (.xlsx) أو CSV.');
 }
 
+/** Same as readRows, but for .xlsx it also returns each cell's background colour (attendance sheets mark late / absent with colours). */
+export async function readRowsWithFills(file: File): Promise<{ rows: unknown[][]; fills?: (string | null)[][] }> {
+  if (/\.xlsx$/i.test(file.name)) {
+    try {
+      const { readXlsxGrid } = await import('./xlsxColors');
+      return readXlsxGrid(await file.arrayBuffer());
+    } catch { /* fall back to the plain reader */ }
+  }
+  return { rows: await readRows(file) };
+}
+
 /** Downloads a CSV (with BOM so Excel shows Arabic correctly). */
 export function downloadCsv(name: string, content: string) {
   const blob = new Blob([content], { type: 'text/csv;charset=utf-8' });

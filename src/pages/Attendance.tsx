@@ -4,7 +4,7 @@ import { CalendarCheck, FileSpreadsheet, Download, Pencil, Sparkles, CheckCircle
 import { useAuth } from '@/lib/auth';
 import { useCollection, useDocData, useKpiConfig } from '@/lib/hooks';
 import { call, errorMessage } from '@/lib/firebase';
-import { readRows, downloadCsv } from '@/lib/sheetFile';
+import { readRowsWithFills, downloadCsv } from '@/lib/sheetFile';
 import { Alert, Badge, Button, Card, Field, Input, Modal, PageHeader, Select, Table, Tabs, Textarea, useToast } from '@/components/ui';
 import { fmtDateTime, monthLabel } from '@/lib/format';
 import { localDate, monthKey } from '@shared/dates';
@@ -15,13 +15,13 @@ import { toCsv } from '@shared/csv';
 import { positionById } from '@shared/roles';
 
 type Day = AttendanceDayDoc & { id: string; employeeName: string; note?: string | null; source?: string; uploadedByName?: string };
-type Tone = 'ok' | 'gold' | 'crimson' | 'neutral' | 'teal';
+type Tone = 'ok' | 'gold' | 'crimson' | 'neutral' | 'teal' | 'green' | 'black';
 
 /** One label for a day, the same everywhere. */
 function dayLabel(d: Pick<Day, 'status' | 'lateMinutes' | 'excused'>): [string, Tone] {
   if (d.status === 'off') return ['أجازة', 'neutral'];
-  if (d.status === 'absent') return d.excused ? ['غياب بإذن', 'teal'] : ['غياب بدون إذن', 'crimson'];
-  if (d.lateMinutes > 0) return d.excused ? [`متأخر ${d.lateMinutes} د بإذن`, 'teal'] : [`متأخر ${d.lateMinutes} د`, 'gold'];
+  if (d.status === 'absent') return d.excused ? ['غياب بإذن', 'green'] : ['غياب بدون إذن', 'black'];
+  if (d.lateMinutes > 0) return d.excused ? [`متأخر ${d.lateMinutes} د بإذن`, 'green'] : [`متأخر ${d.lateMinutes} د`, 'crimson'];
   return ['حاضر', 'ok'];
 }
 const statusOf = (d: Day): SheetStatus => (d.status === 'off' ? 'off' : d.excused ? 'permission' : d.status === 'absent' ? 'absent' : 'normal');
@@ -32,7 +32,7 @@ interface Preview {
   saved: number;
   counts: Record<string, number>;
 }
-const LABEL_TONE: Record<string, Tone> = { 'حاضر': 'ok', 'متأخر': 'gold', 'متأخر بإذن': 'teal', 'غياب بإذن': 'teal', 'غياب بدون إذن': 'crimson', 'أجازة': 'neutral', 'مشكلة': 'crimson' };
+const LABEL_TONE: Record<string, Tone> = { 'حاضر': 'ok', 'متأخر': 'crimson', 'متأخر بإذن': 'green', 'غياب بإذن': 'green', 'غياب بدون إذن': 'black', 'أجازة': 'neutral', 'مشكلة': 'gold' };
 
 /** Supervisor uploads today's file → the site reads it, shows what it understood, then saves. The AI summarises it. */
 function UploadDay() {
@@ -63,7 +63,8 @@ function UploadDay() {
   async function pick(f: File) {
     reset(); setFile(f.name); setBusy('read');
     try {
-      const parsed = parseSheet(await readRows(f));
+      const g = await readRowsWithFills(f);
+      const parsed = parseSheet(g.rows, { fills: g.fills });
       setErrors(parsed.errors);
       if (parsed.rows.length) {
         setRows(parsed.rows);
@@ -175,7 +176,8 @@ function UploadMonth() {
   async function pick(f: File) {
     reset(); setFile(f.name); setBusy('read');
     try {
-      const parsed = parseSheet(await readRows(f));
+      const g = await readRowsWithFills(f);
+      const parsed = parseSheet(g.rows, { fills: g.fills, periodEnd: month, today: localDate() });
       const dated = parsed.rows.filter((r) => r.date);
       const errs = [...parsed.errors];
       if (parsed.rows.length && !dated.length) errs.unshift('الملف مفيهوش عمود "التاريخ". ملف الشهر لازم يكون فيه تاريخ كل يوم — نزّل نموذج الشهر واستخدمه، أو ارفع الملف ده من "رفع حضور يوم".');
@@ -209,6 +211,7 @@ function UploadMonth() {
           <li>• <b>سطر لكل موظف في كل يوم</b>، والتاريخ زي 2026-11-03 أو 3/11/2026.</li>
           <li>• <b>وقت الحضور:</b> زي 8:30 أو 5:10 م. فاضي = مجاش.</li>
           <li>• <b>الحالة:</b> فاضية = عادي · إذن (تأخير أو غياب بإذن، مفيش خصم) · أجازة · غياب (بدون إذن).</li>
+          <li>• <b>أو بالألوان:</b> ملف فيه صف لكل موظف وعمود لكل يوم (26…25): <span className="font-bold text-crimson">أحمر = متأخر</span> · <span className="font-bold text-ok">أخضر فاتح = استأذن</span> · <b>OF = أجازة</b> · <b>أسود = غياب بدون إذن</b>. لو في الخانة وقت بيتحسب منه التأخير.</li>
           <li>• التأخير بيتحسب لوحده من ميعاد الوردية بعد 10 دقايق سماح. لو رفعت نفس الأيام تاني، بتتحدث.</li>
         </ul>
         {busy === 'read' && <p className="mt-3 text-sm text-muted">بنقرا الملف…</p>}
@@ -224,9 +227,9 @@ function UploadMonth() {
               <tr key={e.employeeId}>
                 <td className="px-3 py-1.5 num">{e.code}</td><td className="px-3 py-1.5 font-semibold whitespace-nowrap">{e.name}</td>
                 <td className="px-3 py-1.5 num">{e.days}</td><td className="px-3 py-1.5 num">{e.present}</td>
-                <td className="px-3 py-1.5 num">{e.late ? <Badge tone="gold">{e.late} ({e.lateMinutes} د)</Badge> : 0}</td>
-                <td className="px-3 py-1.5 num">{e.lateExcused}</td><td className="px-3 py-1.5 num">{e.off}</td><td className="px-3 py-1.5 num">{e.absentExcused}</td>
-                <td className="px-3 py-1.5 num">{e.absentUnexcused ? <Badge tone="crimson">{e.absentUnexcused}</Badge> : 0}</td>
+                <td className="px-3 py-1.5 num">{e.late ? <Badge tone="crimson">{e.late} ({e.lateMinutes} د)</Badge> : 0}</td>
+                <td className="px-3 py-1.5 num">{e.lateExcused ? <Badge tone="green">{e.lateExcused}</Badge> : 0}</td><td className="px-3 py-1.5 num">{e.off}</td><td className="px-3 py-1.5 num">{e.absentExcused ? <Badge tone="green">{e.absentExcused}</Badge> : 0}</td>
+                <td className="px-3 py-1.5 num">{e.absentUnexcused ? <Badge tone="black">{e.absentUnexcused}</Badge> : 0}</td>
               </tr>
             ))}
           </Table>

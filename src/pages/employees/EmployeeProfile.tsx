@@ -152,7 +152,7 @@ export default function EmployeeProfile({ self }: { self?: boolean }) {
         {days.data.length ? (
           <div className="divide-y divide-line rounded-xl border border-line">
             {[...days.data].sort((a, b) => b.date.localeCompare(a.date)).map((d) => {
-              const [label, tone] = d.status === 'off' ? ['أجازة', 'neutral'] : d.status === 'absent' ? (d.excused ? ['غياب بإذن', 'teal'] : ['غياب بدون إذن', 'crimson']) : d.lateMinutes > 0 ? (d.excused ? [`متأخر ${d.lateMinutes} د بإذن`, 'teal'] : [`متأخر ${d.lateMinutes} د`, 'gold']) : ['حاضر', 'ok'];
+              const [label, tone] = d.status === 'off' ? ['أجازة', 'neutral'] : d.status === 'absent' ? (d.excused ? ['غياب بإذن', 'green'] : ['غياب بدون إذن', 'black']) : d.lateMinutes > 0 ? (d.excused ? [`متأخر ${d.lateMinutes} د بإذن`, 'green'] : [`متأخر ${d.lateMinutes} د`, 'crimson']) : ['حاضر', 'ok'];
               const note = (d as { note?: string | null }).note;
               return (
                 <div key={d.id} className="flex items-center gap-3 px-3 py-2.5">

@@ -6,7 +6,7 @@ import { callable, callerOf, db, gdb, auth, currentRid, tenantRoot, withTenant, 
 import { DEFAULT_BRANCH, positionById, isAccessRole, atLeast, type AccessRole } from '../../shared/roles';
 import { CAREER_LEVELS } from '../../shared/career';
 import { DEFAULT_SHIFTS } from '../../shared/attendance';
-import { namesMatch, normCode } from '../../shared/dailySheet';
+import { namesMatch, normCode, normName } from '../../shared/dailySheet';
 import type { CallableRequest } from 'firebase-functions/v2/https';
 import { ensureLegacyMigrated } from './legacyMigration';
 import { platformBlock } from '../../shared/platform';
@@ -31,7 +31,7 @@ export async function setClaims(uid: string, role: AccessRole | null, eid: strin
   return true;
 }
 
-async function nextEmployeeCode(): Promise<string> {
+export async function nextEmployeeCode(): Promise<string> {
   const ref = db.collection('counters').doc('employees');
   const n = await db.runTransaction(async (tx) => {
     const s = await tx.get(ref);
@@ -192,13 +192,14 @@ async function requestAccessIn(r: CallableRequest<JoinInput>): Promise<{ ok: tru
   }
   const code = str(r.data.employeeCode, 30);
   if (!code) throw new HttpsError('invalid-argument', 'اكتب كودك في المطعم.');
-  const found = await findByCode(code);
-  if (!found) { await recordJoinFail(r.auth.uid); throw new HttpsError('not-found', 'الكود ده مش موجود عندنا. اتأكد منه من المشرف.'); }
+  const hit = await findByCode(code, fullName);
+  if (!hit) { await recordJoinFail(r.auth.uid); throw new HttpsError('not-found', 'الكود ده مش موجود عندنا. اتأكد منه من المشرف.'); }
+  const found = hit.doc;
   if (found.get('uid') && found.get('uid') !== r.auth.uid) throw new HttpsError('already-exists', 'الكود ده متسجل بحساب تاني. كلّم المشرف.');
   if (found.get('status') === 'suspended') throw new HttpsError('permission-denied', 'الحساب ده موقوف. كلّم الإدارة.');
   // Another account already asked for the same record: nobody is approved automatically, the manager decides.
   const others = (await db.collection('accessRequests').where('matchedEmployeeId', '==', found.id).where('status', '==', 'pending').get()).docs.filter((d) => d.id !== r.auth!.uid);
-  const match: JoinMatch = others.length ? 'conflict' : namesMatch(fullName, found.get('fullName')) ? 'ok' : 'name_mismatch';
+  const match: JoinMatch = others.length || hit.ambiguous ? 'conflict' : namesMatch(fullName, found.get('fullName')) ? 'ok' : 'name_mismatch';
   for (const o of others) await o.ref.update({ match: 'conflict' });
   if (match === 'name_mismatch') await recordJoinFail(r.auth.uid);
   const positionId = positionById(found.get('positionId'))?.id ?? (positionById(r.data.positionId)?.id ?? 'waiter');
@@ -212,11 +213,13 @@ async function requestAccessIn(r: CallableRequest<JoinInput>): Promise<{ ok: tru
     const linked = await db.runTransaction(async (tx) => {
       const e = await tx.get(found.ref);
       if (e.get('uid')) return false;
-      tx.update(found.ref, { uid, email, status: 'active', accessRole: fileRole, ...(!e.get('phone') && str(r.data.phone, 30) ? { phone: str(r.data.phone, 30) } : {}), updatedAt: FieldValue.serverTimestamp() });
+      tx.update(found.ref, { uid, email, status: 'active', accessRole: fileRole, ...(hit.viaAlt ? { deviceUserId: normCode(code), altCodes: [] } : {}), ...(!e.get('phone') && str(r.data.phone, 30) ? { phone: str(r.data.phone, 30) } : {}), updatedAt: FieldValue.serverTimestamp() });
       tx.set(db.collection('accessRequests').doc(uid), { uid, email, fullName, employeeCode: code, matchedEmployeeId: found.id, matchedName: found.get('fullName'), match, positionId, branchId, status: 'approved', reviewedBy: 'auto', employeeId: found.id, createdAt: FieldValue.serverTimestamp(), reviewedAt: FieldValue.serverTimestamp() });
       return true;
     });
     if (linked) {
+      // The code is now known to be his: it stops being a "possible code" for anybody else.
+      if (hit.viaAlt) for (const o of (await db.collection('employees').where('altCodes', 'array-contains', normCode(code)).get()).docs) await o.ref.update({ altCodes: FieldValue.arrayRemove(normCode(code)) });
       await setClaims(uid, fileRole, found.id);
       await db.collection('users').doc(uid).set({ status: 'active' }, { merge: true });
       await addHistory(found.id, 'system', 'account_linked', `دخل بنفسه بالكود ${code} والاسم مطابق للكشف (${email})`);
@@ -238,10 +241,26 @@ async function requestAccessIn(r: CallableRequest<JoinInput>): Promise<{ ok: tru
 
 type JoinMatch = 'ok' | 'name_mismatch' | 'conflict';
 
-async function findByCode(code: string) {
+/**
+ * The record for a code. Besides the record's own code, a record can carry "possible codes" (altCodes) when the staff
+ * file wasn't sure which fingerprint code is whose. Several people may share a possible code: the typed name decides.
+ * ambiguous = more than one record fits equally well (the manager decides; nobody is linked automatically).
+ */
+async function findByCode(code: string, fullName = ''): Promise<{ doc: FirebaseFirestore.QueryDocumentSnapshot; ambiguous: boolean; viaAlt: boolean } | undefined> {
   const want = normCode(code);
   const s = await db.collection('employees').where('status', 'in', ['active', 'invited', 'unlinked', 'suspended']).get();
-  return s.docs.find((e) => [e.get('employeeCode'), e.get('deviceUserId')].some((k) => k && normCode(k) === want));
+  const own = s.docs.find((e) => [e.get('employeeCode'), e.get('deviceUserId')].some((k) => k && normCode(k) === want));
+  if (own) return { doc: own, ambiguous: false, viaAlt: false };
+  const alts = s.docs.filter((e) => ((e.get('altCodes') as string[] | undefined) ?? []).some((k) => normCode(k) === want));
+  if (!alts.length) return undefined;
+  const free = alts.filter((e) => !e.get('uid'));
+  const pool = free.length ? free : alts;
+  if (pool.length === 1) return { doc: pool[0], ambiguous: false, viaAlt: true };
+  const toks = (x: unknown) => normName(x).replace(/عبد /g, 'عبد').split(' ').filter(Boolean);
+  const typed = toks(fullName);
+  const score = (e: FirebaseFirestore.QueryDocumentSnapshot) => (namesMatch(fullName, e.get('fullName')) ? 100 : 0) + toks(e.get('fullName')).filter((t) => typed.includes(t)).length;
+  const ranked = [...pool].sort((a, b) => score(b) - score(a));
+  return { doc: ranked[0], ambiguous: score(ranked[0]) === score(ranked[1]), viaAlt: true };
 }
 
 function assertRoleGrant(c: Caller, role: AccessRole) {

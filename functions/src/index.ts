@@ -14,3 +14,4 @@ export { startPromotionExam, openPromotionExam, submitChecklist, getWeeklyReport
 export { platformOverview, platformAction, platformRestaurant, platformKeysGet, platformKeysSet, platformKeysTest } from './platform';
 export { paypalSubscribe, paypalConfirm, paypalCancel, paypalSync } from './paypal';
 export { updateMyAccount, updateRestaurantInfo, revokeMySessions, noteSecurityEvent } from './account';
+export { staffImport } from './staffImport';

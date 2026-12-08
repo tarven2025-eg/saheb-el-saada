@@ -21,6 +21,13 @@ export async function loadShifts(): Promise<ShiftDef[]> {
   return list.length ? list : DEFAULT_SHIFTS;
 }
 
+/** "Possible codes" (altCodes) count for attendance only when exactly one employee has that code. */
+function addAltCodes(emps: FirebaseFirestore.QueryDocumentSnapshot[], byCode: Map<string, FirebaseFirestore.QueryDocumentSnapshot>) {
+  const owners = new Map<string, FirebaseFirestore.QueryDocumentSnapshot[]>();
+  for (const e of emps) for (const k of (e.get('altCodes') as string[] | undefined) ?? []) { const c = normCode(k); owners.set(c, [...(owners.get(c) ?? []), e]); }
+  for (const [c, list] of owners) if (list.length === 1 && !byCode.has(c)) byCode.set(c, list[0]);
+}
+
 function cleanRows(raw: unknown, max = 500): SheetRow[] {
   if (!Array.isArray(raw)) throw new HttpsError('invalid-argument', 'الملف فاضي');
   if (raw.length > max) throw new HttpsError('invalid-argument', `الملف فيه أكتر من ${max} سطر`);
@@ -55,6 +62,7 @@ export const uploadDailyAttendance = callable<{ date: string; rows: unknown; dry
   for (const e of emps) {
     for (const k of [e.get('employeeCode'), e.get('deviceUserId')]) if (k) byCode.set(normCode(k), e);
   }
+  addAltCodes(emps, byCode);
   const byName = new Map<string, FirebaseFirestore.QueryDocumentSnapshot[]>();
   for (const e of emps) { const k = normName(e.get('fullName')); byName.set(k, [...(byName.get(k) ?? []), e]); }
   const shiftById = new Map(shifts.map((s) => [s.id, s]));
@@ -122,6 +130,7 @@ export const uploadMonthAttendance = callable<{ rows: unknown; dryRun?: boolean;
   const emps = empSnap.docs.filter((e) => e.get('accessRole') !== 'gm');
   const byCode = new Map<string, FirebaseFirestore.QueryDocumentSnapshot>();
   for (const e of emps) for (const k of [e.get('employeeCode'), e.get('deviceUserId')]) if (k) byCode.set(normCode(k), e);
+  addAltCodes(emps, byCode);
   const byName = new Map<string, FirebaseFirestore.QueryDocumentSnapshot[]>();
   for (const e of emps) { const k = normName(e.get('fullName')); byName.set(k, [...(byName.get(k) ?? []), e]); }
   const shiftById = new Map(shifts.map((s) => [s.id, s]));

@@ -1,0 +1,13 @@
+import { jsx as _jsx } from "react/jsx-runtime";
+import { StrictMode } from 'react';
+import { createRoot } from 'react-dom/client';
+import { BrowserRouter } from 'react-router-dom';
+import './index.css';
+import { App } from './App';
+import { PrefsProvider } from './lib/prefs';
+import { ToastProvider } from './components/ui';
+import { firebaseConfigured } from './lib/firebase';
+import { SetupRequired } from './pages/SetupRequired';
+import { rememberJoinCode } from './pages/Gate';
+rememberJoinCode();
+createRoot(document.getElementById('root')).render(_jsx(StrictMode, { children: _jsx(PrefsProvider, { children: _jsx(ToastProvider, { children: _jsx(BrowserRouter, { children: firebaseConfigured ? _jsx(App, {}) : _jsx(SetupRequired, {}) }) }) }) }));

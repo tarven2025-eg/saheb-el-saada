@@ -82,7 +82,7 @@ export default function Daily() {
 
   return (
     <div className="mx-auto max-w-2xl space-y-4">
-      <PageHeader title="تدريب النهارده" subtitle={`${DAILY_QUESTIONS} أسئلة · ${DAILY_SECONDS} ثانية لكل سؤال · حوالي دقيقتين`} icon={<Zap className="size-6" />} />
+      <PageHeader title="تدريب النهارده" subtitle={`${DAILY_QUESTIONS} أسئلة · ${DAILY_SECONDS} ثواني لكل سؤال · أقل من دقيقة`} icon={<Zap className="size-6" />} />
       {err && <Alert tone="error">{err}</Alert>}
       {!v && !err && <div className="grid place-items-center py-16"><Spinner label="بنجهز تدريبك…" /></div>}
 
@@ -93,7 +93,7 @@ export default function Daily() {
             <h2 className="text-2xl font-bold">جاهز؟ دقيقتين بس 💪</h2>
             <ul className="mx-auto max-w-sm space-y-1 text-start text-sm text-muted">
               <li>• {DAILY_QUESTIONS} أسئلة عن المنيو والخدمة.</li>
-              <li>• كل سؤال ليه {DAILY_SECONDS} ثانية، فركّز من أول ما تبدأ.</li>
+              <li>• كل سؤال ليه {DAILY_SECONDS} ثواني، فركّز من أول ما تبدأ.</li>
               <li>• بعد كل سؤال هتعرف الإجابة الصح على طول.</li>
             </ul>
             <Button size="lg" className="w-full" loading={busy} onClick={() => load()}>يلا نبدأ</Button>

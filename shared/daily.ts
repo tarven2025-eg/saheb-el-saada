@@ -13,7 +13,7 @@ import { shuffle } from './exam';
 import type { RoleFamily } from './roles';
 
 export const DAILY_QUESTIONS = 5;
-export const DAILY_SECONDS = 20;
+export const DAILY_SECONDS = 10;
 /** Network allowance on top of the visible timer. */
 export const DAILY_GRACE_MS = 4000;
 /** Badge "سفير السعادة": this many training days with at least this accuracy. */

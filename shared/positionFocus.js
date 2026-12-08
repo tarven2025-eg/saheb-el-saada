@@ -1,0 +1,128 @@
+/**
+ * What each position sees first: its own part of the menu and its own academy paths.
+ * A bartender sees the drinks and bar desserts, a chef sees the food, a steward sees
+ * hygiene and equipment. The full menu is always one tap away.
+ */
+import { MENU_ITEMS } from './data/menu2026';
+import { LEARNING_PATHS } from './academy';
+import { jobTrack } from './jobTrack';
+import { proDeptsFor, proTrack, PRO_TRACKS } from './proKnowledge';
+import { positionById } from './roles';
+const DRINKS = ['winter_drinks', 'coffee', 'herbal', 'fresh_juices', 'smoothies', 'cocktails', 'iced_coffee', 'milkshakes', 'mocktails', 'soft_drinks'];
+const FOOD = ['breakfast', 'breakfast_sides', 'omelette', 'soups', 'appetizers', 'salads', 'tajins', 'traditional_oven', 'grills', 'chicken', 'meat', 'pizza', 'savory_feteer', 'sweet_feteer', 'sweet_feteer_addons', 'meshaltet', 'meshaltet_addons', 'desserts'];
+const GROUP_BY_POSITION = {
+    bartender: 'bar', head_bartender: 'bar', bar_back: 'bar', bar_manager: 'bar',
+    barista: 'barista', head_barista: 'barista',
+    executive_chef: 'kitchen', kitchen_manager: 'kitchen', sous_chef: 'kitchen', chef_de_partie: 'kitchen', commis_chef: 'kitchen',
+    pastry_chef: 'pastry', feteer_maker: 'pastry',
+    steward: 'steward', chief_steward: 'steward', housekeeping: 'steward',
+    storekeeper: 'support', purchasing_officer: 'support', food_safety_officer: 'support',
+    cashier: 'cashier',
+};
+const ALL_PATHS = LEARNING_PATHS.map((p) => p.id);
+const FOCUS = {
+    floor: { labelAr: 'الصالة', menuLabelAr: 'المنيو كله', categories: null, generalPaths: ALL_PATHS },
+    cashier: { labelAr: 'الكاشير', menuLabelAr: 'المنيو كله', categories: null, generalPaths: ALL_PATHS },
+    bar: { labelAr: 'البار', menuLabelAr: 'مشروبات وحلو البار', categories: [...DRINKS, 'desserts'], generalPaths: ['path_guest', 'path_sales', 'path_haccp'] },
+    barista: { labelAr: 'الباريستا', menuLabelAr: 'القهوة والمشروبات السخنة والساقعة', categories: ['coffee', 'iced_coffee', 'winter_drinks', 'herbal', 'milkshakes', 'desserts'], generalPaths: ['path_guest', 'path_sales', 'path_haccp'] },
+    kitchen: { labelAr: 'المطبخ', menuLabelAr: 'أكل المنيو', categories: FOOD, generalPaths: ['path_haccp'] },
+    pastry: { labelAr: 'الحلويات', menuLabelAr: 'الحلويات والفطير', categories: ['desserts', 'sweet_feteer', 'sweet_feteer_addons', 'meshaltet', 'meshaltet_addons', 'savory_feteer'], generalPaths: ['path_haccp'] },
+    steward: { labelAr: 'الستيوارد والنضافة', menuLabelAr: '', categories: [], generalPaths: ['path_haccp'] },
+    support: { labelAr: 'المخازن والجودة', menuLabelAr: '', categories: [], generalPaths: ['path_haccp'] },
+};
+export function focusGroup(positionId) {
+    return (positionId && GROUP_BY_POSITION[positionId]) || 'floor';
+}
+export function focusOf(positionId) {
+    const group = focusGroup(positionId);
+    return { group, ...FOCUS[group] };
+}
+/** Menu items this position should learn (all items for floor/cashier/management, none for steward/stores). */
+export function focusMenuItems(positionId, opts = {}) {
+    const { categories } = focusOf(positionId);
+    return MENU_ITEMS.filter((i) => (opts.addons || !i.isAddon) && (categories === null || categories.includes(i.categoryId)));
+}
+/** Menu-item ids for the daily-training filter (undefined = whole menu). */
+export function focusMenuIds(positionId) {
+    const { categories } = focusOf(positionId);
+    return categories === null ? undefined : new Set(MENU_ITEMS.filter((i) => categories.includes(i.categoryId)).map((i) => i.id));
+}
+/**
+ * Each section learns its own things. On top of that he can open the section of his
+ * next step (his promotion), so a steward who wants to become a barista can study for it.
+ * Management sees everything.
+ */
+const GROWTH = {
+    steward: ['barista'], housekeeping: ['waiter'],
+    busser: ['food_runner', 'waiter'], food_runner: ['waiter'], waiter: ['captain'], host: ['captain'], captain: ['supervisor'], supervisor: ['assistant_manager'],
+    bar_back: ['bartender'], bartender: ['head_bartender'], head_bartender: ['bar_manager'], barista: ['head_barista'], head_barista: ['bar_manager'],
+    commis_chef: ['chef_de_partie'], chef_de_partie: ['sous_chef'], sous_chef: ['kitchen_manager'], pastry_chef: ['sous_chef'], feteer_maker: ['pastry_chef'],
+    storekeeper: ['purchasing_officer'],
+};
+export function growthPositions(positionId) {
+    return (positionId && GROWTH[positionId]) || [];
+}
+export function growthLabel(positionId) {
+    return growthPositions(positionId).map((g) => positionById(g)?.titleAr ?? g).join(' / ');
+}
+/** Menu categories he may open: null = whole menu. */
+export function allowedCategories(positionId, isManager = false) {
+    if (isManager)
+        return null;
+    const own = focusOf(positionId).categories;
+    if (own === null)
+        return null;
+    const set = new Set(own);
+    for (const g of growthPositions(positionId)) {
+        const c = focusOf(g).categories;
+        if (c === null)
+            return null;
+        c.forEach((x) => set.add(x));
+    }
+    return [...set];
+}
+/** Extra categories that come only from his promotion target (shown as "منيو ترقيتك"). */
+export function growthCategories(positionId) {
+    const own = focusOf(positionId).categories;
+    const all = allowedCategories(positionId);
+    if (own === null)
+        return [];
+    if (all === null)
+        return null;
+    return all.filter((c) => !own.includes(c));
+}
+/** Academy paths for this position: his job path and his department's pro path(s), the general paths that matter, and his promotion paths. */
+export function myPaths(positionId, isManager = false) {
+    const job = jobTrack(positionId);
+    const ownDepts = proDeptsFor(positionId);
+    const mine = [...(job ? [job] : []), ...ownDepts.map(proTrack)];
+    const { generalPaths } = focusOf(positionId);
+    const general = LEARNING_PATHS.filter((p) => isManager || generalPaths.includes(p.id));
+    const growth = [];
+    const add = (p) => { if (p && ![...mine, ...general, ...growth].some((x) => x.id === p.id))
+        growth.push(p); };
+    for (const g of growthPositions(positionId)) {
+        add(jobTrack(g));
+        proDeptsFor(g).forEach((d) => add(proTrack(d)));
+        LEARNING_PATHS.filter((p) => focusOf(g).generalPaths.includes(p.id)).forEach(add);
+    }
+    const all = isManager ? PRO_TRACKS.filter((p) => !mine.some((m) => m.id === p.id)) : [];
+    return { mine, general, growth, all };
+}
+/** Can he open this academy path? (his own, his promotion, or everything for management) */
+export function canOpenPath(positionId, pathId, isManager = false) {
+    if (isManager)
+        return true;
+    const { mine, general, growth } = myPaths(positionId);
+    return [...mine, ...general, ...growth].some((p) => p.id === pathId);
+}
+/** Job descriptions he can read: his own and his next step's (management: all). */
+export function canReadJob(positionId, jobId, isManager = false) {
+    return isManager || jobId === positionId || growthPositions(positionId).includes(jobId);
+}
+/** Lessons that count for this position (his own paths + the relevant general ones). */
+export function myLessons(positionId) {
+    const { mine, general } = myPaths(positionId);
+    return [...mine, ...general].flatMap((p) => p.lessons.map((l) => ({ ...l, pathId: p.id })));
+}
+export const groupLabel = (g) => FOCUS[g].labelAr;

@@ -161,7 +161,7 @@ function performance(ctx: StaffHelperCtx): StaffReply {
     }
   } else out.push('الـKPI بتاعك لسه متحسبش الشهر ده (بيتحسب لوحده كل يوم الصبح).');
   if (ctx.daily) out.push(`تدريب اليوم: اتدربت ${ctx.daily.days} يوم الشهر ده، وإجاباتك الصح ${Math.round((ctx.daily.correct / Math.max(1, ctx.daily.total)) * 100)}%.`);
-  if (ctx.trainedToday === false) out.push('لسه معملتش تدريب النهارده — دقيقتين بس وبيفرقوا في الـKPI 😉');
+  if (ctx.trainedToday === false) out.push('لسه معملتش تدريب النهارده — أقل من دقيقة وبيفرقوا في الـKPI 😉');
   const weak = (ctx.weakItemIds ?? []).map((id) => MENU_ITEMS.find((i) => i.id === id)).filter(Boolean) as MenuItem[];
   if (weak.length) out.push(`أصناف محتاج تراجعها: ${weak.slice(0, 5).map((i) => i.nameAr).join('، ')}`);
   return { text: out.join('\n'), links: [{ to: '/profile', label: 'نتيجتي بالتفصيل' }, { to: '/daily', label: 'تدريب اليوم' }] };
@@ -219,7 +219,7 @@ export function staffAnswer(question: string, ctx: StaffHelperCtx): StaffReply {
 
   if (has(q, 'درجتي', 'نتيجتي', 'kpi', 'كي بي', 'تقييمي', 'مستوايا', 'مستواي', 'ادائي', 'اداءي', 'اتحسن ازاي', 'ارفع درجتي')) return performance(ctx);
   if (has(q, 'تدريب اليوم', 'التدريب اليومي', 'تدريب النهارده', 'اتدربت')) {
-    return { text: `تدريب اليوم: 5 أسئلة، 20 ثانية لكل سؤال، حوالي دقيقتين. بيتحسب في الـKPI بتاعك.${ctx.trainedToday === true ? '\nإنت عملته النهارده خلاص 👏' : ctx.trainedToday === false ? '\nلسه معملتوش النهارده — يلا 💪' : ''}`, links: [{ to: '/daily', label: 'ابدأ تدريب اليوم' }] };
+    return { text: `تدريب اليوم: 5 أسئلة، 10 ثواني لكل سؤال، أقل من دقيقة. بيتحسب في الـKPI بتاعك.${ctx.trainedToday === true ? '\nإنت عملته النهارده خلاص 👏' : ctx.trainedToday === false ? '\nلسه معملتوش النهارده — يلا 💪' : ''}`, links: [{ to: '/daily', label: 'ابدأ تدريب اليوم' }] };
   }
   if (has(q, 'وظيفتي', 'مهامي', 'شغلي ايه', 'مسؤولياتي', 'مسئولياتي', 'الوصف الوظيفي', 'دوري ايه', 'مهام وظيفتي')) {
     return job(ctx) ?? { text: 'مالقتش وصف وظيفي لوظيفتك في النظام. اسأل مشرفك.', links: [{ to: '/academy/jobs', label: 'الوظايف' }] };

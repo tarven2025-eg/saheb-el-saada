@@ -1,0 +1,130 @@
+import jobDescriptions from './data/jobDescriptions.json';
+/** The word "المالك" is shown only to the owner himself; everyone else sees "الإدارة العليا". */
+export const roleLabel = (role, self = false) => (!role ? '' : role === 'gm' && self ? 'صاحب المطعم' : ACCESS_ROLES[role].ar);
+export const ACCESS_ROLES = {
+    gm: { ar: 'الإدارة العليا', en: 'Top management', rank: 4 },
+    manager: { ar: 'مدير', en: 'Manager', rank: 3 },
+    supervisor: { ar: 'المشرف (رفع الحضور)', en: 'Attendance supervisor', rank: 2 },
+    staff: { ar: 'موظف', en: 'Staff', rank: 1 },
+};
+export const isAccessRole = (r) => typeof r === 'string' && r in ACCESS_ROLES;
+export const roleRank = (r) => (r && isAccessRole(r) ? ACCESS_ROLES[r].rank : 0);
+export const atLeast = (r, min) => roleRank(r) >= ACCESS_ROLES[min].rank;
+export const ROLE_FAMILIES = {
+    management: { ar: 'الإدارة', en: 'Manager' },
+    captain: { ar: 'مشرف / كابتن', en: 'Supervisor / Captain' },
+    waiter: { ar: 'ويتر', en: 'Waiter' },
+    busboy: { ar: 'باص بوي / مساعد', en: 'Bus Boy' },
+    cashier: { ar: 'كاشير', en: 'Cashier' },
+    hospitality: { ar: 'الضيافة', en: 'Hospitality Staff' },
+    kitchen: { ar: 'المطبخ', en: 'Kitchen Staff' },
+    bar: { ar: 'البار والباريستا', en: 'Bar & Barista' },
+    support: { ar: 'الدعم', en: 'Support' },
+};
+export const DEPARTMENTS = {
+    management: { ar: 'الإدارة', en: 'Management' },
+    floor: { ar: 'الصالة', en: 'Floor' },
+    bar: { ar: 'البار', en: 'Bar' },
+    barista: { ar: 'الباريستا والكافيه', en: 'Barista & Café' },
+    kitchen: { ar: 'المطبخ', en: 'Kitchen' },
+    steward: { ar: 'الستيورد والهاوس', en: 'Steward & Housekeeping' },
+    support: { ar: 'الدعم', en: 'Support' },
+};
+/** Source: owner-supplied "Job Descriptions" PDF (27 positions, 7 departments). */
+export const JOB_DESCRIPTIONS = jobDescriptions;
+const FAMILY_BY_POSITION = {
+    general_manager: 'management',
+    restaurant_manager: 'management',
+    assistant_manager: 'management',
+    bar_manager: 'management',
+    executive_chef: 'kitchen',
+    kitchen_manager: 'kitchen',
+    supervisor: 'captain',
+    captain: 'captain',
+    head_bartender: 'bar',
+    head_barista: 'bar',
+    chief_steward: 'busboy',
+    host: 'hospitality',
+    housekeeping: 'hospitality',
+    waiter: 'waiter',
+    food_runner: 'waiter',
+    busser: 'busboy',
+    bar_back: 'busboy',
+    steward: 'busboy',
+    cashier: 'cashier',
+    bartender: 'bar',
+    barista: 'bar',
+    sous_chef: 'kitchen',
+    chef_de_partie: 'kitchen',
+    pastry_chef: 'kitchen',
+    feteer_maker: 'kitchen',
+    commis_chef: 'kitchen',
+    storekeeper: 'support',
+    purchasing_officer: 'support',
+    food_safety_officer: 'support',
+};
+/** Suggested (not enforced) access role when inviting someone into a position. */
+const DEFAULT_ACCESS = {
+    general_manager: 'gm',
+    restaurant_manager: 'manager',
+    assistant_manager: 'manager',
+    bar_manager: 'manager',
+    executive_chef: 'manager',
+    kitchen_manager: 'manager',
+    // Supervisor access (= "المشرف": uploads daily attendance, nothing else) is never a default:
+    // the manager gives it to whoever uploads the sheet. Supervisors, captains and heads train like everyone.
+};
+export const POSITIONS = [
+    {
+        id: 'general_manager', titleAr: 'المدير العام', titleEn: 'General Manager', department: 'management',
+        family: 'management', defaultAccess: 'gm', hasJobDescription: false,
+    },
+    ...JOB_DESCRIPTIONS.map((j) => ({
+        id: j.id,
+        titleAr: j.titleAr,
+        titleEn: j.titleEn,
+        department: j.department,
+        family: FAMILY_BY_POSITION[j.id] ?? 'waiter',
+        defaultAccess: DEFAULT_ACCESS[j.id] ?? 'staff',
+        hasJobDescription: true,
+    })),
+];
+export const positionById = (id) => POSITIONS.find((p) => p.id === id);
+export const familyOfPosition = (id) => (id && FAMILY_BY_POSITION[id]) || 'waiter';
+export const jobDescriptionOf = (id) => JOB_DESCRIPTIONS.find((j) => j.id === id);
+/** Default branch identifier (configurable in Firestore `branches`). */
+export const DEFAULT_BRANCH = { id: 'saada-main', code: 'SAADA2026', nameAr: 'صاحب السعادة – الفرع الرئيسي' };
+/** Bootstrap main administrator. Verified by Cloud Functions against a verified Google email. */
+export const BOOTSTRAP_ADMIN_EMAIL = 'tarven1900@gmail.com';
+/**
+ * Job titles as restaurants actually write them in their staff files → our position.
+ * Checked before the loose title match, so "مدير" doesn't become المدير العام and "شيف" doesn't become الشيف التنفيذي.
+ * Keys are compared after Arabic normalisation (أ/إ/آ → ا، ة → ه، ى → ي) and without spaces.
+ */
+const TITLE_SYNONYMS = {
+    'مدير فرع': 'restaurant_manager', 'مدير الفرع': 'restaurant_manager', 'مدير مطعم': 'restaurant_manager', 'مدير': 'assistant_manager', 'مساعد مدير': 'assistant_manager', 'نائب مدير': 'assistant_manager',
+    'سوبر فايزر': 'supervisor', 'سوبرفايزر': 'supervisor', 'مشرف': 'supervisor', 'مشرف صاله': 'supervisor',
+    'كابتن': 'captain', 'كابتن صاله': 'captain', 'ويتر': 'waiter', 'جرسون': 'waiter', 'رانر': 'food_runner', 'فود رنر': 'food_runner', 'باسر': 'busser',
+    'هوست': 'host', 'هوستس': 'host', 'استقبال': 'host', 'كاشير': 'cashier', 'كول سنتر': 'cashier', 'خدمه عملاء': 'cashier',
+    'مدير البار': 'bar_manager', 'مدير بار': 'bar_manager', 'هيد بار': 'head_bartender', 'بارتندر': 'bartender', 'بار': 'bartender', 'مساعد بار': 'bar_back', 'شيشه': 'bar_back', 'شيشة': 'bar_back',
+    'باريستا': 'barista', 'هيد باريستا': 'head_barista',
+    'شيف عمومي': 'executive_chef', 'شيف تنفيذي': 'executive_chef', 'اكزكتيف شيف': 'executive_chef', 'مدير مطبخ': 'kitchen_manager', 'مدير المطبخ': 'kitchen_manager', 'سو شيف': 'sous_chef', 'سوشيف': 'sous_chef',
+    'شيف': 'chef_de_partie', 'شيف سخن': 'chef_de_partie', 'شيف شوايه': 'chef_de_partie', 'شيف شواية': 'chef_de_partie', 'شواي': 'chef_de_partie', 'جزار': 'chef_de_partie', 'شيف بارد': 'chef_de_partie',
+    'مساعد شيف': 'commis_chef', 'مساعد شيف مطبخ': 'commis_chef', 'مساعد': 'commis_chef', 'سنتر كيتشن': 'commis_chef', 'كوميس': 'commis_chef',
+    'شيف حلويات': 'pastry_chef', 'حلواني': 'pastry_chef', 'فطاطري': 'feteer_maker', 'شيف فطير': 'feteer_maker', 'هيد فطير': 'feteer_maker', 'فطير': 'feteer_maker',
+    'ستيوارد': 'steward', 'استيوارد': 'steward', 'ستيورد': 'steward', 'ستيوارد مطبخ': 'steward', 'ستيوارد بار': 'steward', 'هيد ستيوارد': 'chief_steward', 'عامل نظافه': 'housekeeping', 'نظافه': 'housekeeping',
+    'امين مخزن': 'storekeeper', 'مخزن': 'storekeeper', 'امن': 'storekeeper', 'كاميرا': 'storekeeper', 'كنترول': 'storekeeper', 'مشتريات': 'purchasing_officer', 'جوده': 'food_safety_officer',
+};
+const squash = (s) => s.replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/[\sـ_\-/]+/g, '').trim();
+const SYN = new Map(Object.entries(TITLE_SYNONYMS).map(([k, v]) => [squash(k), v]));
+/** A job title from a staff file → position id (null when nothing fits). */
+export function positionFromTitle(title) {
+    const t = squash(String(title ?? ''));
+    if (!t)
+        return null;
+    const direct = SYN.get(t) ?? SYN.get(t.replace(/^ال/, ''));
+    if (direct)
+        return direct;
+    const own = POSITIONS.find((p) => squash(p.titleAr).replace(/^ال/, '') === t.replace(/^ال/, ''));
+    return own?.id ?? null;
+}

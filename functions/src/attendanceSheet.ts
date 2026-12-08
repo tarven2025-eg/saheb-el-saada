@@ -8,7 +8,7 @@ import { evaluateRow, pickShift, normCode, normName, type SheetRow, type SheetSt
 import { DEFAULT_SHIFTS, type ShiftDef } from '../../shared/attendance';
 import { monthKey } from '../../shared/dates';
 import { addDays } from '../../shared/srs';
-import { atLeast, POSITIONS, DEFAULT_BRANCH } from '../../shared/roles';
+import { atLeast, POSITIONS, DEFAULT_BRANCH, positionFromTitle } from '../../shared/roles';
 
 interface PreviewRow {
   line: number; code: string; name: string; employeeId: string | null; employeeName: string | null;
@@ -232,13 +232,13 @@ export const attendanceTemplate = callable<Record<string, never>, { employees: {
 });
 
 /** Adds employees from a file (code + name, optional job title). Existing codes are skipped. Managers only. */
-export const importEmployees = callable<{ rows: { code: string; name: string; position?: string }[]; dryRun?: boolean }, { added: number; skipped: { code: string; name: string; reason: string }[]; toAdd: { code: string; name: string; positionId: string }[] }>(async (r) => {
+export const importEmployees = callable<{ rows: { code: string; name: string; position?: string }[]; dryRun?: boolean }, { added: number; skipped: { code: string; name: string; reason: string }[]; toAdd: { code: string; name: string; positionId: string; jobTitle?: string }[] }>(async (r) => {
   const c = callerOf(r, 'manager');
   const rows = Array.isArray(r.data.rows) ? r.data.rows.slice(0, 500) : [];
   const existing = await db.collection('employees').get();
   const codes = new Set(existing.docs.flatMap((e) => [e.get('employeeCode'), e.get('deviceUserId')].filter(Boolean).map(normCode)));
   const skipped: { code: string; name: string; reason: string }[] = [];
-  const toAdd: { code: string; name: string; positionId: string }[] = [];
+  const toAdd: { code: string; name: string; positionId: string; jobTitle?: string }[] = [];
   for (const row of rows) {
     const code = str(row?.code, 20).trim();
     const name = str(row?.name, 120).trim();
@@ -246,8 +246,8 @@ export const importEmployees = callable<{ rows: { code: string; name: string; po
     if (codes.has(normCode(code))) { skipped.push({ code, name, reason: 'الكود متسجل قبل كده' }); continue; }
     codes.add(normCode(code));
     const p = normName(row?.position ?? '');
-    const pos = p ? POSITIONS.find((x) => normName(x.titleAr) === p || normName(x.titleAr).includes(p) || p.includes(normName(x.titleAr.split('/')[0]))) : undefined;
-    toAdd.push({ code, name, positionId: pos?.id ?? 'waiter' });
+    const pos = positionFromTitle(String(row?.position ?? '')) ?? (p ? POSITIONS.find((x) => normName(x.titleAr) === p || normName(x.titleAr).includes(p) || p.includes(normName(x.titleAr.split('/')[0])))?.id : undefined);
+    toAdd.push({ code, name, positionId: pos ?? 'waiter', jobTitle: str(row?.position, 60).trim() || undefined });
   }
   if (r.data.dryRun) return { added: 0, skipped, toAdd };
   for (let i = 0; i < toAdd.length; i += 400) {
@@ -256,7 +256,7 @@ export const importEmployees = callable<{ rows: { code: string; name: string; po
       b.set(db.collection('employees').doc(), {
         employeeCode: e.code, fullName: e.name, positionId: e.positionId, department: POSITIONS.find((x) => x.id === e.positionId)!.department, family: POSITIONS.find((x) => x.id === e.positionId)!.family,
         accessRole: 'staff', status: 'unlinked', uid: null, photoURL: null, email: null, employmentDate: null, supervisorId: null, shiftId: null,
-        weeklyOffDays: [], deviceUserId: null, branchId: DEFAULT_BRANCH.id, careerLevel: 'trainee', phone: null, notes: 'مستورد من ملف Excel',
+        weeklyOffDays: [], deviceUserId: null, branchId: DEFAULT_BRANCH.id, careerLevel: 'trainee', phone: null, notes: e.jobTitle ? `مستورد من ملف Excel — الوظيفة في الملف: ${e.jobTitle}` : 'مستورد من ملف Excel', jobTitle: e.jobTitle ?? null,
         createdAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp(), createdBy: c.uid,
       });
     }

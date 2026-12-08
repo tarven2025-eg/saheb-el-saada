@@ -150,3 +150,36 @@ export const DEFAULT_BRANCH = { id: 'saada-main', code: 'SAADA2026', nameAr: 'ص
 
 /** Bootstrap main administrator. Verified by Cloud Functions against a verified Google email. */
 export const BOOTSTRAP_ADMIN_EMAIL = 'tarven1900@gmail.com';
+
+/**
+ * Job titles as restaurants actually write them in their staff files → our position.
+ * Checked before the loose title match, so "مدير" doesn't become المدير العام and "شيف" doesn't become الشيف التنفيذي.
+ * Keys are compared after Arabic normalisation (أ/إ/آ → ا، ة → ه، ى → ي) and without spaces.
+ */
+const TITLE_SYNONYMS: Record<string, string> = {
+  'مدير فرع': 'restaurant_manager', 'مدير الفرع': 'restaurant_manager', 'مدير مطعم': 'restaurant_manager', 'مدير': 'assistant_manager', 'مساعد مدير': 'assistant_manager', 'نائب مدير': 'assistant_manager',
+  'سوبر فايزر': 'supervisor', 'سوبرفايزر': 'supervisor', 'مشرف': 'supervisor', 'مشرف صاله': 'supervisor',
+  'كابتن': 'captain', 'كابتن صاله': 'captain', 'ويتر': 'waiter', 'جرسون': 'waiter', 'رانر': 'food_runner', 'فود رنر': 'food_runner', 'باسر': 'busser',
+  'هوست': 'host', 'هوستس': 'host', 'استقبال': 'host', 'كاشير': 'cashier', 'كول سنتر': 'cashier', 'خدمه عملاء': 'cashier',
+  'مدير البار': 'bar_manager', 'مدير بار': 'bar_manager', 'هيد بار': 'head_bartender', 'بارتندر': 'bartender', 'بار': 'bartender', 'مساعد بار': 'bar_back', 'شيشه': 'bar_back', 'شيشة': 'bar_back',
+  'باريستا': 'barista', 'هيد باريستا': 'head_barista',
+  'شيف عمومي': 'executive_chef', 'شيف تنفيذي': 'executive_chef', 'اكزكتيف شيف': 'executive_chef', 'مدير مطبخ': 'kitchen_manager', 'مدير المطبخ': 'kitchen_manager', 'سو شيف': 'sous_chef', 'سوشيف': 'sous_chef',
+  'شيف': 'chef_de_partie', 'شيف سخن': 'chef_de_partie', 'شيف شوايه': 'chef_de_partie', 'شيف شواية': 'chef_de_partie', 'شواي': 'chef_de_partie', 'جزار': 'chef_de_partie', 'شيف بارد': 'chef_de_partie',
+  'مساعد شيف': 'commis_chef', 'مساعد شيف مطبخ': 'commis_chef', 'مساعد': 'commis_chef', 'سنتر كيتشن': 'commis_chef', 'كوميس': 'commis_chef',
+  'شيف حلويات': 'pastry_chef', 'حلواني': 'pastry_chef', 'فطاطري': 'feteer_maker', 'شيف فطير': 'feteer_maker', 'هيد فطير': 'feteer_maker', 'فطير': 'feteer_maker',
+  'ستيوارد': 'steward', 'استيوارد': 'steward', 'ستيورد': 'steward', 'ستيوارد مطبخ': 'steward', 'ستيوارد بار': 'steward', 'هيد ستيوارد': 'chief_steward', 'عامل نظافه': 'housekeeping', 'نظافه': 'housekeeping',
+  'امين مخزن': 'storekeeper', 'مخزن': 'storekeeper', 'امن': 'storekeeper', 'كاميرا': 'storekeeper', 'كنترول': 'storekeeper', 'مشتريات': 'purchasing_officer', 'جوده': 'food_safety_officer',
+};
+
+const squash = (s: string) => s.replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/[\sـ_\-/]+/g, '').trim();
+const SYN = new Map(Object.entries(TITLE_SYNONYMS).map(([k, v]) => [squash(k), v]));
+
+/** A job title from a staff file → position id (null when nothing fits). */
+export function positionFromTitle(title: string): string | null {
+  const t = squash(String(title ?? ''));
+  if (!t) return null;
+  const direct = SYN.get(t) ?? SYN.get(t.replace(/^ال/, ''));
+  if (direct) return direct;
+  const own = POSITIONS.find((p) => squash(p.titleAr).replace(/^ال/, '') === t.replace(/^ال/, ''));
+  return own?.id ?? null;
+}

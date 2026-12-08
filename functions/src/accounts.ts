@@ -43,6 +43,17 @@ async function nextEmployeeCode(): Promise<string> {
   return `${prefix}-${String(n).padStart(4, '0')}`;
 }
 
+/**
+ * Extra Google accounts that sign in AS an existing record (e.g. a second email for a restaurant's manager).
+ * Stored server-side only: servioMeta/altLogins.emails = { "<email>": { rid, eid } }. The record keeps its own uid/email.
+ */
+export async function altLoginOf(email: string): Promise<{ rid: string; eid: string } | null> {
+  if (!email) return null;
+  const a = (await gdb.collection('servioMeta').doc('altLogins').get()).get('emails') as Record<string, { rid: string; eid: string }> | undefined;
+  const v = a?.[email.toLowerCase()];
+  return v?.rid && v?.eid ? v : null;
+}
+
 type SyncResult = { status: 'active' | 'pending' | 'suspended' | 'onboarding' | 'review' | 'blocked'; role: AccessRole | null; eid: string | null; rid: string | null; claimsChanged: boolean };
 
 /** Inside one restaurant: linked employee, or a pending email invitation → activate. */
@@ -52,6 +63,14 @@ async function syncInRestaurant(uid: string, email: string, tok: Record<string, 
   await userRef.set({ uid, email, displayName: tok.name ?? email, photoURL: tok.picture ?? null, lastLoginAt: FieldValue.serverTimestamp() }, { merge: true });
   const linked = await db.collection('employees').where('uid', '==', uid).limit(1).get();
   let emp: any = linked.docs[0];
+  let alt = false;
+  if (!emp) {
+    const a = await altLoginOf(email);
+    if (a && a.rid === rid) {
+      const e = await db.collection('employees').doc(a.eid).get();
+      if (e.exists) { emp = e; alt = true; }
+    }
+  }
   if (!emp) {
     const inv = await db.collection('invites').where('email', '==', email).where('status', '==', 'pending').limit(5).get();
     const valid = inv.docs.find((d) => (d.get('expiresAtMs') as number) > Date.now());
@@ -78,7 +97,7 @@ async function syncInRestaurant(uid: string, email: string, tok: Record<string, 
       : { status: 'onboarding', role: null, eid: null, rid: null, claimsChanged: changed };
   }
   const status = emp.get('status') === 'suspended' ? 'suspended' : 'active';
-  if (status === 'active' && email) await mirrorEmail(uid, emp.id, email);
+  if (status === 'active' && email && !alt) await mirrorEmail(uid, emp.id, email);
   const role = status === 'active' ? (emp.get('accessRole') as AccessRole) : null;
   await userRef.set({ status, employeeId: emp.id, role }, { merge: true });
   const changed = await setClaims(uid, role, status === 'active' ? emp.id : null);
@@ -96,6 +115,7 @@ export const syncAccount = callable<void, SyncResult>(async (r) => {
   await ensureLegacyMigrated();
   const m = await gdb.collection('memberships').doc(uid).get();
   let rid: string | null = m.exists && m.get('status') !== 'rejected' ? (m.get('rid') as string) : null;
+  if (!rid) rid = (await altLoginOf(email))?.rid ?? null;
   if (!rid) {
     // a manager/employee the restaurant added by email: found in any restaurant's invitations
     let inv: FirebaseFirestore.QuerySnapshot | { docs: FirebaseFirestore.QueryDocumentSnapshot[] } = { docs: [] };

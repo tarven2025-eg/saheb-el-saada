@@ -24,7 +24,7 @@ const LEADERSHIP = ['team_leadership', 'staff_coaching', 'leadership', 'staff_de
 
 export default function EmployeeProfile({ self }: { self?: boolean }) {
   const { id: paramId } = useParams();
-  const { eid, can } = useAuth();
+  const { eid, can, user } = useAuth();
   const toast = useToast();
   const id = self ? eid : paramId;
   const { data: emp, loading } = useDocData<EmployeeDoc>(id ? `employees/${id}` : null);
@@ -110,7 +110,7 @@ export default function EmployeeProfile({ self }: { self?: boolean }) {
         </div>
         <div className="mt-4 grid gap-2 text-sm sm:grid-cols-2 lg:grid-cols-4">
           <p><b>كود الموظف:</b> <span className="num">{emp.employeeCode}</span></p>
-          <p><b>البريد:</b> <span dir="ltr">{emp.email ?? '—'}</span></p>
+          <p><b>البريد:</b> <span dir="ltr">{(emp.id === eid && user?.email) || emp.email || '—'}</span></p>
           <p><b>تاريخ التعيين:</b> {emp.employmentDate ? fmtDate(emp.employmentDate) : '—'}</p>
           <p><b>الفرع:</b> {branchName(emp.branchId)}</p>
           <p><b>المشرف:</b> {sup.data?.fullName ?? (emp.supervisorId ? '—' : 'لا يوجد')}</p>

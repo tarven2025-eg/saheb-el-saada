@@ -121,7 +121,7 @@ const ROLE_HELP: { role: AccessRole; text: string }[] = [
 
 /** Who helps the GM run the system: add a supervisor, promote an existing employee, or remove the role. */
 function TeamAdmins({ emps, onAdd }: { emps: Emp[]; onAdd: (preset: { accessRole: AccessRole; positionId?: string }) => void }) {
-  const { role, eid } = useAuth();
+  const { role, eid, user } = useAuth();
   const toast = useToast();
   const [pick, setPick] = useState('');
   const [to, setTo] = useState<AccessRole>('supervisor');
@@ -154,7 +154,7 @@ function TeamAdmins({ emps, onAdd }: { emps: Emp[]; onAdd: (preset: { accessRole
         <Table head={['الاسم', 'الوظيفة', 'الصلاحية', 'الحالة', '']} empty={!admins.length}>
           {admins.map((e) => (
             <tr key={e.id}>
-              <td className="px-3 py-2 font-semibold">{e.fullName}<span className="block text-xs text-muted" dir="ltr">{e.email}</span></td>
+              <td className="px-3 py-2 font-semibold">{e.fullName}<span className="block text-xs text-muted" dir="ltr">{(e.id === eid && user?.email) || e.email}</span></td>
               <td className="px-3 py-2">{positionById(e.positionId)?.titleAr}</td>
               <td className="px-3 py-2"><Badge tone={e.accessRole === 'gm' ? 'gold' : 'teal'}>{ACCESS_ROLES[e.accessRole]?.ar}</Badge></td>
               <td className="px-3 py-2"><Badge tone={STATUS[e.status]?.[1]}>{STATUS[e.status]?.[0]}</Badge></td>
@@ -169,7 +169,7 @@ function TeamAdmins({ emps, onAdd }: { emps: Emp[]; onAdd: (preset: { accessRole
 
 export default function Employees() {
   const toast = useToast();
-  const { eid } = useAuth();
+  const { eid, user } = useAuth();
   const [tab, setTab] = useState<'list' | 'team' | 'requests' | 'invites'>('list');
   const emps = useCollection<Emp>('employees', [], 'all');
   const requests = useCollection<{ fullName: string; email: string; positionId: string; phone?: string; note?: string; status: string; createdAt: unknown; employeeCode?: string; matchedEmployeeId?: string; matchedName?: string; match?: 'ok' | 'name_mismatch' | 'conflict' }>('accessRequests', [where('status', '==', 'pending')], 'rq');
@@ -226,7 +226,7 @@ export default function Employees() {
             {list.map((e) => (
               <tr key={e.id}>
                 <td className="px-3 py-2 num">{e.employeeCode}</td>
-                <td className="px-3 py-2 font-semibold"><Link className="hover:text-teal" to={`/employees/${e.id}`}>{e.fullName}</Link>{e.isDemo && <Badge tone="gold" className="ms-1">تجريبي</Badge>}<span className="block text-xs text-muted" dir="ltr">{e.email}</span></td>
+                <td className="px-3 py-2 font-semibold"><Link className="hover:text-teal" to={`/employees/${e.id}`}>{e.fullName}</Link>{e.isDemo && <Badge tone="gold" className="ms-1">تجريبي</Badge>}<span className="block text-xs text-muted" dir="ltr">{(e.id === eid && user?.email) || e.email}</span></td>
                 <td className="px-3 py-2">{positionById(e.positionId)?.titleAr}</td>
                 <td className="px-3 py-2">{ACCESS_ROLES[e.accessRole]?.ar}</td>
                 <td className="px-3 py-2">{emps.data.find((x) => x.id === e.supervisorId)?.fullName ?? '—'}</td>

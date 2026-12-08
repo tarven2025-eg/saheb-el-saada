@@ -6,7 +6,7 @@ export { computeMonthlyKpi, lockMonthlyKpi, reopenMonthlyKpi, setPracticalScore,
 export { upsertShift } from './attendance';
 export { uploadDailyAttendance, editAttendanceDay, attendanceTemplate, importEmployees } from './attendanceSheet';
 export { updateSettings, setMenuOverride, approveLearningModule, aiAssistant, saveAiDraft, reviewAiDraft } from './settings';
-export { registerPushToken, refreshLeaderboard, refreshLeaderboardNow, dailyNudges, eveningNudge, remindUntrained, sendTeamMessage, monthlyManagerReport, sendMonthlyReportNow } from './engagement';
+export { registerPushToken, refreshLeaderboard, refreshLeaderboardNow, dailyNudges, morningNudge, eveningNudge, remindUntrained, sendTeamMessage, monthlyManagerReport, sendMonthlyReportNow } from './engagement';
 export { createRestaurant, addBranch, lookupJoinCode, rotateJoinCode, setJoinPolicy } from './tenants';
 export { setupRestaurantAI } from './setupAi';
 export { getDailyDrill, answerDailyQuestion } from './daily';

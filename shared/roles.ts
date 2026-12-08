@@ -96,6 +96,7 @@ const FAMILY_BY_POSITION: Record<string, RoleFamily> = {
   sous_chef: 'kitchen',
   chef_de_partie: 'kitchen',
   pastry_chef: 'kitchen',
+  feteer_maker: 'kitchen',
   commis_chef: 'kitchen',
   storekeeper: 'support',
   purchasing_officer: 'support',

@@ -350,7 +350,7 @@ const BARISTA: DeptDef = {
 const KITCHEN: DeptDef = {
   id: 'kitchen', titleAr: 'احتراف المطبخ', competency: 'kitchen',
   descAr: 'درجات الحرارة الآمنة، ألوان ألواح التقطيع، التقطيعات، لغة المطبخ، التخزين والتجهيز.',
-  positions: ['executive_chef', 'kitchen_manager', 'sous_chef', 'chef_de_partie', 'commis_chef', 'pastry_chef', 'food_safety_officer'],
+  positions: ['executive_chef', 'kitchen_manager', 'sous_chef', 'chef_de_partie', 'commis_chef', 'pastry_chef', 'feteer_maker', 'food_safety_officer'],
   lessons: [
     {
       id: 'kit_temps', titleAr: 'درجات الحرارة الآمنة', minutes: 7, blocks: [
@@ -444,7 +444,7 @@ const KITCHEN: DeptDef = {
 const PASTRY: DeptDef = {
   id: 'pastry', titleAr: 'احتراف الحلويات والعجين', competency: 'kitchen',
   descAr: 'الوزن الدقيق، الفرن، العجين والطبقات، حفظ الحلويات والكريمة.',
-  positions: ['pastry_chef'],
+  positions: ['pastry_chef', 'feteer_maker'],
   lessons: [
     {
       id: 'pastry_basics', titleAr: 'أساسيات الحلواني', minutes: 7, blocks: [

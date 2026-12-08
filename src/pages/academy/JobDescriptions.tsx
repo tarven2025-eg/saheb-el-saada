@@ -13,7 +13,7 @@ export default function JobDescriptions() {
   const job = readable.find((j) => j.id === (jobId ?? employee?.positionId)) ?? readable[0] ?? JOB_DESCRIPTIONS[0];
   return (
     <div>
-      <PageHeader title="الدليل الوظيفي الكامل" subtitle="المصدر: ملف الوصف الوظيفي المعتمد (27 وظيفة في 7 أقسام)" icon={<FileText className="size-6" />} actions={<><Button variant="secondary" size="sm" onClick={() => window.print()}><Printer className="size-4" />طباعة</Button><Link to="/academy"><Button variant="secondary" size="sm">الأكاديمية</Button></Link></>} />
+      <PageHeader title="الدليل الوظيفي الكامل" subtitle={`المصدر: ملف الوصف الوظيفي المعتمد (${JOB_DESCRIPTIONS.length} وظيفة)`} icon={<FileText className="size-6" />} actions={<><Button variant="secondary" size="sm" onClick={() => window.print()}><Printer className="size-4" />طباعة</Button><Link to="/academy"><Button variant="secondary" size="sm">الأكاديمية</Button></Link></>} />
       <div className="grid gap-4 lg:grid-cols-[260px_1fr]">
         <Card className="no-print lg:sticky lg:top-20 lg:self-start lg:max-h-[80vh] lg:overflow-y-auto">
           {(Object.keys(DEPARTMENTS) as DepartmentId[]).map((d) => (

@@ -62,9 +62,10 @@ describe('weekly cup and report', () => {
   it('ranks sections fairly by accuracy and participation', () => {
     const rows = deptBoard(emps, drills, '2026-11-28', '2026-12-01');
     expect(rows[0].group).toBe('bar'); // barista counts for the bar team
-    expect(rows.map((r) => r.group).every((g) => ['floor', 'bar', 'kitchen'].includes(g))).toBe(true);
+    expect(rows.map((r) => r.group).sort()).toEqual(['bar', 'feteer', 'floor', 'kitchen']);
     expect(rows.find((r) => r.group === 'floor')!.members).toBe(2);
-    expect(rows.some((r) => r.members === 0)).toBe(false);
+    // empty sections stay on the board, after the ones that have people
+    expect(rows.slice(-2).every((r) => r.members === 0 && r.score === 0)).toBe(true);
   });
   it('tags lazy and star employees and skips management', () => {
     const rows = weeklyReport(emps, drills, [], '2026-11-28', '2026-12-01');

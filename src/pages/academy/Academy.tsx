@@ -69,7 +69,7 @@ export default function Academy() {
         </details>
       )}
       <div className="mt-4"><Alert tone="info">محتوى المسارات مبني على معايير الضيافة العامة ولا يحتوي معلومات خاصة بالمطعم إلا ما ورد في المنيو الرسمي. تعتمده الإدارة من صفحة الإعدادات.</Alert></div>
-      <Card className="mt-5" title={<span className="flex items-center gap-2"><FileText className="size-4 text-teal" />{isManager ? "الدليل الوظيفي الكامل" : "الوصف الوظيفي"}</span>} subtitle={isManager ? `${JOB_DESCRIPTIONS.length} وظيفة في 7 أقسام` : 'وصف وظيفتك ووظيفة ترقيتك'}>
+      <Card className="mt-5" title={<span className="flex items-center gap-2"><FileText className="size-4 text-teal" />{isManager ? "الدليل الوظيفي الكامل" : "الوصف الوظيفي"}</span>} subtitle={isManager ? `${JOB_DESCRIPTIONS.length} وظيفة` : 'وصف وظيفتك ووظيفة ترقيتك'}>
         <div className="flex flex-wrap gap-2">{jobs.map((j) => <Link key={j.id} to={`/academy/jobs/${j.id}`} className="rounded-full border border-line px-3 py-1 text-sm hover:border-teal">{j.titleAr}</Link>)}</div>
       </Card>
     </div>

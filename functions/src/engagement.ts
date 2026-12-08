@@ -1,7 +1,7 @@
 /** Engagement: daily nudges (web push), monthly leaderboard, monthly manager report e-mail. */
 import { getMessaging } from 'firebase-admin/messaging';
 import { callable, callerOf, db, FieldValue, HttpsError, audit, notify, str, today, type Caller, scheduled } from './common';
-import { pickNudge, shortName } from '../../shared/nudges';
+import { pickNudge, shortName, MORNING_LINES, EVENING_LINES } from '../../shared/nudges';
 import { buildQueue } from '../../shared/srs';
 import { tenantMenu } from './menu';
 import { isoWeek, monthKey, monthLabel, prevMonths } from '../../shared/dates';
@@ -42,7 +42,8 @@ export const refreshLeaderboardNow = callable<void, { count: number }>(async (r)
 
 /** Once a day: a friendly nudge to everyone who hasn't practised yet today. */
 export const dailyNudges = scheduled({ schedule: '0 13 * * *', timeZone: 'Africa/Cairo' }, async () => {
-  const mainIds = (await tenantMenu()).items.filter((i) => !i.isAddon).map((i) => i.id);
+  const mainItems = (await tenantMenu()).items.filter((i) => !i.isAddon);
+  const mainIds = mainItems.map((i) => i.id);
   const day = today();
   const month = monthKey(day);
   const week = isoWeek(day);
@@ -66,6 +67,7 @@ export const dailyNudges = scheduled({ schedule: '0 13 * * *', timeZone: 'Africa
       dueCards: buildQueue(mainIds, (prog.get('cards') ?? {}) as never, day, { limit: 999, newLimit: 0 }).length,
       weekLeft: assigns.docs.filter((a) => a.get('status') !== 'completed').length,
       rankAhead: idx > 0 ? lb![idx - 1].name : null,
+      itemName: mainItems.length ? mainItems[(seed + e.id.charCodeAt(1 % e.id.length)) % mainItems.length].nameAr : null,
     }, seed + e.id.charCodeAt(0));
     await notify(e.get('uid'), nudge.title, nudge.body, nudge.link, 'nudge');
     const tokens = (user.get('fcmTokens') ?? []) as string[];
@@ -132,15 +134,19 @@ async function untrainedToday(scopeSupervisor: string | null) {
   return { emps: emps.filter((_, i) => drills[i].get('status') !== 'done'), day };
 }
 
-const EVENING = [
-  { title: 'لسه فاضل النهارده ⏰', body: 'دقيقتين بس قبل ما اليوم يخلص… 5 أسئلة وخلاص 💪' },
-  { title: 'السلسلة مستنياك 🔥', body: 'متضيعش يومك… تدريب النهارده دقيقتين بس 😉' },
-];
+/** Morning: a short Egyptian wake-up line to every staff member who hasn't trained yet. */
+export const morningNudge = scheduled({ schedule: '30 10 * * *', timeZone: 'Africa/Cairo' }, async () => {
+  const { emps, day } = await untrainedToday(null);
+  const line = MORNING_LINES[Number(day.replace(/-/g, '')) % MORNING_LINES.length];
+  let sent = 0;
+  for (const e of emps) sent += await nudgeOne(e, line.title, line.body, '/daily');
+  await audit('system', 'engagement.morning_nudge', 'notifications', day, { employees: emps.length, pushed: sent });
+});
 
 /** Second (and last) reminder of the day, at night, only for who hasn't trained yet. */
 export const eveningNudge = scheduled({ schedule: '30 21 * * *', timeZone: 'Africa/Cairo' }, async () => {
   const { emps, day } = await untrainedToday(null);
-  const pick = EVENING[Number(day.slice(8, 10)) % EVENING.length];
+  const pick = EVENING_LINES[Number(day.replace(/-/g, '')) % EVENING_LINES.length];
   let sent = 0;
   for (const e of emps) sent += await nudgeOne(e, pick.title, pick.body, '/daily');
   await audit('system', 'engagement.evening_nudge', 'notifications', day, { employees: emps.length, pushed: sent });

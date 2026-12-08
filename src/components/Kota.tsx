@@ -11,7 +11,6 @@ import { buildQueue } from '@shared/srs';
 import { MENU_ITEMS } from '@shared/data/menu2026';
 import { localDate, monthKey } from '@shared/dates';
 
-const MAIN = MENU_ITEMS.filter((i) => !i.isAddon).map((i) => i.id);
 
 /** Friendly mascot avatar. */
 export function KotaAvatar({ size = 56 }: { size?: number }) {
@@ -34,14 +33,17 @@ export function KotaCard({ weekLeft }: { weekLeft: number }) {
   const day = localDate();
   const lb = useDocData<{ rows: { eid: string; name: string }[] }>(`leaderboard/${monthKey(day)}`);
   const idx = lb.data?.rows.findIndex((r) => r.eid === eid) ?? -1;
+  const main = MENU_ITEMS.filter((i) => !i.isAddon);
+  const seed = Number(day.replace(/-/g, '')) + (eid?.charCodeAt(0) ?? 0);
   const nudge = pickNudge({
     firstName: (employee?.fullName ?? '').split(/\s+/)[0],
     streak: progress.streak ?? 0,
     studiedToday: progress.lastActiveDay === day,
-    dueCards: buildQueue(MAIN, progress.cards ?? {}, day, { limit: 999, newLimit: 0 }).length,
+    dueCards: buildQueue(main.map((i) => i.id), progress.cards ?? {}, day, { limit: 999, newLimit: 0 }).length,
     weekLeft,
     rankAhead: idx > 0 ? lb.data!.rows[idx - 1].name : null,
-  }, Number(day.replace(/-/g, '')) + (eid?.charCodeAt(0) ?? 0));
+    itemName: main.length ? main[seed % main.length].nameAr : null,
+  }, seed);
   const [perm, setPerm] = useState(pushPermission());
   const [busy, setBusy] = useState(false);
   return (

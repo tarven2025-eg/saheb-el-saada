@@ -20,10 +20,11 @@ export interface CEmp { id: string; fullName?: string; positionId?: string | nul
 export interface CDrill { employeeId: string; date: string; status: string; correct?: number; total?: number }
 export interface CChecklist { employeeId: string; date: string; kind: string; missing?: string[] }
 
-/** The cup has three teams only: الصالة، البار (بار + باريستا)، المطبخ (مطبخ + حلويات + ستيوارد). */
-export type CupTeam = 'floor' | 'bar' | 'kitchen';
-export const CUP_TEAMS: Record<CupTeam, string> = { floor: 'الصالة', bar: 'البار', kitchen: 'المطبخ' };
-const TEAM_OF: Partial<Record<FocusGroup, CupTeam>> = { floor: 'floor', cashier: 'floor', bar: 'bar', barista: 'bar', kitchen: 'kitchen', pastry: 'kitchen', steward: 'kitchen' };
+/** Four teams: الصالة، البار (بار + باريستا)، المطبخ (مطبخ + ستيوارد)، الفطير (فطاطري + حلويات). */
+export type CupTeam = 'floor' | 'bar' | 'kitchen' | 'feteer';
+export const CUP_TEAMS: Record<CupTeam, string> = { floor: 'الصالة', bar: 'البار', kitchen: 'المطبخ', feteer: 'الفطير' };
+export const CUP_ORDER: CupTeam[] = ['floor', 'bar', 'kitchen', 'feteer'];
+const TEAM_OF: Partial<Record<FocusGroup, CupTeam>> = { floor: 'floor', cashier: 'floor', bar: 'bar', barista: 'bar', kitchen: 'kitchen', steward: 'kitchen', pastry: 'feteer' };
 export const cupTeam = (positionId?: string | null): CupTeam | null => TEAM_OF[focusGroup(positionId)] ?? null;
 
 const learner = (e: CEmp) => e.status === 'active' && !['gm', 'manager'].includes(e.accessRole ?? '');
@@ -33,7 +34,8 @@ export interface DeptRow { group: CupTeam; label: string; members: number; train
 /** Score = 70% accuracy + 30% participation (training days ÷ possible days). */
 export function deptBoard(emps: CEmp[], drills: CDrill[], from: string, to: string): DeptRow[] {
   const days = daysBetween(from, to);
-  const groups = new Map<CupTeam, { members: Set<string>; trained: number; correct: number; total: number }>();
+  // Every team is always on the board (an empty section shows 0 members) so the staff sees the whole competition.
+  const groups = new Map<CupTeam, { members: Set<string>; trained: number; correct: number; total: number }>(CUP_ORDER.map((t) => [t, { members: new Set<string>(), trained: 0, correct: 0, total: 0 }]));
   for (const e of emps.filter(learner)) {
     const g = cupTeam(e.positionId);
     if (!g) continue;
@@ -49,9 +51,9 @@ export function deptBoard(emps: CEmp[], drills: CDrill[], from: string, to: stri
   }
   return [...groups].map(([group, x]) => {
     const accuracy = x.total ? x.correct / x.total : 0;
-    const participation = Math.min(1, x.trained / (x.members.size * days));
+    const participation = x.members.size ? Math.min(1, x.trained / (x.members.size * days)) : 0;
     return { group, label: CUP_TEAMS[group], members: x.members.size, trainedDays: x.trained, accuracy: Math.round(accuracy * 100), participation: Math.round(participation * 100), score: Math.round(accuracy * 70 + participation * 30) };
-  }).sort((a, b) => b.score - a.score || b.participation - a.participation);
+  }).sort((a, b) => Number(b.members > 0) - Number(a.members > 0) || b.score - a.score || b.participation - a.participation || CUP_ORDER.indexOf(a.group) - CUP_ORDER.indexOf(b.group));
 }
 
 export type WeeklyTag = 'star' | 'ok' | 'needs_training' | 'lazy';

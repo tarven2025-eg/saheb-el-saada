@@ -5,7 +5,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { NavLink, Navigate, Route, Routes, useNavigate, useParams } from 'react-router-dom';
 import {
-  Crown, LayoutDashboard, Store, Clock, CreditCard, ScrollText, Settings2, ArrowRightLeft, LogOut, RefreshCw, Search, Ban, CheckCircle2,
+  LayoutDashboard, Store, Clock, CreditCard, ScrollText, Settings2, ArrowRightLeft, LogOut, RefreshCw, Search, Ban, CheckCircle2,
   Users, Gift, CalendarPlus, Menu as MenuIcon, TrendingUp, GraduationCap, Building2, ChevronLeft, Moon, Sun,
 } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
@@ -13,6 +13,7 @@ import { usePrefs } from '@/lib/prefs';
 import { call, errorMessage } from '@/lib/firebase';
 import { Alert, Badge, Button, Card, Checkbox, Input, Spinner, Stat, Textarea, cx, useToast } from '@/components/ui';
 import { PLANS, EXTRA_BRANCH_USD, fmtEgp, trialDaysLeft, type RestaurantPlan } from '@shared/plans';
+import { ServioLogo } from '@/components/ServioLogo';
 
 /* ───────────── data ───────────── */
 
@@ -119,8 +120,7 @@ function Shell({ children }: { children: ReactNode }) {
   const side = (onClick?: () => void) => (
     <div className="flex h-full flex-col bg-gradient-to-b from-[#0b3d3a] to-[#082826] p-4 text-white">
       <div className="mb-6 flex items-center gap-2">
-        <span className="grid size-10 place-items-center rounded-xl bg-gold text-[#1d1500]"><Crown className="size-5" /></span>
-        <div className="leading-tight"><p className="text-xl font-black" dir="ltr">Servio</p><p className="text-[11px] text-white/70">لوحة صاحب المنصة</p></div>
+        <div className="leading-tight"><img src="/servio-logo-white.png" alt="Servio" className="h-10 w-auto" /><p className="mt-1 text-[11px] text-white/70">لوحة صاحب المنصة</p></div>
       </div>
       {nav(onClick)}
       <div className="mt-auto border-t border-white/15 pt-3 text-xs text-white/70">
@@ -137,7 +137,7 @@ function Shell({ children }: { children: ReactNode }) {
       <div className="min-w-0">
         <header className="sticky top-0 z-30 flex h-14 items-center gap-2 border-b border-line bg-surface/95 px-3 backdrop-blur sm:px-6">
           <button className="rounded-lg p-2 hover:bg-surface-2 lg:hidden" onClick={() => setDrawer(true)} aria-label="القائمة"><MenuIcon className="size-5" /></button>
-          <span className="flex items-center gap-1.5 text-sm font-bold text-gold lg:hidden"><Crown className="size-4" />Servio</span>
+          <ServioLogo className="h-7 lg:hidden" />
           <div className="ms-auto flex items-center gap-1">
             <button onClick={load} className="rounded-lg p-2 hover:bg-surface-2" aria-label="تحديث" title="تحديث"><RefreshCw className="size-5" /></button>
             <button onClick={toggleDark} className="rounded-lg p-2 hover:bg-surface-2" aria-label="تبديل المظهر">{dark ? <Sun className="size-5" /> : <Moon className="size-5" />}</button>

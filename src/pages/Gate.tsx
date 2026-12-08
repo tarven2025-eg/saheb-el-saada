@@ -5,6 +5,7 @@ import { useAuth } from '@/lib/auth';
 import { normPhone } from '@shared/phone';
 import { call, db, errorMessage, IS_DEMO } from '@/lib/firebase';
 import { Alert, Button, Card, Field, Input, useToast } from '@/components/ui';
+import { ServioLogo } from '@/components/ServioLogo';
 
 const JOIN_KEY = 'servio_join';
 /** A join link (/join/CODE or ?join=CODE) is remembered across the Google sign-in. */
@@ -21,7 +22,7 @@ function Shell({ children }: { children: React.ReactNode }) {
     <div className="min-h-dvh grid place-items-center p-4 bg-canvas">
       <div className="w-full max-w-md">
         <div className="mb-6 text-center">
-          <p className="text-5xl font-black tracking-tight text-teal" dir="ltr">Servio</p>
+          <ServioLogo className="mx-auto h-20" />
           <h1 className="mt-3 text-2xl font-bold">نظام تدريب وأداء فريق المطعم</h1>
           <p className="mt-1 text-sm text-muted">تدريب يومي • امتحانات • حضور • KPI — لكل فروعك</p>
         </div>

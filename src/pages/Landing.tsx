@@ -8,6 +8,7 @@ import { AuthDialog, type AuthMode } from '@/components/AuthDialog';
 import { IS_DEMO } from '@/lib/firebase';
 import { Alert, Button } from '@/components/ui';
 import { PLANS, EXTRA_BRANCH_USD, TRIAL_DAYS, fmtEgp } from '@shared/plans';
+import { ServioLogo } from '@/components/ServioLogo';
 
 const JOIN_KEY = 'servio_join';
 const savedJoin = () => { try { return sessionStorage.getItem(JOIN_KEY) ?? ''; } catch { return ''; } };
@@ -62,7 +63,7 @@ export function Landing() {
       <div className="ambient" aria-hidden />
       <header className="sticky top-0 z-30 border-b border-line bg-surface/90 backdrop-blur">
         <div className="mx-auto flex h-16 max-w-6xl items-center gap-4 px-4">
-          <a href="#top" className="text-3xl font-black tracking-tight text-teal" dir="ltr">Servio</a>
+          <a href="#top" aria-label="Servio"><ServioLogo className="h-10" /></a>
           <nav className="ms-6 hidden items-center gap-5 text-sm font-semibold text-muted md:flex">
             {nav.map(([h, l]) => <a key={h} href={h} className="hover:text-teal">{l}</a>)}
           </nav>
@@ -254,7 +255,7 @@ function JoinLanding({ code }: { code: string }) {
   return (
     <div className="grid min-h-dvh place-items-center bg-canvas p-4">
       <div className="w-full max-w-md text-center">
-        <p className="text-5xl font-black tracking-tight text-teal" dir="ltr">Servio</p>
+        <ServioLogo className="mx-auto h-20" />
         <div className="mt-6 rounded-2xl border border-line bg-surface p-6 text-start">
           <p className="text-lg font-bold">اتعزمت تنضم لفريق مطعمك 👋</p>
           <p className="mt-1 text-sm text-muted">كود المطعم: <b dir="ltr" className="tracking-widest">{code}</b>. ادخل بحساب Google بتاعك، وبعدها هتكتب كودك في المطعم.</p>

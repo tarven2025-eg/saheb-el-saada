@@ -15,7 +15,7 @@ export const SHEET_STATUS_AR: Record<SheetStatus, string> = {
   absent: 'غياب',
 };
 
-export interface SheetRow { line: number; code: string; name: string; time: string | null; status: SheetStatus; note: string }
+export interface SheetRow { line: number; code: string; name: string; time: string | null; status: SheetStatus; note: string; date?: string }
 
 const AR_DIGITS = '٠١٢٣٤٥٦٧٨٩';
 const PERSIAN_DIGITS = '۰۱۲۳۴۵۶۷۸۹';
@@ -44,7 +44,8 @@ export function namesMatch(a: unknown, b: unknown) {
   return common >= Math.min(2, ta.length, tb.length);
 }
 
-const HEADERS: Record<'code' | 'name' | 'time' | 'status' | 'note', string[]> = {
+const HEADERS: Record<'code' | 'name' | 'time' | 'status' | 'note' | 'date', string[]> = {
+  date: ['التاريخ', 'تاريخ', 'اليوم', 'يوم', 'date', 'day'],
   code: ['الكود', 'كود', 'كود الموظف', 'رقم الموظف', 'الرقم', 'رقم', 'id', 'code', 'ac no', 'no', 'pin', 'user id'],
   name: ['الاسم', 'اسم', 'اسم الموظف', 'الموظف', 'name', 'employee'],
   time: ['وقت الحضور', 'الحضور', 'حضور', 'الوقت', 'وقت', 'ساعه الحضور', 'time', 'in', 'check in'],
@@ -60,7 +61,7 @@ function headerIndex(row: unknown[]) {
     if (i < 0) i = cells.findIndex((c) => c && keys.some((key) => key.length > 2 && c.includes(key)));
     return i;
   };
-  return { code: find('code'), name: find('name'), time: find('time'), status: find('status'), note: find('note') };
+  return { code: find('code'), name: find('name'), time: find('time'), status: find('status'), note: find('note'), date: find('date') };
 }
 
 /** "8:30", "08:30 ص", "5:10 م", "8.30", "17:05:00", Excel time fraction or Date → "HH:MM" (24h). */
@@ -86,6 +87,24 @@ export function parseTime(cell: unknown): { time: string | null; pm: boolean | n
   return { time: `${two(h)}:${two(min)}`, pm: isPm };
 }
 
+/** "2026-11-03", "3/11/2026" (day first), "3-11-2026", Excel date serial or Date → "YYYY-MM-DD". */
+export function parseDate(cell: unknown): string | null {
+  if (cell == null || cell === '') return null;
+  const two = (n: number) => String(n).padStart(2, '0');
+  const ok = (y: number, m: number, d: number) => (y > 2000 && y < 2100 && m >= 1 && m <= 12 && d >= 1 && d <= 31 ? `${y}-${two(m)}-${two(d)}` : null);
+  if (cell instanceof Date) return ok(cell.getUTCFullYear(), cell.getUTCMonth() + 1, cell.getUTCDate());
+  if (typeof cell === 'number' && cell > 30000 && cell < 80000) {
+    const d = new Date(Date.UTC(1899, 11, 30) + Math.floor(cell) * 86400000);
+    return ok(d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate());
+  }
+  const t = latinDigits(String(cell)).trim();
+  let m = t.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})/);
+  if (m) return ok(+m[1], +m[2], +m[3]);
+  m = t.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})/);
+  if (m) return ok(+m[3], +m[2], +m[1]);
+  return null;
+}
+
 export function parseStatus(cell: unknown): SheetStatus {
   const s = norm(cell);
   if (!s) return 'normal';
@@ -100,7 +119,7 @@ export function parseStatus(cell: unknown): SheetStatus {
 export function parseSheet(rows: unknown[][]): { rows: SheetRow[]; errors: string[] } {
   const errors: string[] = [];
   let hi = -1;
-  let idx = { code: -1, name: -1, time: -1, status: -1, note: -1 };
+  let idx = { code: -1, name: -1, time: -1, status: -1, note: -1, date: -1 };
   for (let i = 0; i < Math.min(rows.length, 15); i++) {
     const h = headerIndex(rows[i] ?? []);
     if ((h.code >= 0 || h.name >= 0) && (h.time >= 0 || h.status >= 0)) { hi = i; idx = h; break; }
@@ -114,7 +133,13 @@ export function parseSheet(rows: unknown[][]): { rows: SheetRow[]; errors: strin
     if (!code && !name) continue;
     const t = idx.time >= 0 ? parseTime(r[idx.time]) : { time: null, pm: null };
     if (t.error) errors.push(`سطر ${i + 1}: ${t.error}`);
-    out.push({ line: i + 1, code, name, time: t.time, status: idx.status >= 0 ? parseStatus(r[idx.status]) : 'normal', note: idx.note >= 0 ? String(r[idx.note] ?? '').trim().slice(0, 300) : '' });
+    const row: SheetRow = { line: i + 1, code, name, time: t.time, status: idx.status >= 0 ? parseStatus(r[idx.status]) : 'normal', note: idx.note >= 0 ? String(r[idx.note] ?? '').trim().slice(0, 300) : '' };
+    if (idx.date >= 0) {
+      const d = parseDate(r[idx.date]);
+      if (!d) { errors.push(`سطر ${i + 1}: تاريخ مش مفهوم "${String(r[idx.date] ?? '')}" (اكتبه زي 2026-11-03 أو 3/11/2026)`); continue; }
+      row.date = d;
+    }
+    out.push(row);
   }
   if (!out.length) errors.push('الملف مفيهوش موظفين تحت العناوين.');
   return { rows: out, errors };

@@ -132,6 +132,111 @@ function UploadDay() {
   );
 }
 
+interface MonthPreview {
+  from: string; to: string; saved: number; skippedLocked: number; counts: Record<string, number>;
+  employees: { employeeId: string; code: string; name: string; days: number; present: number; late: number; lateExcused: number; off: number; absentExcused: number; absentUnexcused: number; lateMinutes: number }[];
+  problems: { line: number; code: string; name: string; date: string; problem: string }[];
+  missing: { id: string; name: string; code: string }[];
+}
+/** Period that ends on the 25th: the 26th of the month before → the 25th. */
+function periodDates(end25: string) {
+  const [y, m] = end25.split('-').map(Number);
+  const start = new Date(Date.UTC(y, m - 2, 26));
+  const end = new Date(Date.UTC(y, m - 1, 25));
+  const out: string[] = [];
+  for (let d = start; d <= end; d = new Date(d.getTime() + 86400000)) out.push(d.toISOString().slice(0, 10));
+  return out;
+}
+
+/** Whole month at once (uploaded on the 25th): one row per employee per day. */
+function UploadMonth() {
+  const toast = useToast();
+  const [month, setMonth] = useState(monthKey(localDate()));
+  const [file, setFile] = useState('');
+  const [rows, setRows] = useState<SheetRow[] | null>(null);
+  const [errors, setErrors] = useState<string[]>([]);
+  const [prev, setPrev] = useState<MonthPreview | null>(null);
+  const [saved, setSaved] = useState(false);
+  const [busy, setBusy] = useState<string | null>(null);
+  const reset = () => { setRows(null); setErrors([]); setPrev(null); setSaved(false); setFile(''); };
+  async function template() {
+    setBusy('tpl');
+    try {
+      const r = await call<{ employees: { code: string; name: string }[] }>('attendanceTemplate', {});
+      const dates = periodDates(`${month}-25`).filter((d) => d <= localDate());
+      downloadCsv(`حضور-الشهر-${month}.csv`, toCsv([
+        [`حضور من ${dates[0]} لحد ${dates[dates.length - 1]} — سطر لكل موظف في كل يوم. وقت الحضور زي 8:30 (فاضي = مجاش). الحالة: فاضية لو عادي، أو: إذن / أجازة / غياب`],
+        ['الكود', 'الاسم', 'التاريخ', 'وقت الحضور', 'الحالة', 'ملاحظات'],
+        ...r.employees.flatMap((e) => dates.map((d) => [e.code, e.name, d, '', '', ''])),
+      ]));
+    } catch (e) { toast('error', errorMessage(e)); }
+    setBusy(null);
+  }
+  async function pick(f: File) {
+    reset(); setFile(f.name); setBusy('read');
+    try {
+      const parsed = parseSheet(await readRows(f));
+      const dated = parsed.rows.filter((r) => r.date);
+      const errs = [...parsed.errors];
+      if (parsed.rows.length && !dated.length) errs.unshift('الملف مفيهوش عمود "التاريخ". ملف الشهر لازم يكون فيه تاريخ كل يوم — نزّل نموذج الشهر واستخدمه، أو ارفع الملف ده من "رفع حضور يوم".');
+      setErrors(errs);
+      if (dated.length) {
+        setRows(dated);
+        setPrev(await call<MonthPreview>('uploadMonthAttendance', { rows: dated, dryRun: true, fileName: f.name }));
+      }
+    } catch (e) { setErrors([errorMessage(e)]); }
+    setBusy(null);
+  }
+  async function save() {
+    if (!rows) return;
+    setBusy('save');
+    try {
+      const r = await call<MonthPreview>('uploadMonthAttendance', { rows, fileName: file });
+      setPrev(r); setSaved(true);
+      toast('ok', `اتحفظ ${r.saved} يوم حضور${r.skippedLocked ? ` (${r.skippedLocked} في شهر مقفول متحفظوش)` : ''}`);
+    } catch (e) { toast('error', errorMessage(e)); }
+    setBusy(null);
+  }
+  return (
+    <div className="space-y-4">
+      <Card title="رفع حضور الشهر" subtitle="ملف واحد يوم 25 فيه كل الموظفين في كل الأيام: الكود، الاسم، التاريخ، وقت الحضور، والحالة">
+        <div className="grid gap-3 sm:grid-cols-[200px_1fr_auto] sm:items-end">
+          <Field label="الشهر (بيخلص يوم 25)"><Input type="month" value={month} onChange={(e) => { setMonth(e.target.value); reset(); }} /></Field>
+          <Field label="ملف حضور الشهر (Excel أو CSV)"><Input type="file" accept=".xlsx,.csv,.xls" onChange={(e) => { const f = e.target.files?.[0]; if (f) pick(f); e.target.value = ''; }} /></Field>
+          <Button variant="secondary" loading={busy === 'tpl'} onClick={template}><Download className="size-4" />نزّل نموذج الشهر</Button>
+        </div>
+        <ul className="mt-3 space-y-1 text-xs text-muted">
+          <li>• <b>سطر لكل موظف في كل يوم</b>، والتاريخ زي 2026-11-03 أو 3/11/2026.</li>
+          <li>• <b>وقت الحضور:</b> زي 8:30 أو 5:10 م. فاضي = مجاش.</li>
+          <li>• <b>الحالة:</b> فاضية = عادي · إذن (تأخير أو غياب بإذن، مفيش خصم) · أجازة · غياب (بدون إذن).</li>
+          <li>• التأخير بيتحسب لوحده من ميعاد الوردية بعد 10 دقايق سماح. لو رفعت نفس الأيام تاني، بتتحدث.</li>
+        </ul>
+        {busy === 'read' && <p className="mt-3 text-sm text-muted">بنقرا الملف…</p>}
+        {errors.length > 0 && <div className="mt-3"><Alert tone="warn" title="ملاحظات على الملف">{errors.slice(0, 8).map((e) => <p key={e}>{e}</p>)}{errors.length > 8 && <p>و{errors.length - 8} ملاحظة كمان…</p>}</Alert></div>}
+      </Card>
+      {prev && (
+        <Card title={saved ? 'اتحفظ ✅' : 'راجع قبل الحفظ'} subtitle={`${file} · من ${prev.from} لحد ${prev.to}`} actions={!saved && <Button loading={busy === 'save'} onClick={save} disabled={!prev.employees.length}><CheckCircle2 className="size-4" />تأكيد وحفظ</Button>}>
+          <div className="mb-3 flex flex-wrap gap-2">{Object.entries(prev.counts).map(([k, v]) => <Badge key={k} tone={LABEL_TONE[k] ?? 'neutral'}>{k}: <span className="num">{v}</span></Badge>)}</div>
+          {prev.problems.length > 0 && <div className="mb-3"><Alert tone="warn" title={`${prev.problems.length} سطر فيهم مشكلة ومش هيتحفظوا`}>{prev.problems.slice(0, 10).map((p) => <p key={p.line}>سطر {p.line}: {p.code} {p.name} {p.date} — {p.problem}</p>)}</Alert></div>}
+          {prev.missing.length > 0 && <p className="mb-3 text-sm text-muted">موظفين مش موجودين في الملف ({prev.missing.length}): {prev.missing.slice(0, 15).map((m) => m.name).join('، ')}{prev.missing.length > 15 ? '…' : ''}</p>}
+          <Table head={['الكود', 'الموظف', 'الأيام', 'حضور', 'تأخير بدون إذن', 'تأخير بإذن', 'أجازة', 'غياب بإذن', 'غياب بدون إذن']} empty={!prev.employees.length}>
+            {prev.employees.map((e) => (
+              <tr key={e.employeeId}>
+                <td className="px-3 py-1.5 num">{e.code}</td><td className="px-3 py-1.5 font-semibold whitespace-nowrap">{e.name}</td>
+                <td className="px-3 py-1.5 num">{e.days}</td><td className="px-3 py-1.5 num">{e.present}</td>
+                <td className="px-3 py-1.5 num">{e.late ? <Badge tone="gold">{e.late} ({e.lateMinutes} د)</Badge> : 0}</td>
+                <td className="px-3 py-1.5 num">{e.lateExcused}</td><td className="px-3 py-1.5 num">{e.off}</td><td className="px-3 py-1.5 num">{e.absentExcused}</td>
+                <td className="px-3 py-1.5 num">{e.absentUnexcused ? <Badge tone="crimson">{e.absentUnexcused}</Badge> : 0}</td>
+              </tr>
+            ))}
+          </Table>
+          {saved && <p className="mt-3 text-sm text-muted">الأيام اتسجلت في «السجلات» و«كشف الشهر»، والـKPI هيتحسب منها لوحده.</p>}
+        </Card>
+      )}
+    </div>
+  );
+}
+
 function EditDay({ day, onClose }: { day: Day; onClose: () => void }) {
   const toast = useToast();
   const [f, setF] = useState({ time: day.firstIn ? day.firstIn.slice(11, 16) : '', status: statusOf(day), note: day.note ?? '' });
@@ -231,13 +336,14 @@ function Sheet() {
 export default function Attendance() {
   const { can } = useAuth();
   const mgr = can('manager');
-  const [tab, setTab] = useState<'upload' | 'sheet' | 'records' | 'shifts'>('upload');
-  const tabs = [{ id: 'upload' as const, label: 'رفع حضور اليوم' }, ...(mgr ? [{ id: 'sheet' as const, label: 'كشف الشهر (Excel)' }] : []), { id: 'records' as const, label: 'السجلات' }, ...(mgr ? [{ id: 'shifts' as const, label: 'الورديات' }] : [])];
+  const [tab, setTab] = useState<'upload' | 'month' | 'sheet' | 'records' | 'shifts'>('upload');
+  const tabs = [{ id: 'upload' as const, label: 'رفع حضور اليوم' }, { id: 'month' as const, label: 'رفع حضور الشهر' }, ...(mgr ? [{ id: 'sheet' as const, label: 'كشف الشهر (Excel)' }] : []), { id: 'records' as const, label: 'السجلات' }, ...(mgr ? [{ id: 'shifts' as const, label: 'الورديات' }] : [])];
   return (
     <div>
       <PageHeader title="الحضور" subtitle="المشرف بيرفع ملف حضور كل يوم، والموقع بيحسب التأخير والغياب والأجازات والـKPI لوحده" icon={<CalendarCheck className="size-6" />} />
       <Tabs tabs={tabs} value={tab} onChange={setTab} />
       {tab === 'upload' && <UploadDay />}
+      {tab === 'month' && <UploadMonth />}
       {tab === 'sheet' && mgr && <Sheet />}
       {tab === 'records' && <Records />}
       {tab === 'shifts' && mgr && <Shifts />}

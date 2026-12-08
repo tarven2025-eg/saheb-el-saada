@@ -21,9 +21,9 @@ export async function loadShifts(): Promise<ShiftDef[]> {
   return list.length ? list : DEFAULT_SHIFTS;
 }
 
-function cleanRows(raw: unknown): SheetRow[] {
+function cleanRows(raw: unknown, max = 500): SheetRow[] {
   if (!Array.isArray(raw)) throw new HttpsError('invalid-argument', 'الملف فاضي');
-  if (raw.length > 500) throw new HttpsError('invalid-argument', 'الملف فيه أكتر من 500 سطر');
+  if (raw.length > max) throw new HttpsError('invalid-argument', `الملف فيه أكتر من ${max} سطر`);
   const st: SheetStatus[] = ['normal', 'permission', 'off', 'absent'];
   return raw.map((r: any, i) => ({
     line: Number(r?.line) || i + 1,
@@ -32,6 +32,7 @@ function cleanRows(raw: unknown): SheetRow[] {
     time: typeof r?.time === 'string' && /^\d{2}:\d{2}$/.test(r.time) ? r.time : null,
     status: st.includes(r?.status) ? r.status : 'normal',
     note: str(r?.note, 300),
+    ...(typeof r?.date === 'string' && isDate(r.date) ? { date: r.date } : {}),
   }));
 }
 
@@ -103,6 +104,93 @@ export const uploadDailyAttendance = callable<{ date: string; rows: unknown; dry
   await audit(c, 'attendance.sheet_upload', 'attendanceUpload', date, { rows: rows.length, saved: ok.length, skippedLocked: writes.length - ok.length });
   return { rows: preview, missing, saved: ok.length, counts };
 });
+
+interface MonthEmp { employeeId: string; code: string; name: string; days: number; present: number; late: number; lateExcused: number; off: number; absentExcused: number; absentUnexcused: number; lateMinutes: number }
+
+/**
+ * Preview (dryRun) or save a whole period at once (e.g. the 26th → the 25th, uploaded on the 25th).
+ * One row per employee per day: code, name, date, check-in time, status, note.
+ */
+export const uploadMonthAttendance = callable<{ rows: unknown; dryRun?: boolean; fileName?: string }, {
+  from: string; to: string; employees: MonthEmp[]; problems: { line: number; code: string; name: string; date: string; problem: string }[];
+  missing: { id: string; name: string; code: string }[]; saved: number; skippedLocked: number; counts: Record<string, number>;
+}>(async (r) => {
+  const c = callerOf(r, 'supervisor');
+  const rows = cleanRows(r.data.rows, 6000);
+  const [empSnap, shifts] = await Promise.all([db.collection('employees').where('status', 'in', ['active', 'invited', 'unlinked']).get(), loadShifts()]);
+  const emps = empSnap.docs.filter((e) => e.get('accessRole') !== 'gm');
+  const byCode = new Map<string, FirebaseFirestore.QueryDocumentSnapshot>();
+  for (const e of emps) for (const k of [e.get('employeeCode'), e.get('deviceUserId')]) if (k) byCode.set(normCode(k), e);
+  const byName = new Map<string, FirebaseFirestore.QueryDocumentSnapshot[]>();
+  for (const e of emps) { const k = normName(e.get('fullName')); byName.set(k, [...(byName.get(k) ?? []), e]); }
+  const shiftById = new Map(shifts.map((s) => [s.id, s]));
+  const minDate = addDays(today(), -62);
+
+  const seen = new Set<string>();
+  const per = new Map<string, MonthEmp>();
+  const problems: { line: number; code: string; name: string; date: string; problem: string }[] = [];
+  const writes: { id: string; data: Record<string, unknown> }[] = [];
+  const counts: Record<string, number> = {};
+  let from = '', to = '';
+  for (const row of rows) {
+    const date = row.date ?? '';
+    const bad = (problem: string) => { problems.push({ line: row.line, code: row.code, name: row.name, date, problem }); counts['مشكلة'] = (counts['مشكلة'] ?? 0) + 1; };
+    if (!date) { bad('مفيش تاريخ'); continue; }
+    if (date > today()) { bad('يوم لسه مجاش'); continue; }
+    if (date < minDate) { bad('أقدم من شهرين'); continue; }
+    let emp = row.code ? byCode.get(normCode(row.code)) : undefined;
+    if (!emp && row.name) { const m = byName.get(normName(row.name)); if (m?.length === 1) emp = m[0]; }
+    if (!emp) { bad('مش متسجل في الموقع'); continue; }
+    const key = `${emp.id}_${date}`;
+    if (seen.has(key)) { bad('نفس الموظف ونفس اليوم متكرر (اتحسب أول سطر بس)'); continue; }
+    seen.add(key);
+    if (!from || date < from) from = date;
+    if (!to || date > to) to = date;
+    const shift = pickShift(row.time, shiftById.get(emp.get('shiftId')) ?? null, shifts);
+    const day = evaluateRow(date, row, shift);
+    counts[day.labelAr] = (counts[day.labelAr] ?? 0) + 1;
+    const s = per.get(emp.id) ?? { employeeId: emp.id, code: String(emp.get('employeeCode') ?? ''), name: emp.get('fullName'), days: 0, present: 0, late: 0, lateExcused: 0, off: 0, absentExcused: 0, absentUnexcused: 0, lateMinutes: 0 };
+    s.days++;
+    if (day.status === 'present') s.present++;
+    if (day.lateMinutes) { if (day.excused) s.lateExcused++; else { s.late++; s.lateMinutes += day.lateMinutes; } }
+    if (day.status === 'off') s.off++;
+    if (day.status === 'absent') { if (day.excused) s.absentExcused++; else s.absentUnexcused++; }
+    per.set(emp.id, s);
+    writes.push({
+      id: key,
+      data: {
+        employeeId: emp.id, employeeName: emp.get('fullName'), supervisorId: emp.get('supervisorId') ?? null, date, month: monthKey(date),
+        shiftId: day.shiftId, scheduledStart: day.scheduledStart, scheduledEnd: null, firstIn: day.firstIn, lastOut: null, punches: [],
+        workedMinutes: 0, lateMinutes: day.lateMinutes, earlyLeaveMinutes: 0, overtimeMinutes: 0, status: day.status, flags: day.flags,
+        excused: day.excused, corrected: false, correctionIds: [], note: row.note || null, source: 'month_sheet',
+        uploadedBy: c.uid, uploadedByName: c.name, computedAt: FieldValue.serverTimestamp(),
+      },
+    });
+  }
+  const employees = [...per.values()].sort((a, b) => b.absentUnexcused - a.absentUnexcused || b.late - a.late || a.code.localeCompare(b.code, 'en', { numeric: true }));
+  const missing = emps.filter((e) => !per.has(e.id)).map((e) => ({ id: e.id, name: e.get('fullName') as string, code: e.get('employeeCode') as string }));
+  const out = { from, to, employees, problems: problems.slice(0, 200), missing, saved: 0, skippedLocked: 0, counts };
+  if (r.data.dryRun) return out;
+  if (!writes.length) throw new HttpsError('failed-precondition', 'مفيش ولا سطر في الملف اتعرف عليه.');
+  const months = [...new Set(writes.map((w) => w.data.month as string))];
+  const lockedIds = new Set<string>();
+  for (const m of months) {
+    const locked = await db.collection('monthlyKPI').where('month', '==', m).where('locked', '==', true).get();
+    locked.docs.forEach((d) => lockedIds.add(`${d.get('employeeId')}_${m}`));
+  }
+  const ok = writes.filter((w) => !lockedIds.has(`${w.data.employeeId}_${w.data.month}`));
+  for (let i = 0; i < ok.length; i += 400) {
+    const b = db.batch();
+    ok.slice(i, i + 400).forEach((w) => b.set(db.collection('attendanceDays').doc(w.id), w.data));
+    await b.commit();
+  }
+  await db.collection('attendanceUploads').doc(`period_${from}_${to}`).set({
+    kind: 'month', from, to, fileName: str(r.data.fileName, 200), rows: rows.length, saved: ok.length, counts, missing: missing.length,
+    uploadedBy: c.uid, uploadedByName: c.name, uploadedAt: FieldValue.serverTimestamp(),
+  });
+  await audit(c, 'attendance.month_upload', 'attendanceUpload', `period_${from}_${to}`, { rows: rows.length, saved: ok.length, skippedLocked: writes.length - ok.length });
+  return { ...out, saved: ok.length, skippedLocked: writes.length - ok.length };
+}, { timeoutSeconds: 300 });
 
 /** Changes one employee's day (time / status / note), e.g. a permission told verbally. */
 export const editAttendanceDay = callable<{ employeeId: string; date: string; time: string | null; status: SheetStatus; note?: string }, { ok: true }>(async (r) => {

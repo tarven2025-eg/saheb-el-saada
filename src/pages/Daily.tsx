@@ -90,7 +90,7 @@ export default function Daily() {
         <Card>
           <div className="space-y-4 text-center">
             <span className="mx-auto grid size-20 place-items-center rounded-3xl bg-teal-soft text-teal"><Zap className="size-10" /></span>
-            <h2 className="text-2xl font-bold">جاهز؟ دقيقتين بس 💪</h2>
+            <h2 className="text-2xl font-bold">جاهز؟ أقل من دقيقة 💪</h2>
             <ul className="mx-auto max-w-sm space-y-1 text-start text-sm text-muted">
               <li>• {DAILY_QUESTIONS} أسئلة عن المنيو والخدمة.</li>
               <li>• كل سؤال ليه {DAILY_SECONDS} ثواني، فركّز من أول ما تبدأ.</li>

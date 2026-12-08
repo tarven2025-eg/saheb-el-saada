@@ -8,6 +8,7 @@ import { ToastProvider } from './components/ui';
 import { firebaseConfigured } from './lib/firebase';
 import { SetupRequired } from './pages/SetupRequired';
 import { rememberJoinCode } from './pages/Gate';
+import { ErrorBoundary } from './components/ErrorBoundary';
 
 rememberJoinCode();
 
@@ -15,7 +16,7 @@ createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <PrefsProvider>
       <ToastProvider>
-        <BrowserRouter>{firebaseConfigured ? <App /> : <SetupRequired />}</BrowserRouter>
+        <BrowserRouter><ErrorBoundary>{firebaseConfigured ? <App /> : <SetupRequired />}</ErrorBoundary></BrowserRouter>
       </ToastProvider>
     </PrefsProvider>
   </StrictMode>,

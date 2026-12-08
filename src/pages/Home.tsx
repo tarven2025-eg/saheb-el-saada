@@ -80,7 +80,7 @@ function moodLine({ streak, due, studiedToday, firstName }: { streak: number; du
   const n = firstName || 'يا بطل';
   if (studiedToday && streak >= 7) return `${streak} يوم ورا بعض يا ${n}! إنت كده من نجوم المكان 🌟`;
   if (studiedToday) return `برافو يا ${n}، خلصت تدريب النهارده. كل يوم بتفرق 💪`;
-  if (streak >= 3) return `${streak} أيام ورا بعض — متكسرهاش النهارده يا ${n} 🔥 دقيقتين بس`;
+  if (streak >= 3) return `${streak} أيام ورا بعض — متكسرهاش النهارده يا ${n} 🔥 أقل من دقيقة`;
   if (due > 0) return `في ${due} صنف مستنيين مراجعتك يا ${n} — يلا نخليهم في دماغك 🧠`;
   return `يومك حلو يا ${n} ✨ ابدأ بتدريب النهارده وخلّي قسمك يكسب الكاس`;
 }
@@ -165,7 +165,7 @@ export default function Home() {
 
       <section aria-label="وصول سريع" className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         {[
-          { to: '/daily', icon: <Zap className="size-7" />, title: 'تدريب النهارده', sub: 'دقيقتين بس' },
+          { to: '/daily', icon: <Zap className="size-7" />, title: 'تدريب النهارده', sub: 'أقل من دقيقة' },
           MAIN_ITEMS.length
             ? { to: '/menu/flashcards', icon: <BookOpen className="size-7" />, title: focus.categories ? 'راجع أصناف قسمك' : 'راجع المنيو', sub: due ? `${due} صنف مستني مراجعة` : 'ابدأ بطاقات اليوم' }
             : { to: pro ? `/academy/${pro.id}` : '/academy', icon: <Wrench className="size-7" />, title: 'احتراف قسمك', sub: pro ? `${proDone}/${pro.lessons.length} درس` : 'الأكاديمية' },

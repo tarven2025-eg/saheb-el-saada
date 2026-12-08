@@ -1,3 +1,4 @@
+import { ErrorBoundary } from './ErrorBoundary';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { where, orderBy, limit } from 'firebase/firestore';
@@ -232,7 +233,7 @@ export function Layout() {
         <aside className="sticky top-16 hidden h-[calc(100dvh-4rem)] w-60 shrink-0 overflow-y-auto border-e border-line p-3 lg:block no-print"><NavList /></aside>
         <main className="min-w-0 flex-1 px-3 py-5 pb-24 sm:px-6 lg:pb-8">
           <ManagerBanners />
-          <div key={loc.pathname} className="page-enter"><Outlet /></div>
+          <div key={loc.pathname} className="page-enter"><ErrorBoundary><Outlet /></ErrorBoundary></div>
           <footer className="mt-10 border-t border-line pt-4 text-center text-xs text-muted no-print">
             {restaurant?.isSaada ? 'صاحب السعادة – مسرح ومطعم' : restaurant?.name} · نظام التدريب وإدارة الأداء · <span className="font-semibold" dir="ltr">Servio</span>
           </footer>

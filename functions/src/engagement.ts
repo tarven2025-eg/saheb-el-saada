@@ -159,7 +159,7 @@ export const remindUntrained = callable<Record<string, never>, { reminded: numbe
   const last = (await lockRef.get()).get('atMs') as number | undefined;
   if (last && Date.now() - last < 3 * 3600_000) throw new HttpsError('resource-exhausted', 'بعت تذكير من شوية. استنى 3 ساعات بين كل تذكير والتاني.');
   const { emps, day } = await untrainedToday(c.role === 'supervisor' ? c.eid : null);
-  for (const e of emps) await nudgeOne(e, `${c.name.split(/\s|–/)[0]} بيفكرك 👀`, 'لسه معملتش تدريب النهارده… دقيقتين بس يا بطل 💪', '/daily');
+  for (const e of emps) await nudgeOne(e, `${c.name.split(/\s|–/)[0]} بيفكرك 👀`, 'لسه معملتش تدريب النهارده… أقل من دقيقة يا بطل 💪', '/daily');
   await lockRef.set({ atMs: Date.now(), day });
   await audit(c, 'engagement.remind_untrained', 'notifications', day, { reminded: emps.length });
   return { reminded: emps.length };

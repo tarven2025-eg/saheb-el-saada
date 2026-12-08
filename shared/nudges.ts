@@ -36,26 +36,26 @@ export function pickNudge(c: NudgeCtx, daySeed: number): Nudge {
   const n = c.firstName || 'يا بطل';
   if (c.studiedToday) return pick(proudLines(n, c.streak), daySeed);
   // The "افتح هتتشلوح" line is the signature one, so it is listed twice (shows up more often).
-  const hatshloh: Nudge = { title: 'افتح هتتشلوح 😂', body: `يا ${n}، افتح وراجع دقيقتين… وإلا كوته هيشلوحك! كله لمصلحتك 😉`, link: '/daily', mood: 'tease' };
+  const hatshloh: Nudge = { title: 'افتح هتتشلوح 😂', body: `يا ${n}، افتح وراجع دقيقة… وإلا كوته هيشلوحك! كله لمصلحتك 😉`, link: '/daily', mood: 'tease' };
   const dish = c.itemName?.trim();
   const options: Nudge[] = [
     hatshloh,
     hatshloh,
     { title: 'كوته عدّى وسأل عليك 👀', body: `يا ${n} ادخل اعمل تدريب النهارده قبل ما يشوفك 😅`, link: '/daily', mood: 'tease' },
-    { title: 'البقشيش بيحب الشاطر 😉', body: `اللي عارف المنيو كويس بيرشّح أحسن وبيبيع أكتر. دقيقتين يا ${n}`, link: '/menu/flashcards', mood: 'cheer' },
-    { title: 'قبل الشيفت 🍽️', body: `دقيقتين تدريب دلوقتي = ولا غلطة في الأوردر بالليل. يلا يا ${n}`, link: '/daily', mood: 'cheer' },
+    { title: 'البقشيش بيحب الشاطر 😉', body: `اللي عارف المنيو كويس بيرشّح أحسن وبيبيع أكتر. دقيقة واحدة يا ${n}`, link: '/menu/flashcards', mood: 'cheer' },
+    { title: 'قبل الشيفت 🍽️', body: `دقيقة تدريب دلوقتي = ولا غلطة في الأوردر بالليل. يلا يا ${n}`, link: '/daily', mood: 'cheer' },
     { title: 'إنت أشطر من كده 💪', body: `يا ${n} ورّينا الشطارة… 5 أسئلة وخلاص`, link: '/daily', mood: 'cheer' },
     { title: 'الموبايل في إيدك أصلًا 📱', body: `بدل ما تقلّب في الريلز يا ${n}، 5 أسئلة وارجع قلّب براحتك 😂`, link: '/daily', mood: 'tease' },
     { title: 'ده مش امتحان ثانوية عامة 😅', body: `يا ${n} دول 5 أسئلة بس ومحدش هيشيلك مادة. ادخل 😄`, link: '/daily', mood: 'tease' },
     { title: 'الشاي لسه سخن ☕', body: `على ما الشاي يبرد تكون خلصت تدريب النهارده يا ${n}`, link: '/daily', mood: 'cheer' },
     { title: 'مين ده اللي غايب؟ 🤨', body: `القسم كله دخل اتدرب وإنت لسه يا ${n}؟ متفضحناش 😂`, link: '/daily', mood: 'tease' },
-    { title: 'الضيف الرخم جاي النهارده 😬', body: `وهيسأل في كل حاجة… جهّز نفسك يا ${n} بدقيقتين تدريب`, link: '/academy/scenarios', mood: 'tease' },
-    { title: 'الترقية مش بتيجي بالدعا بس 🙏', body: `ادعي وذاكر يا ${n}… دقيقتين النهارده تقرّبك خطوة 😉`, link: '/daily', mood: 'cheer' },
+    { title: 'الضيف الرخم جاي النهارده 😬', body: `وهيسأل في كل حاجة… جهّز نفسك يا ${n} بدقيقة تدريب`, link: '/academy/scenarios', mood: 'tease' },
+    { title: 'الترقية مش بتيجي بالدعا بس 🙏', body: `ادعي وذاكر يا ${n}… دقيقة النهارده تقرّبك خطوة 😉`, link: '/daily', mood: 'cheer' },
     { title: 'دماغك محتاجة تسخين 🔥', body: `زي الفرن بالظبط يا ${n}… سخّنها بـ 5 أسئلة قبل الزحمة`, link: '/daily', mood: 'cheer' },
     { title: 'قسمك بيعتمد عليك 🏆', body: `كاس الأقسام شغال يا ${n}، وكل سؤال بتحله بيرفع قسمك كله`, link: '/leaderboard', mood: 'cheer' },
     { title: 'متخليش زميلك يكسب 😤', body: `هو دخل اتدرب الصبح… وإنت يا ${n}؟ ورّيه مين الأحسن`, link: '/daily', mood: 'tease' },
     { title: 'يا عم خليك جامد 💪', body: `الشاطر في المطعم مش اللي بيجري… الشاطر اللي عارف. ادخل يا ${n}`, link: '/daily', mood: 'cheer' },
-    { title: 'هتعمل نفسك مش شايف؟ 👀', body: `الإشعار ده ليك إنت يا ${n} 😂 دقيقتين وخلّصنا`, link: '/daily', mood: 'tease' },
+    { title: 'هتعمل نفسك مش شايف؟ 👀', body: `الإشعار ده ليك إنت يا ${n} 😂 دقيقة وخلّصنا`, link: '/daily', mood: 'tease' },
     { title: 'موقف سريع ⚡', body: `ضيف اشتكى إن الأكل اتأخر… تعمل إيه؟ ادخل جاوب يا ${n}`, link: '/academy/scenarios', mood: 'tease' },
   ];
   if (dish) {
@@ -77,7 +77,7 @@ export function pickNudge(c: NudgeCtx, daySeed: number): Nudge {
 export const MORNING_LINES: { title: string; body: string }[] = [
   { title: 'صباح الفل ☀️', body: 'يوم جديد وفلوس جديدة 😄 ابدأ بـ 5 أسئلة وانت بتشرب الشاي' },
   { title: 'صباحك سكر 🍯', body: 'اللي يتدرب الصبح، الشيفت بتاعه يعدّي زي الحلاوة' },
-  { title: 'قوم يا بطل 💪', body: 'الضيوف جايين جعانين والشاطر اللي عارف المنيو. دقيقتين تدريب؟' },
+  { title: 'قوم يا بطل 💪', body: 'الضيوف جايين جعانين والشاطر اللي عارف المنيو. دقيقة تدريب؟' },
   { title: 'صباح الشغل الحلو 🍽️', body: 'تدريب النهارده مستنيك… وكوته مستني يشوف مين أول واحد يخلّص 👀' },
   { title: 'نهارك أبيض 🤍', body: 'خلّي أول حاجة تعملها النهارده تكون حاجة تفيدك. 5 أسئلة وخلاص' },
   { title: 'يا صباح الأبطال 🏆', body: 'كاس الأقسام اتفتح النهارده… مين هيرفع قسمه؟' },
@@ -86,11 +86,11 @@ export const MORNING_LINES: { title: string; body: string }[] = [
 
 /** Night reminder for who hasn't trained yet. */
 export const EVENING_LINES: { title: string; body: string }[] = [
-  { title: 'لسه فاضل النهارده ⏰', body: 'دقيقتين بس قبل ما اليوم يخلص… 5 أسئلة وخلاص 💪' },
-  { title: 'السلسلة مستنياك 🔥', body: 'متضيعش يومك… تدريب النهارده دقيقتين بس 😉' },
+  { title: 'لسه فاضل النهارده ⏰', body: 'أقل من دقيقة قبل ما اليوم يخلص… 5 أسئلة وخلاص 💪' },
+  { title: 'السلسلة مستنياك 🔥', body: 'متضيعش يومك… تدريب النهارده أقل من دقيقة 😉' },
   { title: 'قبل ما تنام 😴', body: 'خلّص الـ 5 أسئلة ونام وضميرك مرتاح 😂' },
   { title: 'اليوم قرّب يخلص 🌙', body: 'كوته لسه صاحي ومستنيك… متكسفهوش 😅' },
-  { title: 'آخر فرصة النهارده 🚨', body: 'قسمك بيخسر نقط من غيرك! دقيقتين وتلحق' },
+  { title: 'آخر فرصة النهارده 🚨', body: 'قسمك بيخسر نقط من غيرك! دقيقة وتلحق' },
   { title: 'يا ساهر 🌃', body: 'طالما صاحي يبقى تدرّب… 5 أسئلة وارجع للمسلسل 😂' },
 ];
 

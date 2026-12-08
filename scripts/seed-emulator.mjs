@@ -25,10 +25,10 @@ async function as(email, name) {
   const fns = getFunctions(app, 'europe-west1'); connectFunctionsEmulator(fns, HOST, 5001);
   await signInWithCredential(auth, GoogleAuthProvider.credential(JSON.stringify({ sub: `sub-${email}`, email, email_verified: true, name })));
   const call = async (fn, data) => (await httpsCallable(fns, fn, { timeout: 300000 })(data ?? {})).data;
-  const s = await call('syncAccount');
+  const s = await call('syncAccount'); if (process.env.DBG) console.log('sync', email, s);
   if (s.claimsChanged) await auth.currentUser.getIdToken(true);
   const claims = (await auth.currentUser.getIdTokenResult()).claims;
-  return { call, db, eid: claims.eid };
+  return { call, db, eid: claims.eid, rid: claims.rid };
 }
 
 const pad = (x) => String(x).padStart(2, '0');
@@ -37,7 +37,7 @@ const month = `${now.getFullYear()}-${pad(now.getMonth() + 1)}`;
 const today = now.getDate();
 const date = (d) => `${month}-${pad(d)}`;
 
-const gm = await as('tarven1900@gmail.com', 'المدير العام');
+const gm = await as('tarven2050@gmail.com', 'المدير العام');
 console.log('GM ready', gm.eid);
 
 const people = [
@@ -60,7 +60,7 @@ console.log('Employees', ids);
 
 await gm.call('generateQuestionDrafts', { source: 'menu' });
 await gm.call('generateQuestionDrafts', { source: 'academy' });
-const qs = await getDocs(collection(gm.db, 'questionBank'));
+const qs = await getDocs(collection(gm.db, 'restaurants', gm.rid, 'questionBank'));
 const qids = qs.docs.map((d) => d.id);
 for (let i = 0; i < qids.length; i += 400) await gm.call('setQuestionStatus', { ids: qids.slice(i, i + 400), status: 'approved' });
 console.log('Questions approved', qids.length);
@@ -83,23 +83,23 @@ for (let d = 1; d < today; d++) {
   await gm.call('uploadDailyAttendance', { date: date(d), rows });
 }
 // Captain observations
-const cap = await as('demo.captain@example.com', 'كابتن تجريبي');
+await as('demo.captain@example.com', 'كابتن تجريبي');
 const waiterComps = ['guest_greeting', 'menu_knowledge', 'order_accuracy', 'service_sequence', 'complaint_handling', 'communication', 'teamwork', 'appearance_hygiene'];
 for (const [k, base] of [['w1', 4], ['w2', 3], ['bus', 4]]) {
   const tpl = k === 'bus' ? 'busboy' : 'waiter';
   const comps = tpl === 'waiter' ? waiterComps : null;
   const ratings = comps ? comps.map((c, i) => ({ competencyId: c, rating: Math.max(1, Math.min(5, base + ((i % 3) - 1))), evidence: 'ملاحظة تجريبية' })) : [{ competencyId: 'busboy_teamwork', rating: base }, { competencyId: 'busboy_appearance', rating: base + 1 }];
-  await cap.call('submitPracticalAssessment', { employeeId: ids[k], templateId: tpl, type: 'observation', date: date(Math.max(1, today - 1)), shift: 'مسائي', ratings, observedSkill: 'خدمة الطاولات (تجريبي)', specificBehavior: 'سلوك تجريبي للعرض فقط', recommendation: 'مراجعة الخطوات الخمس عشرة' });
+  await gm.call('submitPracticalAssessment', { employeeId: ids[k], templateId: tpl, type: 'observation', date: date(Math.max(1, today - 1)), shift: 'مسائي', ratings, observedSkill: 'خدمة الطاولات (تجريبي)', specificBehavior: 'سلوك تجريبي للعرض فقط', recommendation: 'مراجعة الخطوات الخمس عشرة' });
 }
 
 // Waiters take the monthly exam + practice progress
 for (const [email, name, eidKey, pick] of [['demo.waiter1@example.com', 'ويتر 1', 'w1', 0], ['demo.waiter2@example.com', 'ويتر 2', 'w2', 1]]) {
   const w = await as(email, name);
   const { sessionId } = await w.call('startExam', { templateId: monthly.id });
-  const s = (await getDocs(query(collection(w.db, 'examSessions'), where('employeeId', '==', ids[eidKey])))).docs.find((d) => d.id === sessionId);
+  const s = (await getDocs(query(collection(w.db, 'restaurants', w.rid, 'examSessions'), where('employeeId', '==', ids[eidKey])))).docs.find((d) => d.id === sessionId);
   const answers = Object.fromEntries(s.get('questions').map((q, i) => [q.qid, q.type === 'tf' ? true : (i + pick) % (q.choices?.length || 2)]));
   console.log(name, 'exam', await w.call('submitExam', { sessionId, answers }));
-  await setDoc(doc(w.db, 'trainingProgress', ids[eidKey]), { xp: 380, xpDay: '2000-01-01', xpToday: 0, badges: [], cards: {}, lessonsDone: { service_styles: date(1), last_method: date(2) }, exercisesDone: {} });
+  await setDoc(doc(w.db, 'restaurants', w.rid, 'trainingProgress', ids[eidKey]), { xp: 380, xpDay: '2000-01-01', xpToday: 0, badges: [], cards: {}, lessonsDone: { service_styles: date(1), last_method: date(2) }, exercisesDone: {} });
 }
 
 await gm.call('runWeeklyTrainingNow');

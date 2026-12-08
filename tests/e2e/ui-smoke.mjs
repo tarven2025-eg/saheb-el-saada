@@ -48,8 +48,8 @@ async function run(label, email, name, pages, ctxOpts, denied = []) {
   await browser.close();
 }
 
-await run('gm-desktop', 'tarven1900@gmail.com', 'المدير العام', GM_PAGES, { viewport: { width: 1440, height: 900 } });
-await run('gm-phone', 'tarven1900@gmail.com', 'المدير العام', GM_PAGES, { ...devices['iPhone 13'] });
+await run('gm-desktop', 'tarven2050@gmail.com', 'المدير العام', GM_PAGES, { viewport: { width: 1440, height: 900 } });
+await run('gm-phone', 'tarven2050@gmail.com', 'المدير العام', GM_PAGES, { ...devices['iPhone 13'] });
 await run('waiter-phone', 'demo.waiter1@example.com', 'ويتر 1', STAFF_PAGES, { ...devices['Pixel 7'] }, STAFF_DENIED);
 await run('waiter-tablet', 'demo.waiter2@example.com', 'ويتر 2', ['/', '/menu/pos', '/academy'], { ...devices['iPad (gen 7)'] });
 

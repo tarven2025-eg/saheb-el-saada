@@ -135,7 +135,10 @@ export const syncAccount = callable<void, SyncResult>(async (r) => {
     if (tok.rid) await auth.setCustomUserClaims(uid, {});
     return { status: 'onboarding', role: null, eid: null, rid: null, claimsChanged: !!tok.rid };
   }
-  const res = await withTenant(rid, () => syncInRestaurant(uid, email, tok));
+  const res0 = await withTenant(rid, () => syncInRestaurant(uid, email, tok));
+  // the caller's token can be behind the stored claims (set earlier by another call, e.g. a role change by the manager)
+  const stale = res0.status === 'active' && (tok.role !== res0.role || tok.eid !== res0.eid || tok.rid !== res0.rid);
+  const res = stale ? { ...res0, claimsChanged: true } : res0;
   if (res.status === 'active') {
     // the platform owner can hold a new restaurant for review or stop one
     const rdoc = await gdb.collection('restaurants').doc(rid).get();

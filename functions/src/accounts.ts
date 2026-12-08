@@ -67,8 +67,16 @@ async function syncInRestaurant(uid: string, email: string, tok: Record<string, 
   if (!emp) {
     const a = await altLoginOf(email);
     if (a && a.rid === rid) {
-      const e = await db.collection('employees').doc(a.eid).get();
-      if (e.exists) { emp = e; alt = true; }
+      const eRef = db.collection('employees').doc(a.eid);
+      const e = await eRef.get();
+      if (e.exists && !e.get('uid')) {
+        // The record has no account any more: this email becomes its only login.
+        await eRef.update({ uid, email, status: 'active', updatedAt: FieldValue.serverTimestamp() });
+        const rest = tenantRoot();
+        if (!(await rest.get()).get('ownerUid')) await rest.set({ ownerUid: uid, ownerEmail: email }, { merge: true });
+        await addHistory(eRef.id, 'system', 'account_linked', `تم ربط الحساب ${email}`);
+        emp = await eRef.get();
+      } else if (e.exists) { emp = e; alt = true; }
     }
   }
   if (!emp) {

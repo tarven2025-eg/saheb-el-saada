@@ -20,3 +20,8 @@ video/final2/stage/clips
 video/final3/out/
 video/final3/stage/clips
 video/final3/out_run.log
+
+# tsc -b output must never sit next to the sources (Vite would load .js before .ts)
+src/**/*.js
+shared/**/*.js
+*.tsbuildinfo

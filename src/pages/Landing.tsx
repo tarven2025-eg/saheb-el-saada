@@ -219,7 +219,31 @@ function Faq({ q, a }: { q: string; a: string }) {
 }
 
 /** A small product preview drawn with plain markup (no screenshots to keep up to date). */
+const SAMPLE_QUESTIONS: { cat: string; q: string; opts: string[]; ok: number }[] = [
+  { cat: 'المنيو', q: 'الضيف طلب طبق من غير جلوتين — تقترح عليه إيه؟', opts: ['سلطة سيزر بالكروتون', 'مشويات مشكلة مع خضار سوتيه', 'باستا ألفريدو'], ok: 1 },
+  { cat: 'الخدمة', q: 'الضيف قعد على الترابيزة — تروحله إمتى؟', opts: ['خلال دقيقة أو اتنين', 'بعد 10 دقايق', 'لما ينادي عليك'], ok: 0 },
+  { cat: 'النظافة', q: 'أقل مدة لغسيل الإيدين بالصابون؟', opts: ['5 ثواني', '20 ثانية', 'دقيقتين'], ok: 1 },
+  { cat: 'الشكاوى', q: 'ضيف اشتكى إن الأكل بارد — أول حاجة تعملها؟', opts: ['تقوله المطبخ زحمة', 'تعتذر وترجّع الطبق فورًا', 'تستنى المدير'], ok: 1 },
+  { cat: 'سلامة الغذاء', q: 'الأكل السخن لازم يتحفظ على درجة حرارة كام على الأقل؟', opts: ['40°', '63°', '25°'], ok: 1 },
+  { cat: 'البيع', q: 'الضيف طلب مشويات — تقترح عليه إيه معاها؟', opts: ['مشروب أو سلطة جانبية', 'طبق مشويات تاني', 'ولا حاجة'], ok: 0 },
+  { cat: 'الخدمة', q: 'التقديم بيبدأ بمين على الترابيزة؟', opts: ['صاحب العزومة', 'الستات والكبار الأول', 'الأقرب للمطبخ'], ok: 1 },
+  { cat: 'الحساسية', q: 'ضيف عنده حساسية مكسرات — تعمل إيه؟', opts: ['تقوله الأكل مفيهوش', 'تبلغ المطبخ وتتأكد من المكونات', 'تشيل المكسرات من فوق الطبق'], ok: 1 },
+  { cat: 'الزحمة', q: 'المطعم زحمة والضيف مستني الحساب — تعمل إيه؟', opts: ['تخليه يستنى', 'تطمنه وتجيب الحساب بسرعة', 'تبعت حد تاني من غير ما تقول'], ok: 1 },
+  { cat: 'المطبخ', q: 'اللحمة النية تتحط فين في التلاجة؟', opts: ['أعلى رف', 'تحت الأكل المطبوخ', 'جنب الخضار'], ok: 1 },
+  { cat: 'الخدمة', q: 'إمتى تسأل الضيف عن رأيه في الأكل؟', opts: ['بعد أول دقيقتين من التقديم', 'وهو بيدفع', 'مش لازم تسأل'], ok: 0 },
+  { cat: 'البار', q: 'العصير الفريش بيتعمل إمتى؟', opts: ['من الصبح ويتحط في التلاجة', 'وقت الطلب', 'من امبارح'], ok: 1 },
+  { cat: 'الشكاوى', q: 'ضيف زعلان وبيعلّي صوته — تعمل إيه؟', opts: ['تعلّي صوتك زيه', 'تسمعه بهدوء وتحل المشكلة', 'تمشي وتسيبه'], ok: 1 },
+  { cat: 'النظافة', q: 'لو عندك جرح في إيدك وانت شغال في المطبخ؟', opts: ['تكمل عادي', 'تغطيه بلاصق وتلبس جوانتي', 'تغسله بمية بس'], ok: 1 },
+];
+/** A different sample question every day (same one for everybody on that day). */
+function todaysSample() {
+  const d = new Date();
+  const day = Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86_400_000);
+  return SAMPLE_QUESTIONS[day % SAMPLE_QUESTIONS.length];
+}
+
 function HeroMock() {
+  const sample = todaysSample();
   return (
     <div className="relative mx-auto w-full max-w-md" aria-hidden>
       <div className="rounded-3xl border border-line bg-surface p-5 shadow-[0_30px_60px_-30px_rgb(13_122_115/0.5)]">
@@ -228,12 +252,12 @@ function HeroMock() {
           <span className="rounded-full bg-gold-soft px-2 py-0.5 text-xs font-bold text-gold">🔥 7 أيام ورا بعض</span>
         </div>
         <div className="mt-4 rounded-2xl bg-canvas p-4">
-          <p className="text-xs text-muted">سؤال 3 من 5 · المنيو</p>
-          <p className="mt-1 font-semibold">الضيف طلب طبق من غير جلوتين — تقترح عليه إيه؟</p>
+          <p className="text-xs text-muted">سؤال 3 من 5 · {sample.cat}</p>
+          <p className="mt-1 font-semibold">{sample.q}</p>
           <div className="mt-3 space-y-2 text-sm">
-            <div className="rounded-lg border border-line bg-surface px-3 py-2">سلطة سيزر بالكروتون</div>
-            <div className="rounded-lg border border-teal bg-teal-soft px-3 py-2 font-semibold text-teal">مشويات مشكلة مع خضار سوتيه ✔</div>
-            <div className="rounded-lg border border-line bg-surface px-3 py-2">باستا ألفريدو</div>
+            {sample.opts.map((o, i) => i === sample.ok
+              ? <div key={o} className="rounded-lg border border-teal bg-teal-soft px-3 py-2 font-semibold text-teal">{o} ✔</div>
+              : <div key={o} className="rounded-lg border border-line bg-surface px-3 py-2">{o}</div>)}
           </div>
         </div>
         <div className="mt-4 grid grid-cols-3 gap-2 text-center">

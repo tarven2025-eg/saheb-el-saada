@@ -179,7 +179,7 @@ function performance(ctx) {
     if (ctx.daily)
         out.push(`تدريب اليوم: اتدربت ${ctx.daily.days} يوم الشهر ده، وإجاباتك الصح ${Math.round((ctx.daily.correct / Math.max(1, ctx.daily.total)) * 100)}%.`);
     if (ctx.trainedToday === false)
-        out.push('لسه معملتش تدريب النهارده — دقيقتين بس وبيفرقوا في الـKPI 😉');
+        out.push('لسه معملتش تدريب النهارده — أقل من دقيقة وبيفرقوا في الـKPI 😉');
     const weak = (ctx.weakItemIds ?? []).map((id) => MENU_ITEMS.find((i) => i.id === id)).filter(Boolean);
     if (weak.length)
         out.push(`أصناف محتاج تراجعها: ${weak.slice(0, 5).map((i) => i.nameAr).join('، ')}`);

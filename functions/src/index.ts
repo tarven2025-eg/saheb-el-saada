@@ -13,5 +13,5 @@ export { getDailyDrill, answerDailyQuestion } from './daily';
 export { startPromotionExam, openPromotionExam, submitChecklist, getWeeklyReport, weeklyManagerDigest } from './growth';
 export { platformOverview, platformAction, platformRestaurant, platformKeysGet, platformKeysSet, platformKeysTest } from './platform';
 export { paypalSubscribe, paypalConfirm, paypalCancel, paypalSync } from './paypal';
-export { updateMyAccount, updateRestaurantInfo, revokeMySessions, noteSecurityEvent } from './account';
+export { updateMyAccount, updateRestaurantInfo, revokeMySessions, noteSecurityEvent, getMyLoginEmails, setMyLoginEmail } from './account';
 export { staffImport } from './staffImport';

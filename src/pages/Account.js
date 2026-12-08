@@ -128,7 +128,7 @@ export default function Account() {
                                     setPass1('');
                                     setPass2('');
                                     return hasPassword(u) ? 'الباسورد اتغير ✔' : 'تمام ✔ تقدر تدخل بالإيميل والباسورد كمان.';
-                                }), children: hasPassword(u) ? 'غيّر الباسورد' : 'ضيف باسورد' })] }), _jsxs("div", { className: "mt-5 space-y-2", children: [_jsxs("p", { className: "flex items-center gap-2 font-bold", children: [_jsx(Mail, { className: "size-4" }), "\u062A\u063A\u064A\u064A\u0631 \u0627\u0644\u0625\u064A\u0645\u064A\u0644"] }), owner ? _jsx("p", { className: "text-xs text-muted", children: "\u0625\u064A\u0645\u064A\u0644 \u0635\u0627\u062D\u0628 \u0627\u0644\u0645\u0646\u0635\u0629 \u0645\u0631\u0628\u0648\u0637 \u0628\u0644\u0648\u062D\u0629 \u0627\u0644\u062A\u062D\u0643\u0645 \u0648\u0645\u064A\u0646\u0641\u0639\u0634 \u064A\u062A\u063A\u064A\u0631 \u0645\u0646 \u0647\u0646\u0627." })
+                                }), children: hasPassword(u) ? 'غيّر الباسورد' : 'ضيف باسورد' })] }), role === 'gm' && _jsx(ExtraEmails, { myEmail: u.email ?? '' }), _jsxs("div", { className: "mt-5 space-y-2", children: [_jsxs("p", { className: "flex items-center gap-2 font-bold", children: [_jsx(Mail, { className: "size-4" }), "\u062A\u063A\u064A\u064A\u0631 \u0627\u0644\u0625\u064A\u0645\u064A\u0644"] }), owner ? _jsx("p", { className: "text-xs text-muted", children: "\u0625\u064A\u0645\u064A\u0644 \u0635\u0627\u062D\u0628 \u0627\u0644\u0645\u0646\u0635\u0629 \u0645\u0631\u0628\u0648\u0637 \u0628\u0644\u0648\u062D\u0629 \u0627\u0644\u062A\u062D\u0643\u0645 \u0648\u0645\u064A\u0646\u0641\u0639\u0634 \u064A\u062A\u063A\u064A\u0631 \u0645\u0646 \u0647\u0646\u0627." })
                                 : !hasPassword(u) ? _jsx("p", { className: "text-xs text-muted", children: "\u062D\u0633\u0627\u0628\u0643 \u0628\u062C\u0648\u062C\u0644\u060C \u0641\u0627\u0644\u0625\u064A\u0645\u064A\u0644 \u0647\u0648 \u0625\u064A\u0645\u064A\u0644 \u062C\u0648\u062C\u0644. \u0639\u0634\u0627\u0646 \u062A\u0646\u0642\u0644 \u0644\u0625\u064A\u0645\u064A\u0644 \u062A\u0627\u0646\u064A: \u0636\u064A\u0641 \u0628\u0627\u0633\u0648\u0631\u062F \u0627\u0644\u0623\u0648\u0644 (\u0641\u0648\u0642)\u060C \u0648\u0628\u0639\u062F\u064A\u0646 \u0627\u0631\u062C\u0639 \u063A\u064A\u0651\u0631 \u0627\u0644\u0625\u064A\u0645\u064A\u0644." })
                                     : (_jsxs(_Fragment, { children: [_jsx(Input, { dir: "ltr", type: "email", placeholder: "\u0627\u0644\u0625\u064A\u0645\u064A\u0644 \u0627\u0644\u062C\u062F\u064A\u062F", value: newEmail, onChange: (e) => setNewEmail(e.target.value) }), _jsx(Button, { size: "sm", loading: busy === 'email', disabled: !newEmail.trim(), onClick: () => runSec('email', async () => {
                                                     const em = newEmail.trim().toLowerCase();
@@ -147,4 +147,32 @@ export default function Account() {
                                         return;
                                     void run('revoke', async () => { await call('revokeMySessions'); await signOut(); });
                                 }, children: [_jsx(LogOut, { className: "size-4" }), "\u062E\u0631\u0648\u062C \u0645\u0646 \u0643\u0644 \u0627\u0644\u0623\u062C\u0647\u0632\u0629"] })] })] })] }));
+}
+/** GM: a second Google email that opens the same manager account (both work, both are main logins). */
+function ExtraEmails({ myEmail }) {
+    const toast = useToast();
+    const [data, setData] = useState(null);
+    const [email, setEmail] = useState('');
+    const [busy, setBusy] = useState(null);
+    useEffect(() => { call('getMyLoginEmails').then(setData).catch(() => setData({ primary: null, extra: [], max: 1 })); }, []);
+    const act = async (k, em, remove) => {
+        setBusy(k);
+        try {
+            const r = await call('setMyLoginEmail', { email: em, remove });
+            setData((d) => (d ? { ...d, extra: r.extra } : d));
+            if (!remove)
+                setEmail('');
+            toast('ok', remove ? 'الإيميل اتشال ✔' : 'اتضاف ✔ — ادخل بيه بجوجل من صفحة الدخول.');
+        }
+        catch (e) {
+            toast('error', errorMessage(e));
+        }
+        finally {
+            setBusy(null);
+        }
+    };
+    const all = data ? [...new Set([data.primary, ...data.extra].filter(Boolean))] : [];
+    const full = !!data && data.extra.length >= data.max;
+    return (_jsxs("div", { className: "mt-5 space-y-2 rounded-xl border border-line p-3", children: [_jsxs("p", { className: "flex items-center gap-2 font-bold", children: [_jsx(Mail, { className: "size-4" }), "\u0625\u064A\u0645\u064A\u0644\u0627\u062A \u0627\u0644\u062F\u062E\u0648\u0644"] }), _jsx("p", { className: "text-xs text-muted", children: "\u062A\u0642\u062F\u0631 \u062A\u062F\u062E\u0644 \u062D\u0633\u0627\u0628 \u0627\u0644\u0645\u062F\u064A\u0631 \u0628\u0625\u064A\u0645\u064A\u0644\u064A\u0646. \u0627\u0644\u0627\u062A\u0646\u064A\u0646 \u0623\u0633\u0627\u0633\u064A\u064A\u0646 \u0648\u0628\u064A\u0641\u062A\u062D\u0648\u0627 \u0646\u0641\u0633 \u0627\u0644\u062D\u0633\u0627\u0628." }), !data ? _jsx("p", { className: "text-xs text-muted", children: "\u062C\u0627\u0631\u064A \u0627\u0644\u062A\u062D\u0645\u064A\u0644\u2026" }) : (_jsx("ul", { className: "space-y-1.5", children: all.map((em) => (_jsxs("li", { className: "flex items-center justify-between gap-2 rounded-lg bg-canvas px-3 py-2 text-sm", children: [_jsx("span", { dir: "ltr", className: "truncate", children: em }), _jsxs("span", { className: "flex shrink-0 items-center gap-2", children: [em === myEmail && _jsx(Badge, { tone: "teal", children: "\u0625\u0646\u062A \u062F\u0627\u062E\u0644 \u0628\u064A\u0647" }), data.extra.includes(em) && em !== myEmail && (_jsx(Button, { size: "sm", variant: "danger", loading: busy === em, onClick: () => { if (confirm(`تشيل ${em} من الدخول؟`))
+                                        void act(em, em, true); }, children: "\u0634\u064A\u0644" }))] })] }, em))) })), data && !full && (_jsxs("div", { className: "flex flex-wrap gap-2", children: [_jsx(Input, { dir: "ltr", type: "email", className: "min-w-0 flex-1", placeholder: "\u0625\u064A\u0645\u064A\u0644 \u062C\u0648\u062C\u0644 \u0627\u0644\u062A\u0627\u0646\u064A", value: email, onChange: (e) => setEmail(e.target.value) }), _jsx(Button, { size: "sm", loading: busy === 'add', disabled: !email.trim(), onClick: () => void act('add', email.trim().toLowerCase()), children: "\u0636\u064A\u0641" })] }))] }));
 }

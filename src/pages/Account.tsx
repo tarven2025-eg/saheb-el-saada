@@ -149,6 +149,8 @@ export default function Account() {
           })}>{hasPassword(u) ? 'غيّر الباسورد' : 'ضيف باسورد'}</Button>
         </div>
 
+        {role === 'gm' && <ExtraEmails myEmail={u.email ?? ''} />}
+
         <div className="mt-5 space-y-2">
           <p className="flex items-center gap-2 font-bold"><Mail className="size-4" />تغيير الإيميل</p>
           {owner ? <p className="text-xs text-muted">إيميل صاحب المنصة مربوط بلوحة التحكم ومينفعش يتغير من هنا.</p>
@@ -181,6 +183,53 @@ export default function Account() {
           }}><LogOut className="size-4" />خروج من كل الأجهزة</Button>
         </div>
       </Card>
+    </div>
+  );
+}
+
+/** GM: a second Google email that opens the same manager account (both work, both are main logins). */
+function ExtraEmails({ myEmail }: { myEmail: string }) {
+  const toast = useToast();
+  const [data, setData] = useState<{ primary: string | null; extra: string[]; max: number } | null>(null);
+  const [email, setEmail] = useState('');
+  const [busy, setBusy] = useState<string | null>(null);
+  useEffect(() => { call<{ primary: string | null; extra: string[]; max: number }>('getMyLoginEmails').then(setData).catch(() => setData({ primary: null, extra: [], max: 1 })); }, []);
+  const act = async (k: string, em: string, remove?: boolean) => {
+    setBusy(k);
+    try {
+      const r = await call<{ extra: string[] }>('setMyLoginEmail', { email: em, remove });
+      setData((d) => (d ? { ...d, extra: r.extra } : d));
+      if (!remove) setEmail('');
+      toast('ok', remove ? 'الإيميل اتشال ✔' : 'اتضاف ✔ — ادخل بيه بجوجل من صفحة الدخول.');
+    } catch (e) { toast('error', errorMessage(e)); } finally { setBusy(null); }
+  };
+  const all = data ? [...new Set([data.primary, ...data.extra].filter(Boolean) as string[])] : [];
+  const full = !!data && data.extra.length >= data.max;
+  return (
+    <div className="mt-5 space-y-2 rounded-xl border border-line p-3">
+      <p className="flex items-center gap-2 font-bold"><Mail className="size-4" />إيميلات الدخول</p>
+      <p className="text-xs text-muted">تقدر تدخل حساب المدير بإيميلين. الاتنين أساسيين وبيفتحوا نفس الحساب.</p>
+      {!data ? <p className="text-xs text-muted">جاري التحميل…</p> : (
+        <ul className="space-y-1.5">
+          {all.map((em) => (
+            <li key={em} className="flex items-center justify-between gap-2 rounded-lg bg-canvas px-3 py-2 text-sm">
+              <span dir="ltr" className="truncate">{em}</span>
+              <span className="flex shrink-0 items-center gap-2">
+                {em === myEmail && <Badge tone="teal">إنت داخل بيه</Badge>}
+                {data.extra.includes(em) && em !== myEmail && (
+                  <Button size="sm" variant="danger" loading={busy === em} onClick={() => { if (confirm(`تشيل ${em} من الدخول؟`)) void act(em, em, true); }}>شيل</Button>
+                )}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {data && !full && (
+        <div className="flex flex-wrap gap-2">
+          <Input dir="ltr" type="email" className="min-w-0 flex-1" placeholder="إيميل جوجل التاني" value={email} onChange={(e) => setEmail(e.target.value)} />
+          <Button size="sm" loading={busy === 'add'} disabled={!email.trim()} onClick={() => void act('add', email.trim().toLowerCase())}>ضيف</Button>
+        </div>
+      )}
     </div>
   );
 }

@@ -74,3 +74,65 @@ export async function mirrorEmail(uid: string, eid: string, email: string) {
   if ((await rest.get()).get('ownerUid') === uid) await rest.set({ ownerEmail: email }, { merge: true });
   if (cur) await gdb.collection('servioMeta').doc('platform').collection('log').add({ rid: currentRid(), action: 'email_changed', details: { from: cur ?? null, to: email }, byEmail: email, at: FieldValue.serverTimestamp() });
 }
+
+/** The manager's extra sign-in email (a second Google account that opens the same manager record). */
+const ALT_MAX = 1;
+const emailOk = (e: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
+type AltMap = Record<string, { rid: string; eid: string; addedAt?: number }>;
+
+async function altFor(rid: string, eid: string) {
+  const a = ((await gdb.collection('servioMeta').doc('altLogins').get()).get('emails') ?? {}) as AltMap;
+  return Object.entries(a).filter(([, v]) => v.rid === rid && v.eid === eid).map(([email]) => email);
+}
+
+export const getMyLoginEmails = callable<void, { primary: string | null; extra: string[]; max: number }>(async (r) => {
+  const c = callerOf(r, 'gm');
+  const primary = ((await db.collection('employees').doc(c.eid).get()).get('email') as string | null) ?? null;
+  return { primary, extra: await altFor(c.rid, c.eid), max: ALT_MAX };
+});
+
+export const setMyLoginEmail = callable<{ email: string; remove?: boolean }, { ok: true; extra: string[] }>(async (r) => {
+  const c = callerOf(r, 'gm');
+  const email = str(r.data.email, 120).toLowerCase();
+  if (!emailOk(email)) throw new HttpsError('invalid-argument', 'الإيميل مكتوب غلط.');
+  const rec = await db.collection('employees').doc(c.eid).get();
+  const ref = gdb.collection('servioMeta').doc('altLogins');
+  if (r.data.remove) {
+    if (email === c.email.toLowerCase()) throw new HttpsError('failed-precondition', 'مش هينفع تشيل الإيميل اللي إنت داخل بيه دلوقتي — ادخل بالإيميل التاني وشيله منه.');
+    await gdb.runTransaction(async (tx) => {
+      const a = ((await tx.get(ref)).get('emails') ?? {}) as AltMap;
+      if (a[email]?.rid !== c.rid || a[email]?.eid !== c.eid) throw new HttpsError('not-found', 'الإيميل ده مش مضاف.');
+      delete a[email];
+      tx.set(ref, { emails: a }, { merge: false });
+    });
+    // sign that Google account out of this record (unless it is the record's own account)
+    try {
+      const u = await auth.getUserByEmail(email);
+      if (u.uid !== rec.get('uid')) {
+        const m = await gdb.collection('memberships').doc(u.uid).get();
+        if (m.exists && m.get('rid') === c.rid && m.get('eid') === c.eid) await m.ref.delete();
+        if ((u.customClaims as any)?.eid === c.eid) await auth.setCustomUserClaims(u.uid, {});
+        await auth.revokeRefreshTokens(u.uid);
+      }
+    } catch { /* no account for that email yet */ }
+    await audit(c, 'account.alt_email_removed', 'employee', c.eid, { email });
+  } else {
+    if (email === String(rec.get('email') ?? '').toLowerCase() || email === c.email.toLowerCase()) throw new HttpsError('already-exists', 'ده الإيميل الأساسي بتاعك بالفعل.');
+    try {
+      const u = await auth.getUserByEmail(email);
+      const m = await gdb.collection('memberships').doc(u.uid).get();
+      if (m.exists && m.get('status') === 'active' && !(m.get('rid') === c.rid && m.get('eid') === c.eid)) throw new HttpsError('already-exists', 'الإيميل ده مربوط بحساب تاني في الموقع — استخدم إيميل مش متسجل.');
+    } catch (e) { if (e instanceof HttpsError) throw e; }
+    await gdb.runTransaction(async (tx) => {
+      const a = ((await tx.get(ref)).get('emails') ?? {}) as AltMap;
+      if (a[email] && (a[email].rid !== c.rid || a[email].eid !== c.eid)) throw new HttpsError('already-exists', 'الإيميل ده مربوط بحساب تاني.');
+      const mine = Object.entries(a).filter(([k, v]) => v.rid === c.rid && v.eid === c.eid && k !== email);
+      if (mine.length >= ALT_MAX) throw new HttpsError('resource-exhausted', `مسموح بإيميل إضافي واحد بس — شيل ${mine[0][0]} الأول.`);
+      a[email] = { rid: c.rid, eid: c.eid, addedAt: Date.now() };
+      tx.set(ref, { emails: a }, { merge: false });
+    });
+    await notify(c.uid, 'تنبيه أمان 🔒', `اتضاف ${email} كإيميل دخول تاني لحسابك. لو مش إنت، شيله فورًا.`, '/account', 'security');
+    await audit(c, 'account.alt_email_added', 'employee', c.eid, { email });
+  }
+  return { ok: true, extra: await altFor(c.rid, c.eid) };
+});

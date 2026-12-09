@@ -101,7 +101,7 @@ export default function EmployeeProfile({ self }: { self?: boolean }) {
         <div className="flex flex-wrap items-center gap-4">
           <div className="relative">
             {emp.photoURL ? <img src={emp.photoURL} alt="" className="size-20 rounded-2xl object-cover" referrerPolicy="no-referrer" /> : <div className="grid size-20 place-items-center rounded-2xl bg-teal-soft text-3xl font-bold text-teal">{emp.fullName.slice(0, 1)}</div>}
-            {self && <label className="absolute -bottom-2 -end-2 grid size-8 cursor-pointer place-items-center rounded-full bg-teal text-white dark:text-[#0f1716]" title="تغيير الصورة"><Camera className="size-4" /><input type="file" accept="image/png,image/jpeg,image/webp" className="hidden" disabled={uploading} onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])} /></label>}
+            {self && <label className="absolute -bottom-2 -end-2 grid size-8 cursor-pointer place-items-center rounded-full bg-teal text-white dark:text-[#14171a]" title="تغيير الصورة"><Camera className="size-4" /><input type="file" accept="image/png,image/jpeg,image/webp" className="hidden" disabled={uploading} onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])} /></label>}
           </div>
           <div className="flex-1 min-w-60">
             <h2 className="text-2xl font-bold">{emp.fullName}</h2>
@@ -123,7 +123,7 @@ export default function EmployeeProfile({ self }: { self?: boolean }) {
 
       <Card title="المسار الوظيفي" subtitle="مؤشرات استرشادية — الترقية قرار إداري ولا تتم تلقائيًا">
         <ol className="flex flex-wrap gap-2">
-          {CAREER_LEVELS.map((l, i) => <li key={l.id} className={cx('flex items-center gap-1 rounded-full border px-3 py-1 text-sm', i === careerIdx ? 'border-teal bg-teal text-white dark:text-[#0f1716] font-bold' : i < careerIdx ? 'border-teal text-teal' : 'border-line text-muted')}>{i < careerIdx ? <CheckCircle2 className="size-3.5" /> : <Circle className="size-3.5" />}{l.ar}</li>)}
+          {CAREER_LEVELS.map((l, i) => <li key={l.id} className={cx('flex items-center gap-1 rounded-full border px-3 py-1 text-sm', i === careerIdx ? 'border-teal bg-teal text-white dark:text-[#14171a] font-bold' : i < careerIdx ? 'border-teal text-teal' : 'border-line text-muted')}>{i < careerIdx ? <CheckCircle2 className="size-3.5" /> : <Circle className="size-3.5" />}{l.ar}</li>)}
         </ol>
         <div className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
           {readiness.indicators.map((x) => <div key={x.labelAr} className={cx('rounded-xl border p-3 text-sm', x.met ? 'border-ok/40 bg-teal-soft/40' : 'border-line')}><p className="font-semibold">{x.met ? '✔' : '○'} {x.labelAr}</p><p className="num text-muted">{x.value}</p></div>)}

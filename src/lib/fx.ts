@@ -9,7 +9,7 @@ if (typeof window !== 'undefined') {
 }
 
 const reduced = () => typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-const COLORS = ['#10a196', '#e0b04a', '#e8664a', '#23855a', '#0d7a73', '#f7e8c6'];
+const COLORS = ['#2e7d4f', '#c98c4b', '#c9603f', '#0b4720', '#e8b877', '#f3e3cf'];
 
 export function confetti(count = 18, x = lastX, y = lastY, spread = 1) {
   if (reduced() || typeof document === 'undefined') return;

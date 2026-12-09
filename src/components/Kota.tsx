@@ -16,8 +16,8 @@ import { localDate, monthKey } from '@shared/dates';
 export function KotaAvatar({ size = 56 }: { size?: number }) {
   return (
     <svg width={size} height={size} viewBox="0 0 64 64" aria-hidden className="shrink-0">
-      <circle cx="32" cy="36" r="24" fill="#0e7874" />
-      <path d="M14 22c0-8 8-12 18-12s18 4 18 12v4H14z" fill="#fbfaf7" stroke="#b8841e" strokeWidth="2" />
+      <circle cx="32" cy="36" r="24" fill="#0b4720" />
+      <path d="M14 22c0-8 8-12 18-12s18 4 18 12v4H14z" fill="#fbfaf7" stroke="#c98c4b" strokeWidth="2" />
       <circle cx="24" cy="36" r="4" fill="#fbfaf7" /><circle cx="40" cy="36" r="4" fill="#fbfaf7" />
       <circle cx="25" cy="37" r="2" fill="#1f2725" /><circle cx="41" cy="37" r="2" fill="#1f2725" />
       <path d="M24 47c4 4 12 4 16 0" stroke="#fbfaf7" strokeWidth="3" fill="none" strokeLinecap="round" />

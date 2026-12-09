@@ -44,7 +44,7 @@ function ActionCard({ a, onRun, onCancel, onUndo }: { a: TurnAction; onRun: () =
           {a.preview && a.preview.length > 0 && a.state === 'pending' && <ul className="mt-1.5 space-y-0.5 rounded-lg bg-teal/5 p-2 text-xs leading-5">{a.preview.map((d, i) => <li key={i}>{d}</li>)}</ul>}
           {a.state === 'pending' && (
             <div className="mt-2 flex gap-2">
-              <button onClick={onRun} className={cx('flex items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-bold text-white dark:text-[#0f1716]', danger ? 'bg-crimson' : 'bg-teal')}><Check className="size-3.5" />نفّذ</button>
+              <button onClick={onRun} className={cx('flex items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-bold text-white dark:text-[#14171a]', danger ? 'bg-crimson' : 'bg-teal')}><Check className="size-3.5" />نفّذ</button>
               <button onClick={onCancel} className="flex items-center gap-1 rounded-lg border border-line px-3 py-1.5 text-xs"><Ban className="size-3.5" />إلغاء</button>
             </div>
           )}
@@ -177,7 +177,7 @@ export function ChatPanel({ className, onClose }: { className?: string; onClose?
 
   return (
     <div className={cx('flex flex-col bg-surface', className)}>
-      <div className="flex items-center gap-2 border-b border-line bg-teal px-4 py-3 text-white dark:text-[#0f1716]">
+      <div className="flex items-center gap-2 border-b border-line bg-teal px-4 py-3 text-white dark:text-[#14171a]">
         <Sparkles className="size-5" />
         <div className="flex-1 leading-tight"><p className="font-bold">مساعد {restaurant?.isSaada ? 'صاحب السعادة' : 'Servio'}</p><p className="text-xs opacity-90">{mgmt ? 'اسأله أو اطلب منه ينفّذ — بيجهزلك وإنت تأكد' : 'بيرد من المنيو والأكاديمية ونتيجتك'}</p></div>
         {turns.length > 0 && <button onClick={() => { setTurns([]); setFile(null); setPendingFile(null); }} className="rounded-lg p-1.5 hover:bg-white/15" aria-label="محادثة جديدة" title="محادثة جديدة"><RotateCcw className="size-4" /></button>}
@@ -199,14 +199,14 @@ export function ChatPanel({ className, onClose }: { className?: string; onClose?
           return (
             <div key={i} className={cx('flex', t.role === 'user' ? 'justify-start' : 'justify-end')}>
               <div className={cx('max-w-[90%]', t.role === 'user' ? '' : 'w-full sm:w-auto')}>
-                <div className={cx('whitespace-pre-wrap rounded-2xl px-4 py-2.5 text-sm leading-7', t.role === 'user' ? 'rounded-ss-sm bg-teal text-white dark:text-[#0f1716]' : 'rounded-se-sm bg-surface-2')}>
+                <div className={cx('whitespace-pre-wrap rounded-2xl px-4 py-2.5 text-sm leading-7', t.role === 'user' ? 'rounded-ss-sm bg-teal text-white dark:text-[#14171a]' : 'rounded-se-sm bg-surface-2')}>
                   {t.file && <span className="mb-1 flex items-center gap-1 text-xs font-bold opacity-90"><FileSpreadsheet className="size-3.5" />{t.file}</span>}
                   {t.text ?? t.content}
                 </div>
                 {t.role === 'assistant' && !t.content.startsWith('⚠️') && <div className="mt-1"><SpeakButton text={t.content} id={`chat-${i}`} /></div>}
                 {t.links && t.links.length > 0 && <div className="mt-1.5 flex flex-wrap gap-1.5">{t.links.map((l) => <Link key={l.to} to={l.to} onClick={onClose} className="rounded-full border border-teal/40 bg-teal/5 px-3 py-1 text-xs font-semibold text-teal hover:bg-teal/10">{l.label} ←</Link>)}</div>}
                 {t.actions?.map((a) => <ActionCard key={a.id} a={a} onRun={() => run(i, a)} onCancel={() => patch(i, a.id, { state: 'cancelled' })} onUndo={() => undo(i, a)} />)}
-                {pending > 1 && <button onClick={() => runAll(i)} className="mt-2 w-full rounded-xl bg-teal py-2 text-xs font-bold text-white dark:text-[#0f1716]">نفّذ الكل ({pending})</button>}
+                {pending > 1 && <button onClick={() => runAll(i)} className="mt-2 w-full rounded-xl bg-teal py-2 text-xs font-bold text-white dark:text-[#14171a]">نفّذ الكل ({pending})</button>}
               </div>
             </div>
           );
@@ -229,7 +229,7 @@ export function ChatPanel({ className, onClose }: { className?: string; onClose?
         )}
         <MicButton disabled={busy} onText={(t) => { spokenAsk.current = true; void send(t); }} />
         <input value={text} onChange={(e) => setText(e.target.value)} placeholder={mgmt ? 'اسأل أو اطلب حاجة تتعمل…' : 'اكتب سؤالك…'} aria-label="رسالتك" className="h-11 min-w-0 flex-1 rounded-xl border border-line bg-canvas px-3 text-sm focus:border-teal focus:outline-none" />
-        <button type="submit" disabled={busy || (!text.trim() && !pendingFile)} className="grid size-11 shrink-0 place-items-center rounded-xl bg-teal text-white disabled:opacity-50 dark:text-[#0f1716]" aria-label="إرسال"><Send className="size-5" /></button>
+        <button type="submit" disabled={busy || (!text.trim() && !pendingFile)} className="grid size-11 shrink-0 place-items-center rounded-xl bg-teal text-white disabled:opacity-50 dark:text-[#14171a]" aria-label="إرسال"><Send className="size-5" /></button>
       </form>
     </div>
   );
@@ -241,7 +241,7 @@ export function ChatWidget() {
     <div className="no-print">
       {open && <ChatPanel onClose={() => setOpen(false)} className="fixed bottom-20 end-3 z-50 h-[min(70dvh,560px)] w-[min(94vw,380px)] overflow-hidden rounded-2xl border border-line shadow-2xl lg:bottom-5 lg:end-5" />}
       {!open && (
-        <button onClick={() => setOpen(true)} className="fixed bottom-20 end-4 z-40 flex items-center gap-2 rounded-full bg-teal px-4 py-3 font-bold text-white shadow-xl hover:brightness-110 lg:bottom-6 lg:end-6 dark:text-[#0f1716]" aria-label="افتح المساعد">
+        <button onClick={() => setOpen(true)} className="fixed bottom-20 end-4 z-40 flex items-center gap-2 rounded-full bg-teal px-4 py-3 font-bold text-white shadow-xl hover:brightness-110 lg:bottom-6 lg:end-6 dark:text-[#14171a]" aria-label="افتح المساعد">
           <MessageCircle className="size-5" /><span className="hidden sm:inline">اسأل المساعد</span>
         </button>
       )}

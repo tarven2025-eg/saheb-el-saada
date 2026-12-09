@@ -197,7 +197,7 @@ function Hazards() {
         {items.map((h) => (
           <div key={h.item} className={cx('flex flex-wrap items-center gap-2 rounded-lg border bg-surface p-2 text-sm', checked ? (ans[h.item] === h.type ? 'border-ok' : 'border-crimson') : 'border-line')}>
             <span className="flex-1 min-w-48">{h.item}</span>
-            {(Object.keys(label) as (keyof typeof label)[]).map((t) => <button key={t} onClick={() => setAns({ ...ans, [h.item]: t })} className={cx('rounded-full border px-3 py-1 text-xs font-semibold', ans[h.item] === t ? 'border-teal bg-teal text-white dark:text-[#0f1716]' : 'border-line')}>{label[t]}</button>)}
+            {(Object.keys(label) as (keyof typeof label)[]).map((t) => <button key={t} onClick={() => setAns({ ...ans, [h.item]: t })} className={cx('rounded-full border px-3 py-1 text-xs font-semibold', ans[h.item] === t ? 'border-teal bg-teal text-white dark:text-[#14171a]' : 'border-line')}>{label[t]}</button>)}
             {checked && ans[h.item] !== h.type && <span className="text-xs text-crimson">الصحيح: {label[h.type]}</span>}
           </div>
         ))}

@@ -69,7 +69,7 @@ export default function Evaluate() {
               <Card key={c.id}>
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div><p className="font-bold">{c.labelAr} <Badge tone="neutral"><span className="num">{c.weight}</span>%</Badge></p><p className="text-xs text-muted">{PRACTICAL_CATEGORIES[c.category]} · لاحظ: {c.observeAr}</p></div>
-                  <div className="flex gap-1">{[1, 2, 3, 4, 5].map((n) => <button key={n} onClick={() => setRatings({ ...ratings, [c.id]: { rating: ratings[c.id]?.rating === n ? null : n, evidence: ratings[c.id]?.evidence ?? '' } })} className={cx('size-9 rounded-lg border font-bold num', ratings[c.id]?.rating === n ? (n <= 2 ? 'bg-crimson text-white border-crimson' : 'bg-teal text-white border-teal dark:text-[#0f1716]') : 'border-line')} aria-label={`تقييم ${n}`}>{n}</button>)}</div>
+                  <div className="flex gap-1">{[1, 2, 3, 4, 5].map((n) => <button key={n} onClick={() => setRatings({ ...ratings, [c.id]: { rating: ratings[c.id]?.rating === n ? null : n, evidence: ratings[c.id]?.evidence ?? '' } })} className={cx('size-9 rounded-lg border font-bold num', ratings[c.id]?.rating === n ? (n <= 2 ? 'bg-crimson text-white border-crimson' : 'bg-teal text-white border-teal dark:text-[#14171a]') : 'border-line')} aria-label={`تقييم ${n}`}>{n}</button>)}</div>
                 </div>
                 {ratings[c.id]?.rating != null && <Input className="mt-2" placeholder="الدليل: ماذا رأيت تحديدًا؟" value={ratings[c.id]?.evidence ?? ''} onChange={(e) => setRatings({ ...ratings, [c.id]: { ...ratings[c.id], evidence: e.target.value } })} />}
               </Card>

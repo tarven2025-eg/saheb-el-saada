@@ -3,53 +3,53 @@
 
 /*
  * Color psychology (hospitality + learning):
- *  - warm cream canvas: comfort, "home", lowers stress while studying;
- *  - teal: calm focus and trust — the main learning color;
+ *  - ivory pearl canvas: comfort, "home", lowers stress while studying;
+ *  - emerald (code name "teal"): calm focus, trust, hospitality — the main color, matches the logo;
  *  - gold: achievement and reward — XP, badges, wins;
  *  - coral: energy and appetite — "let's go" actions and streaks;
  *  - wrong answers use a warm, soft red: noticeable but not punishing, so people try again.
  */
 :root {
-  --canvas: #f6f1e7;
-  --surface: #fffdf8;
-  --surface-2: #f1ebdf;
-  --ink: #1c2624;
-  --muted: #5a6763;
-  --line: #e6dece;
-  --teal: #0d7a73;
-  --teal-2: #10a196;
-  --teal-soft: #d6efeb;
-  --gold: #b8841e;
-  --gold-2: #e0b04a;
-  --gold-soft: #f7e8c6;
-  --coral: #e8664a;
-  --coral-soft: #fde3da;
-  --crimson: #b4343a;
-  --crimson-soft: #fbe2e0;
+  --canvas: #f4eee8;
+  --surface: #fcf9f6;
+  --surface-2: #ede3da;
+  --ink: #1d1f1c;
+  --muted: #6b625a;
+  --line: #e0d1c5;
+  --teal: #0b4720;
+  --teal-2: #2e7d4f;
+  --teal-soft: #ddebdf;
+  --gold: #a8702f;
+  --gold-2: #c98c4b;
+  --gold-soft: #f3e3cf;
+  --coral: #c9603f;
+  --coral-soft: #f8e2d8;
+  --crimson: #9b2c24;
+  --crimson-soft: #f6deda;
   --ok: #23855a;
-  --glow-teal: rgb(16 161 150 / 0.18);
-  --glow-gold: rgb(224 176 74 / 0.22);
+  --glow-teal: rgb(46 125 79 / 0.14);
+  --glow-gold: rgb(201 140 75 / 0.2);
 }
 .dark {
-  --canvas: #0f1716;
-  --surface: #162120;
-  --surface-2: #1c2a28;
-  --ink: #e6eeec;
-  --muted: #9fb2ae;
-  --line: #273633;
-  --teal: #3fb3ac;
-  --teal-soft: #173a38;
-  --gold: #d9a845;
-  --gold-soft: #3a2f17;
-  --crimson: #e0666d;
-  --crimson-soft: #3b1d1f;
+  --canvas: #14171a;
+  --surface: #1b1f23;
+  --surface-2: #22272c;
+  --ink: #ece6e0;
+  --muted: #a9a39c;
+  --line: #2e343a;
+  --teal: #4fb37a;
+  --teal-soft: #183324;
+  --gold: #d9a35f;
+  --gold-soft: #3a2c1b;
+  --crimson: #e07065;
+  --crimson-soft: #3a1c19;
   --ok: #5cc28a;
-  --teal-2: #57d0c6;
-  --gold-2: #f0c96a;
-  --coral: #ff8a6e;
-  --coral-soft: #3d2019;
-  --glow-teal: rgb(87 208 198 / 0.12);
-  --glow-gold: rgb(240 201 106 / 0.1);
+  --teal-2: #6ccb93;
+  --gold-2: #e8b877;
+  --coral: #e88a6a;
+  --coral-soft: #3d2219;
+  --glow-teal: rgb(108 203 147 / 0.1);
+  --glow-gold: rgb(232 184 119 / 0.08);
 }
 
 @theme inline {
@@ -111,14 +111,14 @@ h1, h2, .font-display { font-family: var(--font-display); }
 .stagger > *:nth-child(4) { animation-delay: 0.15s; } .stagger > *:nth-child(5) { animation-delay: 0.2s; }
 .stagger > *:nth-child(6) { animation-delay: 0.25s; } .stagger > *:nth-child(n+7) { animation-delay: 0.3s; }
 .lift { transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.25s, border-color 0.2s; }
-.lift:hover { transform: translateY(-3px); box-shadow: 0 12px 28px -14px rgb(13 122 115 / 0.35); }
+.lift:hover { transform: translateY(-3px); box-shadow: 0 12px 28px -14px rgb(11 71 32 / 0.35); }
 .press:active { transform: scale(0.97); }
 .floaty { animation: floaty 3.2s ease-in-out infinite; }
 .flame { display: inline-block; animation: flicker 1.4s ease-in-out infinite; }
 .glow-gold { animation: glow 2.4s ease-in-out infinite; }
 .shimmer-bar { background-image: linear-gradient(90deg, transparent 0%, rgb(255 255 255 / 0.45) 50%, transparent 100%); background-size: 200% 100%; animation: shimmer 2.2s linear infinite; }
-.hero-gradient { background: linear-gradient(120deg, #0d7a73, #10a196 40%, #1b8f6a 70%, #b8841e); background-size: 220% 220%; animation: gradient-pan 16s ease infinite; }
-.dark .hero-gradient { background: linear-gradient(120deg, #0f3b38, #145a54 45%, #1c4a3a 75%, #5a4416); background-size: 220% 220%; }
+.hero-gradient { background: linear-gradient(120deg, #0b4720, #1f6b3f 45%, #2e7d4f 70%, #a8702f); background-size: 220% 220%; animation: gradient-pan 16s ease infinite; }
+.dark .hero-gradient { background: linear-gradient(120deg, #0d2a18, #154a2b 45%, #1c3a26 75%, #5a4020); background-size: 220% 220%; }
 .toast-in { animation: toast-in 0.35s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
 .xp-float { position: fixed; z-index: 70; pointer-events: none; font-weight: 800; color: var(--gold); text-shadow: 0 1px 0 #fff8; animation: float-up 0.9s ease-out forwards; }
 .confetti-bit { position: fixed; z-index: 70; pointer-events: none; width: 8px; height: 12px; border-radius: 2px; will-change: transform, opacity; }

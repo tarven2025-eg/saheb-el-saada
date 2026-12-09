@@ -246,7 +246,7 @@ function HeroMock() {
   const sample = todaysSample();
   return (
     <div className="relative mx-auto w-full max-w-md" aria-hidden>
-      <div className="rounded-3xl border border-line bg-surface p-5 shadow-[0_30px_60px_-30px_rgb(13_122_115/0.5)]">
+      <div className="rounded-3xl border border-line bg-surface p-5 shadow-[0_30px_60px_-30px_rgb(11_71_32/0.5)]">
         <div className="flex items-center justify-between">
           <p className="font-bold">تدريب النهارده</p>
           <span className="rounded-full bg-gold-soft px-2 py-0.5 text-xs font-bold text-gold">🔥 7 أيام ورا بعض</span>

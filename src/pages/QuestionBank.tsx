@@ -7,8 +7,38 @@ import { COMPETENCIES, DIFFICULTY_LABELS, QUESTION_TYPES, ambiguityFlags, choice
 import { ROLE_FAMILIES, type RoleFamily } from '@shared/roles';
 import { matchesQuery } from '@shared/arabic';
 import { fmtPct } from '@/lib/format';
+import { KNOWLEDGE, TOPICS, type TopicId } from '@shared/data/knowledgeBank';
 
 const CHOICE_TYPES: QuestionType[] = ['mcq', 'image', 'ingredient', 'scenario', 'guest'];
+
+function KnowledgeBrowser() {
+  const [open, setOpen] = useState<TopicId | null>(null);
+  const total = TOPICS.reduce((n, t) => n + KNOWLEDGE[t.id].length, 0);
+  return (
+    <Card className="mt-4" title={`بنك المعرفة — ${total} سؤال في ${TOPICS.length} موضوع`} subtitle="أسئلة مكتوبة عن الخدمة والضيوف وسلامة الغذاء والقهوة والإنجليزي وغيرهم. بتدخل التدريب اليومي لوحدها، وموضوع الشهر بييجي منه سؤال كل يوم.">
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
+        {TOPICS.map((t) => (
+          <button key={t.id} type="button" onClick={() => setOpen(open === t.id ? null : t.id)} className={`rounded-xl border p-3 text-start transition ${open === t.id ? 'border-teal bg-teal-soft' : 'border-line hover:bg-surface-2'}`}>
+            <span className="text-xl">{t.icon}</span>
+            <p className="text-sm font-bold">{t.nameAr}</p>
+            <p className="text-xs text-muted"><span className="num">{KNOWLEDGE[t.id].length}</span> سؤال</p>
+          </button>
+        ))}
+      </div>
+      {open && (
+        <ol className="mt-4 space-y-2 text-sm">
+          {KNOWLEDGE[open].map(([d, q, correct, , why], i) => (
+            <li key={i} className="rounded-xl border border-line p-3">
+              <p className="font-semibold"><span className="num text-muted">{i + 1}.</span> {q} <Badge>{DIFFICULTY_LABELS[d]}</Badge></p>
+              <p className="mt-1 text-teal">✓ {correct}</p>
+              <p className="text-xs text-muted">{why}</p>
+            </li>
+          ))}
+        </ol>
+      )}
+    </Card>
+  );
+}
 
 function Editor({ init, onClose }: { init: Partial<Question>; onClose: () => void }) {
   const [q, setQ] = useState<Partial<Question>>(init);
@@ -89,6 +119,7 @@ export default function QuestionBank() {
       <PageHeader title="بنك الأسئلة" subtitle={`${data.length} سؤال · ${counts.approved} معتمد · ${counts.draft} مسودة · ${counts.archived} مؤرشف`} icon={<Library className="size-6" />}
         actions={<><Button variant="secondary" loading={busy} onClick={() => generate('menu')}><Wand2 className="size-4" />توليد مسودات من المنيو</Button><Button variant="secondary" loading={busy} onClick={() => generate('academy')}><Wand2 className="size-4" />مسودات الأكاديمية</Button><Button onClick={() => setEdit({ type: 'mcq', competency: 'menu', difficulty: 1, roles: ['all'], prompt: '', choices: ['', ''], correct: 0, explanation: '', reference: '' })}><Plus className="size-4" />سؤال جديد</Button></>} />
       <Alert tone="info">الأسئلة المولّدة مستخرجة حرفيًا من المنيو الرسمي مع رقم الصفحة، لكنها تبقى "مسودة" حتى يراجعها ويعتمدها مدير. فقط الأسئلة المعتمدة تدخل الاختبارات الرسمية. الإجابات الصحيحة لا تظهر للموظفين.</Alert>
+      <KnowledgeBrowser />
       <Card className="mt-4">
         <div className="grid gap-2 sm:grid-cols-3 lg:grid-cols-7">
           <Input className="lg:col-span-2" placeholder="بحث في نص السؤال…" value={f.q} onChange={(e) => setF({ ...f, q: e.target.value })} />

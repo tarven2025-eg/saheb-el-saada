@@ -6,10 +6,11 @@ import { call } from '@/lib/firebase';
 import { Card, Empty, PageHeader, cx } from '@/components/ui';
 import { KotaAvatar } from '@/components/Kota';
 import { DeptCup } from '@/components/DeptCup';
+import { MonthlyChallenge } from '@/components/MonthlyChallenge';
 import { monthLabel } from '@/lib/format';
 import { localDate, monthKey } from '@shared/dates';
 
-type Row = { eid: string; name: string; position: string; xp: number; streak: number; badges: number };
+type Row = { eid: string; name: string; position: string; xp: number; streak: number; badges: number; days?: number; won?: boolean };
 
 export default function Leaderboard() {
   const { eid } = useAuth();
@@ -22,6 +23,7 @@ export default function Leaderboard() {
   return (
     <div className="max-w-3xl mx-auto">
       <PageHeader title="لوحة الأبطال" subtitle={`ترتيب ${monthLabel(month)} حسب نقاط التدريب (XP) — للتحفيز بس ومالهاش علاقة بالتقييم الرسمي`} icon={<Trophy className="size-6" />} />
+      <div className="mb-4"><MonthlyChallenge /></div>
       <div className="mb-4"><DeptCup /></div>
       <Card className="mb-4">
         <div className="flex items-center gap-3">
@@ -34,7 +36,8 @@ export default function Leaderboard() {
           {rows.map((r, i) => (
             <li key={r.eid} className={cx('flex items-center gap-3 rounded-2xl border p-3', r.eid === eid ? 'border-teal bg-teal-soft/50' : 'border-line bg-surface', i < 3 && 'shadow-sm')}>
               <span className="w-8 text-center text-2xl">{medal[i] ?? <span className="num text-base font-bold text-muted">{i + 1}</span>}</span>
-              <div className="flex-1 min-w-0"><p className="font-bold truncate">{r.name}{r.eid === eid && ' (إنت)'}</p><p className="text-xs text-muted">{r.position}</p></div>
+              <div className="flex-1 min-w-0"><p className="font-bold truncate">{r.name}{r.eid === eid && ' (إنت)'}</p><p className="text-xs text-muted">{r.position}{r.days ? <> · <span className="num">{r.days}</span> يوم تدريب</> : null}</p></div>
+              {r.won && <span title="كسب تحدي الشهر" className="rounded-full bg-gold-soft px-2 py-0.5 text-xs font-bold text-gold">🏆 التحدي</span>}
               {r.streak > 0 && <span className="flex items-center gap-0.5 text-xs font-bold text-gold"><Flame className="size-4" />{r.streak}</span>}
               <span className="num text-lg font-extrabold text-teal">{r.xp}<span className="text-xs text-muted"> XP</span></span>
             </li>

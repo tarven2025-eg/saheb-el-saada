@@ -16,6 +16,7 @@ import { JOB_DESCRIPTIONS } from './roles';
 import { focusOf } from './positionFocus';
 import { mulberry32, shuffle, type Question } from './exam';
 import { ingredientQuestions } from './ingredients';
+import { knowledgeRows, topicById } from './data/knowledgeBank';
 
 function hash(s: string) { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
 
@@ -127,11 +128,22 @@ export function blockQuestions(key: string, b: Block, base: Base): Question[] {
   return out;
 }
 
+/** The hand-written knowledge bank (service, guests, food safety, coffee, English…), one topic each. */
+export function knowledgeQuestions(): Question[] {
+  const out: Question[] = [];
+  for (const r of knowledgeRows()) {
+    const t = topicById(r.topic)!;
+    const q = make(r.id, { roles: t.roles, competency: t.competency, reference: `بنك المعرفة – ${t.nameAr}`, source: 'knowledge' }, r.difficulty, r.prompt, r.correct, r.wrong, r.explanation);
+    if (q) out.push({ ...q, source: 'knowledge', author: 'system:knowledge-bank', topic: r.topic });
+  }
+  return out;
+}
+
 let cache: Question[] | null = null;
 /** All generated questions (computed once). */
 export function factoryQuestions(): Question[] {
   if (!cache) {
-    const all = [...ingredientQuestions(), ...menuQuestions(), ...lessonQuestions([...LEARNING_PATHS, ...PRO_TRACKS])];
+    const all = [...knowledgeQuestions(), ...ingredientQuestions(), ...menuQuestions(), ...lessonQuestions([...LEARNING_PATHS, ...PRO_TRACKS])];
     const seen = new Set<string>();
     cache = all.filter((q) => (seen.has(q.id) ? false : (seen.add(q.id), true)));
   }

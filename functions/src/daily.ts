@@ -16,6 +16,7 @@ import { focusMenuIds } from '../../shared/positionFocus';
 import { tenantMenu, withMenuSync, isBuiltInMenu, type TenantMenu } from './menu';
 import { familyOfPosition } from '../../shared/roles';
 import { monthKey } from '../../shared/dates';
+import { themeOf, withChallengeDefaults } from '../../shared/challenge';
 import { addDays } from '../../shared/srs';
 import { nextStreak } from '../../shared/nudges';
 import { pickDaily, buildReview, correctText, isAutoGradable, DAILY_QUESTIONS, DAILY_SECONDS, EASY_READ_EXTRA_SECONDS, DAILY_GRACE_MS, AMBASSADOR_DAYS, AMBASSADOR_ACCURACY } from '../../shared/daily';
@@ -120,7 +121,9 @@ export const getDailyDrill = callable<{ peek?: boolean }, DrillView | { drillId:
     const harder = (totals.get('days') ?? 0) >= 10 && (totals.get('correct') ?? 0) / Math.max(1, totals.get('total') ?? 0) >= 0.85;
     const { bank, menu } = await loadBank();
     const menuIds = withMenuSync(menu, () => focusMenuIds(emp.positionId));
-    const { questions, key } = pickDaily(bank, familyOfPosition(emp.positionId), recent, mulberry32(randomInt(2 ** 31)), DAILY_QUESTIONS, { positionId: emp.positionId, retry, harder, menuIds });
+    const challenge = withChallengeDefaults((await db.collection('systemSettings').doc('challenge').get()).data());
+    const themeTopic = themeOf(monthKey(date), challenge).id;
+    const { questions, key } = pickDaily(bank, familyOfPosition(emp.positionId), recent, mulberry32(randomInt(2 ** 31)), DAILY_QUESTIONS, { positionId: emp.positionId, retry, harder, menuIds, themeTopic });
     if (questions.length < DAILY_QUESTIONS) throw new HttpsError('failed-precondition', 'مفيش أسئلة كفاية في بنك الأسئلة لسه. كلّم المدير.');
     await db.runTransaction(async (tx) => {
       const again = await tx.get(ref);

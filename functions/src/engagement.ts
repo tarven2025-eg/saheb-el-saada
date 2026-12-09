@@ -8,6 +8,7 @@ import { isoWeek, monthKey, monthLabel, prevMonths } from '../../shared/dates';
 import { positionById, atLeast } from '../../shared/roles';
 import { buildDeptCup } from './growth';
 import { GRADE_LABELS, type KpiResult } from '../../shared/kpi';
+import { challengeProgress, themeOf, withChallengeDefaults } from '../../shared/challenge';
 
 
 export const registerPushToken = callable<{ token: string; enabled?: boolean }, { ok: true }>(async (r) => {
@@ -22,13 +23,26 @@ export const registerPushToken = callable<{ token: string; enabled?: boolean }, 
 });
 
 async function buildLeaderboard(month: string) {
-  const [emps, progs] = await Promise.all([db.collection('employees').where('status', '==', 'active').get(), db.collection('trainingProgress').get()]);
+  const [emps, progs, drills, cfgSnap] = await Promise.all([db.collection('employees').where('status', '==', 'active').get(), db.collection('trainingProgress').get(),
+    db.collection('dailyDrills').where('month', '==', month).get(), db.collection('systemSettings').doc('challenge').get()]);
+  const cfg = withChallengeDefaults(cfgSnap.data());
+  const stats = new Map<string, { days: number; correct: number; total: number }>();
+  drills.docs.forEach((d) => {
+    if (d.get('status') !== 'done') return;
+    const x = stats.get(d.get('employeeId')) ?? { days: 0, correct: 0, total: 0 };
+    const res = (d.get('results') ?? []) as { correct: boolean }[];
+    x.days++; x.correct += res.filter((r) => r.correct).length; x.total += Number(d.get('total') ?? res.length);
+    stats.set(d.get('employeeId'), x);
+  });
   const rows = emps.docs.filter((e) => !['gm', 'manager'].includes(e.get('accessRole'))).map((e) => {
     const p = progs.docs.find((x) => x.id === e.id);
     const xp = p && p.get('xpMonth') === month ? (p.get('xpThisMonth') as number) ?? 0 : 0;
-    return { eid: e.id, name: shortName(e.get('fullName') ?? ''), position: positionById(e.get('positionId'))?.titleAr ?? '', xp, streak: (p?.get('streak') as number) ?? 0, badges: ((p?.get('badges') as string[]) ?? []).length };
+    const s = stats.get(e.id) ?? { days: 0, correct: 0, total: 0 };
+    const ch = challengeProgress(s.days, s.correct, s.total, cfg);
+    return { eid: e.id, name: shortName(e.get('fullName') ?? ''), position: positionById(e.get('positionId'))?.titleAr ?? '', xp, streak: (p?.get('streak') as number) ?? 0, badges: ((p?.get('badges') as string[]) ?? []).length, days: ch.days, accuracy: ch.accuracy, won: ch.won };
   }).sort((a, b) => b.xp - a.xp || b.streak - a.streak).slice(0, 50);
-  await db.collection('leaderboard').doc(month).set({ month, rows, updatedAt: FieldValue.serverTimestamp() });
+  const theme = themeOf(month, cfg);
+  await db.collection('leaderboard').doc(month).set({ month, rows, challenge: { ...cfg, topic: theme.id, topicAr: theme.nameAr, icon: theme.icon, winners: rows.filter((r) => r.won).length }, updatedAt: FieldValue.serverTimestamp() });
   return rows;
 }
 

@@ -42,6 +42,8 @@ export interface PickOptions {
   harder?: boolean;
   /** Menu items of his own section (bar = drinks, kitchen = food…). Undefined = whole menu; empty = no menu questions. */
   menuIds?: Set<string>;
+  /** This month's challenge topic: one question of it comes every day. */
+  themeTopic?: string;
 }
 
 /**
@@ -63,6 +65,7 @@ export function pickDaily(bank: Question[], fam: RoleFamily, recent: Set<string>
   const add = (q?: Question) => { if (q && picked.length < n && !picked.some((p) => p.id === q.id)) picked.push(q); };
   const byId = new Map(ok.map((q) => [q.id, q]));
   shuffle(opts.retry ?? [], rand).slice(0, 2).forEach((id) => add(byId.get(id)));
+  if (opts.themeTopic) add(freshFirst(ok.filter((q) => q.topic === opts.themeTopic))[0]);
   add(freshFirst(ok.filter((q) => q.competency === 'role'))[0]);
   const pro = freshFirst(ok.filter((q) => q.source === 'pro_knowledge'));
   add(pro[0]);
@@ -70,6 +73,7 @@ export function pickDaily(bank: Question[], fam: RoleFamily, recent: Set<string>
   const ing = freshFirst(ok.filter((q) => q.competency === 'menu' && q.id.startsWith('ing_')));
   add(ing[0] ?? freshFirst(ok.filter((q) => q.competency === 'menu'))[0]);
   add(freshFirst(ok.filter((q) => q.source === 'scenario'))[0]);
+  add(freshFirst(ok.filter((q) => q.source === 'knowledge' && q.topic !== opts.themeTopic))[0]);
   add(ing[1]);
   add(freshFirst(ok.filter((q) => q.competency !== 'menu' && q.competency !== 'role' && q.source !== 'pro_knowledge' && q.source !== 'scenario' && OTHER_COMPETENCIES.includes(q.competency)))[0]);
   add(pro[1]);

@@ -9,6 +9,9 @@ import { validateKpiConfig, type KpiConfig } from '@shared/kpi';
 import { LEARNING_PATHS } from '@shared/academy';
 import { PRACTICAL_TEMPLATES, PRACTICAL_CATEGORIES, type Competency } from '@shared/practical';
 import { MENU_SOURCE } from '@shared/data/menu2026';
+import { TOPICS } from '@shared/data/knowledgeBank';
+import { themeOf, withChallengeDefaults, type ChallengeConfig } from '@shared/challenge';
+import { localDate, monthKey } from '@shared/dates';
 
 function useSave() {
   const toast = useToast();
@@ -169,11 +172,35 @@ function AcademyApproval() {
   );
 }
 
+function ChallengeSettings() {
+  const { data } = useDocData<Partial<ChallengeConfig>>('systemSettings/challenge');
+  const [c, setC] = useState<ChallengeConfig>(withChallengeDefaults());
+  useEffect(() => { if (data) setC(withChallengeDefaults(data)); }, [data]); // eslint-disable-line react-hooks/exhaustive-deps
+  const { busy, save } = useSave();
+  const month = monthKey(localDate());
+  return (
+    <Card title="تحدي الشهر" subtitle="هدف جديد كل شهر عشان الفريق يفضل يتدرب بعد ما يخلّص الأكاديمية. بيظهر للموظفين في الرئيسية ولوحة الأبطال.">
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field label="موضوع الشهر" hint={`الشهر ده: ${themeOf(month, c).nameAr}. "تلقائي" بيغيّر الموضوع كل شهر لوحده.`}>
+          <Select value={c.topic} onChange={(e) => setC({ ...c, topic: e.target.value as ChallengeConfig['topic'] })}>
+            <option value="auto">تلقائي (يتغيّر كل شهر)</option>
+            {TOPICS.map((t) => <option key={t.id} value={t.id}>{t.icon} {t.nameAr}</option>)}
+          </Select>
+        </Field>
+        <Field label="الجايزة" hint="مثلًا: ٢٠٠ جنيه، أو وجبة، أو يوم أجازة زيادة. سيبها فاضية لو مفيش."><Input value={c.prizeAr} onChange={(e) => setC({ ...c, prizeAr: e.target.value })} /></Field>
+        <Field label="عدد أيام التدريب المطلوبة"><Input type="number" min={1} max={31} value={c.targetDays} onChange={(e) => setC({ ...c, targetDays: Number(e.target.value) })} /></Field>
+        <Field label="أقل دقة مطلوبة (%)"><Input type="number" min={0} max={100} value={c.minAccuracy} onChange={(e) => setC({ ...c, minAccuracy: Number(e.target.value) })} /></Field>
+      </div>
+      <Button className="mt-3" loading={busy} onClick={() => save('challenge', c)}>حفظ</Button>
+    </Card>
+  );
+}
+
 export default function Settings() {
   const { role } = useAuth();
-  const [tab, setTab] = useState<'academy' | 'billing' | 'kpi' | 'templates' | 'system'>(role === 'gm' ? 'billing' : 'academy');
+  const [tab, setTab] = useState<'academy' | 'billing' | 'kpi' | 'templates' | 'system' | 'challenge'>(role === 'gm' ? 'billing' : 'academy');
   const tabs = role === 'gm'
-    ? [{ id: 'billing' as const, label: 'الفوترة' }, { id: 'kpi' as const, label: 'KPI' }, { id: 'templates' as const, label: 'نماذج التقييم' }, { id: 'system' as const, label: 'النظام والحضور' }, { id: 'academy' as const, label: 'اعتماد الأكاديمية' }]
+    ? [{ id: 'billing' as const, label: 'الفوترة' }, { id: 'kpi' as const, label: 'KPI' }, { id: 'challenge' as const, label: 'تحدي الشهر' }, { id: 'templates' as const, label: 'نماذج التقييم' }, { id: 'system' as const, label: 'النظام والحضور' }, { id: 'academy' as const, label: 'اعتماد الأكاديمية' }]
     : [{ id: 'academy' as const, label: 'اعتماد الأكاديمية' }];
   return (
     <div>
@@ -181,6 +208,7 @@ export default function Settings() {
       <Tabs tabs={tabs} value={tab} onChange={setTab} />
       {tab === 'billing' && <Billing />}
       {tab === 'kpi' && <KpiSettings />}
+      {tab === 'challenge' && <ChallengeSettings />}
       {tab === 'templates' && <Templates />}
       {tab === 'system' && <SystemSettings />}
       {tab === 'academy' && <AcademyApproval />}

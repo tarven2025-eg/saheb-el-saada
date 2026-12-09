@@ -51,7 +51,8 @@ export default function Account() {
   // personal details
   const [name, setName] = useState(employee?.fullName ?? '');
   const [phone, setPhone] = useState((employee as { phone?: string | null } | null)?.phone ?? '');
-  useEffect(() => { setName(employee?.fullName ?? ''); setPhone((employee as { phone?: string | null } | null)?.phone ?? ''); }, [employee]);
+  const [hired, setHired] = useState(employee?.employmentDate ?? '');
+  useEffect(() => { setName(employee?.fullName ?? ''); setPhone((employee as { phone?: string | null } | null)?.phone ?? ''); setHired(employee?.employmentDate ?? ''); }, [employee]);
   const [busy, setBusy] = useState<string | null>(null);
 
   // restaurant details (GM)
@@ -93,6 +94,8 @@ export default function Account() {
             <Input value={name} onChange={(e) => setName(e.target.value)} disabled={!isMgmt} />
           </Field>
           <Field label="رقم الموبايل"><Input dir="ltr" inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="01xxxxxxxxx" /></Field>
+          <Field label="تاريخ التعيين" hint="اليوم اللي بدأت فيه شغلك هنا"><Input type="date" value={hired} max={new Date().toISOString().slice(0, 10)} onChange={(e) => setHired(e.target.value)} /></Field>
+          {employee?.employeeCode && <Field label="كود الموظف" hint="الكود بيتحدد من الإدارة"><Input dir="ltr" value={employee.employeeCode} disabled /></Field>}
         </div>
         <label className="mt-4 flex cursor-pointer items-start gap-3 rounded-xl border border-line p-3">
           <input type="checkbox" className="mt-1 size-5 accent-[var(--teal)]" checked={(employee as { easyRead?: boolean } | null)?.easyRead === true} disabled={busy === 'easy'}
@@ -103,7 +106,7 @@ export default function Account() {
           </span>
         </label>
         <Button className="mt-3" loading={busy === 'me'} onClick={() => run('me', async () => {
-          await call('updateMyAccount', { ...(isMgmt ? { fullName: name } : {}), phone });
+          await call('updateMyAccount', { ...(isMgmt ? { fullName: name } : {}), phone, employmentDate: hired || null });
         }, 'اتحفظ ✔')}>حفظ</Button>
       </Card>
 

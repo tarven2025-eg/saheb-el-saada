@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { where, orderBy, limit } from 'firebase/firestore';
 import { shrinkImage } from '@/lib/image';
-import { UserRound, Camera, Trophy, CheckCircle2, Circle, Sprout, ChevronLeft } from 'lucide-react';
+import { UserRound, Camera, Trophy, CheckCircle2, Circle, Sprout, ChevronLeft, Pencil } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
 import { useCollection, useDocData } from '@/lib/hooks';
 import { call, errorMessage } from '@/lib/firebase';
@@ -117,6 +117,13 @@ export default function EmployeeProfile({ self }: { self?: boolean }) {
           <p><b>الوردية:</b> {shift.data ? `${shift.data.nameAr} (${shift.data.start}–${shift.data.end})` : 'غير محددة'}</p>
           <p><b>الحالة:</b> {emp.status}</p>
         </div>
+        {self && (
+          <Link to="/account" className="mt-4 flex items-center gap-3 rounded-xl border border-teal/40 bg-teal-soft/40 p-3 hover:border-teal active:scale-[0.99] transition">
+            <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-teal text-white dark:text-[#14171a]"><Pencil className="size-5" /></span>
+            <span className="min-w-0 flex-1"><span className="block font-bold">عدّل بياناتي</span><span className="block text-xs text-muted">الباسورد، الإيميل، رقم الموبايل، تاريخ التعيين</span></span>
+            <ChevronLeft className="size-4 shrink-0 text-muted" />
+          </Link>
+        )}
       </Card>
 
       {!self && can('manager') && emp && <PromotionGate emp={emp} id={id!} />}

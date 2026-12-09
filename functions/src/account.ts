@@ -6,7 +6,7 @@ import { callable, callerOf, db, gdb, auth, tenantRoot, currentRid, FieldValue, 
 import { atLeast } from '../../shared/roles';
 import { normPhone } from '../../shared/phone';
 
-export const updateMyAccount = callable<{ fullName?: string; phone?: string; easyRead?: boolean }, { ok: true }>(async (r) => {
+export const updateMyAccount = callable<{ fullName?: string; phone?: string; easyRead?: boolean; employmentDate?: string | null }, { ok: true }>(async (r) => {
   const c = callerOf(r, 'staff');
   const patch: Record<string, unknown> = {};
   if (r.data.fullName !== undefined) {
@@ -22,6 +22,14 @@ export const updateMyAccount = callable<{ fullName?: string; phone?: string; eas
     patch.phone = p || null;
   }
   if (typeof r.data.easyRead === 'boolean') patch.easyRead = r.data.easyRead;
+  if (r.data.employmentDate !== undefined) {
+    const d = r.data.employmentDate ? String(r.data.employmentDate).slice(0, 10) : '';
+    if (d) {
+      const today = new Date(Date.now() + 2 * 3600_000).toISOString().slice(0, 10);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || Number.isNaN(Date.parse(d)) || d < '1970-01-01' || d > today) throw new HttpsError('invalid-argument', 'تاريخ التعيين مش صحيح.');
+    }
+    patch.employmentDate = d || null;
+  }
   if (!Object.keys(patch).length) return { ok: true };
   await db.collection('employees').doc(c.eid).update({ ...patch, updatedAt: FieldValue.serverTimestamp() });
   if (patch.fullName) {

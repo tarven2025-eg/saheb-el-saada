@@ -42,6 +42,7 @@ export async function tts(text: string, cfg?: Awaited<ReturnType<typeof voiceCon
     const body = (await res.text()).slice(0, 300);
     console.warn('elevenlabs tts', res.status, body);
     if (res.status === 401) throw new HttpsError('failed-precondition', 'مفتاح ElevenLabs غلط أو اتلغى.');
+    if (res.status === 402 || /paid_plan_required/.test(body)) throw new HttpsError('failed-precondition', 'حساب ElevenLabs مجاني، والمجاني مينفعش يستخدم أصوات المكتبة. ارفع الاشتراك (Starter) أو حط Voice ID لصوت متصمم على حسابك.');
     if (res.status === 429 || /quota/i.test(body)) throw new HttpsError('resource-exhausted', 'رصيد الصوت خلص. جرب بعدين.');
     throw new HttpsError('unavailable', 'الصوت مش متاح دلوقتي. جرب تاني.');
   }

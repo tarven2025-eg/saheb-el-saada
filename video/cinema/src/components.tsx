@@ -133,7 +133,7 @@ export const Label: React.FC<{ children: React.ReactNode; color?: string; style?
     style={{
       fontFamily: font, fontWeight: 700, fontSize: 26, letterSpacing: 2, color, direction: 'rtl',
       padding: '8px 22px', borderRadius: 999, border: `1px solid ${color}55`, background: `${color}14`,
-      backdropFilter: 'blur(10px)', display: 'inline-block', ...style,
+      display: 'inline-block', ...style,
     }}
   >
     {children}
@@ -147,7 +147,7 @@ export const Glass: React.FC<{ style?: React.CSSProperties; children?: React.Rea
     style={{
       position: 'absolute', borderRadius: 32, background: 'linear-gradient(145deg, rgba(255,255,255,.12), rgba(255,255,255,.03))',
       border: `1px solid ${edge}`, boxShadow: '0 40px 90px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,.25)',
-      backdropFilter: 'blur(22px)', fontFamily: font, direction: 'rtl', color: C.ink, overflow: 'hidden', ...style,
+      fontFamily: font, direction: 'rtl', color: C.ink, overflow: 'hidden', ...style,
     }}
   >
     {children}
@@ -171,7 +171,6 @@ export const Phone: React.FC<{
       style={{
         position: 'absolute', left: 960 - PHONE_W / 2 + x, top: 540 - outerH / 2 + y, width: PHONE_W, height: outerH,
         transform: `perspective(2200px) rotateX(${rx}deg) rotateY(${ry}deg) rotateZ(${rz}deg) scale(${scale})`,
-        transformStyle: 'preserve-3d',
       }}
     >
       <div style={{ position: 'absolute', inset: -60, borderRadius: 120, background: glow, filter: 'blur(80px)', opacity: 0.8 }} />
@@ -224,7 +223,7 @@ export const Laptop: React.FC<{
     <div
       style={{
         position: 'absolute', left: 960 - W / 2 + x, top: 540 - H / 2 - 40 + y, width: W, height: H,
-        transform: `perspective(2600px) rotateX(${rx}deg) rotateY(${ry}deg) scale(${scale})`, transformStyle: 'preserve-3d',
+        transform: `perspective(2600px) rotateX(${rx}deg) rotateY(${ry}deg) scale(${scale})`,
       }}
     >
       <div style={{ position: 'absolute', inset: -80, background: 'rgba(233,194,122,.18)', filter: 'blur(110px)' }} />

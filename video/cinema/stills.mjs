@@ -3,7 +3,7 @@ import { renderStill, selectComposition } from '@remotion/renderer';
 import path from 'node:path';
 const out = process.argv[2]; const frames = process.argv.slice(3).map(Number);
 const serveUrl = await bundle({ entryPoint: path.resolve('src/index.ts') });
-const opts = { serveUrl, browserExecutable: '/opt/pw-browsers/chromium' };
+const opts = { serveUrl, browserExecutable: '/opt/pw-browsers/chromium', chromiumOptions: { gl: 'swangle' } };
 const composition = await selectComposition({ ...opts, id: 'Promo' });
 for (const f of frames) {
   await renderStill({ ...opts, composition, frame: f, output: `${out}/f${f}.jpg`, imageFormat: 'jpeg', scale: 0.5 });

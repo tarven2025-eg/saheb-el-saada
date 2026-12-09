@@ -6,7 +6,7 @@ import { Backdrop, Glass, Label, LightSweep, Laptop, Logo, Particles, Phone, Vig
 export const V = 0.6; // voice offset (s)
 export const FPS = 30;
 const VOICE_END = 53.68;
-export const DURATION = Math.round((VOICE_END + V + 3.4) * FPS);
+export const DURATION = Math.round((VOICE_END + V + 2.6) * FPS);
 
 /* The scene choreography below is authored on a master timeline; MAP pins it to the
    word timings of the current voiceover (ElevenLabs alignment): [voiceTime, masterTime]. */
@@ -76,7 +76,7 @@ const SceneSilence: React.FC<{ t: number }> = ({ t }) => {
       {/* guest bubble */}
       <Glass style={{
         right: 220, top: 280, width: 960, padding: '36px 48px', borderRadius: '40px 40px 8px 40px',
-        opacity: p(t, 3.5, 0.4), transform: `translateY(${(1 - p(t, 3.5, 0.6, 'back')) * 60}px)`,
+        opacity: p(t, 4.3, 0.35), transform: `translateY(${(1 - p(t, 4.3, 0.6, 'back')) * 60}px)`,
       }}>
         <div style={{ fontSize: 28, color: C.dim, fontWeight: 700 }}>👤 ضيف</div>
         <div style={{ fontSize: 74, fontWeight: 900 }}>
@@ -111,11 +111,17 @@ const SceneSilence: React.FC<{ t: number }> = ({ t }) => {
 
 /* 9.4 ─ 13.3  "الضيف ده مش هيشتكي. هو بس… مش هيرجع." — guest dissolves into particles */
 const SceneGone: React.FC<{ t: number }> = ({ t }) => {
-  const o = win(t, 9.4, 13.35, 0.3, 0.35);
-  const dis = p(t, 12.2, 1.1, 'in');
+  const o = win(t, 9.4, 13.75, 0.3, 0.3);
+  const dis = p(t, 12.2, 1.1, 'out');
+  const av = p(t, 9.5, 0.5, 'back');
   return (
     <AbsoluteFill style={{ opacity: o }}>
-      <div style={{ position: 'absolute', left: 960, top: 360 }}>
+      <div style={{
+        position: 'absolute', left: 960 - 130, top: 250, width: 260, height: 260, borderRadius: '50%', display: 'grid', placeItems: 'center',
+        fontSize: 150, background: 'rgba(255,255,255,.08)', border: '2px solid rgba(255,255,255,.25)',
+        opacity: av * (1 - dis), transform: `scale(${lerp(0.7, 1, av) * lerp(1, 0.6, dis)})`, filter: `blur(${dis * 12}px)`,
+      }}>👤</div>
+      <div style={{ position: 'absolute', left: 960, top: 380 }}>
         {Array.from({ length: 160 }).map((_, i) => {
           const a = rnd(i) * Math.PI * 2, r = Math.sqrt(rnd(i * 9)) * (i < 60 ? 80 : 150);
           const bx = Math.cos(a) * r, by = i < 60 ? Math.sin(a) * r - 120 : Math.abs(Math.sin(a)) * r * 0.9 + 60;
@@ -124,7 +130,7 @@ const SceneGone: React.FC<{ t: number }> = ({ t }) => {
             <div key={i} style={{
               position: 'absolute', width: 9, height: 9, borderRadius: 3, background: i % 5 ? C.ink : C.red,
               left: bx + fly * (rnd(i * 4) - 0.2) * 1.3, top: by - fly * (0.3 + rnd(i * 6) * 0.7),
-              opacity: (1 - dis) * p(t, 9.6 + rnd(i) * 0.5, 0.4),
+              opacity: dis > 0 ? Math.sin(Math.PI * Math.min(1, dis * 1.1)) : 0,
             }} />
           );
         })}
@@ -141,7 +147,7 @@ const SceneGone: React.FC<{ t: number }> = ({ t }) => {
 
 /* 13.3 ─ 22.4  root cause cards: job description / standard / training forgotten */
 const SceneCause: React.FC<{ t: number }> = ({ t }) => {
-  const o = win(t, 13.3, 22.45, 0.3, 0.4);
+  const o = win(t, 13.55, 22.45, 0.25, 0.4);
   const card = (i: number, at: number, title: string, body: React.ReactNode) => {
     const k = p(t, at, 0.9, 'out4');
     const xs = [440, 0, -440][i];
@@ -168,6 +174,9 @@ const SceneCause: React.FC<{ t: number }> = ({ t }) => {
     <AbsoluteFill style={{ opacity: o }}>
       <div style={{ position: 'absolute', left: 0, right: 0, top: 130 }}>
         <Words t={t} at={13.7} text="والسبب؟" size={110} glow="rgba(255,255,255,.3)" />
+      </div>
+      <div style={{ position: 'absolute', left: 0, right: 0, top: 520, opacity: 1 - p(t, 15.4, 0.3) }}>
+        <Words t={t} at={14.6} text="الموظف عمره ما عرف…" size={84} color={C.dim} weight={700} />
       </div>
       {card(0, 15.6, 'الجوب ديسكريبشن', q(16.4))}
       {card(1, 17.4, 'الستاندرد', q(18.1))}
@@ -411,7 +420,7 @@ const SceneManager: React.FC<{ t: number }> = ({ t }) => {
           { src: 'dk_weekly', at: 55.12, zoom: [60, 30, 1.45] },
         ]}
       />
-      <div style={{ position: 'absolute', left: 0, right: 0, top: 50 }}>
+      <div style={{ position: 'absolute', left: 0, right: 0, top: 50, opacity: 1 - p(t, 53.3, 0.3) }}>
         <Words t={t} at={50.68} text="وحضرتك؟" size={80} color={C.gold} />
       </div>
       <div style={{ position: 'absolute', left: 0, right: 0, bottom: 30, display: 'flex', justifyContent: 'center', gap: 22, direction: 'rtl' }}>
@@ -425,8 +434,8 @@ const SceneManager: React.FC<{ t: number }> = ({ t }) => {
           );
         })}
       </div>
-      <div style={{ position: 'absolute', left: 0, right: 0, top: 150, opacity: p(t, 53.57, 0.4) * (1 - p(t, 55.0, 0.3)) }}>
-        <Words t={t} at={53.57} text="بتتحسب لوحدها" size={64} color={C.ink} />
+      <div style={{ position: 'absolute', left: 0, right: 0, top: 50 }}>
+        <Words t={t} at={53.5} text="بتتحسب لوحدها ✓" size={80} color={C.gold} />
       </div>
     </AbsoluteFill>
   );
@@ -521,7 +530,7 @@ export const Promo: React.FC = () => {
       <AbsoluteFill style={{ transform: `translate(${camX}px, ${camY}px)` }}>
         {t < 3.6 && <SceneRush t={t} />}
         {t > 3.2 && t < 9.7 && <SceneSilence t={t} />}
-        {t > 9.3 && t < 13.5 && <SceneGone t={t} />}
+        {t > 9.3 && t < 13.8 && <SceneGone t={t} />}
         {t > 13.2 && t < 22.6 && <SceneCause t={t} />}
         {t > 22.3 && t < 28.5 && <SceneCost t={t} />}
         {t > 28.2 && t < 33.6 && <SceneWhisper t={t} />}

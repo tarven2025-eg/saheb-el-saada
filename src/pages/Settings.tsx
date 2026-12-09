@@ -12,6 +12,9 @@ import { MENU_SOURCE } from '@shared/data/menu2026';
 import { TOPICS } from '@shared/data/knowledgeBank';
 import { themeOf, withChallengeDefaults, type ChallengeConfig } from '@shared/challenge';
 import { localDate, monthKey } from '@shared/dates';
+import { withPayDefaults, type PayConfig } from '@shared/pay';
+import { POSITIONS } from '@shared/roles';
+import { useSearchParams } from 'react-router-dom';
 
 function useSave() {
   const toast = useToast();
@@ -196,11 +199,60 @@ function ChallengeSettings() {
   );
 }
 
+function PaySettings() {
+  const { data } = useDocData<Partial<PayConfig>>('systemSettings/pay');
+  const [c, setC] = useState<PayConfig>(withPayDefaults());
+  useEffect(() => { if (data) setC(withPayDefaults(data)); }, [data]); // eslint-disable-line react-hooks/exhaustive-deps
+  const { busy, save } = useSave();
+  const positions = POSITIONS.filter((p) => p.defaultAccess !== 'gm');
+  const setRate = (id: string, k: 'base' | 'kpiBonus', v: string) => setC({ ...c, rates: { ...c.rates, [id]: { base: c.rates[id]?.base ?? 0, kpiBonus: c.rates[id]?.kpiBonus ?? 0, [k]: Number(v) || 0 } } });
+  const tiers: [keyof PayConfig['bonusTiers'], string][] = [['excellent', 'ممتاز'], ['very_good', 'جيد جدًا'], ['good', 'جيد'], ['needs_improvement', 'يحتاج تحسين']];
+  return (
+    <Card title="المرتبات والحوافز" subtitle="الموظف بيشوف مرتبه المتوقع في صفحة «فلوسي» وبيتحدث كل يوم مع الـ KPI والحضور. مرتب كل واحد بيظهرله هو بس.">
+      <div className="space-y-5">
+        <Checkbox checked={c.enabled} onChange={(v) => setC({ ...c, enabled: v })} label="تفعيل «فلوسي» للموظفين" />
+        <div>
+          <p className="mb-2 font-bold">الحافز حسب تقييم الـ KPI (% من الحافز الكامل)</p>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            {tiers.map(([k, ar]) => <Field key={k} label={ar}><Input type="number" min={0} max={100} value={c.bonusTiers[k]} onChange={(e) => setC({ ...c, bonusTiers: { ...c.bonusTiers, [k]: Number(e.target.value) } })} /></Field>)}
+          </div>
+          <p className="mt-1 text-xs text-muted">الحافز بيزيد بالتدريج عشان كل واحد يبقى عنده سبب يطلع درجة. اللي "يحتاج تحسين" مبياخدش حافز.</p>
+        </div>
+        <div className="grid gap-3 sm:grid-cols-3">
+          <Checkbox checked={c.payUnusedOffDays} onChange={(v) => setC({ ...c, payUnusedOffDays: v })} label="أيام الأجازة اللي ماخدهاش تتحسب (يومية = الأساسي ÷ ٣٠)" />
+          <Checkbox checked={c.deductUnexcusedAbsence} onChange={(v) => setC({ ...c, deductUnexcusedAbsence: v })} label="الغياب بدون إذن يتخصم يومية" />
+          <Field label="مكافأة تحدي الشهر (جنيه)" hint="٠ = مفيش"><Input type="number" min={0} value={c.challengeBonus} onChange={(e) => setC({ ...c, challengeBonus: Number(e.target.value) })} /></Field>
+        </div>
+        <div>
+          <p className="mb-2 font-bold">المرتب لكل وظيفة</p>
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[420px] text-sm">
+              <thead><tr className="text-muted"><th className="py-1 text-start">الوظيفة</th><th className="text-start">الأساسي</th><th className="text-start">الحافز الكامل</th></tr></thead>
+              <tbody>
+                {positions.map((p) => (
+                  <tr key={p.id} className="border-t border-line">
+                    <td className="py-1.5 font-semibold">{p.titleAr}</td>
+                    <td className="py-1.5 pe-2"><Input type="number" min={0} className="h-9" value={c.rates[p.id]?.base || ''} placeholder="—" onChange={(e) => setRate(p.id, 'base', e.target.value)} /></td>
+                    <td className="py-1.5"><Input type="number" min={0} className="h-9" value={c.rates[p.id]?.kpiBonus || ''} placeholder="—" onChange={(e) => setRate(p.id, 'kpiBonus', e.target.value)} /></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p className="mt-1 text-xs text-muted">الوظيفة اللي سايبها فاضية، موظفينها هيشوفوا "مرتبك لسه متسجلش".</p>
+        </div>
+      </div>
+      <Button className="mt-4" loading={busy} onClick={() => save('pay', c)}>حفظ</Button>
+    </Card>
+  );
+}
+
 export default function Settings() {
   const { role } = useAuth();
-  const [tab, setTab] = useState<'academy' | 'billing' | 'kpi' | 'templates' | 'system' | 'challenge'>(role === 'gm' ? 'billing' : 'academy');
+  const [sp] = useSearchParams();
+  const [tab, setTab] = useState<'academy' | 'billing' | 'kpi' | 'templates' | 'system' | 'challenge' | 'pay'>(role === 'gm' ? (sp.get('tab') === 'pay' ? 'pay' : 'billing') : 'academy');
   const tabs = role === 'gm'
-    ? [{ id: 'billing' as const, label: 'الفوترة' }, { id: 'kpi' as const, label: 'KPI' }, { id: 'challenge' as const, label: 'تحدي الشهر' }, { id: 'templates' as const, label: 'نماذج التقييم' }, { id: 'system' as const, label: 'النظام والحضور' }, { id: 'academy' as const, label: 'اعتماد الأكاديمية' }]
+    ? [{ id: 'billing' as const, label: 'الفوترة' }, { id: 'kpi' as const, label: 'KPI' }, { id: 'pay' as const, label: 'المرتبات' }, { id: 'challenge' as const, label: 'تحدي الشهر' }, { id: 'templates' as const, label: 'نماذج التقييم' }, { id: 'system' as const, label: 'النظام والحضور' }, { id: 'academy' as const, label: 'اعتماد الأكاديمية' }]
     : [{ id: 'academy' as const, label: 'اعتماد الأكاديمية' }];
   return (
     <div>
@@ -209,6 +261,7 @@ export default function Settings() {
       {tab === 'billing' && <Billing />}
       {tab === 'kpi' && <KpiSettings />}
       {tab === 'challenge' && <ChallengeSettings />}
+      {tab === 'pay' && <PaySettings />}
       {tab === 'templates' && <Templates />}
       {tab === 'system' && <SystemSettings />}
       {tab === 'academy' && <AcademyApproval />}

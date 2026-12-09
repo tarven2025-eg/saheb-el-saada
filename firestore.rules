@@ -59,7 +59,7 @@ service cloud.firestore {
       match /branches/{id} { allow read: if active(); allow write: if false; }
       match /shifts/{id} { allow read: if active(); allow write: if false; }
       match /systemSettings/{key} {
-        allow read: if active() && (key != 'attendance' || isManager());
+        allow read: if active() && (!(key in ['attendance', 'pay']) || isManager());
         allow write: if false;
       }
       match /menuOverrides/{id} { allow read: if active(); allow write: if false; }

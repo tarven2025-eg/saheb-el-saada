@@ -23,7 +23,8 @@ import { deptBoard, weeklyReport, weekStart } from '@shared/competition';
 import { focusMenuIds } from '@shared/positionFocus';
 import { evaluateRow, pickShift, normCode, normName, type SheetRow } from '@shared/dailySheet';
 import { DEFAULT_SHIFTS, type ShiftDef } from '@shared/attendance';
-import { POSITIONS } from '@shared/roles';
+import { POSITIONS, positionById } from '@shared/roles';
+import { computePay, rateFor, withPayDefaults } from '@shared/pay';
 import { familyOfPosition } from '@shared/roles';
 import { nextStreak } from '@shared/nudges';
 import { addDays } from '@shared/srs';
@@ -159,7 +160,36 @@ function demoActions(q: string, c: { role: string; eid: string }, hasFile: boole
   return null;
 }
 
+function demoPay(eid: string, month: string) {
+  const cfg = withPayDefaults(getDoc('systemSettings/pay') as never);
+  const e = getDoc(`employees/${eid}`) as any;
+  const k = getDoc(`monthlyKPI/${eid}_${month}`) as any;
+  const days = listDocs('attendanceDays').map(([, v]) => v as any).filter((d) => d.employeeId === eid && d.month === month);
+  const s = days.length ? summarizeMonth(days, DEFAULT_KPI_CONFIG.attendance.monthlyOffDays) : null;
+  const res = computePay({ rate: rateFor(cfg, eid, e?.positionId), kpi: k ? { total: k.result.total, grade: k.result.grade, locked: !!k.locked } : null, attendance: s ? { offUnused: s.offUnused, unexcusedAbsences: s.unexcusedAbsences } : null, challengeWon: false, adjustments: [] }, cfg);
+  return { enabled: cfg.enabled, month, name: e?.fullName ?? '', position: positionById(e?.positionId)?.titleAr ?? '', code: e?.employeeCode ?? '', employeeId: eid, ...res, adjustments: [] };
+}
+
 const handlers: Record<string, (d: any) => Promise<unknown>> = {
+  async myPay(d) {
+    const c = await claims();
+    const month = d?.month || monthKey(localDate());
+    const id = d?.employeeId && ['gm', 'manager'].includes(c.role) ? d.employeeId : c.eid;
+    return demoPay(id, month);
+  },
+  async paySheet(d) {
+    const c = await claims();
+    if (!['gm', 'manager'].includes(c.role)) throw new Error('غير مصرح');
+    const ids = listDocs('employees').filter(([, v]) => (v as any).accessRole !== 'gm').map(([p]) => p.split('/')[1]);
+    return { month: d.month, rows: ids.map((id) => demoPay(id, d.month)) };
+  },
+  async listStaffRequests() {
+    const c = await claims();
+    const me = getDoc(`employees/${c.eid}`) as any;
+    const colleagues = listDocs('employees').map(([p, v]) => ({ id: p.split('/')[1], ...(v as any) })).filter((e) => e.id !== c.eid && e.department === me?.department && !['gm', 'manager'].includes(e.accessRole)).map((e) => ({ id: e.id, name: e.fullName, position: positionById(e.positionId)?.titleAr ?? '', shift: '' }));
+    const sh = DEFAULT_SHIFTS.find((x) => x.id === me?.shiftId) ?? null;
+    return { mine: [], toMe: [], manage: [], colleagues, myShift: sh ? { nameAr: sh.nameAr, start: sh.start, end: sh.end } : null, offAllowance: DEFAULT_KPI_CONFIG.attendance.monthlyOffDays, approvedOffThisMonth: 0 };
+  },
   async syncAccount() { const c = await claims(); return { status: 'active', role: c.role, eid: c.eid, claimsChanged: false }; },
   async markNotificationsRead(d) {
     const u = demoCurrent();

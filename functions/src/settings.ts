@@ -1,6 +1,7 @@
 /** System settings, menu verification overrides, learning-module approval, AI assistant. */
 import { geminiKey } from './keys';
 import { withChallengeDefaults, type ChallengeConfig } from '../../shared/challenge';
+import { withPayDefaults, type PayConfig } from '../../shared/pay';
 import { geminiGenerate, GEMINI_SECRET, type GContent, type GPart } from './gemini';
 import { callable, callerOf, db, FieldValue, HttpsError, audit, str, req, isMonth, isDate, type Caller } from './common';
 import { DEFAULT_BILLING_POLICY, type BillingPolicy } from '../../shared/billing';
@@ -16,7 +17,7 @@ import { loadShifts } from './attendanceSheet';
 import { isWeak, type CardState } from '../../shared/srs';
 import { localDate, monthKey } from '../../shared/dates';
 
-type SettingKey = 'billing' | 'kpi' | 'attendance' | 'general' | 'practicalTemplates' | 'challenge';
+type SettingKey = 'billing' | 'kpi' | 'attendance' | 'general' | 'practicalTemplates' | 'challenge' | 'pay';
 
 function validateBilling(v: Partial<BillingPolicy>, c: Caller, prev: BillingPolicy): BillingPolicy {
   const n = (x: unknown, lo: number, hi: number, name: string) => {
@@ -89,10 +90,13 @@ export const updateSettings = callable<{ key: SettingKey; value: Record<string, 
     case 'challenge':
       value = withChallengeDefaults(r.data.value as Partial<ChallengeConfig>) as unknown as Record<string, unknown>;
       break;
+    case 'pay':
+      value = withPayDefaults(r.data.value as Partial<PayConfig>) as unknown as Record<string, unknown>;
+      break;
     default:
       throw new HttpsError('invalid-argument', 'إعداد غير معروف');
   }
-  await ref.set({ ...value, updatedAt: FieldValue.serverTimestamp(), updatedBy: c.uid }, { merge: key !== 'practicalTemplates' });
+  await ref.set({ ...value, updatedAt: FieldValue.serverTimestamp(), updatedBy: c.uid }, { merge: key !== 'practicalTemplates' && key !== 'pay' });
   await audit(c, `settings.${key}`, 'systemSettings', key, { before: prev, after: value });
   return { ok: true };
 });

@@ -47,6 +47,8 @@ const Checklist = lazy(() => import('./pages/Checklist'));
 const WeeklyReport = lazy(() => import('./pages/WeeklyReport'));
 const Restaurant = lazy(() => import('./pages/Restaurant'));
 const Account = lazy(() => import('./pages/Account'));
+const Pay = lazy(() => import('./pages/Pay'));
+const Requests = lazy(() => import('./pages/Requests'));
 const OwnerConsole = lazy(() => import('./pages/owner/OwnerConsole'));
 
 function Guard({ min, children }: { min: AccessRole; children: ReactNode }) {
@@ -90,6 +92,9 @@ function Routed() {
           <Route element={<Layout />}>
             <Route path="attendance" element={<Attendance />} />
             <Route path="account" element={<Account />} />
+            <Route path="pay" element={<Pay />} />
+            <Route path="requests" element={<Requests />} />
+            <Route path="requests/manage" element={<Requests />} />
             <Route path="*" element={<Navigate to="/attendance" replace />} />
           </Route>
         </Routes>
@@ -139,6 +144,10 @@ function Routed() {
           <Route path="settings" element={<Guard min="manager"><Settings /></Guard>} />
           <Route path="setup" element={<Guard min="manager"><Restaurant /></Guard>} />
           <Route path="account" element={<Account />} />
+          <Route path="pay" element={<Pay />} />
+          <Route path="payroll" element={<Guard min="manager"><Pay /></Guard>} />
+          <Route path="requests" element={<Requests />} />
+          <Route path="requests/manage" element={<Guard min="supervisor"><Requests /></Guard>} />
           <Route path="join/*" element={<Navigate to="/" replace />} />
           <Route path="ai" element={<Assistant />} />
           <Route path="leaderboard" element={<Leaderboard />} />

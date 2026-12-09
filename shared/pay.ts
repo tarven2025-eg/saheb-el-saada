@@ -1,0 +1,156 @@
+/**
+ * "فلوسي" — the employee's expected pay for the month (pure, deterministic).
+ * Base salary + KPI bonus (by grade tier) + unused off days − unexcused absences ± manual adjustments
+ * (tips, advances, extra bonuses). It is an ESTIMATE until the month's KPI is locked.
+ */
+import type { GradeKey } from './kpi';
+
+export interface PayRate { base: number; kpiBonus: number }
+
+export interface PayConfig {
+  enabled: boolean;
+  /** Monthly base salary and full KPI bonus per position id. */
+  rates: Record<string, PayRate>;
+  /** Per-employee override (employee id → rate) for people paid differently from their position. */
+  employeeRates: Record<string, PayRate>;
+  /** Share (%) of the KPI bonus paid for each grade. */
+  bonusTiers: Record<GradeKey, number>;
+  /** Unused monthly off days are paid at one day's wage (base ÷ 30). */
+  payUnusedOffDays: boolean;
+  /** Each unexcused absence deducts one day's wage. */
+  deductUnexcusedAbsence: boolean;
+  /** Extra cash for winning the monthly challenge (0 = none). */
+  challengeBonus: number;
+}
+
+export const DEFAULT_PAY: PayConfig = {
+  enabled: true,
+  rates: {
+    waiter: { base: 6000, kpiBonus: 750 },
+    captain: { base: 7500, kpiBonus: 1000 },
+  },
+  employeeRates: {},
+  bonusTiers: { excellent: 100, very_good: 80, good: 50, needs_improvement: 0 },
+  payUnusedOffDays: true,
+  deductUnexcusedAbsence: true,
+  challengeBonus: 0,
+};
+
+const money = (x: unknown, hi = 1_000_000) => {
+  const n = Math.round(Number(x));
+  return Number.isFinite(n) ? Math.min(hi, Math.max(0, n)) : 0;
+};
+const pct = (x: unknown, d: number) => {
+  const n = Number(x);
+  return Number.isFinite(n) ? Math.min(100, Math.max(0, Math.round(n))) : d;
+};
+
+export function withPayDefaults(v?: Partial<PayConfig> | null): PayConfig {
+  const s = v ?? {};
+  const clean = (src: unknown, keyRe: RegExp, max: number) => {
+    const out: Record<string, PayRate> = {};
+    if (!src || typeof src !== 'object') return out;
+    for (const [k, r] of Object.entries(src as Record<string, PayRate>).slice(0, max)) {
+      if (!keyRe.test(k) || !r) continue;
+      const base = money(r.base), kpiBonus = money(r.kpiBonus);
+      if (base || kpiBonus) out[k] = { base, kpiBonus };
+    }
+    return out;
+  };
+  const rates = s.rates ? clean(s.rates, /^[a-z0-9_]{1,40}$/, 80) : { ...DEFAULT_PAY.rates };
+  const employeeRates = clean(s.employeeRates, /^[A-Za-z0-9_-]{1,64}$/, 500);
+  const t = (s.bonusTiers ?? {}) as Partial<Record<GradeKey, number>>;
+  const D = DEFAULT_PAY.bonusTiers;
+  return {
+    enabled: s.enabled ?? true,
+    rates,
+    employeeRates,
+    bonusTiers: { excellent: pct(t.excellent, D.excellent), very_good: pct(t.very_good, D.very_good), good: pct(t.good, D.good), needs_improvement: pct(t.needs_improvement, D.needs_improvement) },
+    payUnusedOffDays: s.payUnusedOffDays ?? true,
+    deductUnexcusedAbsence: s.deductUnexcusedAbsence ?? true,
+    challengeBonus: money(s.challengeBonus, 100_000),
+  };
+}
+
+export const rateFor = (cfg: PayConfig, employeeId: string, positionId?: string | null): PayRate | null =>
+  cfg.employeeRates[employeeId] ?? (positionId ? cfg.rates[positionId] : undefined) ?? null;
+
+export const dayWage = (base: number) => Math.round(base / 30);
+
+export interface PayAdjustment { id?: string; amount: number; reasonAr: string; kind: 'tip' | 'bonus' | 'advance' | 'deduction' | 'other' }
+export const ADJ_KINDS: Record<PayAdjustment['kind'], { ar: string; sign: 1 | -1 }> = {
+  tip: { ar: 'تيبس', sign: 1 },
+  bonus: { ar: 'مكافأة', sign: 1 },
+  advance: { ar: 'سلفة', sign: -1 },
+  deduction: { ar: 'خصم', sign: -1 },
+  other: { ar: 'تسوية', sign: 1 },
+};
+
+export interface PayInputs {
+  rate: PayRate | null;
+  kpi: { total: number; grade: GradeKey; locked: boolean } | null;
+  attendance: { offUnused: number; unexcusedAbsences: number } | null;
+  challengeWon: boolean;
+  adjustments: PayAdjustment[];
+}
+
+export interface PayLine { key: string; labelAr: string; amount: number; noteAr?: string }
+
+export interface PayResult {
+  hasRate: boolean;
+  lines: PayLine[];
+  total: number;
+  final: boolean;
+  kpiBonusEarned: number;
+  kpiBonusMax: number;
+  /** Motivation: what the next grade would add. */
+  nextTier: { gradeAr: string; atScore: number; extra: number } | null;
+}
+
+const GRADE_AR: Record<GradeKey, string> = { excellent: 'ممتاز', very_good: 'جيد جدًا', good: 'جيد', needs_improvement: 'يحتاج إلى تحسين' };
+const GRADE_MIN: Record<GradeKey, number> = { excellent: 90, very_good: 80, good: 70, needs_improvement: 0 };
+const ORDER: GradeKey[] = ['needs_improvement', 'good', 'very_good', 'excellent'];
+
+export function computePay(i: PayInputs, cfg: PayConfig, gradeMins: Partial<Record<GradeKey, number>> = {}): PayResult {
+  const mins = { ...GRADE_MIN, ...gradeMins };
+  const lines: PayLine[] = [];
+  const rate = i.rate;
+  const base = rate?.base ?? 0, maxBonus = rate?.kpiBonus ?? 0;
+  if (rate) lines.push({ key: 'base', labelAr: 'المرتب الأساسي', amount: base });
+  let earned = 0;
+  if (rate && maxBonus) {
+    if (i.kpi) {
+      const share = cfg.bonusTiers[i.kpi.grade] ?? 0;
+      earned = Math.round((maxBonus * share) / 100);
+      lines.push({ key: 'kpi', labelAr: 'حافز الـ KPI', amount: earned, noteAr: `تقييمك ${i.kpi.total}% (${GRADE_AR[i.kpi.grade]}) ← ${share}% من ${maxBonus}` });
+    } else lines.push({ key: 'kpi', labelAr: 'حافز الـ KPI', amount: 0, noteAr: `لسه بيتحسب — الحافز الكامل ${maxBonus}` });
+  }
+  if (rate && i.attendance) {
+    const w = dayWage(base);
+    if (cfg.payUnusedOffDays && i.attendance.offUnused > 0) lines.push({ key: 'off', labelAr: 'أيام أجازة ماخدتهاش', amount: i.attendance.offUnused * w, noteAr: `${i.attendance.offUnused} يوم × ${w}` });
+    if (cfg.deductUnexcusedAbsence && i.attendance.unexcusedAbsences > 0) lines.push({ key: 'absence', labelAr: 'غياب بدون إذن', amount: -i.attendance.unexcusedAbsences * w, noteAr: `${i.attendance.unexcusedAbsences} يوم × ${w}` });
+  }
+  if (i.challengeWon && cfg.challengeBonus > 0) lines.push({ key: 'challenge', labelAr: 'مكافأة تحدي الشهر 🏆', amount: cfg.challengeBonus });
+  for (const a of i.adjustments) {
+    const k = ADJ_KINDS[a.kind] ?? ADJ_KINDS.other;
+    const amt = a.kind === 'other' ? Math.round(a.amount) : k.sign * Math.abs(Math.round(a.amount));
+    lines.push({ key: `adj_${a.id ?? lines.length}`, labelAr: k.ar, amount: amt, noteAr: a.reasonAr || undefined });
+  }
+  let nextTier: PayResult['nextTier'] = null;
+  if (rate && maxBonus && i.kpi && !i.kpi.locked) {
+    const idx = ORDER.indexOf(i.kpi.grade);
+    for (const g of ORDER.slice(idx + 1)) {
+      const extra = Math.round((maxBonus * cfg.bonusTiers[g]) / 100) - earned;
+      if (extra > 0) { nextTier = { gradeAr: GRADE_AR[g], atScore: mins[g], extra }; break; }
+    }
+  }
+  return {
+    hasRate: !!rate,
+    lines,
+    total: lines.reduce((s, l) => s + l.amount, 0),
+    final: !!i.kpi?.locked,
+    kpiBonusEarned: earned,
+    kpiBonusMax: maxBonus,
+    nextTier,
+  };
+}

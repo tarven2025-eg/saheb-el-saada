@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { where, orderBy, limit } from 'firebase/firestore';
 import {
+  Wallet, CalendarClock,
   Home, Zap, ShieldCheck, BookOpen, GraduationCap, Sprout, FileCheck2, UserRound, Bot, ClipboardCheck, LayoutDashboard, Users, Library, Settings2,
   BarChart3, CalendarCheck, FileSpreadsheet, ScrollText, Moon, Sun, Trophy, Volume2, VolumeX, Search, Bell, LogOut, Menu as MenuIcon, X, Workflow, ListChecks,
   History, ClipboardList, Award, CalendarRange,
@@ -61,12 +62,15 @@ export const NAV: NavItem[] = [
   { to: '/checklist', label: 'شيك ليست الوردية', icon: <ClipboardList className="size-4" />, min: 'staff', group: 'learn', learnerOnly: true },
   { to: '/promotion', label: 'امتحان الترقية', icon: <Award className="size-4" />, min: 'staff', group: 'learn', learnerOnly: true },
   { to: '/exams', label: 'الاختبارات', icon: <FileCheck2 className="size-4" />, min: 'staff', group: 'learn', learnerOnly: true, inMenu: false },
+  { to: '/pay', label: 'فلوسي', icon: <Wallet className="size-4" />, min: 'staff', group: 'learn', learnerOnly: true },
+  { to: '/requests', label: 'الشيفتات والطلبات', icon: <CalendarClock className="size-4" />, min: 'staff', group: 'learn', learnerOnly: true },
   { to: '/leaderboard', label: 'لوحة الأبطال', icon: <Trophy className="size-4" />, min: 'supervisor', group: 'team' },
   { to: '/profile', label: 'ملفي', icon: <UserRound className="size-4" />, min: 'staff', group: 'learn', learnerOnly: true },
   { to: '/ai', label: 'المساعد الذكي', icon: <Bot className="size-4" />, min: 'manager', group: 'learn' },
   { to: '/weekly', label: 'التقرير الأسبوعي', icon: <CalendarRange className="size-4" />, min: 'supervisor', group: 'team' },
   { to: '/manager', label: 'لوحة الأداء', icon: <LayoutDashboard className="size-4" />, min: 'supervisor', group: 'team' },
   { to: '/attendance', label: 'الحضور', icon: <CalendarCheck className="size-4" />, min: 'supervisor', group: 'team' },
+  { to: '/requests/manage', label: 'طلبات الأجازة والتبديل', icon: <CalendarClock className="size-4" />, min: 'manager', group: 'team' },
   { to: '/evaluate', label: 'تقييم عملي', icon: <ClipboardCheck className="size-4" />, min: 'supervisor', group: 'team' },
   { to: '/development/manage', label: 'إدارة التطوير', icon: <Workflow className="size-4" />, min: 'supervisor', group: 'team' },
   { to: '/exams/review', label: 'مراجعة الاختبارات', icon: <ListChecks className="size-4" />, min: 'supervisor', group: 'team', inMenu: false },
@@ -76,6 +80,7 @@ export const NAV: NavItem[] = [
   { to: '/exams/admin', label: 'إدارة الاختبارات', icon: <FileCheck2 className="size-4" />, min: 'manager', group: 'admin', inMenu: false },
   { to: '/kpi', label: 'مؤشرات الأداء KPI', icon: <BarChart3 className="size-4" />, min: 'manager', group: 'admin' },
 
+  { to: '/payroll', label: 'المرتبات', icon: <Wallet className="size-4" />, min: 'manager', group: 'admin' },
   { to: '/reports', label: 'التقارير والتصدير', icon: <FileSpreadsheet className="size-4" />, min: 'manager', group: 'admin' },
   { to: '/audit', label: 'سجل التدقيق', icon: <ScrollText className="size-4" />, min: 'manager', group: 'admin' },
   { to: '/account', label: 'حسابي والأمان', icon: <ShieldCheck className="size-4" />, min: 'manager', group: 'admin' },
@@ -89,7 +94,7 @@ const isManagement = (can: (r: AccessRole) => boolean) => can('manager');
 export const isSupervisorOnly = (can: (r: AccessRole) => boolean) => can('supervisor') && !can('manager');
 /** Pages this role may open (also used by search). */
 export const navFor = (can: (r: AccessRole) => boolean) =>
-  isSupervisorOnly(can) ? NAV.filter((n) => n.to === '/attendance') : NAV.filter((n) => can(n.min) && !(n.learnerOnly && isManagement(can)));
+  isSupervisorOnly(can) ? NAV.filter((n) => ['/attendance', '/requests', '/pay'].includes(n.to)) : NAV.filter((n) => can(n.min) && !(n.learnerOnly && isManagement(can)));
 
 function NavList({ onNavigate }: { onNavigate?: () => void }) {
   const { can, employee, user } = useAuth();
@@ -191,7 +196,7 @@ export function Layout() {
     return () => window.removeEventListener('keydown', h);
   }, []);
   const bottom = useMemo(() => {
-    const want = isManagement(can) ? ['/manager', '/kpi', '/attendance', '/reports', '/employees'] : isSupervisorOnly(can) ? ['/attendance'] : ['/', '/menu', '/daily', '/academy', '/profile'];
+    const want = isManagement(can) ? ['/manager', '/kpi', '/attendance', '/reports', '/employees'] : isSupervisorOnly(can) ? ['/attendance', '/requests', '/pay'] : ['/', '/menu', '/daily', '/academy', '/pay'];
     return want.map((t) => navFor(can).find((n) => n.to === t)).filter((n): n is NavItem => !!n);
   }, [can]);
 

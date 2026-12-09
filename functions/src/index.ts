@@ -16,3 +16,4 @@ export { paypalSubscribe, paypalConfirm, paypalCancel, paypalSync } from './payp
 export { updateMyAccount, updateRestaurantInfo, revokeMySessions, noteSecurityEvent, getMyLoginEmails, setMyLoginEmail } from './account';
 export { staffImport } from './staffImport';
 export { voiceStatus, speakText, transcribeSpeech } from './voice';
+export { myPay, paySheet, addPayAdjustment, deletePayAdjustment, listStaffRequests, createStaffRequest, respondStaffRequest } from './pay';

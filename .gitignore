@@ -25,3 +25,5 @@ video/final3/out_run.log
 src/**/*.js
 shared/**/*.js
 *.tsbuildinfo
+video/manager1/out/
+video/manager1/prev_*.jpg

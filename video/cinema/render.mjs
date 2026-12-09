@@ -4,7 +4,7 @@ import path from 'node:path';
 const out = process.argv[2]; const fr = process.argv[3] ? process.argv[3].split('-').map(Number) : null;
 const serveUrl = await bundle({ entryPoint: path.resolve('src/index.ts') });
 const opts = { serveUrl, browserExecutable: '/opt/pw-browsers/chromium', chromiumOptions: { gl: process.env.GL || 'swangle' } };
-const composition = await selectComposition({ ...opts, id: 'Promo' });
+const composition = await selectComposition({ ...opts, id: process.env.COMP || 'Promo' });
 let last = -1;
 await renderMedia({
   ...opts, composition, codec: process.env.CODEC || 'h264', outputLocation: out, ...(process.env.CODEC ? {} : { crf: 14, x264Preset: 'slow', colorSpace: 'bt709' }), concurrency: Number(process.env.CONC || 4), imageFormat: 'png', audioBitrate: '320k', muted: process.env.MUTED === '1', ...(fr ? { frameRange: fr } : {}),

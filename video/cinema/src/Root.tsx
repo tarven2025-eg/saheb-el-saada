@@ -1,6 +1,7 @@
 import React from 'react';
 import { Composition, continueRender, delayRender, staticFile } from 'remotion';
 import { DURATION, FPS, Promo } from './Video';
+import { STAFF_DURATION, STAFF_FPS, StaffFilm } from './Staff';
 
 const faces: [string, number][] = [
   ['cairo-arabic-700-normal', 700], ['cairo-arabic-800-normal', 800], ['cairo-arabic-900-normal', 900],
@@ -15,5 +16,8 @@ Promise.all(
 ).then(() => continueRender(handle));
 
 export const Root: React.FC = () => (
-  <Composition id="Promo" component={Promo} durationInFrames={DURATION} fps={FPS} width={1920} height={1080} />
+  <>
+    <Composition id="Promo" component={Promo} durationInFrames={DURATION} fps={FPS} width={1920} height={1080} />
+    <Composition id="Staff" component={StaffFilm} durationInFrames={STAFF_DURATION} fps={STAFF_FPS} width={1920} height={1080} />
+  </>
 );

@@ -7,11 +7,11 @@ export const cx = (...c: (string | false | null | undefined)[]) => c.filter(Bool
 type Variant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'gold';
 export function Button({ variant = 'primary', size = 'md', loading, className, children, ...p }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant; size?: 'sm' | 'md' | 'lg'; loading?: boolean }) {
   const v = {
-    primary: 'bg-gradient-to-l from-teal to-teal-2 text-white shadow-[0_6px_16px_-8px_var(--teal)] hover:shadow-[0_10px_22px_-8px_var(--teal)] hover:brightness-105 dark:text-[#0f1716]',
+    primary: 'bg-teal text-white shadow-[0_6px_16px_-10px_var(--teal)] hover:brightness-110 dark:text-[#0f1716]',
     secondary: 'bg-surface text-ink border border-line hover:bg-surface-2',
     ghost: 'text-ink hover:bg-surface-2',
     danger: 'bg-crimson text-white hover:brightness-110 dark:text-[#0f1716]',
-    gold: 'bg-gradient-to-l from-gold to-gold-2 text-white shadow-[0_6px_16px_-8px_var(--gold)] hover:brightness-105 dark:text-[#0f1716]',
+    gold: 'bg-surface text-ink border border-gold/50 hover:bg-gold-soft',
   }[variant];
   const s = { sm: 'h-8 px-3 text-sm', md: 'h-10 px-4 text-sm', lg: 'h-12 px-6 text-base' }[size];
   return (
@@ -24,7 +24,7 @@ export function Button({ variant = 'primary', size = 'md', loading, className, c
 
 export function Card({ className, children, title, actions, subtitle }: { className?: string; children?: ReactNode; title?: ReactNode; subtitle?: ReactNode; actions?: ReactNode }) {
   return (
-    <section className={cx('min-w-0 rounded-2xl border border-line bg-surface/95 p-4 sm:p-5 shadow-[0_1px_0_rgb(0_0_0/0.02),0_8px_24px_-18px_rgb(13_122_115/0.35)] backdrop-blur-sm print-area', className)}>
+    <section className={cx('min-w-0 rounded-2xl border border-line bg-surface/95 p-4 sm:p-5 shadow-[0_1px_2px_rgb(0_0_0/0.03)] print-area', className)}>
       {(title || actions) && (
         <header className="mb-4 flex flex-wrap items-start justify-between gap-2">
           <div>
@@ -43,7 +43,7 @@ export function PageHeader({ title, subtitle, actions, icon }: { title: string; 
   return (
     <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
       <div className="flex items-center gap-3">
-        {icon && <div className="floaty grid size-12 place-items-center rounded-2xl bg-gradient-to-br from-teal to-teal-2 text-white shadow-[0_8px_20px_-8px_var(--teal)]">{icon}</div>}
+        {icon && <div className="grid size-12 place-items-center rounded-2xl bg-surface-2 text-teal">{icon}</div>}
         <div>
           <h1 className="text-2xl sm:text-3xl font-bold leading-tight">{title}</h1>
           {subtitle && <p className="text-sm text-muted mt-1">{subtitle}</p>}
@@ -128,7 +128,7 @@ export function Tabs<T extends string>({ tabs, value, onChange }: { tabs: { id: 
     <div className="mb-4 flex gap-1 overflow-x-auto rounded-xl border border-line bg-surface p-1 no-print" role="tablist">
       {tabs.map((t) => (
         <button key={t.id} role="tab" aria-selected={value === t.id} onClick={() => onChange(t.id)}
-          className={cx('press shrink-0 rounded-lg px-3 py-1.5 text-sm font-semibold transition-all duration-200', value === t.id ? 'bg-gradient-to-l from-teal to-teal-2 text-white shadow-sm dark:text-[#0f1716]' : 'text-muted hover:bg-surface-2')}>
+          className={cx('press shrink-0 rounded-lg px-3 py-1.5 text-sm font-semibold transition-all duration-200', value === t.id ? 'bg-teal-soft text-teal' : 'text-muted hover:bg-surface-2')}>
           {t.label}{t.count != null && <span className="ms-1.5 num opacity-80">({t.count})</span>}
         </button>
       ))}
@@ -166,7 +166,7 @@ export function Alert({ tone = 'info', children, title }: { tone?: 'info' | 'war
 }
 
 export function Stat({ label, value, hint, icon, tone = 'teal' }: { label: string; value: ReactNode; hint?: ReactNode; icon?: ReactNode; tone?: 'teal' | 'gold' | 'crimson' }) {
-  const t = { teal: 'bg-teal-soft text-teal', gold: 'bg-gold-soft text-gold', crimson: 'bg-crimson-soft text-crimson' }[tone];
+  const t = { teal: 'bg-surface-2 text-muted', gold: 'bg-surface-2 text-muted', crimson: 'bg-crimson-soft text-crimson' }[tone];
   return (
     <div className="lift rounded-2xl border border-line bg-surface p-4">
       <div className="flex items-center justify-between gap-2">
@@ -180,7 +180,7 @@ export function Stat({ label, value, hint, icon, tone = 'teal' }: { label: strin
 }
 
 export function Progress({ value, tone = 'teal', label }: { value: number; tone?: 'teal' | 'gold' | 'crimson'; label?: string }) {
-  const c = { teal: 'bg-gradient-to-l from-teal to-teal-2', gold: 'bg-gradient-to-l from-gold to-gold-2', crimson: 'bg-gradient-to-l from-crimson to-coral' }[tone];
+  const c = { teal: 'bg-teal', gold: 'bg-gold', crimson: 'bg-crimson' }[tone];
   const v = Math.max(0, Math.min(100, value || 0));
   const [shown, setShown] = useState(0);
   useEffect(() => { const t = requestAnimationFrame(() => setShown(v)); return () => cancelAnimationFrame(t); }, [v]);

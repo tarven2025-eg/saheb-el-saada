@@ -3,19 +3,19 @@
 
 /*
  * Color psychology (hospitality + learning):
- *  - warm cream canvas: comfort, "home", lowers stress while studying;
+ *  - one accent per screen: calm neutral canvas and cards, color only on the thing that matters most;
  *  - teal: calm focus and trust — the main learning color;
  *  - gold: achievement and reward — XP, badges, wins;
  *  - coral: energy and appetite — "let's go" actions and streaks;
  *  - wrong answers use a warm, soft red: noticeable but not punishing, so people try again.
  */
 :root {
-  --canvas: #f6f1e7;
-  --surface: #fffdf8;
-  --surface-2: #f1ebdf;
+  --canvas: #f7f7f5;
+  --surface: #ffffff;
+  --surface-2: #f1f1ee;
   --ink: #1c2624;
-  --muted: #5a6763;
-  --line: #e6dece;
+  --muted: #646b69;
+  --line: #e7e7e3;
   --teal: #0d7a73;
   --teal-2: #10a196;
   --teal-soft: #d6efeb;
@@ -84,7 +84,7 @@ h1, h2, .font-display { font-family: var(--font-display); }
 ::selection { background: var(--gold-soft); }
 
 /* ───────────── Ambient background: soft, slow-moving warm light ───────────── */
-.ambient { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
+.ambient { display: none; position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; }
 .ambient::before, .ambient::after {
   content: ''; position: absolute; width: 60vmax; height: 60vmax; border-radius: 50%; filter: blur(60px);
   animation: drift 26s ease-in-out infinite alternate;
@@ -111,14 +111,14 @@ h1, h2, .font-display { font-family: var(--font-display); }
 .stagger > *:nth-child(4) { animation-delay: 0.15s; } .stagger > *:nth-child(5) { animation-delay: 0.2s; }
 .stagger > *:nth-child(6) { animation-delay: 0.25s; } .stagger > *:nth-child(n+7) { animation-delay: 0.3s; }
 .lift { transition: transform 0.25s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.25s, border-color 0.2s; }
-.lift:hover { transform: translateY(-3px); box-shadow: 0 12px 28px -14px rgb(13 122 115 / 0.35); }
+.lift:hover { transform: translateY(-3px); box-shadow: 0 12px 28px -16px rgb(0 0 0 / 0.18); }
 .press:active { transform: scale(0.97); }
 .floaty { animation: floaty 3.2s ease-in-out infinite; }
 .flame { display: inline-block; animation: flicker 1.4s ease-in-out infinite; }
 .glow-gold { animation: glow 2.4s ease-in-out infinite; }
 .shimmer-bar { background-image: linear-gradient(90deg, transparent 0%, rgb(255 255 255 / 0.45) 50%, transparent 100%); background-size: 200% 100%; animation: shimmer 2.2s linear infinite; }
-.hero-gradient { background: linear-gradient(120deg, #0d7a73, #10a196 40%, #1b8f6a 70%, #b8841e); background-size: 220% 220%; animation: gradient-pan 16s ease infinite; }
-.dark .hero-gradient { background: linear-gradient(120deg, #0f3b38, #145a54 45%, #1c4a3a 75%, #5a4416); background-size: 220% 220%; }
+.hero-gradient { background: var(--teal); }
+.dark .hero-gradient { background: #145a54; }
 .toast-in { animation: toast-in 0.35s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
 .xp-float { position: fixed; z-index: 70; pointer-events: none; font-weight: 800; color: var(--gold); text-shadow: 0 1px 0 #fff8; animation: float-up 0.9s ease-out forwards; }
 .confetti-bit { position: fixed; z-index: 70; pointer-events: none; width: 8px; height: 12px; border-radius: 2px; will-change: transform, opacity; }

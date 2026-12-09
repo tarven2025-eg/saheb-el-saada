@@ -65,7 +65,7 @@ function DailyChallenge({ positionId }: { positionId?: string | null }) {
   );
 }
 
-const TILE_COLORS = ['bg-gradient-to-br from-coral to-gold-2', 'bg-gradient-to-br from-teal to-teal-2', 'bg-gradient-to-br from-gold to-gold-2', 'bg-gradient-to-br from-[#23855a] to-teal-2', 'bg-gradient-to-br from-teal-2 to-[#3b82f6]', 'bg-gradient-to-br from-crimson to-coral', 'bg-gradient-to-br from-[#7c5cc4] to-teal-2', 'bg-gradient-to-br from-gold-2 to-coral'];
+const TILE_COLORS = ['bg-surface-2 text-teal'];
 
 function timeGreeting() {
   const h = new Date().getHours();
@@ -126,7 +126,6 @@ export default function Home() {
     <div className="space-y-5 stagger">
       <section className="hero-gradient relative overflow-hidden rounded-3xl p-5 text-white shadow-[0_20px_40px_-24px_var(--teal)] sm:p-7">
         <span aria-hidden className="pointer-events-none absolute -top-16 -end-10 size-56 rounded-full bg-white/10 blur-2xl" />
-        <span aria-hidden className="pointer-events-none absolute -bottom-20 start-10 size-64 rounded-full bg-[var(--gold-2)]/20 blur-3xl" />
         <div className="relative flex flex-wrap items-center gap-5">
           <div className="flex-1 min-w-60">
             <p className="text-sm font-semibold text-white/85">{greet.text} {greet.emoji}</p>
@@ -185,7 +184,7 @@ export default function Home() {
               : [{ to: '/academy', icon: <GraduationCap className="size-7" />, title: 'كمّل تعلمك', sub: `${lessonsDone}/${lessons.length} درس` }]),
         ].map((t, i) => (
           <Link key={t.to} to={t.to} style={{ animationDelay: `${0.05 * i}s` }} className="lift press group flex flex-col items-center gap-2 rounded-2xl border border-line bg-surface/95 p-4 text-center hover:border-teal [animation:rise_.5s_cubic-bezier(.2,.8,.2,1)_both]">
-            <span className={cx('grid size-14 place-items-center rounded-2xl text-white shadow-md transition-transform duration-300 group-hover:scale-110 group-hover:-rotate-6', TILE_COLORS[i % TILE_COLORS.length])}>{t.icon}</span>
+            <span className={cx('grid size-14 place-items-center rounded-2xl transition-transform duration-300 group-hover:scale-110 group-hover:-rotate-6', TILE_COLORS[i % TILE_COLORS.length])}>{t.icon}</span>
             <span className="text-base font-bold">{t.title}</span>
             <span className="text-xs text-muted">{t.sub}</span>
           </Link>

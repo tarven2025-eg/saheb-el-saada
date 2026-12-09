@@ -24,9 +24,8 @@ export const Backdrop: React.FC<{ t: number; tint: string; tint2: string; energy
           position: 'absolute', left: '-50%', right: '-50%', bottom: '-30%', height: '70%',
           transform: 'perspective(900px) rotateX(72deg)',
           backgroundImage:
-            'linear-gradient(rgba(255,255,255,.07) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.07) 1px, transparent 1px)',
+            'linear-gradient(rgba(255,255,255,.05) 2px, transparent 2px), linear-gradient(90deg, rgba(255,255,255,.05) 2px, transparent 2px)',
           backgroundSize: '80px 80px',
-          backgroundPosition: `0 ${(t * 40) % 80}px`,
           maskImage: 'linear-gradient(to top, black 10%, transparent 85%)',
           WebkitMaskImage: 'linear-gradient(to top, black 10%, transparent 85%)',
           opacity: 0.5 * energy,
@@ -52,7 +51,7 @@ export const Particles: React.FC<{ t: number; n?: number; color?: string; speed?
           style={{
             position: 'absolute', left: x, top: y, width: s, height: s, borderRadius: '50%',
             background: color, opacity: tw * depth * 0.75,
-            boxShadow: `0 0 ${s * 4}px ${color}`, filter: depth < 0.5 ? 'blur(1.5px)' : undefined,
+            boxShadow: `0 0 ${s * 4}px ${color}`, 
           }}
         />
       );

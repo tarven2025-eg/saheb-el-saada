@@ -7,8 +7,7 @@ const opts = { serveUrl, browserExecutable: '/opt/pw-browsers/chromium' };
 const composition = await selectComposition({ ...opts, id: 'Promo' });
 let last = -1;
 await renderMedia({
-  ...opts, composition, codec: 'h264', outputLocation: out, crf: 18, concurrency: 4, imageFormat: 'jpeg', jpegQuality: 92,
-  audioBitrate: '192k',
+  ...opts, composition, codec: 'h264', outputLocation: out, crf: 14, x264Preset: 'slow', concurrency: 4, imageFormat: 'png', colorSpace: 'bt709', audioBitrate: '320k',
   onProgress: ({ progress }) => { const k = Math.floor(progress * 20); if (k !== last) { last = k; console.log(Math.round(progress * 100) + '%'); } },
 });
 console.log('done', out);

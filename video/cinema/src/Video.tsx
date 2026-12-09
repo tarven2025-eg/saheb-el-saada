@@ -1,11 +1,27 @@
 import React from 'react';
 import { AbsoluteFill, Audio, Sequence, staticFile, useCurrentFrame, useVideoConfig, interpolate } from 'remotion';
 import { C, clamp, lerp, p, rnd, seekTimeline, win } from './lib';
-import { Backdrop, Glass, Grain, Label, LightSweep, Laptop, Logo, Particles, Phone, Vignette, Words, font } from './components';
+import { Backdrop, Glass, Label, LightSweep, Laptop, Logo, Particles, Phone, Vignette, Words, font } from './components';
 
 export const V = 0.6; // voice offset (s)
 export const FPS = 30;
-export const DURATION = Math.round((64.45 + V + 3.2) * FPS);
+const VOICE_END = 53.68;
+export const DURATION = Math.round((VOICE_END + V + 3.4) * FPS);
+
+/* The scene choreography below is authored on a master timeline; MAP pins it to the
+   word timings of the current voiceover (ElevenLabs alignment): [voiceTime, masterTime]. */
+const MAP: [number, number][] = [[0,0],[2.0,1.84],[3.76,3.48],[4.77,4.72],[6.45,7.22],[7.44,8.12],[8.45,9.86],[9.92,11.25],[11.08,12.36],[12.05,13.7],[13.92,15.98],[15.52,17.81],[16.32,18.72],[17.28,20.08],[18.16,21.36],[19.2,22.87],[20.4,23.84],[21.36,25.16],[22.32,26.21],[23.6,27.84],[24.53,29.03],[26.48,31.12],[28.0,32.56],[28.3,33.3],[29.2,34.36],[30.64,35.97],[32.0,37.44],[34.19,40.03],[36.56,43.49],[38.24,45.16],[39.16,46.32],[41.04,48.88],[42.08,49.84],[42.22,50.68],[42.96,51.42],[43.6,52.3],[44.08,52.78],[44.72,53.57],[45.96,55.12],[47.68,56.8],[48.02,57.5],[48.76,58.4],[49.52,59.44],[50.48,60.56],[50.76,61.22],[51.2,61.82],[52.16,62.88],[53.68,64.4],[60,70.72]];
+const pw = (x: number, a: 0 | 1, b: 0 | 1) => {
+  if (x <= MAP[0][a]) return MAP[0][b] + (x - MAP[0][a]);
+  for (let i = 1; i < MAP.length; i++) {
+    const [p0, p1] = [MAP[i - 1], MAP[i]];
+    if (x <= p1[a]) return p0[b] + ((x - p0[a]) / (p1[a] - p0[a])) * (p1[b] - p0[b]);
+  }
+  const L = MAP[MAP.length - 1];
+  return L[b] + (x - L[a]);
+};
+const toMaster = (v: number) => pw(v, 0, 1);
+const toVoice = (m: number) => pw(m, 1, 0);
 
 /* every timestamp below is the voice's own word timing (ElevenLabs alignment) */
 
@@ -253,7 +269,7 @@ const SceneReveal: React.FC<{ t: number }> = ({ t }) => {
   return (
     <AbsoluteFill style={{ opacity: o }}>
       <AbsoluteFill style={{ background: `radial-gradient(circle at 50% 50%, rgba(255,240,210,${s.flash}), rgba(233,194,122,${s.flash * 0.5}) 40%, transparent 70%)` }} />
-      <div style={{ position: 'absolute', left: 960, top: 540, width: 10, height: 10, borderRadius: '50%', transform: `translate(-50%,-50%) scale(${s.ring * 220})`, border: '0.05px solid rgba(233,194,122,.8)', opacity: 1 - s.ring }} />
+      <div style={{ position: 'absolute', left: 960 - s.ring * 1100, top: 540 - s.ring * 1100, width: s.ring * 2200, height: s.ring * 2200, borderRadius: '50%', border: '3px solid rgba(233,194,122,.8)', boxShadow: '0 0 40px rgba(233,194,122,.5)', opacity: 1 - s.ring }} />
       <AbsoluteFill style={{ display: 'grid', placeItems: 'center' }}>
         <div style={{ opacity: s.logo, filter: `blur(${s.blur}px) drop-shadow(0 0 50px rgba(233,194,122,.6))`, transform: `translateY(${s.y}px) scale(${lerp(0.9, 1, s.logo)})` }}>
           <Logo w={760} />
@@ -477,7 +493,7 @@ const SFX: [number, string, number][] = [
 ];
 
 const musicVolume = (f: number) => {
-  const s = f / FPS - V;
+  const s = toMaster(f / FPS - V);
   // ducked bed in the problem, near silence on the whisper, lifts at the reveal
   const base = s < 28.2 ? 0.1 : s < 33.3 ? interpolate(s, [28.2, 29], [0.1, 0.02], { extrapolateRight: 'clamp' }) : 0.15;
   const fadeIn = interpolate(f, [0, 30], [0, 1], { extrapolateRight: 'clamp' });
@@ -488,7 +504,7 @@ const musicVolume = (f: number) => {
 export const Promo: React.FC = () => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
-  const t = frame / fps - V;
+  const t = toMaster(frame / fps - V);
 
   // colour script: cold/red in the problem → black on the whisper → green/gold for the solution
   const problem = t < 28.3, whisper = t >= 28.3 && t < 33.3;
@@ -496,13 +512,13 @@ export const Promo: React.FC = () => {
   const tint2 = problem ? 'rgba(60,90,160,.45)' : whisper ? 'rgba(10,10,10,.2)' : t > 43 && t < 50.2 ? 'rgba(233,194,122,.55)' : 'rgba(233,194,122,.35)';
   const energy = whisper ? 0.2 : 1;
   // global handheld camera drift for depth
-  const camX = Math.sin(t * 0.31) * 10, camY = Math.cos(t * 0.23) * 7, camR = Math.sin(t * 0.17) * 0.35;
+  const camX = 0, camY = 0;
 
   return (
     <AbsoluteFill style={{ background: C.bg }}>
       <Backdrop t={t} tint={tint} tint2={tint2} energy={energy} />
       <Particles t={t} color={problem ? '#ffb3a7' : C.gold} opacity={whisper ? 0.3 : 0.8} />
-      <AbsoluteFill style={{ transform: `translate(${camX}px, ${camY}px) rotate(${camR}deg)` }}>
+      <AbsoluteFill style={{ transform: `translate(${camX}px, ${camY}px)` }}>
         {t < 3.6 && <SceneRush t={t} />}
         {t > 3.2 && t < 9.7 && <SceneSilence t={t} />}
         {t > 9.3 && t < 13.5 && <SceneGone t={t} />}
@@ -519,18 +535,17 @@ export const Promo: React.FC = () => {
       <LightSweep t={t} at={33.2} dur={1.2} color="rgba(255,230,180,.35)" />
       <LightSweep t={t} at={60.9} dur={1.6} />
       <Vignette strength={whisper ? 0.95 : 0.8} />
-      <Grain frame={frame} />
       {/* letterbox bars for the cinematic open */}
       <div style={{ position: 'absolute', left: 0, right: 0, top: 0, height: lerp(90, 0, p(t, 33.2, 0.8, 'out4')), background: '#000' }} />
       <div style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: lerp(90, 0, p(t, 33.2, 0.8, 'out4')), background: '#000' }} />
 
       <Sequence from={Math.round(V * fps)}>
-        <Audio src={staticFile('voice.mp3')} volume={1} />
+        <Audio src={staticFile('voice.mp3')} volume={0.85} />
       </Sequence>
       <Audio src={staticFile('music.mp3')} volume={musicVolume} />
       {SFX.map(([at, name, vol], i) => (
-        <Sequence key={i} from={Math.max(0, Math.round((at + V) * fps))} durationInFrames={Math.round(5 * fps)}>
-          <Audio src={staticFile(`sfx/${name}.wav`)} volume={vol * 0.8} />
+        <Sequence key={i} from={Math.max(0, Math.round((toVoice(at) + V) * fps))} durationInFrames={Math.round(5 * fps)}>
+          <Audio src={staticFile(`sfx/${name}.wav`)} volume={vol * 0.5} />
         </Sequence>
       ))}
     </AbsoluteFill>

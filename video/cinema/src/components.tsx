@@ -15,7 +15,6 @@ export const Backdrop: React.FC<{ t: number; tint: string; tint2: string; energy
           background: `radial-gradient(60% 70% at ${30 + a}% 30%, ${tint} 0%, transparent 70%),
                        radial-gradient(55% 60% at ${75 - a}% 80%, ${tint2} 0%, transparent 70%)`,
           opacity: 0.55 * energy,
-          filter: 'blur(20px)',
         }}
       />
       {/* perspective floor grid */}
@@ -87,8 +86,7 @@ export const LightSweep: React.FC<{ t: number; at: number; dur?: number; color?:
         style={{
           position: 'absolute', top: '-50%', height: '200%', width: 380, left: lerp(-600, 2300, k),
           transform: `rotate(${angle}deg)`,
-          background: `linear-gradient(90deg, transparent, ${color}, transparent)`,
-          filter: 'blur(30px)',
+          background: `linear-gradient(90deg, transparent 0%, ${color} 50%, transparent 100%)`,
         }}
       />
     </AbsoluteFill>
@@ -173,7 +171,7 @@ export const Phone: React.FC<{
         transform: `perspective(2200px) rotateX(${rx}deg) rotateY(${ry}deg) rotateZ(${rz}deg) scale(${scale})`,
       }}
     >
-      <div style={{ position: 'absolute', inset: -60, borderRadius: 120, background: glow, filter: 'blur(80px)', opacity: 0.8 }} />
+      <div style={{ position: 'absolute', inset: -220, background: `radial-gradient(closest-side, ${glow}, transparent)`, opacity: 0.9 }} />
       <div
         style={{
           position: 'absolute', inset: 0, borderRadius: 72, padding: 14,
@@ -226,7 +224,7 @@ export const Laptop: React.FC<{
         transform: `perspective(2600px) rotateX(${rx}deg) rotateY(${ry}deg) scale(${scale})`,
       }}
     >
-      <div style={{ position: 'absolute', inset: -80, background: 'rgba(233,194,122,.18)', filter: 'blur(110px)' }} />
+      <div style={{ position: 'absolute', inset: -260, background: 'radial-gradient(closest-side, rgba(233,194,122,.22), transparent)' }} />
       {/* lid */}
       <div
         style={{

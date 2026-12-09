@@ -1,0 +1,19 @@
+import React from 'react';
+import { Composition, continueRender, delayRender, staticFile } from 'remotion';
+import { DURATION, FPS, Promo } from './Video';
+
+const faces: [string, number][] = [
+  ['cairo-arabic-700-normal', 700], ['cairo-arabic-800-normal', 800], ['cairo-arabic-900-normal', 900],
+  ['cairo-latin-700-normal', 700], ['cairo-latin-900-normal', 900], ['cairo-arabic-400-normal', 400],
+];
+const handle = delayRender('fonts');
+Promise.all(
+  faces.map(([f, w]) => {
+    const ff = new FontFace('Cairo', `url(${staticFile(`fonts/${f}.woff2`)}) format('woff2')`, { weight: String(w) });
+    return ff.load().then((l) => (document.fonts as any).add(l));
+  }),
+).then(() => continueRender(handle));
+
+export const Root: React.FC = () => (
+  <Composition id="Promo" component={Promo} durationInFrames={DURATION} fps={FPS} width={1920} height={1080} />
+);

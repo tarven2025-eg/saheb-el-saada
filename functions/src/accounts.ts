@@ -222,16 +222,18 @@ async function requestAccessIn(r: CallableRequest<JoinInput>): Promise<{ ok: tru
   if (autoLink && match === 'ok' && !['gm', 'manager'].includes(fileRole)) {
     const uid = r.auth.uid;
     const email = lower(r.auth.token.email);
+    // A "possible" code becomes his device code only if it isn't somebody else's own code.
+    const takenByOther = hit.viaAlt && (await db.collection('employees').get()).docs.some((e) => e.id !== found.id && [e.get('employeeCode'), e.get('deviceUserId')].some((k) => k && normCode(k) === normCode(code)));
     const linked = await db.runTransaction(async (tx) => {
       const e = await tx.get(found.ref);
       if (e.get('uid')) return false;
-      tx.update(found.ref, { uid, email, status: 'active', accessRole: fileRole, ...(hit.viaAlt ? { deviceUserId: normCode(code), altCodes: [] } : {}), phone, ...(!e.get('shiftId') ? { shiftId } : {}), updatedAt: FieldValue.serverTimestamp() });
+      tx.update(found.ref, { uid, email, status: 'active', accessRole: fileRole, ...(hit.viaAlt ? (takenByOther ? { altCodes: FieldValue.arrayRemove(code) } : { deviceUserId: normCode(code), altCodes: [] }) : {}), phone, ...(!e.get('shiftId') ? { shiftId } : {}), updatedAt: FieldValue.serverTimestamp() });
       tx.set(db.collection('accessRequests').doc(uid), { uid, email, fullName, employeeCode: code, matchedEmployeeId: found.id, matchedName: found.get('fullName'), match, positionId, branchId, phone, shiftId, status: 'approved', reviewedBy: 'auto', employeeId: found.id, createdAt: FieldValue.serverTimestamp(), reviewedAt: FieldValue.serverTimestamp() });
       return true;
     });
     if (linked) {
       // The code is now known to be his: it stops being a "possible code" for anybody else.
-      if (hit.viaAlt) for (const o of (await db.collection('employees').where('altCodes', 'array-contains', normCode(code)).get()).docs) await o.ref.update({ altCodes: FieldValue.arrayRemove(normCode(code)) });
+      if (hit.viaAlt && !takenByOther) for (const o of (await db.collection('employees').where('altCodes', 'array-contains', normCode(code)).get()).docs) await o.ref.update({ altCodes: FieldValue.arrayRemove(normCode(code)) });
       await setClaims(uid, fileRole, found.id);
       await db.collection('users').doc(uid).set({ status: 'active' }, { merge: true });
       await addHistory(found.id, 'system', 'account_linked', `دخل بنفسه بالكود ${code} والاسم مطابق للكشف (${email})`);
@@ -269,19 +271,31 @@ async function joinShift(v: unknown): Promise<string> {
 
 async function findByCode(code: string, fullName = ''): Promise<{ doc: FirebaseFirestore.QueryDocumentSnapshot; ambiguous: boolean; viaAlt: boolean } | undefined> {
   const want = normCode(code);
+  if (!want) return undefined;
   const s = await db.collection('employees').where('status', 'in', ['active', 'invited', 'unlinked', 'suspended']).get();
-  const own = s.docs.find((e) => [e.get('employeeCode'), e.get('deviceUserId')].some((k) => k && normCode(k) === want));
-  if (own) return { doc: own, ambiguous: false, viaAlt: false };
-  const alts = s.docs.filter((e) => ((e.get('altCodes') as string[] | undefined) ?? []).some((k) => normCode(k) === want));
-  if (!alts.length) return undefined;
-  const free = alts.filter((e) => !e.get('uid'));
+  const isOwn = (e: FirebaseFirestore.QueryDocumentSnapshot) => [e.get('employeeCode'), e.get('deviceUserId')].some((k) => k && normCode(k) === want);
+  const isAlt = (e: FirebaseFirestore.QueryDocumentSnapshot) => ((e.get('altCodes') as string[] | undefined) ?? []).some((k) => normCode(k) === want);
+  const own = s.docs.filter(isOwn);
+  const alts = s.docs.filter((e) => !isOwn(e) && isAlt(e));
+  if (!own.length && !alts.length) return undefined;
+  // Everyone who carries this code (as his own or as one of his "possible" codes): the typed name decides who it is.
+  const all = [...own, ...alts];
+  const free = all.filter((e) => !e.get('uid'));
+  const named = (free.length ? free : all).filter((e) => fullName && namesMatch(fullName, e.get('fullName')));
+  if (named.length === 1) return { doc: named[0], ambiguous: false, viaAlt: !isOwn(named[0]) };
+  if (named.length > 1) {
+    // Two people with the same name share this code: the own-code holder wins, otherwise a manager decides.
+    const o = named.filter(isOwn);
+    return o.length === 1 ? { doc: o[0], ambiguous: false, viaAlt: false } : { doc: named[0], ambiguous: true, viaAlt: !isOwn(named[0]) };
+  }
+  // Nobody with this code has that name → the caller refuses (name mismatch). Report the closest record.
+  if (own.length) return { doc: own[0], ambiguous: false, viaAlt: false };
   const pool = free.length ? free : alts;
-  if (pool.length === 1) return { doc: pool[0], ambiguous: false, viaAlt: true };
   const toks = (x: unknown) => normName(x).replace(/عبد /g, 'عبد').split(' ').filter(Boolean);
   const typed = toks(fullName);
-  const score = (e: FirebaseFirestore.QueryDocumentSnapshot) => (namesMatch(fullName, e.get('fullName')) ? 100 : 0) + toks(e.get('fullName')).filter((t) => typed.includes(t)).length;
+  const score = (e: FirebaseFirestore.QueryDocumentSnapshot) => toks(e.get('fullName')).filter((t) => typed.includes(t)).length;
   const ranked = [...pool].sort((a, b) => score(b) - score(a));
-  return { doc: ranked[0], ambiguous: score(ranked[0]) === score(ranked[1]), viaAlt: true };
+  return { doc: ranked[0], ambiguous: false, viaAlt: true };
 }
 
 function assertRoleGrant(c: Caller, role: AccessRole) {

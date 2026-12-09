@@ -57,8 +57,8 @@ export default function Reports() {
     switch (report) {
       case 'performance':
         return {
-          head: ['الكود', 'الموظف', 'الوظيفة', `دقة التدريب اليومي /${cfg.daily.accuracy}`, `الالتزام بالتدريب /${cfg.daily.commitment}`, 'نظري', 'التقييم العملي', 'الحضور', 'عملي', 'الإجمالي', 'التقدير', 'الحالة'],
-          rows: staff.map((e) => { const x = k(e.id); return [e.employeeCode, e.fullName, positionById(e.positionId)?.titleAr ?? '', n(comp(x, 'dailyAccuracy')), n(comp(x, 'dailyCommitment')), n(x?.result.theoretical), n(comp(x, 'practicalManual') ?? comp(x, 'practicalEvaluations')), n(comp(x, 'attendance')), n(x?.result.practical), n(x?.result.total), x?.result.gradeAr ?? 'غير محسوب', x ? (x.locked ? 'معتمد' : 'مبدئي') : '—']; }),
+          head: ['الكود', 'الموظف', 'الوظيفة', `دقة التدريب اليومي /${cfg.daily.accuracy}`, `الالتزام بالتدريب /${cfg.daily.commitment}`, `مهمة الأسبوع /${cfg.daily.mission}`, 'نظري', 'التقييم العملي', 'الحضور', 'عملي', 'الإجمالي', 'التقدير', 'الحالة'],
+          rows: staff.map((e) => { const x = k(e.id); return [e.employeeCode, e.fullName, positionById(e.positionId)?.titleAr ?? '', n(comp(x, 'dailyAccuracy')), n(comp(x, 'dailyCommitment')), n(comp(x, 'weeklyMission')), n(x?.result.theoretical), n(comp(x, 'practicalManual') ?? comp(x, 'practicalEvaluations')), n(comp(x, 'attendance')), n(x?.result.practical), n(x?.result.total), x?.result.gradeAr ?? 'غير محسوب', x ? (x.locked ? 'معتمد' : 'مبدئي') : '—']; }),
         };
       case 'department':
         return {

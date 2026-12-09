@@ -15,7 +15,7 @@ export interface KpiConfig {
   /** 'daily' = the theoretical half comes from the short daily training (recommended); 'exams' = from official exams. */
   theoreticalSource: 'daily' | 'exams';
   /** Weights used when theoreticalSource = 'daily'. */
-  daily: { accuracy: number; commitment: number };
+  daily: { accuracy: number; commitment: number; mission: number };
   theoretical: { menuMastery: number; examAccuracy: number; rushHour: number; academy: number; finalExam: number };
   practicalPoints: number;
   attendance: {
@@ -38,7 +38,7 @@ export interface KpiConfig {
 
 export const DEFAULT_KPI_CONFIG: KpiConfig = {
   theoreticalSource: 'daily',
-  daily: { accuracy: 35, commitment: 15 },
+  daily: { accuracy: 30, commitment: 10, mission: 10 },
   theoretical: { menuMastery: 15, examAccuracy: 10, rushHour: 5, academy: 10, finalExam: 10 },
   practicalPoints: 50,
   attendance: {
@@ -95,6 +95,8 @@ export interface KpiInputs {
   attendance: AttendanceSummary | null;
   /** Daily training this month: questions answered/correct, days trained and the days he was expected to train (days worked). */
   daily?: { days: number; correct: number; total: number; expectedDays: number; ids?: string[] } | null;
+  /** Weekly missions due this month: best score per week (null = not done → 0). */
+  missions?: { week: string; best: number | null; id?: string }[] | null;
   /** Practical score entered by a manager (points out of `maxPoints`). */
   manualPractical?: { id: string; score: number; maxPoints: number; note?: string } | null;
 }
@@ -165,7 +167,8 @@ export function computeKpi(inputs: KpiInputs, cfg: KpiConfig = DEFAULT_KPI_CONFI
   if (cfg.theoreticalSource === 'daily') {
     // Short daily training (5 timed questions a day). Many small checks over the month → one lucky/cheated day barely matters.
     const dd = inputs.daily;
-    const accPct = dd && dd.total > 0 ? (dd.correct / dd.total) * 100 : null;
+    // No training at all while he was working counts as 0 — never "missing" (otherwise not training would be rewarded).
+    const accPct = dd && dd.total > 0 ? (dd.correct / dd.total) * 100 : (dd?.expectedDays ?? 0) > 0 ? 0 : null;
     comps.push(mk('dailyAccuracy', 'theoretical', 'دقة التدريب اليومي', cfg.daily.accuracy, accPct,
       dd && dd.total ? `${dd.correct} إجابة صحيحة من ${dd.total} سؤال خلال ${dd.days} يوم تدريب × ${cfg.daily.accuracy}` : 'لم يتدرب هذا الشهر بعد',
       dd?.ids ?? []));
@@ -174,6 +177,13 @@ export function computeKpi(inputs: KpiInputs, cfg: KpiConfig = DEFAULT_KPI_CONFI
     comps.push(mk('dailyCommitment', 'theoretical', 'الالتزام بالتدريب اليومي', cfg.daily.commitment, comPct,
       exp > 0 ? `اتدرب ${dd?.days ?? 0} يوم من ${exp} يوم شغل × ${cfg.daily.commitment}` : 'لا توجد أيام عمل محسوبة بعد',
       dd?.ids ?? []));
+    if (cfg.daily.mission > 0) {
+      const ms = inputs.missions ?? [];
+      const mPct = ms.length ? ms.reduce((s2, m) => s2 + (m.best ?? 0), 0) / ms.length : null;
+      comps.push(mk('weeklyMission', 'theoretical', 'مهمة الأسبوع', cfg.daily.mission, mPct,
+        ms.length ? `متوسط ${ms.length} مهمة (${ms.map((m) => (m.best == null ? 'ماتعملتش = 0' : `${r1(m.best)}%`)).join('، ')}) × ${cfg.daily.mission}` : 'مفيش مهمات مطلوبة لسه الشهر ده',
+        ms.map((m) => m.id ?? m.week)));
+    }
   } else {
     // 1) Menu mastery — menu-competency questions in official exams.
     const menuExams = inputs.exams.filter((e) => (e.menuTotal ?? 0) > 0);
@@ -294,7 +304,7 @@ export function trendOf(history: { month: string; total: number }[]): { directio
 
 export function validateKpiConfig(cfg: KpiConfig): string[] {
   const errs: string[] = [];
-  const tSum = cfg.theoreticalSource === 'daily' ? cfg.daily.accuracy + cfg.daily.commitment : Object.values(cfg.theoretical).reduce((a, b) => a + b, 0);
+  const tSum = cfg.theoreticalSource === 'daily' ? cfg.daily.accuracy + cfg.daily.commitment + (cfg.daily.mission ?? 0) : Object.values(cfg.theoretical).reduce((a, b) => a + b, 0);
   if (Math.abs(tSum + cfg.practicalPoints - 100) > 0.001) errs.push(`مجموع الأوزان يجب أن يساوي 100 (الحالي ${tSum + cfg.practicalPoints}).`);
   if (cfg.attendance.shareOfPractical < 0 || cfg.attendance.shareOfPractical > 1) errs.push('نسبة الحضور من الجزء العملي يجب أن تكون بين 0 و 1.');
   if (!(cfg.grades.excellent > cfg.grades.veryGood && cfg.grades.veryGood > cfg.grades.good)) errs.push('حدود التقديرات غير متسلسلة.');
@@ -308,7 +318,10 @@ export function withKpiDefaults(stored?: Partial<KpiConfig> | null): KpiConfig {
   const d = DEFAULT_KPI_CONFIG;
   return {
     ...d, ...s,
-    daily: { ...d.daily, ...(s.daily ?? {}) },
+    // Older configs had only accuracy + commitment (= 50): they move to the new split that includes the weekly mission.
+    daily: s.daily && (s.daily as Partial<KpiConfig['daily']>).mission == null
+      ? (s.daily.accuracy + s.daily.commitment === 50 ? { ...d.daily } : { ...d.daily, ...s.daily, mission: 0 })
+      : { ...d.daily, ...(s.daily ?? {}) },
     theoretical: { ...d.theoretical, ...(s.theoretical ?? {}) },
     attendance: { ...d.attendance, ...(s.attendance ?? {}) },
     grades: { ...d.grades, ...(s.grades ?? {}) },

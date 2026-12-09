@@ -5,6 +5,7 @@ import { summarizeMonth } from '../../shared/attendance';
 import { localDate, monthKey, monthDays, dayInMonth, prevMonthKey } from '../../shared/dates';
 import { expectedTrainingDays } from '../../shared/daily';
 import { addDays } from '../../shared/srs';
+import { expectedMissionWeeks } from '../../shared/mission';
 
 export async function gatherInputs(employeeId: string, month: string, cfg: KpiConfig): Promise<KpiInputs> {
   const [sessions, assessments, days, assignments, manual, daily] = await Promise.all([
@@ -41,8 +42,14 @@ export async function gatherInputs(employeeId: string, month: string, cfg: KpiCo
   const elapsed = month < monthKey(t) ? dim : month === monthKey(t) ? dayInMonth(t).index : 0;
   const expectedDays = attendance ? attendance.presentDays : expectedTrainingDays(elapsed, dim, cfg.attendance.monthlyOffDays);
   const dailyIn = { days: (daily.get('days') as number) ?? 0, correct: (daily.get('correct') as number) ?? 0, total: (daily.get('total') as number) ?? 0, expectedDays, ids: ((daily.get('dayIds') as string[]) ?? []).slice(-40) };
+  let missions: KpiInputs['missions'] = null;
+  if (cfg.theoreticalSource === 'daily' && cfg.daily.mission > 0) {
+    const weeks = expectedMissionWeeks(month, t);
+    const docs = weeks.length ? await db.getAll(...weeks.map((w) => db.collection('missions').doc(`${employeeId}_${w}`))) : [];
+    missions = weeks.map((w, i) => ({ week: w, best: (docs[i].get('best') as number | null) ?? null, id: docs[i].id }));
+  }
   const manualPractical = manual.exists ? { id: manual.id, score: manual.get('score') as number, maxPoints: manual.get('maxPoints') as number, note: manual.get('note') ?? '' } : null;
-  return { exams: exams.filter((e) => e.kind !== 'academy'), academy, practical, attendance, manualPractical, daily: dailyIn };
+  return { exams: exams.filter((e) => e.kind !== 'academy'), academy, practical, attendance, manualPractical, daily: dailyIn, missions };
 }
 
 async function computeOne(c: Caller, employeeId: string, month: string, cfg: KpiConfig) {

@@ -3,7 +3,8 @@ import { Link } from 'react-router-dom';
 import { Wallet, TrendingUp, Plus, Trash2, Download } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
 import { call, errorMessage } from '@/lib/firebase';
-import { Alert, Badge, Button, Card, Empty, Field, Input, Modal, PageHeader, Select, Spinner, Table, Tabs, cx, useToast, CountUp } from '@/components/ui';
+import { PayHero } from '@/components/PayTeaser';
+import { Alert, Badge, Button, Card, Empty, Field, Input, Modal, PageHeader, Select, Spinner, Table, Tabs, cx, useToast } from '@/components/ui';
 import { fmtNum, monthLabel } from '@/lib/format';
 import { localDate, monthKey, cycleRangeAr } from '@shared/dates';
 import { ADJ_KINDS, type PayAdjustment, type PayLine, type PayResult } from '@shared/pay';
@@ -46,24 +47,16 @@ function MyPayView({ employeeId }: { employeeId?: string }) {
       {d && d.enabled && !d.hasRate && <Empty title="مرتبك لسه متسجلش" icon={<Wallet className="size-8" />}>المدير لسه محددش المرتب لوظيفتك. أول ما يسجله هتلاقي حسابك هنا.</Empty>}
       {d && d.enabled && d.hasRate && (
         <>
-          <Card>
-            <p className="text-sm text-muted">{d.final ? 'مرتبك عن' : 'المتوقع لحد دلوقتي عن'} {monthLabel(d.month)}{cycleRangeAr(d.month) ? ` (${cycleRangeAr(d.month)})` : ''}</p>
-            <p className="my-1 text-4xl font-extrabold text-teal num"><CountUp value={d.total} /> <span className="text-lg">جنيه</span></p>
-            <Badge tone={d.final ? 'ok' : 'gold'}>{d.final ? 'نهائي — الشهر اتقفل' : 'تقديري — بيتحدث كل يوم'}</Badge>
-            {d.kpiBonusMax > 0 && (
-              <div className="mt-4">
-                <div className="mb-1 flex justify-between text-xs font-semibold"><span>حافز الـ KPI</span><span className="num">{egp(d.kpiBonusEarned)} من {egp(d.kpiBonusMax)}</span></div>
-                <div className="h-2.5 overflow-hidden rounded-full bg-surface-2"><div className="h-full rounded-full bg-gold" style={{ width: `${Math.round((d.kpiBonusEarned / d.kpiBonusMax) * 100)}%`, transition: 'width 1s' }} /></div>
-              </div>
-            )}
-          </Card>
+          <PayHero d={d} plan={!employeeId && !d.final} title={<>{d.final ? 'مرتبك عن' : 'المتوقع لحد دلوقتي عن'} {monthLabel(d.month)}{cycleRangeAr(d.month) ? ` (${cycleRangeAr(d.month)})` : ''}</>}>
+            <span className="mt-3 inline-block rounded-full bg-white/20 px-3 py-1 text-xs font-bold">{d.final ? 'نهائي — الشهر اتقفل' : 'تقديري — بيتحدث كل يوم'}</span>
+          </PayHero>
           {d.nextTier && (
             <Card className="border-gold/40">
               <div className="flex items-start gap-3">
                 <TrendingUp className="mt-0.5 size-6 shrink-0 text-gold" />
                 <div>
                   <p className="font-bold">لو وصلت {d.nextTier.atScore}% ({d.nextTier.gradeAr}) هتاخد <span className="num text-teal">+{egp(d.nextTier.extra)}</span> زيادة</p>
-                  <p className="text-sm text-muted">أسرع طريقة: <Link to="/daily" className="font-semibold text-teal underline">تدريب النهارده</Link> كل يوم، والتزم بالحضور.</p>
+                  <p className="text-sm text-muted">أسرع طريقة: <Link to="/daily" className="font-semibold text-teal underline">تدريب النهارده</Link> كل يوم + <Link to="/mission" className="font-semibold text-teal underline">مهمة الأسبوع</Link>، والتزم بالحضور.</p>
                 </div>
               </div>
             </Card>

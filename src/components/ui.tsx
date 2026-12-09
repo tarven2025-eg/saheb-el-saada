@@ -8,7 +8,7 @@ type Variant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'gold';
 export function Button({ variant = 'primary', size = 'md', loading, className, children, ...p }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant; size?: 'sm' | 'md' | 'lg'; loading?: boolean }) {
   const v = {
     primary: 'bg-gradient-to-l from-teal to-teal-2 text-white shadow-[0_6px_16px_-8px_var(--teal)] hover:shadow-[0_10px_22px_-8px_var(--teal)] hover:brightness-105 dark:text-[#14171a]',
-    secondary: 'bg-surface text-ink border border-line hover:bg-surface-2',
+    secondary: 'glass text-ink hover:bg-surface-2',
     ghost: 'text-ink hover:bg-surface-2',
     danger: 'bg-crimson text-white hover:brightness-110 dark:text-[#14171a]',
     gold: 'bg-gradient-to-l from-gold to-gold-2 text-white shadow-[0_6px_16px_-8px_var(--gold)] hover:brightness-105 dark:text-[#14171a]',
@@ -24,7 +24,7 @@ export function Button({ variant = 'primary', size = 'md', loading, className, c
 
 export function Card({ className, children, title, actions, subtitle }: { className?: string; children?: ReactNode; title?: ReactNode; subtitle?: ReactNode; actions?: ReactNode }) {
   return (
-    <section className={cx('min-w-0 rounded-2xl border border-line bg-surface/95 p-4 sm:p-5 shadow-[0_1px_0_rgb(0_0_0/0.02),0_8px_24px_-18px_rgb(11_71_32/0.35)] backdrop-blur-sm print-area', className)}>
+    <section className={cx('glass-card min-w-0 rounded-2xl p-4 sm:p-5 print-area', className)}>
       {(title || actions) && (
         <header className="mb-4 flex flex-wrap items-start justify-between gap-2">
           <div>
@@ -69,7 +69,7 @@ export function Field({ label, hint, error, children, className }: { label: stri
     </label>
   );
 }
-const inputCls = 'w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink placeholder:text-muted focus:border-teal focus:outline-none';
+const inputCls = 'w-full rounded-lg border border-line bg-surface/80 backdrop-blur px-3 py-2 text-sm text-ink placeholder:text-muted focus:border-teal focus:outline-none';
 export const Input = (p: InputHTMLAttributes<HTMLInputElement>) => <input {...p} className={cx(inputCls, 'h-10', p.className)} />;
 export const Textarea = (p: TextareaHTMLAttributes<HTMLTextAreaElement>) => <textarea rows={3} {...p} className={cx(inputCls, p.className)} />;
 export const Select = ({ children, ...p }: SelectHTMLAttributes<HTMLSelectElement>) => <select {...p} className={cx(inputCls, 'h-10', p.className)}>{children}</select>;
@@ -125,7 +125,7 @@ export function SidePanel({ open, onClose, title, children }: { open: boolean; o
 
 export function Tabs<T extends string>({ tabs, value, onChange }: { tabs: { id: T; label: ReactNode; count?: number }[]; value: T; onChange: (v: T) => void }) {
   return (
-    <div className="mb-4 flex gap-1 overflow-x-auto rounded-xl border border-line bg-surface p-1 no-print" role="tablist">
+    <div className="mb-4 flex gap-1 overflow-x-auto glass rounded-xl p-1 no-print" role="tablist">
       {tabs.map((t) => (
         <button key={t.id} role="tab" aria-selected={value === t.id} onClick={() => onChange(t.id)}
           className={cx('press shrink-0 rounded-lg px-3 py-1.5 text-sm font-semibold transition-all duration-200', value === t.id ? 'bg-gradient-to-l from-teal to-teal-2 text-white shadow-sm dark:text-[#14171a]' : 'text-muted hover:bg-surface-2')}>
@@ -168,7 +168,7 @@ export function Alert({ tone = 'info', children, title }: { tone?: 'info' | 'war
 export function Stat({ label, value, hint, icon, tone = 'teal' }: { label: string; value: ReactNode; hint?: ReactNode; icon?: ReactNode; tone?: 'teal' | 'gold' | 'crimson' }) {
   const t = { teal: 'bg-teal-soft text-teal', gold: 'bg-gold-soft text-gold', crimson: 'bg-crimson-soft text-crimson' }[tone];
   return (
-    <div className="lift rounded-2xl border border-line bg-surface p-4">
+    <div className="lift glass-card rounded-2xl p-4">
       <div className="flex items-center justify-between gap-2">
         <p className="text-sm text-muted">{label}</p>
         {icon && <span className={cx('grid size-8 place-items-center rounded-lg', t)}>{icon}</span>}

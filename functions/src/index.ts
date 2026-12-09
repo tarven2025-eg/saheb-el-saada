@@ -10,6 +10,7 @@ export { registerPushToken, refreshLeaderboard, refreshLeaderboardNow, dailyNudg
 export { createRestaurant, addBranch, lookupJoinCode, rotateJoinCode, setJoinPolicy } from './tenants';
 export { setupRestaurantAI } from './setupAi';
 export { getDailyDrill, answerDailyQuestion } from './daily';
+export { getMission, answerMissionQuestion } from './mission';
 export { startPromotionExam, openPromotionExam, submitChecklist, getWeeklyReport, weeklyManagerDigest } from './growth';
 export { platformOverview, platformAction, platformRestaurant, platformKeysGet, platformKeysSet, platformKeysTest } from './platform';
 export { paypalSubscribe, paypalConfirm, paypalCancel, paypalSync } from './paypal';

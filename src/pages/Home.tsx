@@ -126,7 +126,7 @@ export default function Home() {
 
   return (
     <div className="space-y-5 stagger">
-      <section className="hero-gradient relative overflow-hidden rounded-3xl p-5 text-white shadow-[0_20px_40px_-24px_var(--teal)] sm:p-7">
+      <section className="hero-glass relative overflow-hidden rounded-3xl p-5 text-white shadow-[0_20px_40px_-24px_var(--teal)] sm:p-7">
         <span aria-hidden className="pointer-events-none absolute -top-16 -end-10 size-56 rounded-full bg-white/10 blur-2xl" />
         <span aria-hidden className="pointer-events-none absolute -bottom-20 start-10 size-64 rounded-full bg-[var(--gold-2)]/20 blur-3xl" />
         <div className="relative flex flex-wrap items-center gap-5">

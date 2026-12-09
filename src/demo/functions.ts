@@ -28,6 +28,7 @@ import { computePay, rateFor, withPayDefaults } from '@shared/pay';
 import { familyOfPosition } from '@shared/roles';
 import { nextStreak } from '@shared/nudges';
 import { addDays } from '@shared/srs';
+import { missionTopic, missionWeek, weekEnd, MISSION_ATTEMPTS, MISSION_QUESTIONS, MISSION_SECONDS } from '@shared/mission';
 import { propose, type AiScope } from '@shared/aiPropose';
 import type { ProposedAction } from '@shared/aiActions';
 
@@ -182,6 +183,12 @@ const handlers: Record<string, (d: any) => Promise<unknown>> = {
     if (!['gm', 'manager'].includes(c.role)) throw new Error('غير مصرح');
     const ids = listDocs('employees').filter(([, v]) => (v as any).accessRole !== 'gm').map(([p]) => p.split('/')[1]);
     return { month: d.month, rows: ids.map((id) => demoPay(id, d.month)) };
+  },
+  async getMission(d) {
+    if (d?.start) throw new Error('المهمة الكاملة متاحة في حساب المطعم الحقيقي. هنا تقدر تذاكر الدروس.');
+    const week = missionWeek(localDate());
+    const t = missionTopic(week);
+    return { week, weekEnd: weekEnd(week), topic: { id: t.id, nameAr: t.nameAr, icon: t.icon }, maxAttempts: MISSION_ATTEMPTS, questions: MISSION_QUESTIONS, seconds: MISSION_SECONDS, mine: null };
   },
   async listStaffRequests() {
     const c = await claims();

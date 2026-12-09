@@ -8,6 +8,7 @@ import { normalizeArabic } from './arabic';
 import { MENU_ITEMS, MENU_CATEGORIES, MENU_SOURCE, categoryById, type MenuItem } from './data/menu2026';
 import { LEARNING_PATHS, type Block } from './academy';
 import { JOB_DESCRIPTIONS } from './roles';
+import { knowledgeRows, topicById, type KnowledgeQuestion } from './data/knowledgeBank';
 
 export interface StaffLink { to: string; label: string }
 export interface StaffReply { text: string; links: StaffLink[] }
@@ -23,6 +24,10 @@ export interface StaffHelperCtx {
   /** Menu items the employee keeps missing in the flashcards. */
   weakItemIds?: string[];
   overrides?: Record<string, MenuOverrideLite>;
+  /** Expected pay this month (when the restaurant uses the pay page). */
+  pay?: { total: number; kpiBonusEarned: number; kpiBonusMax: number; nextTier?: { atScore: number; gradeAr: string; extra: number } | null } | null;
+  /** This week's mission: best score (null = not done yet). */
+  missionBest?: number | null;
 }
 
 const n = normalizeArabic;
@@ -46,6 +51,7 @@ function tokens(q: string): string[] {
   return n(q).replace(/[؟?!.,،:؛"'()«»\-–]/g, ' ').split(' ')
     .map((t) => (t.length > 3 && t.startsWith('ال') ? t.slice(2) : t))
     .map((t) => (t.length > 3 && (t.startsWith('وال') || t.startsWith('بال')) ? t.slice(3) : t))
+    .map((t) => t.replace(/^ثلاج/, 'تلاج'))
     .filter((t) => t.length > 1 && !STOP.has(t));
 }
 const stem = (t: string) => (t.length > 3 && t.startsWith('ال') ? t.slice(2) : t);
@@ -134,10 +140,52 @@ function findLesson(q: string) {
   return best && best.score >= 4 ? best : null;
 }
 
+/** The hand-written knowledge bank (service, guests, food safety, coffee, English…): best matching facts. */
+let kbCache: { row: KnowledgeQuestion; q: string[]; all: string[] }[] | null = null;
+function kbIndex() {
+  if (!kbCache) kbCache = knowledgeRows().map((row) => ({ row, q: tokens(row.prompt), all: tokens(`${row.prompt} ${row.correct} ${row.explanation}`) }));
+  return kbCache;
+}
+const near = (a: string, b: string) => a === b || (a.length > 3 && b.length > 3 && (a.startsWith(b) || b.startsWith(a)));
+export function findKnowledge(question: string, max = 2): KnowledgeQuestion[] {
+  const qt = Array.from(new Set(tokens(question)));
+  if (!qt.length) return [];
+  const scored = kbIndex().map(({ row, q, all }) => {
+    let s = 0;
+    for (const t of qt) { if (q.some((w) => near(w, t))) s += 3; else if (all.some((w) => near(w, t))) s += 1; }
+    return { row, s: s / Math.sqrt(qt.length) };
+  }).filter((x) => x.s >= 3).sort((a, b) => b.s - a.s);
+  if (!scored.length) return [];
+  const top = scored[0].s;
+  return scored.filter((x) => x.s >= top * 0.8).slice(0, max).map((x) => x.row);
+}
+function knowledgeReply(rows: KnowledgeQuestion[]): StaffReply {
+  const t = topicById(rows[0].topic);
+  return {
+    text: rows.map((r) => `❓ ${r.prompt}\n✅ ${r.correct}\n💡 ${r.explanation}`).join('\n\n'),
+    links: [{ to: `/mission?study=${rows[0].topic}`, label: `ذاكر موضوع ${t?.nameAr ?? 'ده'} كامل` }],
+  };
+}
+
+function payReply(ctx: StaffHelperCtx): StaffReply {
+  const p = ctx.pay;
+  if (!p) return { text: 'حساب المرتب بالتفصيل في صفحة "فلوسي": الأساسي، حافز الـKPI، الأجازات، والإضافات والخصومات. لو مش ظاهرلك، المدير لسه مفعّلهاش.', links: [{ to: '/pay', label: 'فلوسي' }] };
+  const lost = Math.max(0, p.kpiBonusMax - p.kpiBonusEarned);
+  return {
+    text: [
+      `المتوقع الشهر ده: ${p.total.toLocaleString('en-US')} جنيه 💰`,
+      p.kpiBonusMax > 0 ? `حافز الـKPI: ${p.kpiBonusEarned.toLocaleString('en-US')} من ${p.kpiBonusMax.toLocaleString('en-US')} جنيه.` : '',
+      lost > 0 ? `لسه ${lost.toLocaleString('en-US')} جنيه ممكن تكسبهم: تدريب النهارده كل يوم + مهمة الأسبوع + الحضور في ميعادك.` : 'حافزك كامل 🏆 حافظ عليه.',
+      p.nextTier ? `لو وصلت ${p.nextTier.atScore}% (${p.nextTier.gradeAr}) هتاخد +${p.nextTier.extra.toLocaleString('en-US')} جنيه.` : '',
+      'ده تقديري لحد ما المدير يقفل الشهر.',
+    ].filter(Boolean).join('\n'),
+    links: [{ to: '/pay', label: 'فلوسي بالتفصيل' }, { to: '/daily', label: 'تدريب النهارده' }],
+  };
+}
+
 const FAQ: { keys: string[]; text: string; links: StaffLink[] }[] = [
-  { keys: ['اجازه', 'اجازات', 'اذن', 'استاذن', 'استئذان', 'غياب', 'اغيب'], text: 'الأجازات والأذونات بيسجلها المشرف في ملف الحضور اليومي. لكل موظف 4 أيام أجازة في الشهر، واللي مبتاخدهوش بيتحسبلك في المرتب. لو محتاج إذن أو أجازة كلّم مشرفك قبلها، ولو اتأخرت بإذن مفيش خصم.', links: [] },
+  { keys: ['اجازه', 'اجازات', 'اذن', 'استاذن', 'استئذان', 'غياب', 'اغيب', 'بدل', 'تبديل', 'ابدل', 'شيفت', 'ورديه'], text: 'تطلب أجازة أو تبدّل شيفت مع زميلك من صفحة "الشيفتات والطلبات": في التبديل زميلك يوافق الأول وبعدين المشرف. لكل موظف 4 أيام أجازة في الشهر، واللي مبتاخدهوش بيتحسبلك فلوس في المرتب. الغياب من غير إذن بيتخصم.', links: [{ to: '/requests', label: 'الشيفتات والطلبات' }] },
   { keys: ['حضور', 'بصمه', 'تاخير', 'اتاخرت', 'متاخر', 'ميعاد'], text: 'الحضور بيترفع كل يوم من ملف المشرف. التأخير بيتحسب لوحده من ميعاد ورديتك بعد 10 دقايق سماح، والتأخير أو الغياب بإذن مبيتخصمش. أي غلط في حضورك كلّم مشرفك يصلحه.', links: [] },
-  { keys: ['مرتب', 'خصم', 'فلوس', 'قبض', 'حافز', 'مكافاه'], text: 'المرتبات والخصومات والحوافز مش عندي — دي عند الإدارة. اللي أقدر أقولهولك: نتيجتك في التدريب والـKPI بتاعك، وإزاي ترفعها.', links: [{ to: '/profile', label: 'نتيجتي' }] },
   { keys: ['صورتي', 'صوره', 'بروفايل', 'رقمي', 'موبايلي', 'حسابي', 'بياناتي'], text: 'بياناتك وصورتك ورقمك من صفحة "ملفي".', links: [{ to: '/profile', label: 'ملفي' }] },
   { keys: ['بطاقات', 'فلاش', 'احفظ المنيو', 'مذاكره'], text: 'أحسن طريقة تحفظ بيها المنيو: بطاقات المنيو كل يوم 5 دقايق. الموقع بيكرر عليك الأصناف اللي بتغلط فيها لحد ما تثبت.', links: [{ to: '/menu/flashcards', label: 'بطاقات المنيو' }] },
   { keys: ['كاشير', 'بوس', 'pos', 'نقطه البيع', 'الفاتوره', 'الحساب'], text: `تقدر تتدرب على عمل الطلب والفاتورة في محاكي نقطة البيع. وعلى أي فاتورة: ${MENU_SOURCE.billingNoteAr}.`, links: [{ to: '/menu/pos', label: 'محاكي نقطة البيع' }] },
@@ -162,9 +210,10 @@ function performance(ctx: StaffHelperCtx): StaffReply {
   } else out.push('الـKPI بتاعك لسه متحسبش الشهر ده (بيتحسب لوحده كل يوم الصبح).');
   if (ctx.daily) out.push(`تدريب اليوم: اتدربت ${ctx.daily.days} يوم الشهر ده، وإجاباتك الصح ${Math.round((ctx.daily.correct / Math.max(1, ctx.daily.total)) * 100)}%.`);
   if (ctx.trainedToday === false) out.push('لسه معملتش تدريب النهارده — أقل من دقيقة وبيفرقوا في الـKPI 😉');
+  if (ctx.missionBest === null) out.push('مهمة الأسبوع لسه مستنياك 🎯 (10 نقط من الـKPI)');
   const weak = (ctx.weakItemIds ?? []).map((id) => MENU_ITEMS.find((i) => i.id === id)).filter(Boolean) as MenuItem[];
   if (weak.length) out.push(`أصناف محتاج تراجعها: ${weak.slice(0, 5).map((i) => i.nameAr).join('، ')}`);
-  return { text: out.join('\n'), links: [{ to: '/profile', label: 'نتيجتي بالتفصيل' }, { to: '/daily', label: 'تدريب اليوم' }] };
+  return { text: out.join('\n'), links: [{ to: '/profile', label: 'نتيجتي بالتفصيل' }, { to: '/daily', label: 'تدريب اليوم' }, { to: '/mission', label: 'مهمة الأسبوع' }] };
 }
 
 function job(ctx: StaffHelperCtx): StaffReply | null {
@@ -177,7 +226,7 @@ function job(ctx: StaffHelperCtx): StaffReply | null {
   };
 }
 
-export const STAFF_SUGGESTIONS = ['إيه الأصناف اللي لازم أسأل الضيف فيها عن اختيار؟', 'إيه الفرق بين عصير المانجو وسموزي المانجو؟', 'اشرحلي منهج LAST', 'الـKPI بتاعي عامل إيه؟', 'إيه مهام وظيفتي؟'];
+export const STAFF_SUGGESTIONS = ['هقبض كام الشهر ده؟', 'الـKPI بتاعي عامل إيه؟', 'ضيف زعلان أعمل إيه؟', 'إيه الأصناف اللي لازم أسأل الضيف فيها عن اختيار؟', 'اشرحلي منهج LAST', 'إيه مهام وظيفتي؟'];
 
 const SMALL_TALK: { keys: string[]; max: number; whole?: boolean; reply: (hi: string) => string }[] = [
   { keys: ['شكرا', 'متشكر', 'تسلم', 'ميرسي', 'تشكر', 'الله يخليك', 'حبيبي'], max: 5, reply: (hi) => `العفو يا ${hi} 🌟 أي وقت، وأنا موجود لو احتجت حاجة.` },
@@ -198,7 +247,8 @@ function smallTalk(q: string, hi: string): StaffReply | null {
   const len = q.split(' ').filter(Boolean).length;
   const toks = q.split(' ').filter(Boolean);
   for (const t of SMALL_TALK) {
-    const hit = t.whole ? toks.every((w) => t.keys.some((k) => n(k) === w)) : has(q, ...t.keys);
+    // Short one-word greetings ("هاي", "باي", "hi") must be whole words: "كوباية" is not "باي".
+    const hit = t.whole ? toks.every((w) => t.keys.some((k) => n(k) === w)) : t.keys.some((k) => (n(k).length <= 3 && !n(k).includes(' ') ? toks.includes(n(k)) : q.includes(n(k))));
     if (len <= t.max && hit) return { text: t.reply(hi), links: [] };
   }
   return null;
@@ -220,6 +270,10 @@ export function staffAnswer(question: string, ctx: StaffHelperCtx): StaffReply {
   if (has(q, 'درجتي', 'نتيجتي', 'kpi', 'كي بي', 'تقييمي', 'مستوايا', 'مستواي', 'ادائي', 'اداءي', 'اتحسن ازاي', 'ارفع درجتي')) return performance(ctx);
   if (has(q, 'تدريب اليوم', 'التدريب اليومي', 'تدريب النهارده', 'اتدربت')) {
     return { text: `تدريب اليوم: 5 أسئلة، 10 ثواني لكل سؤال، أقل من دقيقة. بيتحسب في الـKPI بتاعك.${ctx.trainedToday === true ? '\nإنت عملته النهارده خلاص 👏' : ctx.trainedToday === false ? '\nلسه معملتوش النهارده — يلا 💪' : ''}`, links: [{ to: '/daily', label: 'ابدأ تدريب اليوم' }] };
+  }
+  if (has(q, 'مرتب', 'مرتبي', 'فلوس', 'فلوسي', 'قبض', 'قبضي', 'حافز', 'حافزي', 'مكافاه', 'هاخد كام', 'هقبض', 'راتب', 'راتبي')) return payReply(ctx);
+  if (has(q, 'مهمه الاسبوع', 'المهمه', 'مهمتي', 'مهمه')) {
+    return { text: `مهمة الأسبوع: موضوع واحد للفريق كله كل أسبوع (من السبت للجمعة). تذاكر دروسه، وبعدين اختبار 8 أسئلة × 30 ثانية، ومعاك محاولتين وأحسن درجة بتتحسب في الـKPI (10 نقط). لو مدخلتهاش بتتحسب صفر.${ctx.missionBest != null ? `\nأحسن درجة ليك الأسبوع ده: ${ctx.missionBest}%` : ctx.missionBest === null ? '\nلسه معملتهاش الأسبوع ده 👀' : ''}`, links: [{ to: '/mission', label: 'مهمة الأسبوع' }] };
   }
   if (has(q, 'وظيفتي', 'مهامي', 'شغلي ايه', 'مسؤولياتي', 'مسئولياتي', 'الوصف الوظيفي', 'دوري ايه', 'مهام وظيفتي')) {
     return job(ctx) ?? { text: 'مالقتش وصف وظيفي لوظيفتك في النظام. اسأل مشرفك.', links: [{ to: '/academy/jobs', label: 'الوظايف' }] };
@@ -271,7 +325,10 @@ export function staffAnswer(question: string, ctx: StaffHelperCtx): StaffReply {
 
   for (const f of FAQ) if (has(q, ...f.keys)) return { text: f.text, links: f.links };
 
+  const priceAsked = has(q, 'سعر', 'بكام', 'ثمن');
   const lesson = findLesson(question);
+  const kb = priceAsked ? [] : findKnowledge(question);
+  if (kb.length && (!lesson || lesson.score < 8)) return knowledgeReply(kb);
   if (lesson) return lessonReply(lesson.pathId, lesson.lessonId, lesson.title, lesson.lines, question);
   if (has(q, 'سعر', 'بكام', 'فيه ايه', 'فيها ايه', 'مكونات', 'بيتعمل', 'معمول')) {
     return { text: `مالقتش صنف بالاسم ده في منيو 2026 الرسمي 🤔 اتأكد من الاسم زي ما هو مكتوب في المنيو، ولو الضيف بيسأل عن حاجة مش في المنيو قوله إنك هتسأل وارجعله.`, links: [{ to: '/menu/reference', label: 'دوّر في المنيو' }] };

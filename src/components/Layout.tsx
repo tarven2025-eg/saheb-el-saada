@@ -19,7 +19,7 @@ import { positionById, roleLabel, type AccessRole } from '@shared/roles';
 import { cx } from './ui';
 import { isPlatformAdmin } from '@shared/platform';
 import { trialDaysLeft, planActive } from '@shared/plans';
-import { Crown, Lock } from 'lucide-react';
+import { Crown, Lock , Target } from 'lucide-react';
 import { SearchPalette } from './SearchPalette';
 import { ChatWidget } from './ChatWidget';
 
@@ -58,6 +58,7 @@ export const NAV: NavItem[] = [
   { to: '/academy', label: 'الأكاديمية', icon: <GraduationCap className="size-4" />, min: 'staff', group: 'learn', learnerOnly: true },
   { to: '/development', label: 'تطويري المستمر', icon: <Sprout className="size-4" />, min: 'staff', group: 'learn', learnerOnly: true, inMenu: false },
   { to: '/daily', label: 'تدريب النهارده', icon: <Zap className="size-4" />, min: 'staff', group: 'learn', learnerOnly: true },
+  { to: '/mission', label: 'مهمة الأسبوع', icon: <Target className="size-4" />, min: 'staff', group: 'learn', learnerOnly: true },
   { to: '/daily/history', label: 'سجل تدريبي ومراجعة', icon: <History className="size-4" />, min: 'staff', group: 'learn', learnerOnly: true },
   { to: '/checklist', label: 'شيك ليست الوردية', icon: <ClipboardList className="size-4" />, min: 'staff', group: 'learn', learnerOnly: true },
   { to: '/promotion', label: 'امتحان الترقية', icon: <Award className="size-4" />, min: 'staff', group: 'learn', learnerOnly: true },
@@ -142,7 +143,7 @@ function Notifications() {
         {unread > 0 && <span className="absolute -top-0.5 -end-0.5 grid min-w-5 h-5 place-items-center rounded-full bg-crimson px-1 text-[11px] font-bold text-white num">{unread}</span>}
       </button>
       {open && (
-        <div className="absolute end-0 z-50 mt-2 w-[min(92vw,22rem)] rounded-xl border border-line bg-surface shadow-xl">
+        <div className="absolute end-0 z-50 mt-2 w-[min(92vw,22rem)] rounded-xl border border-line glass-bar shadow-xl">
           <div className="flex items-center justify-between border-b border-line px-4 py-2">
             <p className="font-bold">الإشعارات</p>
             {unread > 0 && <button className="text-xs text-teal font-semibold" onClick={() => call('markNotificationsRead')}>تحديد الكل كمقروء</button>}
@@ -204,7 +205,7 @@ export function Layout() {
     <div className="min-h-dvh">
       <div className="ambient" aria-hidden />
       {IS_DEMO && <DemoBanner />}
-      <header className="sticky top-0 z-30 border-b border-line bg-surface/95 backdrop-blur no-print">
+      <header className="glass-bar sticky top-0 z-30 border-b border-line/60 no-print">
         <div className="mx-auto flex h-16 max-w-[1500px] items-center gap-2 px-3 sm:px-4">
           <button className="lg:hidden rounded-lg p-2 hover:bg-surface-2" onClick={() => setDrawer(true)} aria-label="القائمة"><MenuIcon className="size-5" /></button>
           <NavLink to="/" className="flex items-center gap-2">
@@ -235,7 +236,7 @@ export function Layout() {
       </header>
 
       <div className="mx-auto flex max-w-[1500px]">
-        <aside className="sticky top-16 hidden h-[calc(100dvh-4rem)] w-60 shrink-0 overflow-y-auto border-e border-line p-3 lg:block no-print"><NavList /></aside>
+        <aside className="sticky top-16 hidden h-[calc(100dvh-4rem)] w-60 shrink-0 overflow-y-auto border-e border-line/50 p-3 lg:block no-print"><NavList /></aside>
         <main className="min-w-0 flex-1 px-3 py-5 pb-24 sm:px-6 lg:pb-8">
           <ManagerBanners />
           <div key={loc.pathname} className="page-enter"><ErrorBoundary><Outlet /></ErrorBoundary></div>
@@ -245,7 +246,7 @@ export function Layout() {
         </main>
       </div>
 
-      <nav className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-line bg-surface/90 backdrop-blur-md lg:hidden no-print" style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}>
+      <nav className="fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 glass-bar border-t border-line/60 lg:hidden no-print" style={{ paddingBottom: 'env(safe-area-inset-bottom)' }}>
         {bottom.map((n) => (
           <NavLink key={n.to} to={n.to} end={n.to === '/' || n.to === '/daily'} className={({ isActive }) => cx('press flex flex-col items-center gap-0.5 py-2 text-[11px] font-semibold transition-colors', isActive ? 'text-teal' : 'text-muted')}>
             {({ isActive }) => (<>
@@ -258,7 +259,7 @@ export function Layout() {
 
       {drawer && (
         <div className="fixed inset-0 z-50 bg-black/40 lg:hidden" onClick={() => setDrawer(false)}>
-          <aside className="h-full w-72 max-w-[85vw] overflow-y-auto bg-surface p-3" onClick={(e) => e.stopPropagation()}>
+          <aside className="glass-bar h-full w-72 max-w-[85vw] overflow-y-auto p-3" onClick={(e) => e.stopPropagation()}>
             <div className="mb-3 flex items-center justify-between">
               <RestaurantMark className="h-9" />
               <button onClick={() => setDrawer(false)} className="rounded-lg p-2 hover:bg-surface-2" aria-label="إغلاق"><X className="size-5" /></button>

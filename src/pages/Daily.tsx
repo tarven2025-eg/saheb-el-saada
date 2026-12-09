@@ -25,7 +25,7 @@ function questionSpeech(q: SessionQuestion) {
   return `${q.prompt}\n${opts.map((c, i) => `الاختيار ${ORD[i] ?? i + 1}: ${c}.`).join('\n')}`;
 }
 
-interface Feedback { correct: boolean; timedOut: boolean; correctText: string; explanation: string; done: boolean }
+interface Feedback { correct: boolean; timedOut: boolean; correctText: string; explanation: string; done: boolean; studyLink?: { to: string; label: string } | null }
 
 const PRAISE = ['إيه الحلاوة دي 🔥', 'برافو عليك 👏', 'كده الشغل 😎', 'جامد جدًا 💪'];
 const CHEER = ['ولا يهمك، بكرة أحسن 💪', 'اتعلمت حاجة جديدة النهارده 👍', 'قربت! كمّل كل يوم 😉'];
@@ -153,6 +153,7 @@ export default function Daily() {
               <p className="flex items-center gap-2 font-bold">{fb.correct ? <><CheckCircle2 className="size-5 text-teal" />صح! 👏</> : fb.timedOut ? <><XCircle className="size-5 text-crimson" />الوقت خلص ⏰</> : <><XCircle className="size-5 text-crimson" />مش دي</>}</p>
               {!fb.correct && fb.correctText && <p className="mt-1 text-sm">الإجابة الصح: <b>{fb.correctText}</b></p>}
               {fb.explanation && <p className="mt-1 text-sm text-muted">{fb.explanation}</p>}
+              {!fb.correct && fb.studyLink && <Link to={fb.studyLink.to} target="_blank" className="mt-2 inline-flex items-center gap-1 rounded-lg bg-white/70 px-3 py-1.5 text-sm font-bold text-teal underline-offset-2 hover:underline dark:bg-white/10"><BookOpen className="size-4" />📖 {fb.studyLink.label} (بتتفتح في صفحة جديدة)</Link>}
             </div>
           )}
           {(fb || !v.question) && !fb?.done && <Button size="lg" className="mt-4 w-full" loading={busy} onClick={() => load()}>السؤال اللي بعده</Button>}

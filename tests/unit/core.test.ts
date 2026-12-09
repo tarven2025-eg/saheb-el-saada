@@ -150,10 +150,16 @@ describe('KPI engine', () => {
   it('uses the short daily training for the theoretical half (default)', () => {
     const r = computeKpi({ ...full, daily: { days: 15, correct: 60, total: 75, expectedDays: 20 }, manualPractical: { id: 'm', score: 40, maxPoints: 50 } });
     const by = Object.fromEntries(r.components.map((c) => [c.key, c]));
-    expect(by.dailyAccuracy.earnedPoints).toBe(28); // 80% × 35
-    expect(by.dailyCommitment.earnedPoints).toBe(11.3); // 75% × 15
+    expect(by.dailyAccuracy.earnedPoints).toBe(24); // 80% × 30
+    expect(by.dailyCommitment.earnedPoints).toBe(7.5); // 75% × 10
     expect(by.examAccuracy).toBeUndefined();
-    expect(r.theoretical).toBe(39.3);
+    expect(r.theoretical).toBe(35); // no mission due yet → its weight is spread over the rest (31.5 / 45 × 50)
+    // weekly missions: average of the best score per week, a skipped week counts 0
+    const wm = computeKpi({ ...full, daily: { days: 15, correct: 60, total: 75, expectedDays: 20 }, missions: [{ week: 'w1', best: 100 }, { week: 'w2', best: null }] });
+    expect(wm.components.find((c) => c.key === 'weeklyMission')!.earnedPoints).toBe(5);
+    // no training at all while he was expected to train = 0 accuracy (not "not applicable")
+    const lazy = computeKpi({ ...full, daily: { days: 0, correct: 0, total: 0, expectedDays: 10 } });
+    expect(lazy.components.find((c) => c.key === 'dailyAccuracy')!.rawPercent).toBe(0);
     const capped = computeKpi({ ...full, daily: { days: 25, correct: 5, total: 5, expectedDays: 20 } });
     expect(capped.components.find((c) => c.key === 'dailyCommitment')!.rawPercent).toBe(100);
   });

@@ -159,8 +159,16 @@ export const getDailyDrill = callable<{ peek?: boolean }, DrillView | { drillId:
   return view(id, (await ref.get()).data()!);
 });
 
+/** Where to study a question he got wrong (knowledge topic → weekly-mission lessons, menu → menu reference, else academy). */
+function studyLinkOf(q: SessionQuestion): { to: string; label: string } {
+  const kb = /^kb_([a-z]+)_\d+$/.exec(q.qid);
+  if (kb) return { to: `/mission?study=${kb[1]}`, label: 'ذاكر دروس الموضوع ده' };
+  if (q.competency === 'menu' || q.qid.startsWith('ing_') || q.qid.startsWith('menu')) return { to: '/menu/reference', label: 'راجع الصنف في دليل المنيو' };
+  return { to: '/academy', label: 'ذاكر الدرس ده في الأكاديمية' };
+}
+
 /** Grades the current question. Late answers count as wrong. */
-export const answerDailyQuestion = callable<{ drillId: string; index: number; answer: Answer }, { correct: boolean; timedOut: boolean; correctText: string; explanation: string; done: boolean; score: number; total: number }>(async (r) => {
+export const answerDailyQuestion = callable<{ drillId: string; index: number; answer: Answer }, { correct: boolean; timedOut: boolean; correctText: string; explanation: string; done: boolean; score: number; total: number; studyLink?: { to: string; label: string } | null }>(async (r) => {
   const c = callerOf(r, 'staff');
   const id = req(r.data.drillId, 'التدريب مطلوب');
   const ref = db.collection('dailyDrills').doc(id);
@@ -180,7 +188,7 @@ export const answerDailyQuestion = callable<{ drillId: string; index: number; an
     const g = gradeOne(q, kk, answer);
     results.push({ qid: q.qid, correct: g.correct === true, timedOut, answer });
     tx.update(ref, { results });
-    return { correct: g.correct === true, timedOut, correctText: correctText(q, kk), explanation: kk.explanation ?? '', done: results.length >= (d.get('total') as number), score: results.filter((x) => x.correct).length, total: d.get('total') as number };
+    return { correct: g.correct === true, timedOut, correctText: correctText(q, kk), explanation: kk.explanation ?? '', studyLink: g.correct === true ? null : studyLinkOf(q), done: results.length >= (d.get('total') as number), score: results.filter((x) => x.correct).length, total: d.get('total') as number };
   });
   if (out.done) await finish(id);
   return out;

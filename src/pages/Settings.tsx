@@ -70,6 +70,7 @@ function KpiSettings() {
           <>
             <Field label="دقة التدريب اليومي"><Input type="number" value={c.daily.accuracy} onChange={(e) => setC({ ...c, daily: { ...c.daily, accuracy: Number(e.target.value) } })} /></Field>
             <Field label="الالتزام بالتدريب"><Input type="number" value={c.daily.commitment} onChange={(e) => setC({ ...c, daily: { ...c.daily, commitment: Number(e.target.value) } })} /></Field>
+            <Field label="مهمة الأسبوع"><Input type="number" value={c.daily.mission} onChange={(e) => setC({ ...c, daily: { ...c.daily, mission: Number(e.target.value) } })} /></Field>
           </>
         ) : ([['menuMastery', 'إتقان المنيو'], ['examAccuracy', 'دقة الاختبارات'], ['rushHour', 'ساعة الذروة'], ['academy', 'الأكاديمية'], ['finalExam', 'الاختبار النهائي']] as const).map(([k, l]) => <Field key={k} label={l}><Input type="number" value={t[k]} onChange={(e) => setT(k, Number(e.target.value))} /></Field>)}
         <Field label="العملي"><Input type="number" value={c.practicalPoints} onChange={(e) => setC({ ...c, practicalPoints: Number(e.target.value) })} /></Field>

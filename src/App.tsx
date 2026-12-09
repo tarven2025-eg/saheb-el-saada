@@ -48,6 +48,7 @@ const WeeklyReport = lazy(() => import('./pages/WeeklyReport'));
 const Restaurant = lazy(() => import('./pages/Restaurant'));
 const Account = lazy(() => import('./pages/Account'));
 const Pay = lazy(() => import('./pages/Pay'));
+const Mission = lazy(() => import('./pages/Mission'));
 const Requests = lazy(() => import('./pages/Requests'));
 const OwnerConsole = lazy(() => import('./pages/owner/OwnerConsole'));
 
@@ -127,6 +128,7 @@ function Routed() {
           <Route path="development/manage" element={<Guard min="supervisor"><ManageDevelopment /></Guard>} />
           <Route path="daily" element={<Learner><Daily /></Learner>} />
           <Route path="daily/history" element={<Learner><DailyHistory /></Learner>} />
+          <Route path="mission" element={<Learner><Mission /></Learner>} />
           <Route path="exams" element={<Learner><Exams /></Learner>} />
           <Route path="exams/take/:sessionId" element={<Learner><TakeExam /></Learner>} />
           <Route path="exams/review" element={<Guard min="supervisor"><ExamReview /></Guard>} />

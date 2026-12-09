@@ -100,6 +100,8 @@ service cloud.firestore {
       function ownOrScoped(id) { return active() && (resource == null ? (isManager() || id == eid() || id.matches(eid() + '_.*')) : canReadScoped(resource.data)); }
       match /dailyDrills/{id} { allow read: if ownOrScoped(id); allow write: if false; }
       match /dailyDrillKeys/{id} { allow read, write: if false; }
+      match /missions/{id} { allow read: if ownOrScoped(id); allow write: if false; }
+      match /missionKeys/{id} { allow read, write: if false; }
       match /reminderLocks/{id} { allow read, write: if false; }
       match /dailyStats/{id} { allow read: if ownOrScoped(id); allow write: if false; }
       match /dailyTotals/{id} { allow read: if ownOrScoped(id); allow write: if false; }

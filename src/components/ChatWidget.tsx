@@ -12,6 +12,7 @@ import { AI_ACTION_LABEL, AI_ACTION_SENSITIVE, sheetToText, type ActionState, ty
 import { staffAnswer, STAFF_SUGGESTIONS, type StaffHelperCtx, type StaffLink } from '@shared/staffHelper';
 import { isWeak, type CardState } from '@shared/srs';
 import { localDate, monthKey } from '@shared/dates';
+import { missionWeek } from '@shared/mission';
 import { cx } from './ui';
 
 type TurnAction = ProposedAction & { state: ActionState; result?: string; undo?: UndoInfo | null; preview?: string[] };
@@ -90,12 +91,14 @@ export function ChatPanel({ className, onClose }: { className?: string; onClose?
     const eid = employee?.id;
     const today = localDate(); const month = monthKey(today);
     const safe = async <T,>(f: () => Promise<T>, d: T) => { try { return await f(); } catch { return d; } };
-    const [kpi, daily, drill, prog, ov] = await Promise.all([
+    const [kpi, daily, drill, prog, ov, mission, pay] = await Promise.all([
       safe(async () => (eid ? (await getDoc(doc(db, tp('monthlyKPI'), `${eid}_${month}`))).data() : undefined), undefined),
       safe(async () => (eid ? (await getDoc(doc(db, tp('dailyStats'), `${eid}_${month}`))).data() : undefined), undefined),
       safe(async () => (eid ? (await getDoc(doc(db, tp('dailyDrills'), `${eid}_${today}`))).data() : undefined), undefined),
       safe(async () => (eid ? (await getDoc(doc(db, tp('trainingProgress'), eid))).data() : undefined), undefined),
       safe(async () => Object.fromEntries((await getDocs(collection(db, tp('menuOverrides')))).docs.map((d) => [d.id, d.data()])), {}),
+      safe(async () => (eid ? (await getDoc(doc(db, tp('missions'), `${eid}_${missionWeek(today)}`))).data() : undefined), undefined),
+      safe(async () => await call<{ enabled: boolean; hasRate?: boolean; total: number; kpiBonusEarned: number; kpiBonusMax: number; nextTier?: { atScore: number; gradeAr: string; extra: number } | null }>('myPay'), null),
     ]);
     const cards = ((prog?.cards ?? {}) as Record<string, CardState>);
     staffCtx.current = {
@@ -105,6 +108,8 @@ export function ChatPanel({ className, onClose }: { className?: string; onClose?
       trainedToday: eid ? drill?.status === 'done' : null,
       weakItemIds: Object.entries(cards).filter(([, c]) => isWeak(c)).map(([id]) => id),
       overrides: ov as StaffHelperCtx['overrides'],
+      missionBest: eid ? ((mission?.best as number | undefined) ?? null) : undefined,
+      pay: pay && pay.enabled && pay.hasRate ? pay : null,
     };
     return staffCtx.current;
   }

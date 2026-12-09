@@ -1,9 +1,10 @@
 /** "فلوسي" (expected monthly pay) + staff requests (day off / shift swap). */
-import { callable, callerOf, db, FieldValue, HttpsError, audit, notify, getSetting, str, req, isMonth, isDate, today, type Caller } from './common';
+import { onDocumentUpdated } from 'firebase-functions/v2/firestore';
+import { withTenant, callable, callerOf, db, gdb, FieldValue, HttpsError, audit, notify, getSetting, str, req, isMonth, isDate, today, currentRid, setTenantCycleStart, type Caller } from './common';
 import { computePay, rateFor, withPayDefaults, ADJ_KINDS, type PayAdjustment, type PayConfig, type PayResult } from '../../shared/pay';
 import { withKpiDefaults, type KpiConfig, type GradeKey } from '../../shared/kpi';
 import { summarizeMonth } from '../../shared/attendance';
-import { monthKey } from '../../shared/dates';
+import { monthKey, monthDays, normalizeCycleStart } from '../../shared/dates';
 import { positionById } from '../../shared/roles';
 import { nextStatus, type RequestAction, type StaffRequest, type StaffRequestType } from '../../shared/requests';
 import { loadShifts } from './attendanceSheet';
@@ -116,7 +117,7 @@ export const listStaffRequests = callable<Record<string, never>, unknown>(async 
     .map((e) => ({ id: e.id, name: e.get('fullName') as string, position: positionById(e.get('positionId'))?.titleAr ?? '', shift: shifts.find((s) => s.id === e.get('shiftId'))?.nameAr ?? '' }));
   const { kcfg } = await loadCfg();
   const month = monthKey(today());
-  const approvedOff = mine.docs.filter((d) => d.get('type') === 'off_day' && d.get('status') === 'approved' && String(d.get('date')).startsWith(month)).length;
+  const approvedOff = mine.docs.filter((d) => d.get('type') === 'off_day' && d.get('status') === 'approved' && monthKey(String(d.get('date'))) === month).length;
   const sort = (a: { createdAtMs: number }, b: { createdAtMs: number }) => b.createdAtMs - a.createdAtMs;
   return {
     mine: mine.docs.map(reqView).sort(sort).slice(0, 40),
@@ -198,4 +199,78 @@ export const respondStaffRequest = callable<{ id: string; action: RequestAction;
     }
   }
   return { status: n.status };
+});
+
+/* ───────── Pay month start day (e.g. 26 → 25) ───────── */
+
+/** Moves this month's records to the right pay month after the start day changes, rebuilds the daily-training
+ *  totals, KPI and leaderboard. Earlier months keep their labels (a short transition month; locked months never change). */
+async function applyCycle(start: number, before: number, actor: Partial<Caller> | 'system') {
+  const rid = currentRid()!;
+  setTenantCycleStart(rid, start);
+  const t = today();
+  // This month under the old and the new start day — whichever begins first.
+  const a = monthDays(monthKey(t, start), start)[0], b = monthDays(monthKey(t, before), before)[0];
+  const from = a < b ? a : b;
+  const touched = new Set<string>([monthKey(t)]);
+  let moved = 0;
+  for (const col of ['attendanceDays', 'dailyDrills', 'practicalAssessments', 'shiftChecklists']) {
+    const snap = await db.collection(col).where('date', '>=', from).get();
+    let batch = db.batch(), n = 0;
+    for (const d of snap.docs) {
+      const want = monthKey(d.get('date'));
+      if (d.get('month') === want) continue;
+      if (d.get('month')) touched.add(d.get('month'));
+      touched.add(want);
+      batch.update(d.ref, { month: want }); n++; moved++;
+      if (n === 400) { await batch.commit(); batch = db.batch(); n = 0; }
+    }
+    if (n) await batch.commit();
+  }
+  for (const m of touched) {
+    const drills = await db.collection('dailyDrills').where('month', '==', m).get();
+    const agg = new Map<string, { employeeName: string; supervisorId: string | null; days: number; correct: number; total: number; dayIds: string[] }>();
+    for (const d of drills.docs) {
+      if (d.get('status') !== 'done') continue;
+      const e = d.get('employeeId') as string;
+      const x = agg.get(e) ?? { employeeName: d.get('employeeName') ?? '', supervisorId: d.get('supervisorId') ?? null, days: 0, correct: 0, total: 0, dayIds: [] as string[] };
+      x.days++; x.correct += (d.get('correct') as number) ?? 0; x.total += ((d.get('results') as unknown[]) ?? []).length; x.dayIds.push(d.id);
+      agg.set(e, x);
+    }
+    const old = await db.collection('dailyStats').where('month', '==', m).get();
+    const batch = db.batch();
+    for (const d of old.docs) if (!agg.has(d.get('employeeId'))) batch.delete(d.ref);
+    for (const [e, x] of agg) batch.set(db.collection('dailyStats').doc(`${e}_${m}`), { employeeId: e, month: m, ...x, updatedAt: FieldValue.serverTimestamp() });
+    await batch.commit();
+  }
+  await gdb.collection('restaurants').doc(rid).set({ payCycleAppliedDay: start }, { merge: true });
+  await audit(actor, 'settings.pay_cycle', 'restaurant', rid, { before, after: start, moved, months: Array.from(touched) });
+  const { recomputeMonths } = await import('./kpi');
+  await recomputeMonths(Array.from(touched));
+  const { buildLeaderboard } = await import('./engagement');
+  for (const m of touched) await buildLeaderboard(m);
+  return { moved, months: Array.from(touched).sort() };
+}
+
+export const setPayCycle = callable<{ startDay: number }, { moved: number; months: string[] }>(async (r) => {
+  const c = callerOf(r, 'gm');
+  const start = normalizeCycleStart(r.data.startDay);
+  const rref = gdb.collection('restaurants').doc(currentRid()!);
+  const cur = (await rref.get()).data() ?? {};
+  const before = normalizeCycleStart(cur.payCycleAppliedDay ?? cur.payCycleStartDay);
+  await rref.set({ payCycleStartDay: start }, { merge: true });
+  return applyCycle(start, before, c);
+});
+
+/** The start day can also be changed straight on the restaurant document; the records follow automatically. */
+export const onPayCycleChange = onDocumentUpdated({ document: 'restaurants/{rid}', region: 'europe-west1', timeoutSeconds: 300 }, async (ev) => {
+  const after = ev.data?.after.data() ?? {};
+  const start = normalizeCycleStart(after.payCycleStartDay);
+  const applied = normalizeCycleStart(after.payCycleAppliedDay);
+  if (start === applied) return;
+  // Give a running setPayCycle call time to finish, then check again.
+  await new Promise((res) => setTimeout(res, 5000));
+  const now = (await gdb.collection('restaurants').doc(ev.params.rid).get()).data() ?? {};
+  if (normalizeCycleStart(now.payCycleAppliedDay) === normalizeCycleStart(now.payCycleStartDay)) return;
+  await withTenant(ev.params.rid, () => applyCycle(start, applied, 'system'));
 });

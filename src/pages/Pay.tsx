@@ -5,7 +5,7 @@ import { useAuth } from '@/lib/auth';
 import { call, errorMessage } from '@/lib/firebase';
 import { Alert, Badge, Button, Card, Empty, Field, Input, Modal, PageHeader, Select, Spinner, Table, Tabs, cx, useToast, CountUp } from '@/components/ui';
 import { fmtNum, monthLabel } from '@/lib/format';
-import { localDate, monthKey } from '@shared/dates';
+import { localDate, monthKey, cycleRangeAr } from '@shared/dates';
 import { ADJ_KINDS, type PayAdjustment, type PayLine, type PayResult } from '@shared/pay';
 import { downloadCsv } from '@/lib/sheetFile';
 import { toCsv } from '@shared/csv';
@@ -47,7 +47,7 @@ function MyPayView({ employeeId }: { employeeId?: string }) {
       {d && d.enabled && d.hasRate && (
         <>
           <Card>
-            <p className="text-sm text-muted">{d.final ? 'مرتبك عن' : 'المتوقع لحد دلوقتي عن'} {monthLabel(d.month)}</p>
+            <p className="text-sm text-muted">{d.final ? 'مرتبك عن' : 'المتوقع لحد دلوقتي عن'} {monthLabel(d.month)}{cycleRangeAr(d.month) ? ` (${cycleRangeAr(d.month)})` : ''}</p>
             <p className="my-1 text-4xl font-extrabold text-teal num"><CountUp value={d.total} /> <span className="text-lg">جنيه</span></p>
             <Badge tone={d.final ? 'ok' : 'gold'}>{d.final ? 'نهائي — الشهر اتقفل' : 'تقديري — بيتحدث كل يوم'}</Badge>
             {d.kpiBonusMax > 0 && (

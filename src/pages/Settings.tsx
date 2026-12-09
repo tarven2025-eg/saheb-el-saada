@@ -11,7 +11,7 @@ import { PRACTICAL_TEMPLATES, PRACTICAL_CATEGORIES, type Competency } from '@sha
 import { MENU_SOURCE } from '@shared/data/menu2026';
 import { TOPICS } from '@shared/data/knowledgeBank';
 import { themeOf, withChallengeDefaults, type ChallengeConfig } from '@shared/challenge';
-import { localDate, monthKey } from '@shared/dates';
+import { localDate, monthKey, cycleStartDay, normalizeCycleStart, cycleRangeAr, monthLabel } from '@shared/dates';
 import { withPayDefaults, type PayConfig } from '@shared/pay';
 import { POSITIONS } from '@shared/roles';
 import { useSearchParams } from 'react-router-dom';
@@ -206,11 +206,30 @@ function PaySettings() {
   const { busy, save } = useSave();
   const positions = POSITIONS.filter((p) => p.defaultAccess !== 'gm');
   const setRate = (id: string, k: 'base' | 'kpiBonus', v: string) => setC({ ...c, rates: { ...c.rates, [id]: { base: c.rates[id]?.base ?? 0, kpiBonus: c.rates[id]?.kpiBonus ?? 0, [k]: Number(v) || 0 } } });
+  const { restaurant } = useAuth();
+  const toast = useToast();
+  const [cycle, setCycle] = useState(cycleStartDay());
+  const [cycleBusy, setCycleBusy] = useState(false);
+  useEffect(() => setCycle(cycleStartDay()), [restaurant]); // eslint-disable-line react-hooks/exhaustive-deps
+  const saveCycle = async () => {
+    setCycleBusy(true);
+    try { const r = await call<{ moved: number }>('setPayCycle', { startDay: cycle }); toast('ok', `اتحفظ ✅${r.moved ? ` — اتنقل ${r.moved} سجل للشهر الصح` : ''}`); }
+    catch (e) { toast('error', errorMessage(e)); } finally { setCycleBusy(false); }
+  };
   const tiers: [keyof PayConfig['bonusTiers'], string][] = [['excellent', 'ممتاز'], ['very_good', 'جيد جدًا'], ['good', 'جيد'], ['needs_improvement', 'يحتاج تحسين']];
   return (
     <Card title="المرتبات والحوافز" subtitle="الموظف بيشوف مرتبه المتوقع في صفحة «فلوسي» وبيتحدث كل يوم مع الـ KPI والحضور. مرتب كل واحد بيظهرله هو بس.">
       <div className="space-y-5">
         <Checkbox checked={c.enabled} onChange={(v) => setC({ ...c, enabled: v })} label="تفعيل «فلوسي» للموظفين" />
+        <div className="rounded-xl border border-line p-3">
+          <div className="flex flex-wrap items-end gap-3">
+            <Field label="الشهر بيبدأ يوم" hint={normalizeCycleStart(cycle) > 1 ? `من يوم ${normalizeCycleStart(cycle)} لحد يوم ${normalizeCycleStart(cycle) - 1} في الشهر اللي بعده — ${monthLabel(monthKey(localDate(), normalizeCycleStart(cycle)))} = ${cycleRangeAr(monthKey(localDate(), normalizeCycleStart(cycle)), normalizeCycleStart(cycle))}` : 'من أول الشهر لآخره'}>
+              <Input type="number" min={1} max={28} className="w-28" value={cycle} onChange={(e) => setCycle(Number(e.target.value))} />
+            </Field>
+            <Button variant="secondary" loading={cycleBusy} onClick={saveCycle}>حفظ بداية الشهر</Button>
+          </div>
+          <p className="mt-1 text-xs text-muted">بيمشي على كل حاجة: الحضور والأجازات والتدريب اليومي والـ KPI والمرتب وتحدي الشهر.</p>
+        </div>
         <div>
           <p className="mb-2 font-bold">الحافز حسب تقييم الـ KPI (% من الحافز الكامل)</p>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">

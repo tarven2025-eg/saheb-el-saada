@@ -17,3 +17,4 @@ export { updateMyAccount, updateRestaurantInfo, revokeMySessions, noteSecurityEv
 export { staffImport } from './staffImport';
 export { voiceStatus, speakText, transcribeSpeech } from './voice';
 export { myPay, paySheet, addPayAdjustment, deletePayAdjustment, listStaffRequests, createStaffRequest, respondStaffRequest } from './pay';
+export { setPayCycle, onPayCycleChange } from './pay';

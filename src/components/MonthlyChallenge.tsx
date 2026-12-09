@@ -4,7 +4,7 @@ import { useAuth } from '@/lib/auth';
 import { useDocData } from '@/lib/hooks';
 import { Card } from '@/components/ui';
 import { monthLabel } from '@/lib/format';
-import { localDate, monthKey } from '@shared/dates';
+import { localDate, monthKey, dayInMonth } from '@shared/dates';
 import { challengeProgress, themeOf, withChallengeDefaults, type ChallengeConfig } from '@shared/challenge';
 
 type Row = { eid: string; days?: number; accuracy?: number; won?: boolean };
@@ -21,8 +21,7 @@ export function MonthlyChallenge({ compact }: { compact?: boolean }) {
   const theme = themeOf(month, withChallengeDefaults(saved ?? data?.challenge));
   const me = data?.rows?.find((r) => r.eid === eid);
   const p = challengeProgress(me?.days ?? 0, me?.accuracy ?? 0, me ? 100 : 0, cfg);
-  const [y, m] = month.split('-').map(Number);
-  const daysLeft = new Date(y, m, 0).getDate() - Number(today.slice(8, 10));
+  const daysLeft = dayInMonth(today).left;
   const winners = data?.rows?.filter((r) => r.won).length ?? 0;
   const body = (
     <div className="space-y-3">

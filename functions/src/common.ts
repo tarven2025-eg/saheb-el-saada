@@ -8,7 +8,7 @@ import { onCall, HttpsError, type CallableRequest } from 'firebase-functions/v2/
 import { onSchedule, type ScheduleOptions } from 'firebase-functions/v2/scheduler';
 import { setGlobalOptions } from 'firebase-functions/v2';
 import { atLeast, isAccessRole, type AccessRole } from '../../shared/roles';
-import { localDate } from '../../shared/dates';
+import { localDate, normalizeCycleStart, setCycleStartResolver } from '../../shared/dates';
 
 if (!getApps().length) initializeApp();
 /** The raw (global) database: restaurants, memberships, join codes, billing events. */
@@ -20,10 +20,30 @@ gdb.settings({ ignoreUndefinedProperties: true });
  * Code keeps calling db.collection('employees') etc.; the restaurant comes from the request
  * (custom claim `rid`) through AsyncLocalStorage, so one restaurant can never touch another's data.
  */
-const tenantStore = new AsyncLocalStorage<{ rid: string }>();
+const tenantStore = new AsyncLocalStorage<{ rid: string; cycleStart: number }>();
+/** Each restaurant's pay-month start day (restaurants/{rid}.payCycleStartDay), cached for a minute. */
+const cycleCache = new Map<string, { v: number; at: number }>();
+async function cycleStartOf(rid: string) {
+  const c = cycleCache.get(rid);
+  if (c && Date.now() - c.at < 60000) return c.v;
+  const v = normalizeCycleStart((await gdb.collection('restaurants').doc(rid).get()).get('payCycleStartDay'));
+  cycleCache.set(rid, { v, at: Date.now() });
+  return v;
+}
+/** Use a new start day for the rest of this request (and the next ones) right after it is saved. */
+export function setTenantCycleStart(rid: string, v: number) {
+  cycleCache.set(rid, { v, at: Date.now() });
+  const st = tenantStore.getStore();
+  if (st && st.rid === rid) st.cycleStart = v;
+}
+setCycleStartResolver(() => tenantStore.getStore()?.cycleStart ?? 1);
 export const GLOBAL_COLLECTIONS = new Set(['restaurants', 'memberships', 'joinCodes', 'billingEvents', 'servioMeta']);
 export const currentRid = (): string | null => tenantStore.getStore()?.rid ?? null;
-export function withTenant<T>(rid: string, fn: () => Promise<T>): Promise<T> { return tenantStore.run({ rid }, fn); }
+export async function withTenant<T>(rid: string, fn: () => Promise<T>): Promise<T> {
+  let cycleStart = 1;
+  try { cycleStart = await cycleStartOf(rid); } catch (e) { console.warn('cycle start', rid, e); }
+  return tenantStore.run({ rid, cycleStart }, fn);
+}
 export function tenantRoot(rid = currentRid()) {
   if (!rid) throw new Error('No restaurant in context');
   return gdb.collection('restaurants').doc(rid);

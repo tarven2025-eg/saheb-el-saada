@@ -1,3 +1,4 @@
+import { normalizeCycleStart, setCycleStartResolver } from '@shared/dates';
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import {
   onAuthStateChanged, signInWithPopup, signInWithRedirect, signOut as fbSignOut, createUserWithEmailAndPassword, signInWithEmailAndPassword,
@@ -81,12 +82,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [eid, status]);
 
   useEffect(() => {
-    if (!rid || status !== 'active') { setRestaurant(null); return; }
+    if (!rid || status !== 'active') { setRestaurant(null); setCycleStartResolver(() => 1); return; }
     const isSaada = rid === 'saada' || rid === 'demo';
     const fallback = isSaada ? 'صاحب السعادة' : 'مطعمي';
     return onSnapshot(doc(db, 'restaurants', rid),
       (s) => {
-        const d = (s.data?.() ?? {}) as { name?: string; setup?: { status?: string }; plan?: RestaurantPlan };
+        const d = (s.data?.() ?? {}) as { name?: string; setup?: { status?: string }; plan?: RestaurantPlan; payCycleStartDay?: number };
+        const cs = normalizeCycleStart(d.payCycleStartDay);
+        setCycleStartResolver(() => cs);
         setRestaurant({ id: rid, name: d.name || fallback, isSaada, setupDone: isSaada || d.setup?.status === 'done', plan: d.plan ?? null });
       },
       () => setRestaurant({ id: rid, name: fallback, isSaada, setupDone: true, plan: null }));

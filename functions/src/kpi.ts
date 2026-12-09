@@ -2,7 +2,7 @@
 import { callable, callerOf, db, FieldValue, HttpsError, audit, notify, getSetting, str, req, isMonth, type Caller, scheduled, currentRid } from './common';
 import { computeKpi, withKpiDefaults, validateKpiConfig, type KpiConfig, type KpiInputs, type OfficialExamResult } from '../../shared/kpi';
 import { summarizeMonth } from '../../shared/attendance';
-import { localDate, monthKey, monthDays } from '../../shared/dates';
+import { localDate, monthKey, monthDays, dayInMonth, prevMonthKey } from '../../shared/dates';
 import { expectedTrainingDays } from '../../shared/daily';
 import { addDays } from '../../shared/srs';
 
@@ -38,7 +38,7 @@ export async function gatherInputs(employeeId: string, month: string, cfg: KpiCo
   // Days he was expected to train = days he actually worked (or, without attendance, working days so far).
   const dim = monthDays(month).length;
   const t = localDate();
-  const elapsed = month < monthKey(t) ? dim : month === monthKey(t) ? Number(t.slice(8, 10)) : 0;
+  const elapsed = month < monthKey(t) ? dim : month === monthKey(t) ? dayInMonth(t).index : 0;
   const expectedDays = attendance ? attendance.presentDays : expectedTrainingDays(elapsed, dim, cfg.attendance.monthlyOffDays);
   const dailyIn = { days: (daily.get('days') as number) ?? 0, correct: (daily.get('correct') as number) ?? 0, total: (daily.get('total') as number) ?? 0, expectedDays, ids: ((daily.get('dayIds') as string[]) ?? []).slice(-40) };
   const manualPractical = manual.exists ? { id: manual.id, score: manual.get('score') as number, maxPoints: manual.get('maxPoints') as number, note: manual.get('note') ?? '' } : null;
@@ -133,6 +133,11 @@ export const setPracticalScore = callable<{ employeeId: string; month: string; s
 
 const systemCaller = (): Caller => ({ uid: 'system', email: '', role: 'gm', eid: 'system', name: 'النظام (تلقائي)', rid: currentRid() ?? '' });
 
+/** Recompute (unlocked) KPI for these months, e.g. after the pay-month start day changes. */
+export async function recomputeMonths(months: string[]) {
+  for (const m of months) await computeAll(m);
+}
+
 async function computeAll(month: string) {
   const cfg = withKpiDefaults(await getSetting<Partial<KpiConfig>>('kpi', {}));
   if (validateKpiConfig(cfg).length) return 0;
@@ -147,7 +152,7 @@ export const autoComputeKpi = scheduled({ schedule: '0 7 * * *', timeZone: 'Afri
   const today = localDate();
   const months = [monthKey(today)];
   // First days of a new month: keep finishing last month too (until the manager locks it).
-  if (Number(today.slice(8, 10)) <= 5) months.push(monthKey(addDays(today, -7)));
+  if (dayInMonth(today).index <= 5) months.push(prevMonthKey(months[0]));
   for (const m of months) {
     const n = await computeAll(m);
     await audit('system', 'kpi.auto_compute', 'monthlyKPI', m, { computed: n });

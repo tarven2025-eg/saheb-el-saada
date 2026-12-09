@@ -22,7 +22,7 @@ export const registerPushToken = callable<{ token: string; enabled?: boolean }, 
   return { ok: true };
 });
 
-async function buildLeaderboard(month: string) {
+export async function buildLeaderboard(month: string) {
   const [emps, progs, drills, cfgSnap] = await Promise.all([db.collection('employees').where('status', '==', 'active').get(), db.collection('trainingProgress').get(),
     db.collection('dailyDrills').where('month', '==', month).get(), db.collection('systemSettings').doc('challenge').get()]);
   const cfg = withChallengeDefaults(cfgSnap.data());

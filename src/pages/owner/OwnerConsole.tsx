@@ -531,15 +531,17 @@ function SettingsPage() {
   );
 }
 
-type KeysInfo = { gemini: { set: boolean; masked: string }; paypal: { set: boolean; clientId: string; mode: 'live' | 'sandbox' } };
+type KeysInfo = { gemini: { set: boolean; masked: string }; paypal: { set: boolean; clientId: string; mode: 'live' | 'sandbox' }; eleven?: { set: boolean; masked: string; voiceId: string; model: string } };
 
-/** Gemini + PayPal keys: typed here (never in chat), stored on the server, shown back masked. */
+/** Gemini + PayPal + ElevenLabs keys: typed here (never in chat), stored on the server, shown back masked. */
 function KeysCard() {
   const toast = useToast();
   const [info, setInfo] = useState<KeysInfo | null>(null);
   const [gem, setGem] = useState('');
   const [pid, setPid] = useState('');
   const [psec, setPsec] = useState('');
+  const [ek, setEk] = useState('');
+  const [ev, setEv] = useState('');
   const [mode, setMode] = useState<'live' | 'sandbox'>('live');
   const [busy, setBusy] = useState<string | null>(null);
   const [res, setRes] = useState<Record<string, { ok: boolean; message: string }>>({});
@@ -549,11 +551,11 @@ function KeysCard() {
   useEffect(() => { void load(); }, [load]);
   const save = async (k: string, data: Record<string, unknown>, after: () => void) => {
     setBusy(k);
-    try { await call('platformKeysSet', data); after(); toast('ok', 'اتحفظ'); await load(); await test(k as 'gemini' | 'paypal'); }
+    try { await call('platformKeysSet', data); after(); toast('ok', 'اتحفظ'); await load(); await test(k as 'gemini' | 'paypal' | 'eleven'); }
     catch (e) { toast('error', errorMessage(e)); }
     setBusy(null);
   };
-  const test = async (which: 'gemini' | 'paypal') => {
+  const test = async (which: 'gemini' | 'paypal' | 'eleven') => {
     setBusy('t' + which);
     try { const r = await call<{ ok: boolean; message: string }>('platformKeysTest', { which }); setRes((x) => ({ ...x, [which]: r })); }
     catch (e) { setRes((x) => ({ ...x, [which]: { ok: false, message: errorMessage(e) } })); }
@@ -588,6 +590,19 @@ function KeysCard() {
             <Button size="sm" variant="secondary" loading={busy === 'tpaypal'} onClick={() => test('paypal')}>اختبار</Button>
           </div>
           {res.paypal && <Alert tone={res.paypal.ok ? 'ok' : 'error'}>{res.paypal.message}</Alert>}
+        </div>
+        <div className="space-y-2 md:col-span-2">
+          <p className="font-bold">الصوت المصري (ElevenLabs)</p>
+          <p className="text-xs text-muted">بيقرا الأسئلة وردود المساعد بصوت مصري طبيعي، وبيسمع الموظف لما يتكلم بالمايك. الحالي: {info ? (info.eleven?.set ? <b dir="ltr">{info.eleven.masked}</b> : <span className="text-crimson">مش متحط — الصوت مقفول</span>) : '…'}{info?.eleven && <> · الصوت: <b dir="ltr">{info.eleven.voiceId}</b></>}</p>
+          <div className="grid gap-2 sm:grid-cols-2">
+            <Input dir="ltr" type="password" placeholder="API Key (sk_…)" value={ek} onChange={(e) => setEk(e.target.value)} autoComplete="off" />
+            <Input dir="ltr" placeholder="Voice ID (اختياري — سيبه فاضي للصوت المصري الافتراضي)" value={ev} onChange={(e) => setEv(e.target.value)} autoComplete="off" />
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" loading={busy === 'eleven'} disabled={!ek.trim() && !ev.trim()} onClick={() => save('eleven', { elevenKey: ek.trim() || undefined, elevenVoiceId: ev.trim() || undefined }, () => { setEk(''); setEv(''); })}>حفظ</Button>
+            <Button size="sm" variant="secondary" loading={busy === 'televen'} onClick={() => test('eleven')}>اختبار</Button>
+          </div>
+          {res.eleven && <Alert tone={res.eleven.ok ? 'ok' : 'error'}>{res.eleven.message}</Alert>}
         </div>
       </div>
     </Card>

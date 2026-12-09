@@ -77,7 +77,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!eid || status !== 'active') return;
-    return onSnapshot(doc(db, tp('employees'), eid), (s) => setEmployee(s.exists() ? ({ id: s.id, ...(s.data() as EmployeeDoc) }) : null), () => setEmployee(null));
+    return onSnapshot(doc(db, tp('employees'), eid), (s) => { const e = s.exists() ? ({ id: s.id, ...(s.data() as EmployeeDoc) }) : null; document.documentElement.classList.toggle('easy-read', (e as { easyRead?: boolean } | null)?.easyRead === true); setEmployee(e); }, () => setEmployee(null));
   }, [eid, status]);
 
   useEffect(() => {

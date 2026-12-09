@@ -10,6 +10,7 @@ import { localDate } from '../../shared/dates';
 import { addDays } from '../../shared/srs';
 import { platformKeys, clearKeysCache, mask } from './keys';
 import { testPaypal } from './paypal';
+import { tts, DEFAULT_VOICE, DEFAULT_TTS_MODEL } from './voice';
 import { geminiGenerate, GEMINI_SECRET } from './gemini';
 
 const DAY = 86400000;
@@ -176,10 +177,11 @@ export const platformKeysGet = callable<void, unknown>(async (r) => {
   return {
     gemini: { set: !!(k.geminiKey || process.env.GEMINI_API_KEY), masked: mask(k.geminiKey) || (process.env.GEMINI_API_KEY ? 'من Secret Manager' : '') },
     paypal: { set: !!(k.paypalClientId && k.paypalSecret), clientId: mask(k.paypalClientId), mode: k.paypalMode === 'sandbox' ? 'sandbox' : 'live' },
+    eleven: { set: !!k.elevenKey, masked: mask(k.elevenKey), voiceId: k.elevenVoiceId || DEFAULT_VOICE, model: k.elevenModel || DEFAULT_TTS_MODEL },
   };
 }, { always: true, secrets: [GEMINI_SECRET], timeoutSeconds: 120 });
 
-export const platformKeysSet = callable<{ geminiKey?: string; paypalClientId?: string; paypalSecret?: string; paypalMode?: 'sandbox' | 'live' }, { ok: true }>(async (r) => {
+export const platformKeysSet = callable<{ geminiKey?: string; paypalClientId?: string; paypalSecret?: string; paypalMode?: 'sandbox' | 'live'; elevenKey?: string; elevenVoiceId?: string; elevenModel?: string }, { ok: true }>(async (r) => {
   const admin = assertPlatformAdmin(r);
   const patch: Record<string, unknown> = {};
   const g = str(r.data.geminiKey, 200);
@@ -188,6 +190,12 @@ export const platformKeysSet = callable<{ geminiKey?: string; paypalClientId?: s
   if (id) patch.paypalClientId = id;
   if (sec) patch.paypalSecret = sec;
   if (r.data.paypalMode === 'sandbox' || r.data.paypalMode === 'live') patch.paypalMode = r.data.paypalMode;
+  const ek = str(r.data.elevenKey, 200);
+  if (ek) { if (!/^[A-Za-z0-9_\-]{20,}$/.test(ek)) throw new HttpsError('invalid-argument', 'مفتاح ElevenLabs شكله غلط — انسخه كامل من الموقع بتاعهم.'); patch.elevenKey = ek; }
+  const ev = str(r.data.elevenVoiceId, 60);
+  if (ev) { if (!/^[A-Za-z0-9]{10,40}$/.test(ev)) throw new HttpsError('invalid-argument', 'كود الصوت (Voice ID) شكله غلط.'); patch.elevenVoiceId = ev; }
+  const em = str(r.data.elevenModel, 60);
+  if (em) { if (!/^eleven_[a-z0-9_]+$/.test(em)) throw new HttpsError('invalid-argument', 'اسم الموديل غلط.'); patch.elevenModel = em; }
   if (!Object.keys(patch).length) throw new HttpsError('invalid-argument', 'مفيش حاجة اتكتبت.');
   await gdb.collection('servioMeta').doc('keys').set(patch, { merge: true });
   clearKeysCache();
@@ -196,10 +204,11 @@ export const platformKeysSet = callable<{ geminiKey?: string; paypalClientId?: s
 }, { always: true });
 
 /** Tries the saved keys for real and says what works. */
-export const platformKeysTest = callable<{ which: 'gemini' | 'paypal' }, { ok: boolean; message: string }>(async (r) => {
+export const platformKeysTest = callable<{ which: 'gemini' | 'paypal' | 'eleven' }, { ok: boolean; message: string }>(async (r) => {
   assertPlatformAdmin(r);
   clearKeysCache();
   try {
+    if (r.data.which === 'eleven') { const b = await tts('أهلًا بيك، الصوت شغال تمام.'); return { ok: true, message: `الصوت شغال ✔ (${Math.round(b.length / 1024)} كيلوبايت)` }; }
     if (r.data.which === 'paypal') { const mode = await testPaypal(); return { ok: true, message: `PayPal شغال ✔ (${mode === 'live' ? 'حقيقي — فلوس حقيقية' : 'تجريبي Sandbox'})` }; }
     const res = await geminiGenerate({ contents: [{ role: 'user', parts: [{ text: 'رد بكلمة واحدة: تمام' }] }], maxOutputTokens: 50, timeoutMs: 90000 });
     return { ok: true, message: `الذكاء الاصطناعي شغال ✔ (${res.model})` };

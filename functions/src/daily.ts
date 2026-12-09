@@ -18,12 +18,12 @@ import { familyOfPosition } from '../../shared/roles';
 import { monthKey } from '../../shared/dates';
 import { addDays } from '../../shared/srs';
 import { nextStreak } from '../../shared/nudges';
-import { pickDaily, buildReview, correctText, isAutoGradable, DAILY_QUESTIONS, DAILY_SECONDS, DAILY_GRACE_MS, AMBASSADOR_DAYS, AMBASSADOR_ACCURACY } from '../../shared/daily';
+import { pickDaily, buildReview, correctText, isAutoGradable, DAILY_QUESTIONS, DAILY_SECONDS, EASY_READ_EXTRA_SECONDS, DAILY_GRACE_MS, AMBASSADOR_DAYS, AMBASSADOR_ACCURACY } from '../../shared/daily';
 
 interface Result { qid: string; correct: boolean; timedOut: boolean; answer: Answer }
 interface DrillView {
   drillId: string; date: string; status: 'in_progress' | 'done'; index: number; total: number;
-  question: SessionQuestion | null; deadlineMs: number | null; serverNowMs: number;
+  question: SessionQuestion | null; deadlineMs: number | null; serverNowMs: number; seconds: number;
   results: Result[]; correct: number;
 }
 
@@ -84,6 +84,9 @@ async function loadBank(): Promise<{ bank: Question[]; menu: TenantMenu }> {
   return { bank: [...approved, ...generated.filter((q) => !blocked.has(q.id) && !have.has(q.id) && !replaced(q)), ...recipes.qs], menu };
 }
 
+/** Seconds per question for this drill (more for employees in easy-reading mode). */
+const secs = (d: FirebaseFirestore.DocumentData | undefined) => Number(d?.seconds) > 0 ? Number(d!.seconds) : DAILY_SECONDS;
+
 function view(id: string, d: FirebaseFirestore.DocumentData): DrillView {
   const served = (d.served ?? []) as SessionQuestion[];
   const results = (d.results ?? []) as Result[];
@@ -91,7 +94,7 @@ function view(id: string, d: FirebaseFirestore.DocumentData): DrillView {
   return {
     drillId: id, date: d.date, status: d.status, index: results.length, total: d.total,
     question: waiting ? served[served.length - 1] : null,
-    deadlineMs: waiting ? (d.servedAtMs as number) + DAILY_SECONDS * 1000 : null,
+    deadlineMs: waiting ? (d.servedAtMs as number) + secs(d) * 1000 : null, seconds: secs(d),
     serverNowMs: Date.now(), results, correct: results.filter((r) => r.correct).length,
   };
 }
@@ -125,7 +128,7 @@ export const getDailyDrill = callable<{ peek?: boolean }, DrillView | { drillId:
       tx.set(keyRef, { employeeId: c.eid, date, questions, key });
       tx.set(ref, {
         employeeId: c.eid, employeeName: emp.fullName, supervisorId: emp.supervisorId ?? null, uid: c.uid, date, month: monthKey(date),
-        status: 'in_progress', total: questions.length, served: [], results: [], servedAtMs: null, startedAt: FieldValue.serverTimestamp(),
+        status: 'in_progress', total: questions.length, served: [], results: [], servedAtMs: null, seconds: DAILY_SECONDS + ((emp as { easyRead?: boolean }).easyRead === true ? EASY_READ_EXTRA_SECONDS : 0), startedAt: FieldValue.serverTimestamp(),
       });
     });
   }
@@ -139,7 +142,7 @@ export const getDailyDrill = callable<{ peek?: boolean }, DrillView | { drillId:
     const results = (data.results ?? []) as Result[];
     if (served.length > results.length) {
       // A question is open: if its time is over (app closed, looked away…), it counts as wrong.
-      if (Date.now() <= (data.servedAtMs as number) + DAILY_SECONDS * 1000 + DAILY_GRACE_MS) return;
+      if (Date.now() <= (data.servedAtMs as number) + secs(data) * 1000 + DAILY_GRACE_MS) return;
       results.push({ qid: served[served.length - 1].qid, correct: false, timedOut: true, answer: null });
       tx.update(ref, { results });
       return; // the employee sees that the time ran out, then asks for the next question
@@ -168,7 +171,7 @@ export const answerDailyQuestion = callable<{ drillId: string; index: number; an
     if (served.length <= results.length || r.data.index !== results.length) throw new HttpsError('failed-precondition', 'السؤال ده اتجاوب عليه.');
     const q = served[served.length - 1];
     const kk = (k.get('key') as SessionKeyEntry[]).find((x) => x.qid === q.qid)!;
-    const timedOut = Date.now() > (d.get('servedAtMs') as number) + DAILY_SECONDS * 1000 + DAILY_GRACE_MS;
+    const timedOut = Date.now() > (d.get('servedAtMs') as number) + secs(d.data()) * 1000 + DAILY_GRACE_MS;
     const raw = r.data.answer;
     const answer: Answer = timedOut ? null : q.type === 'tf' ? (typeof raw === 'boolean' ? raw : null) : (typeof raw === 'number' && Number.isInteger(raw) && raw >= 0 && raw < (q.choices?.length ?? 0) ? raw : null);
     const g = gradeOne(q, kk, answer);

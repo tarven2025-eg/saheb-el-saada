@@ -6,7 +6,7 @@ import { callable, callerOf, db, gdb, auth, tenantRoot, currentRid, FieldValue, 
 import { atLeast } from '../../shared/roles';
 import { normPhone } from '../../shared/phone';
 
-export const updateMyAccount = callable<{ fullName?: string; phone?: string }, { ok: true }>(async (r) => {
+export const updateMyAccount = callable<{ fullName?: string; phone?: string; easyRead?: boolean }, { ok: true }>(async (r) => {
   const c = callerOf(r, 'staff');
   const patch: Record<string, unknown> = {};
   if (r.data.fullName !== undefined) {
@@ -21,6 +21,7 @@ export const updateMyAccount = callable<{ fullName?: string; phone?: string }, {
     if (r.data.phone && !p) throw new HttpsError('invalid-argument', 'رقم الموبايل مش صحيح.');
     patch.phone = p || null;
   }
+  if (typeof r.data.easyRead === 'boolean') patch.easyRead = r.data.easyRead;
   if (!Object.keys(patch).length) return { ok: true };
   await db.collection('employees').doc(c.eid).update({ ...patch, updatedAt: FieldValue.serverTimestamp() });
   if (patch.fullName) {

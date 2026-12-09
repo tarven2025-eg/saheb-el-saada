@@ -15,3 +15,4 @@ export { platformOverview, platformAction, platformRestaurant, platformKeysGet, 
 export { paypalSubscribe, paypalConfirm, paypalCancel, paypalSync } from './paypal';
 export { updateMyAccount, updateRestaurantInfo, revokeMySessions, noteSecurityEvent, getMyLoginEmails, setMyLoginEmail } from './account';
 export { staffImport } from './staffImport';
+export { voiceStatus, speakText, transcribeSpeech } from './voice';

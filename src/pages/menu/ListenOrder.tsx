@@ -1,3 +1,4 @@
+import { speak as egyptianVoice, voiceAvailable } from '@/lib/voice';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Ear, Volume2, Eye, RotateCcw } from 'lucide-react';
 import { usePrefs } from '@/lib/prefs';
@@ -68,6 +69,8 @@ export default function ListenOrder() {
 
   async function speak(text: string, clips?: string[]) {
     if (clips && (await playClips(clips, Math.min(1.3, 1 + level * 0.04)))) return;
+    // natural Egyptian voice when the platform has it switched on
+    if (await voiceAvailable()) { try { await egyptianVoice(text); return; } catch { /* fall back to the phone's voice */ } }
     if (!canSpeak) { setNoVoice(true); return; }
     const voices = window.speechSynthesis.getVoices();
     const ar = voices.find((v) => v.lang.startsWith('ar'));

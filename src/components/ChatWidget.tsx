@@ -1,3 +1,5 @@
+import { MicButton, SpeakButton } from '@/components/Voice';
+import { speak, voiceAvailable } from '@/lib/voice';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { collection, doc, getDoc, getDocs } from 'firebase/firestore';
@@ -107,6 +109,15 @@ export function ChatPanel({ className, onClose }: { className?: string; onClose?
     return staffCtx.current;
   }
 
+  // spoken question (mic) or easy-reading mode → the answer is read aloud too
+  const spokenAsk = useRef(false);
+  const sayAnswer = (answer: string) => {
+    const easy = (employee as { easyRead?: boolean } | null)?.easyRead === true;
+    if (!(spokenAsk.current || easy)) return;
+    spokenAsk.current = false;
+    void voiceAvailable().then((on) => { if (on) speak(answer).catch(() => undefined); });
+  };
+
   async function send(q = text) {
     const typed = q.trim();
     if ((!typed && !pendingFile) || busy) return;
@@ -123,6 +134,7 @@ export function ChatPanel({ className, onClose }: { className?: string; onClose?
         const r = staffAnswer(ask, await loadStaffCtx());
         await new Promise((res) => setTimeout(res, 350));
         setTurns([...next, { role: 'assistant', content: r.text, links: r.links }]);
+        sayAnswer(r.text);
       } catch (e) { setTurns([...next, { role: 'assistant', content: `⚠️ ${errorMessage(e)}` }]); }
       setBusy(false);
       return;
@@ -131,6 +143,7 @@ export function ChatPanel({ className, onClose }: { className?: string; onClose?
       const r = await call<{ answer: string; actions?: ProposedAction[] }>('aiAssistant', { messages: next.map(forApi), hasFile: !!activeFile });
       const acts: TurnAction[] = (r.actions ?? []).map((a) => ({ ...a, state: 'pending' as const }));
       setTurns([...next, { role: 'assistant', content: r.answer, actions: acts }]);
+      sayAnswer(r.answer);
       // File actions: show the server's dry run on the card, so the user sees exactly what will be saved.
       const ti = next.length;
       for (const a of acts.filter((x) => x.kind === 'import_employees_from_file' || x.kind === 'upload_attendance_from_file')) {
@@ -190,6 +203,7 @@ export function ChatPanel({ className, onClose }: { className?: string; onClose?
                   {t.file && <span className="mb-1 flex items-center gap-1 text-xs font-bold opacity-90"><FileSpreadsheet className="size-3.5" />{t.file}</span>}
                   {t.text ?? t.content}
                 </div>
+                {t.role === 'assistant' && !t.content.startsWith('⚠️') && <div className="mt-1"><SpeakButton text={t.content} id={`chat-${i}`} /></div>}
                 {t.links && t.links.length > 0 && <div className="mt-1.5 flex flex-wrap gap-1.5">{t.links.map((l) => <Link key={l.to} to={l.to} onClick={onClose} className="rounded-full border border-teal/40 bg-teal/5 px-3 py-1 text-xs font-semibold text-teal hover:bg-teal/10">{l.label} ←</Link>)}</div>}
                 {t.actions?.map((a) => <ActionCard key={a.id} a={a} onRun={() => run(i, a)} onCancel={() => patch(i, a.id, { state: 'cancelled' })} onUndo={() => undo(i, a)} />)}
                 {pending > 1 && <button onClick={() => runAll(i)} className="mt-2 w-full rounded-xl bg-teal py-2 text-xs font-bold text-white dark:text-[#0f1716]">نفّذ الكل ({pending})</button>}
@@ -213,6 +227,7 @@ export function ChatPanel({ className, onClose }: { className?: string; onClose?
             <button type="button" onClick={() => fileInput.current?.click()} className="grid size-11 shrink-0 place-items-center rounded-xl border border-line text-muted hover:border-teal hover:text-teal" aria-label="إرفاق ملف Excel" title="إرفاق ملف Excel"><Paperclip className="size-5" /></button>
           </>
         )}
+        <MicButton disabled={busy} onText={(t) => { spokenAsk.current = true; void send(t); }} />
         <input value={text} onChange={(e) => setText(e.target.value)} placeholder={mgmt ? 'اسأل أو اطلب حاجة تتعمل…' : 'اكتب سؤالك…'} aria-label="رسالتك" className="h-11 min-w-0 flex-1 rounded-xl border border-line bg-canvas px-3 text-sm focus:border-teal focus:outline-none" />
         <button type="submit" disabled={busy || (!text.trim() && !pendingFile)} className="grid size-11 shrink-0 place-items-center rounded-xl bg-teal text-white disabled:opacity-50 dark:text-[#0f1716]" aria-label="إرسال"><Send className="size-5" /></button>
       </form>

@@ -75,6 +75,8 @@
 }
 
 html, body { background: var(--canvas); color: var(--ink); }
+/* easy reading (employee setting): everything a bit bigger */
+html.easy-read { font-size: 115%; }
 body { font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
 .num, table td, input[type='number'] { font-variant-numeric: tabular-nums; }
 h1, h2, .font-display { font-family: var(--font-display); }

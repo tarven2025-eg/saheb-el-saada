@@ -9,6 +9,9 @@ export interface PlatformKeys {
   paypalClientId?: string;
   paypalSecret?: string;
   paypalMode?: 'sandbox' | 'live';
+  elevenKey?: string;
+  elevenVoiceId?: string;
+  elevenModel?: string;
 }
 
 let cache: { at: number; v: PlatformKeys } | null = null;

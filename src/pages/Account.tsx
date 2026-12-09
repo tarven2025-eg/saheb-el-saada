@@ -94,6 +94,14 @@ export default function Account() {
           </Field>
           <Field label="رقم الموبايل"><Input dir="ltr" inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="01xxxxxxxxx" /></Field>
         </div>
+        <label className="mt-4 flex cursor-pointer items-start gap-3 rounded-xl border border-line p-3">
+          <input type="checkbox" className="mt-1 size-5 accent-[var(--teal)]" checked={(employee as { easyRead?: boolean } | null)?.easyRead === true} disabled={busy === 'easy'}
+            onChange={(e) => { const v = e.target.checked; void run('easy', async () => { await call('updateMyAccount', { easyRead: v }); }, v ? 'القراءة السهلة اشتغلت ✔' : 'القراءة السهلة اتقفلت'); }} />
+          <span>
+            <span className="block font-bold">🔊 القراءة السهلة</span>
+            <span className="block text-xs text-muted">الكلام يكبر، أسئلة التدريب تتقري بصوت ويبقى ليها وقت أطول، والمساعد يرد عليك بالصوت. وتقدر تكلّم المساعد بالمايك بدل الكتابة.</span>
+          </span>
+        </label>
         <Button className="mt-3" loading={busy === 'me'} onClick={() => run('me', async () => {
           await call('updateMyAccount', { ...(isMgmt ? { fullName: name } : {}), phone });
         }, 'اتحفظ ✔')}>حفظ</Button>

@@ -14,6 +14,8 @@ import type { RoleFamily } from './roles';
 
 export const DAILY_QUESTIONS = 5;
 export const DAILY_SECONDS = 10;
+/** Extra seconds per question for an employee who turned on easy reading (questions are read aloud). */
+export const EASY_READ_EXTRA_SECONDS = 10;
 /** Network allowance on top of the visible timer. */
 export const DAILY_GRACE_MS = 4000;
 /** Badge "سفير السعادة": this many training days with at least this accuracy. */

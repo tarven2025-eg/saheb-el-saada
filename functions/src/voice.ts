@@ -7,7 +7,7 @@ import { createHash } from 'node:crypto';
 import { callable, callerOf, db, gdb, FieldValue, HttpsError, today } from './common';
 import { platformKeys } from './keys';
 
-export const DEFAULT_VOICE = 'tYUrGoiVArPdvYiX83a0'; // "Masri" — native Egyptian (Cairene) male voice
+export const DEFAULT_VOICE = 'IWJGYQKaaHjyoPvNiVlx'; // designed Egyptian female voice "Servio - مصرية"
 export const DEFAULT_TTS_MODEL = 'eleven_multilingual_v2';
 const DAILY_LIMIT = 250; // new (uncached) clips per person per day — protects the credits
 const MAX_CHARS = 900;

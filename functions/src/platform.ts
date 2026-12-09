@@ -27,7 +27,8 @@ const ms = (v: unknown): number | null => (v && typeof (v as { toMillis?: () => 
 export const platformOverview = callable<void, unknown>(async (r) => {
   assertPlatformAdmin(r);
   const [snap, meta] = await Promise.all([gdb.collection('restaurants').get(), gdb.collection('servioMeta').doc('platform').get()]);
-  const restaurants = await Promise.all(snap.docs.map(async (d) => {
+  const deleted = snap.docs.filter((d) => d.get('deleted') === true).map((d) => ({ id: d.id, name: (d.get('name') as string) ?? d.id, deletedAtMs: (d.get('deletedAtMs') as number) ?? null }));
+  const restaurants = await Promise.all(snap.docs.filter((d) => d.get('deleted') !== true).map(async (d) => {
     const v = d.data();
     let employees = 0;
     try { employees = (await d.ref.collection('employees').where('status', '==', 'active').count().get()).data().count; } catch { /* count unavailable */ }
@@ -53,7 +54,7 @@ export const platformOverview = callable<void, unknown>(async (r) => {
   const names = new Map(restaurants.map((x) => [x.id, x.name]));
   const log = logSnap.docs.map((d) => ({ id: d.id, rid: d.get('rid') ?? null, name: d.get('rid') ? names.get(d.get('rid')) ?? d.get('rid') : null, action: d.get('action'), details: d.get('details') ?? {}, byEmail: d.get('byEmail'), atMs: ms(d.get('at')) }));
   return {
-    restaurants, mrr, signups: [...byMonth.entries()].map(([month, count]) => ({ month, count })), log,
+    restaurants, deleted, mrr, signups: [...byMonth.entries()].map(([month, count]) => ({ month, count })), log,
     settings: { requireApproval: meta.get('requireApproval') === true, signupsOpen: meta.get('signupsOpen') !== false, trialDays: Number(meta.get('trialDays')) || TRIAL_DAYS },
     requireApproval: meta.get('requireApproval') === true,
   };
@@ -64,6 +65,8 @@ type Action =
   | { action: 'extendTrial'; rid: string; days: number }
   | { action: 'grant'; rid: string; tier: 'starter' | 'pro' | 'lifetime'; months?: number }
   | { action: 'note'; rid: string; note: string }
+  | { action: 'delete'; rid: string; confirmName: string }
+  | { action: 'restore'; rid: string }
   | { action: 'setRequireApproval'; value: boolean }
   | { action: 'settings'; signupsOpen?: boolean; trialDays?: number; requireApproval?: boolean };
 
@@ -100,6 +103,20 @@ export const platformAction = callable<Action, { ok: true }>(async (r) => {
   const plan = (cur.get('plan') ?? { tier: 'trial', status: 'trial' }) as RestaurantPlan;
   const now = Date.now();
   let patch: Record<string, unknown>;
+
+  // Delete: the restaurant disappears from the console, nobody of it can sign in or join, the data is kept so it can be restored.
+  if (a.action === 'delete') {
+    if (str(a.confirmName, 200).trim() !== String(cur.get('name') ?? '').trim()) throw new HttpsError('invalid-argument', 'اكتب اسم المطعم بالظبط علشان تأكد الحذف.');
+    await ref.set({ deleted: true, deletedAtMs: now, deletedBy: admin.email, suspended: true, platformReason: 'المطعم اتحذف من المنصة' }, { merge: true });
+    await log(rid, { name: cur.get('name') });
+    return { ok: true };
+  }
+  if (a.action === 'restore') {
+    if (cur.get('deleted') !== true) throw new HttpsError('failed-precondition', 'المطعم ده مش محذوف.');
+    await ref.set({ deleted: false, deletedAtMs: FieldValue.delete(), deletedBy: FieldValue.delete(), suspended: false, platformReason: FieldValue.delete() }, { merge: true });
+    await log(rid, { name: cur.get('name') });
+    return { ok: true };
+  }
 
   switch (a.action) {
     case 'approve': patch = { approval: 'approved', suspended: false }; break;

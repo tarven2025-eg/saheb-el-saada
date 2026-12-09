@@ -6,7 +6,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState, t
 import { NavLink, Navigate, Route, Routes, useNavigate, useParams } from 'react-router-dom';
 import {
   LayoutDashboard, Store, Clock, CreditCard, ScrollText, Settings2, ArrowRightLeft, LogOut, RefreshCw, Search, Ban, CheckCircle2,
-  Users, Gift, CalendarPlus, Menu as MenuIcon, TrendingUp, GraduationCap, Building2, ChevronLeft, Moon, Sun,
+  Users, Gift, CalendarPlus, Menu as MenuIcon, TrendingUp, GraduationCap, Building2, ChevronLeft, Moon, Sun, Trash2, RotateCcw,
 } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
 import { usePrefs } from '@/lib/prefs';
@@ -24,7 +24,7 @@ export type Row = {
 };
 type LogRow = { id: string; rid: string | null; name: string | null; action: string; details: Record<string, unknown>; byEmail: string; atMs: number | null };
 type Overview = {
-  restaurants: Row[]; mrr: number; signups: { month: string; count: number }[]; log: LogRow[];
+  restaurants: Row[]; deleted?: { id: string; name: string; deletedAtMs: number | null }[]; mrr: number; signups: { month: string; count: number }[]; log: LogRow[];
   settings: { requireApproval: boolean; signupsOpen: boolean; trialDays: number };
 };
 type Ctx = { data: Overview | null; err: string | null; load: () => Promise<void>; act: (p: Record<string, unknown>, ok: string) => Promise<boolean> };
@@ -48,7 +48,7 @@ function planLabel(r: Pick<Row, 'plan' | 'active'>) {
 
 const ACTION_AR: Record<string, string> = {
   approve: 'وافق على المطعم', reject: 'رفض المطعم', suspend: 'أوقف المطعم', activate: 'فعّل المطعم', extendTrial: 'مد التجربة',
-  grant: 'ادّى اشتراك', note: 'كتب ملاحظة', setRequireApproval: 'غيّر شرط الموافقة', settings: 'غيّر إعدادات المنصة',
+  grant: 'ادّى اشتراك', note: 'كتب ملاحظة', delete: 'حذف المطعم', restore: 'استرجع المطعم', setRequireApproval: 'غيّر شرط الموافقة', settings: 'غيّر إعدادات المنصة',
 };
 
 /* ───────────── shell ───────────── */
@@ -282,7 +282,44 @@ function RestaurantsPage({ only }: { only?: Filter }) {
       {only === 'review'
         ? (shown.length ? <div className="grid gap-3 lg:grid-cols-2">{shown.map((r) => <ReviewCard key={r.id} r={r} />)}</div> : <Card><p className="text-center text-sm text-muted">مفيش طلبات جديدة.</p></Card>)
         : <Card><RestaurantTable rows={shown} /></Card>}
+      {!only && <DeletedRestaurants />}
     </>
+  );
+}
+
+function DeleteRestaurant({ name, busy, onDelete }: { name: string; busy: boolean; onDelete: (confirmName: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const [typed, setTyped] = useState('');
+  if (!open) return <Button className="w-full" variant="ghost" onClick={() => setOpen(true)}><Trash2 className="size-4 text-crimson" /><span className="text-crimson">حذف المطعم</span></Button>;
+  return (
+    <div className="space-y-2 rounded-xl border border-crimson/40 bg-crimson-soft p-3">
+      <p className="text-sm">المطعم هيختفي من المنصة، وكل موظفينه ومديره مش هيقدروا يدخلوا، وكود الانضمام بتاعه هيبطل. بياناته بتفضل محفوظة وتقدر تسترجعه من تحت قايمة المطاعم.</p>
+      <p className="text-sm font-semibold">علشان تأكد، اكتب اسم المطعم: <b>{name}</b></p>
+      <Input value={typed} onChange={(e) => setTyped(e.target.value)} />
+      <div className="flex gap-2">
+        <Button variant="danger" loading={busy} disabled={typed.trim() !== name.trim()} onClick={() => onDelete(typed)}><Trash2 className="size-4" />احذف نهائيًا</Button>
+        <Button variant="secondary" onClick={() => { setOpen(false); setTyped(''); }}>إلغاء</Button>
+      </div>
+    </div>
+  );
+}
+
+function DeletedRestaurants() {
+  const { data, act } = useOwner();
+  const [busy, setBusy] = useState<string | null>(null);
+  const list = data?.deleted ?? [];
+  if (!list.length) return null;
+  return (
+    <Card title="مطاعم محذوفة" subtitle="بياناتها محفوظة — تقدر ترجّعها تشتغل تاني" className="mt-4">
+      <div className="divide-y divide-line">
+        {list.map((r) => (
+          <div key={r.id} className="flex items-center justify-between gap-2 py-2 text-sm">
+            <span><b>{r.name}</b>{r.deletedAtMs ? <span className="ms-2 text-xs text-muted">اتحذف {fmtDate(r.deletedAtMs)}</span> : null}</span>
+            <Button size="sm" variant="secondary" loading={busy === r.id} onClick={async () => { setBusy(r.id); await act({ rid: r.id, action: 'restore' }, 'المطعم رجع'); setBusy(null); }}><RotateCcw className="size-4" />استرجاع</Button>
+          </div>
+        ))}
+      </div>
+    </Card>
   );
 }
 
@@ -318,6 +355,7 @@ type Detail = {
 function RestaurantPage() {
   const { rid = '' } = useParams();
   const { act } = useOwner();
+  const nav = useNavigate();
   const [d, setD] = useState<Detail | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -403,6 +441,7 @@ function RestaurantPage() {
                 ? <Button className="w-full" loading={busy} onClick={() => run({ action: 'activate' }, 'المطعم رجع يشتغل')}>تفعيل المطعم</Button>
                 : <Button className="w-full" variant="secondary" loading={busy} onClick={() => run({ action: 'suspend' }, 'المطعم اتوقف', `توقف "${d.name}"؟ كل موظفينه مش هيقدروا يدخلوا لحد ما تفعّله.`)}><Ban className="size-4" />إيقاف المطعم</Button>)}
               {d.reason && <p className="text-xs text-muted">السبب: {d.reason}</p>}
+              <DeleteRestaurant name={d.name} busy={busy} onDelete={async (confirmName) => { setBusy(true); const ok = await act({ rid, action: 'delete', confirmName }, 'المطعم اتحذف'); setBusy(false); if (ok) nav('/admin/restaurants'); }} />
             </div>
           </Card>
           <Card title="الاشتراك">

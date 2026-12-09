@@ -174,6 +174,7 @@ export const requestAccess = callable<JoinInput, { ok: true; match: JoinMatch; m
     const j = await gdb.collection('joinCodes').doc(rc).get();
     if (!j.exists) { await recordJoinFail(r.auth.uid); throw new HttpsError('not-found', 'كود المطعم ده مش موجود. اتأكد منه من المدير.'); }
     rid = j.get('rid') as string;
+    if ((await gdb.collection('restaurants').doc(rid).get()).get('deleted') === true) { await recordJoinFail(r.auth.uid); throw new HttpsError('not-found', 'كود المطعم ده مش موجود. اتأكد منه من المدير.'); }
     if (!r.data.branchCode) r.data.branchCode = rc;
     const m = await gdb.collection('memberships').doc(r.auth.uid).get();
     if (m.exists && m.get('status') === 'active' && m.get('rid') !== rid) throw new HttpsError('already-exists', 'الحساب ده مربوط بمطعم تاني بالفعل.');

@@ -342,5 +342,17 @@ describe('backend end-to-end (emulators)', () => {
     expect(Math.round((fd.plan.trialEndsAtMs - Date.now()) / 86400000)).toBe(21);
     await owner.call('platformAction', { action: 'settings', requireApproval: false, trialDays: 14 });
     expect((await owner.call<any>('platformOverview')).log.length).toBeGreaterThan(3);
+    // Delete a restaurant: needs its exact name, hides it, blocks its people and its join code; restore brings it back.
+    const fjoin = (await getDoc(doc(fresh.db, 'restaurants', rid))).get('joinCode');
+    expect(await errCode(owner.call('platformAction', { action: 'delete', rid, confirmName: 'غلط' }))).toContain('invalid-argument');
+    expect(await errCode(gm.call('platformAction', { action: 'delete', rid, confirmName: 'مطعم مستني' }))).toContain('permission-denied');
+    await owner.call('platformAction', { action: 'delete', rid, confirmName: 'مطعم مستني' });
+    const ov2 = await owner.call<any>('platformOverview');
+    expect(ov2.restaurants.some((x: any) => x.id === rid)).toBe(false);
+    expect(ov2.deleted.some((x: any) => x.id === rid)).toBe(true);
+    expect((await fresh.call<any>('syncAccount')).status).toBe('blocked');
+    if (fjoin) { const j = await login('joiner.deleted@gmail.com', 'حد'); expect(await errCode(j.call('lookupJoinCode', { code: fjoin }))).toContain('not-found'); }
+    await owner.call('platformAction', { action: 'restore', rid });
+    expect((await fresh.call<any>('syncAccount')).status).toBe('active');
   }, 120000);
 });

@@ -110,7 +110,7 @@ export const lookupJoinCode = callable<{ code: string }, { restaurantName: strin
   }
   const rid = j.get('rid') as string;
   const rest = await gdb.collection('restaurants').doc(rid).get();
-  if (!rest.exists) throw new HttpsError('not-found', 'المطعم ده مش موجود.');
+  if (!rest.exists || rest.get('deleted') === true) { await recordJoinFail(r.auth.uid); throw new HttpsError('not-found', 'كود المطعم ده مش موجود. اتأكد منه من المدير.'); }
   const b = j.get('branchId') ? await rest.ref.collection('branches').doc(j.get('branchId')).get() : null;
   const sh = await rest.ref.collection('shifts').get();
   const shifts = (sh.empty ? DEFAULT_SHIFTS : sh.docs.map((d) => ({ id: d.id, ...(d.data() as any) })))

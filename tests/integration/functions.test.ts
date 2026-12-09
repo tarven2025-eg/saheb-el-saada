@@ -68,16 +68,22 @@ describe('backend end-to-end (emulators)', () => {
     expect(tok.claims.role).toBeUndefined();
     expect(await errCode(outsider.call('createEmployee', { fullName: 'x', positionId: 'waiter', accessRole: 'gm' }))).toContain('permission-denied');
     await gm.call('importEmployees', { rows: [{ code: '0501', name: 'شخص جديد محمد', position: 'مساعد ويتر' }] });
-    expect(await errCode(outsider.call('requestAccess', { restaurantCode: JOIN, employeeCode: '999', fullName: 'شخص جديد' }))).toContain('not-found');
-    expect(await errCode(outsider.call('requestAccess', { restaurantCode: JOIN, employeeCode: 'E-0001', fullName: 'المدير العام' }))).toContain('already-exists');
-    // A name that doesn't match the roster waits for a manager.
-    expect((await outsider.call<any>('requestAccess', { restaurantCode: JOIN, employeeCode: '501', fullName: 'حد تاني خالص' })).match).toBe('name_mismatch');
+    expect(await errCode(outsider.call('requestAccess', { restaurantCode: JOIN, employeeCode: '999', fullName: 'شخص جديد', phone: '01001234567', shiftId: 'morning' }))).toContain('not-found');
+    expect(await errCode(outsider.call('requestAccess', { restaurantCode: JOIN, employeeCode: 'E-0001', fullName: 'المدير العام', phone: '01001234567', shiftId: 'morning' }))).toContain('already-exists');
+    // Phone and shift are required.
+    expect(await errCode(outsider.call('requestAccess', { restaurantCode: JOIN, employeeCode: '501', fullName: 'شخص جديد' }))).toContain('invalid-argument');
+    expect(await errCode(outsider.call('requestAccess', { restaurantCode: JOIN, employeeCode: '501', fullName: 'شخص جديد', phone: '01001234567' }))).toContain('invalid-argument');
+    // Somebody else's code with a different name: refused at once.
+    expect(await errCode(outsider.call('requestAccess', { restaurantCode: JOIN, employeeCode: '501', fullName: 'حد تاني خالص', phone: '01001234567', shiftId: 'morning' }))).toContain('permission-denied');
     expect((await outsider.auth.currentUser!.getIdTokenResult()).claims.role).toBeUndefined();
     // Code + matching name: linked at once, no manager needed (Arabic digits work too).
-    const r = await outsider.call<any>('requestAccess', { restaurantCode: JOIN, employeeCode: '٥٠١', fullName: 'شخص جديد' });
+    const r = await outsider.call<any>('requestAccess', { restaurantCode: JOIN, employeeCode: '٥٠١', fullName: 'شخص جديد', phone: '01001234567', shiftId: 'morning' });
     expect(r.match).toBe('ok');
     expect(r.linked).toBe(true);
     expect(r.matchedName).toBe('شخص جديد محمد');
+    const linkedRec = (await getDocs(query(collection(gm.db, `restaurants/${RID}/employees`), where('employeeCode', '==', '0501')))).docs[0];
+    expect(linkedRec.get('phone')).toBe('01001234567');
+    expect(linkedRec.get('shiftId')).toBe('morning');
     await outsider.auth.currentUser!.getIdToken(true);
     expect((await outsider.auth.currentUser!.getIdTokenResult()).claims.role).toBe('staff');
   });
@@ -117,7 +123,7 @@ describe('backend end-to-end (emulators)', () => {
   it('a claimed code cannot be taken by someone else; a wrong link can be undone', async () => {
     // Someone else types the same code after it was claimed: refused, never linked.
     const impostor = await login('someone.else@gmail.com', 'شخص جديد');
-    expect(await errCode(impostor.call('requestAccess', { restaurantCode: JOIN, employeeCode: '501', fullName: 'شخص جديد محمد' }))).toContain('already-exists');
+    expect(await errCode(impostor.call('requestAccess', { restaurantCode: JOIN, employeeCode: '501', fullName: 'شخص جديد محمد', phone: '01001234567', shiftId: 'morning' }))).toContain('already-exists');
     const reqs = await getDocs(query(collection(gm.db, `restaurants/${RID}/` + 'accessRequests'), where('email', '==', 'new.person@gmail.com')));
     expect(reqs.docs[0].get('status')).toBe('approved');
     const linkId = reqs.docs[0].get('matchedEmployeeId');
@@ -133,7 +139,7 @@ describe('backend end-to-end (emulators)', () => {
     expect(after.get('status')).toBe('unlinked');
     expect(after.get('employeeCode')).toBe('0501');
     expect((await outsider.call<any>('syncAccount')).status).toBe('onboarding');
-    expect((await outsider.call<any>('requestAccess', { restaurantCode: JOIN, employeeCode: '501', fullName: 'شخص جديد محمد' })).linked).toBe(true);
+    expect((await outsider.call<any>('requestAccess', { restaurantCode: JOIN, employeeCode: '501', fullName: 'شخص جديد محمد', phone: '01001234567', shiftId: 'morning' })).linked).toBe(true);
     // a later sign-in finds the linked record by the Google account alone
     expect((await outsider.call<any>('syncAccount')).eid).toBe(linkId);
   });
@@ -269,7 +275,7 @@ describe('backend end-to-end (emulators)', () => {
     expect(await errCode(getDoc(doc(other.db, `restaurants/${RID}/employees`, waiterId)))).toContain('permission-denied');
     const list = await other.call<any>('syncAccount');
     expect(list.rid).not.toBe(RID);
-    expect(await errCode(other.call('requestAccess', { restaurantCode: 'NOPE00', employeeCode: '1', fullName: 'x' }))).not.toBe('ok');
+    expect(await errCode(other.call('requestAccess', { restaurantCode: 'NOPE00', employeeCode: '1', fullName: 'x', phone: '01001234567', shiftId: 'morning' }))).not.toBe('ok');
   });
 
   it('joining: the restaurant code shows the restaurant name; wrong codes lock the account for a while', async () => {
@@ -278,7 +284,7 @@ describe('backend end-to-end (emulators)', () => {
     expect(info.restaurantName).toBe('مطعم تجربة');
     for (let i = 0; i < 6; i++) expect(await errCode(guess.call('lookupJoinCode', { code: `ZZZZ${i}9` }))).toContain('not-found');
     expect(await errCode(guess.call('lookupJoinCode', { code: JOIN }))).toContain('resource-exhausted');
-    expect(await errCode(guess.call('requestAccess', { restaurantCode: JOIN, employeeCode: '1', fullName: 'x' }))).toContain('resource-exhausted');
+    expect(await errCode(guess.call('requestAccess', { restaurantCode: JOIN, employeeCode: '1', fullName: 'x', phone: '01001234567', shiftId: 'morning' }))).toContain('resource-exhausted');
   }, 60000);
 
   it('a manager can replace a leaked code and require approval for every join', async () => {
@@ -290,7 +296,7 @@ describe('backend end-to-end (emulators)', () => {
     JOIN = joinCode;
     await gm.call('setJoinPolicy', { autoLink: false });
     await gm.call('importEmployees', { rows: [{ code: '0777', name: 'متأخر جديد', position: 'ويتر' }] });
-    const r = await late.call<any>('requestAccess', { restaurantCode: JOIN, employeeCode: '777', fullName: 'متأخر جديد' });
+    const r = await late.call<any>('requestAccess', { restaurantCode: JOIN, employeeCode: '777', fullName: 'متأخر جديد', phone: '01001234567', shiftId: 'morning' });
     expect(r.match).toBe('ok');
     expect(r.linked).toBeFalsy();
     expect((await late.call<any>('syncAccount')).status).toBe('pending');

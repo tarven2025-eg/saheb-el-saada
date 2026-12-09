@@ -133,14 +133,14 @@ function CreateRestaurant({ onBack, onDone }: { onBack: () => void; onDone: () =
 function JoinRestaurant({ initialCode, onBack, onDone }: { initialCode: string; onBack: () => void; onDone: () => Promise<void> }) {
   const { user } = useAuth();
   const toast = useToast();
-  const [f, setF] = useState({ restaurantCode: initialCode, employeeCode: '', fullName: user?.displayName ?? '', phone: '' });
-  const [found, setFound] = useState<{ restaurantName: string; branchName: string | null } | null>(null);
+  const [f, setF] = useState({ restaurantCode: initialCode, employeeCode: '', fullName: user?.displayName ?? '', phone: '', shiftId: '' });
+  const [found, setFound] = useState<{ restaurantName: string; branchName: string | null; shifts: { id: string; nameAr: string; start: string; end: string }[] } | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
   async function check(code = f.restaurantCode) {
     setBusy(true); setErr(null);
-    try { setFound(await call<{ restaurantName: string; branchName: string | null }>('lookupJoinCode', { code })); }
+    try { setFound(await call<{ restaurantName: string; branchName: string | null; shifts: { id: string; nameAr: string; start: string; end: string }[] }>('lookupJoinCode', { code })); }
     catch (e) { setErr(errorMessage(e)); setFound(null); }
     setBusy(false);
   }
@@ -173,9 +173,20 @@ function JoinRestaurant({ initialCode, onBack, onDone }: { initialCode: string; 
       <Alert tone="ok" title={found.restaurantName}>{found.branchName ? `فرع: ${found.branchName}. ` : ''}لو ده مش مطعمك <button className="underline" onClick={() => { setFound(null); setErr(null); }}>غيّر الكود</button>.</Alert>
       <Field label="كودك في المطعم" hint="نفس الكود اللي في كشف الموظفين (اسأل المشرف لو مش عارفه)"><Input value={f.employeeCode} onChange={(e) => setF({ ...f, employeeCode: e.target.value })} placeholder="مثال: 105" dir="ltr" /></Field>
       <Field label="اسمك بالكامل" hint="زي ما هو مكتوب في كشف المطعم"><Input value={f.fullName} onChange={(e) => setF({ ...f, fullName: e.target.value })} /></Field>
-      <Field label="رقم الموبايل (اختياري)"><Input value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} dir="ltr" inputMode="tel" /></Field>
+      <Field label="رقم الموبايل" error={f.phone.trim() && !normPhone(f.phone) ? 'الرقم مش صحيح' : undefined}><Input value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} dir="ltr" inputMode="tel" placeholder="01xxxxxxxxx" /></Field>
+      <div>
+        <p className="mb-1 text-sm font-semibold">الشيفت بتاعك</p>
+        <div className="grid grid-cols-2 gap-2">
+          {(found.shifts ?? []).map((s) => (
+            <button key={s.id} type="button" onClick={() => setF({ ...f, shiftId: s.id })}
+              className={`rounded-xl border px-3 py-2 text-sm font-semibold transition ${f.shiftId === s.id ? 'border-teal bg-teal-soft text-teal' : 'border-line bg-surface hover:bg-surface-2'}`}>
+              {s.nameAr}{s.start && s.end ? <span className="block text-xs font-normal text-muted" dir="ltr">{s.start} – {s.end}</span> : null}
+            </button>
+          ))}
+        </div>
+      </div>
       {err && <Alert tone="error">{err}</Alert>}
-      <Button className="w-full" loading={busy} onClick={submit} disabled={!f.employeeCode.trim() || !f.fullName.trim()}>ادخل</Button>
+      <Button className="w-full" loading={busy} onClick={submit} disabled={!f.employeeCode.trim() || !f.fullName.trim() || !normPhone(f.phone) || !f.shiftId}>ادخل</Button>
       <Button variant="ghost" size="sm" onClick={onBack}>رجوع</Button>
     </div>
   );

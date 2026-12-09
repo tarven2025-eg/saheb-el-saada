@@ -10,6 +10,7 @@ import { namesMatch, normCode, normName } from '../../shared/dailySheet';
 import type { CallableRequest } from 'firebase-functions/v2/https';
 import { ensureLegacyMigrated } from './legacyMigration';
 import { platformBlock } from '../../shared/platform';
+import { normPhone } from '../../shared/phone';
 import { mirrorEmail } from './account';
 import { seedSharedContent, SEED_VERSION } from './seed';
 import { assertJoinAllowed, recordJoinFail } from './joinGuard';
@@ -161,7 +162,7 @@ export const syncAccount = callable<void, SyncResult>(async (r) => {
  * A wrong code is refused right away; a name that doesn't match the file is flagged for the manager.
  * After approval the Google account stays linked, so the code is never asked again.
  */
-type JoinInput = { restaurantCode?: string; employeeCode?: string; fullName: string; phone?: string; note?: string; branchCode?: string; positionId?: string };
+type JoinInput = { restaurantCode?: string; employeeCode?: string; fullName: string; phone?: string; shiftId?: string; note?: string; branchCode?: string; positionId?: string };
 /** Employee joins: restaurant code (or join link) + his code from the manager's staff file. */
 export const requestAccess = callable<JoinInput, { ok: true; match: JoinMatch; matchedName: string | null; linked?: boolean }>(async (r) => {
   if (!r.auth) throw new HttpsError('unauthenticated', 'يجب تسجيل الدخول.');
@@ -185,6 +186,9 @@ async function requestAccessIn(r: CallableRequest<JoinInput>): Promise<{ ok: tru
   if (!r.auth) throw new HttpsError('unauthenticated', 'يجب تسجيل الدخول.');
   if (r.auth.token.email_verified !== true) throw new HttpsError('permission-denied', 'البريد غير موثّق.');
   const fullName = req(str(r.data.fullName, 120), 'الاسم مطلوب');
+  const phone = normPhone(r.data.phone);
+  if (!phone) throw new HttpsError('invalid-argument', 'اكتب رقم موبايل صحيح (مثال: 01xxxxxxxxx).');
+  const shiftId = await joinShift(r.data.shiftId);
   let branchId = DEFAULT_BRANCH.id;
   const bc = str(r.data.branchCode, 40).toUpperCase();
   if (bc) {
@@ -204,7 +208,12 @@ async function requestAccessIn(r: CallableRequest<JoinInput>): Promise<{ ok: tru
   const others = (await db.collection('accessRequests').where('matchedEmployeeId', '==', found.id).where('status', '==', 'pending').get()).docs.filter((d) => d.id !== r.auth!.uid);
   const match: JoinMatch = others.length || hit.ambiguous ? 'conflict' : namesMatch(fullName, found.get('fullName')) ? 'ok' : 'name_mismatch';
   for (const o of others) await o.ref.update({ match: 'conflict' });
-  if (match === 'name_mismatch') await recordJoinFail(r.auth.uid);
+  // The code belongs to somebody else on the roster: refuse right away, without naming the real owner.
+  if (match === 'name_mismatch') {
+    await recordJoinFail(r.auth.uid);
+    await audit('system', 'access.name_mismatch', 'employee', found.id, { uid: r.auth.uid, email: lower(r.auth.token.email), typedName: fullName, code });
+    throw new HttpsError('permission-denied', 'الكود ده متسجل باسم موظف تاني، ومينفعش تدخل بيه. اتأكد من كودك واسمك زي ما هما في كشف المطعم، أو كلّم المشرف.');
+  }
   const positionId = positionById(found.get('positionId'))?.id ?? (positionById(r.data.positionId)?.id ?? 'waiter');
   // Code + name match the roster, nobody else claimed it, and it is a staff/supervisor record: link at once, no waiting.
   // Management records (manager / owner) still go to a manager by hand.
@@ -216,8 +225,8 @@ async function requestAccessIn(r: CallableRequest<JoinInput>): Promise<{ ok: tru
     const linked = await db.runTransaction(async (tx) => {
       const e = await tx.get(found.ref);
       if (e.get('uid')) return false;
-      tx.update(found.ref, { uid, email, status: 'active', accessRole: fileRole, ...(hit.viaAlt ? { deviceUserId: normCode(code), altCodes: [] } : {}), ...(!e.get('phone') && str(r.data.phone, 30) ? { phone: str(r.data.phone, 30) } : {}), updatedAt: FieldValue.serverTimestamp() });
-      tx.set(db.collection('accessRequests').doc(uid), { uid, email, fullName, employeeCode: code, matchedEmployeeId: found.id, matchedName: found.get('fullName'), match, positionId, branchId, status: 'approved', reviewedBy: 'auto', employeeId: found.id, createdAt: FieldValue.serverTimestamp(), reviewedAt: FieldValue.serverTimestamp() });
+      tx.update(found.ref, { uid, email, status: 'active', accessRole: fileRole, ...(hit.viaAlt ? { deviceUserId: normCode(code), altCodes: [] } : {}), phone, ...(!e.get('shiftId') ? { shiftId } : {}), updatedAt: FieldValue.serverTimestamp() });
+      tx.set(db.collection('accessRequests').doc(uid), { uid, email, fullName, employeeCode: code, matchedEmployeeId: found.id, matchedName: found.get('fullName'), match, positionId, branchId, phone, shiftId, status: 'approved', reviewedBy: 'auto', employeeId: found.id, createdAt: FieldValue.serverTimestamp(), reviewedAt: FieldValue.serverTimestamp() });
       return true;
     });
     if (linked) {
@@ -234,7 +243,7 @@ async function requestAccessIn(r: CallableRequest<JoinInput>): Promise<{ ok: tru
   }
   await db.collection('accessRequests').doc(r.auth.uid).set({
     uid: r.auth.uid, email: lower(r.auth.token.email), fullName, employeeCode: code, matchedEmployeeId: found.id, matchedName: found.get('fullName'), match,
-    positionId, phone: str(r.data.phone, 30) || null, note: str(r.data.note, 500), branchId,
+    positionId, phone, shiftId, note: str(r.data.note, 500), branchId,
     status: 'pending', createdAt: FieldValue.serverTimestamp(),
   });
   await notifyRole('manager', match === 'conflict' ? '⚠️ أكتر من حساب كتب نفس الكود' : 'طلب انضمام جديد', `${fullName} (كود ${code})${match === 'ok' ? ' — مطابق للملف' : match === 'conflict' ? ' — فيه حساب تاني كتب نفس الكود، راجعهم بنفسك' : ' — الاسم مختلف عن الملف'}`, '/employees?tab=requests', 'access_request');
@@ -249,6 +258,15 @@ type JoinMatch = 'ok' | 'name_mismatch' | 'conflict';
  * file wasn't sure which fingerprint code is whose. Several people may share a possible code: the typed name decides.
  * ambiguous = more than one record fits equally well (the manager decides; nobody is linked automatically).
  */
+/** The shift the new employee picked: one of the restaurant's shifts (or the defaults when it has none). */
+async function joinShift(v: unknown): Promise<string> {
+  const id = str(v, 60);
+  const s = await db.collection('shifts').get();
+  const ids = s.empty ? DEFAULT_SHIFTS.map((x) => x.id) : s.docs.map((d) => d.id);
+  if (!id || !ids.includes(id)) throw new HttpsError('invalid-argument', 'اختار الشيفت بتاعك (صباحي ولا مسائي).');
+  return id;
+}
+
 async function findByCode(code: string, fullName = ''): Promise<{ doc: FirebaseFirestore.QueryDocumentSnapshot; ambiguous: boolean; viaAlt: boolean } | undefined> {
   const want = normCode(code);
   const s = await db.collection('employees').where('status', 'in', ['active', 'invited', 'unlinked', 'suspended']).get();
@@ -398,7 +416,8 @@ export const reviewAccessRequest = callable<{ uid: string; approve: boolean; pos
     await eRef.update({
       uid: s.get('uid'), email: s.get('email'), status: 'active', accessRole: role,
       ...(r.data.supervisorId ? { supervisorId: r.data.supervisorId } : {}),
-      ...(!e.get('phone') && s.get('phone') ? { phone: s.get('phone') } : {}),
+      ...(s.get('phone') ? { phone: s.get('phone') } : {}),
+      ...(!e.get('shiftId') && s.get('shiftId') ? { shiftId: s.get('shiftId') } : {}),
       updatedAt: FieldValue.serverTimestamp(),
     });
   } else {
@@ -407,7 +426,7 @@ export const reviewAccessRequest = callable<{ uid: string; approve: boolean; pos
     eRef = db.collection('employees').doc();
     await eRef.set({
       employeeCode: await nextEmployeeCode(), fullName: s.get('fullName'), email: s.get('email'), photoURL: null, positionId: p.id, department: p.department, family: p.family,
-      accessRole: role, branchId: s.get('branchId') ?? DEFAULT_BRANCH.id, employmentDate: null, supervisorId: r.data.supervisorId ?? null, shiftId: null, weeklyOffDays: [],
+      accessRole: role, branchId: s.get('branchId') ?? DEFAULT_BRANCH.id, employmentDate: null, supervisorId: r.data.supervisorId ?? null, shiftId: s.get('shiftId') ?? null, weeklyOffDays: [],
       deviceUserId: null, status: 'active', uid: s.get('uid'), careerLevel: 'trainee', phone: s.get('phone') ?? null, notes: null, isDemo: false,
       createdAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp(), createdBy: c.uid,
     });

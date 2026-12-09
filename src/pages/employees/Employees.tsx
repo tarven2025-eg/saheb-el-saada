@@ -2,7 +2,7 @@ import { normName } from '@shared/dailySheet';
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { where } from 'firebase/firestore';
-import { Users, UserPlus, Mail, Pencil, Ban, RotateCcw, ArrowLeftRight, Copy, ShieldCheck, ArrowUpCircle, ArrowDownCircle, FileSpreadsheet, Check, Unlink } from 'lucide-react';
+import { Users, UserPlus, Mail, Pencil, Ban, RotateCcw, ArrowLeftRight, Copy, ShieldCheck, ArrowUpCircle, ArrowDownCircle, FileSpreadsheet, Check, Unlink, Trash2 } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
 import { useCollection } from '@/lib/hooks';
 import { call, errorMessage } from '@/lib/firebase';
@@ -194,7 +194,7 @@ export default function Employees() {
   const [status, setStatus] = useState('all');
   const [form, setForm] = useState<{ init?: Emp; preset?: { accessRole: AccessRole; positionId?: string } } | null>(null);
   const [importing, setImporting] = useState(false);
-  const [action, setAction] = useState<null | { kind: 'suspend' | 'activate' | 'transfer' | 'career' | 'invite' | 'unlink'; emp: Emp }>(null);
+  const [action, setAction] = useState<null | { kind: 'suspend' | 'activate' | 'transfer' | 'career' | 'invite' | 'unlink' | 'remove'; emp: Emp }>(null);
   const [actForm, setActForm] = useState({ reason: '', positionId: '', supervisorId: '', level: 'trainee', email: '' });
   const [approve, setApprove] = useState<null | { uid: string; positionId: string; accessRole: AccessRole; supervisorId: string; linkEmployeeId: string; reason: string; conflictWith: string[] }>(null);
   const list = useMemo(() => emps.data.filter((e) => (status === 'all' || e.status === status) && (!q.trim() || normName(e.fullName).includes(normName(q)) || String(e.employeeCode ?? '').includes(q.trim()) || String(e.deviceUserId ?? '').includes(q.trim()) || !!e.email?.includes(q.trim().toLowerCase()))), [emps.data, q, status]);
@@ -209,6 +209,7 @@ export default function Employees() {
       if (kind === 'career') await call('setCareerLevel', { id: emp.id, level: actForm.level, reason: actForm.reason });
       if (kind === 'invite') await call('inviteEmployee', { employeeId: emp.id, email: actForm.email });
       if (kind === 'unlink') await call('unlinkAccount', { id: emp.id, reason: actForm.reason });
+      if (kind === 'remove') await call('deleteEmployee', { id: emp.id, reason: actForm.reason });
       toast('ok', 'تم التنفيذ وتسجيله في سجل التدقيق');
       setAction(null);
     } catch (e) { toast('error', errorMessage(e)); }
@@ -241,6 +242,7 @@ export default function Employees() {
                     <Button size="sm" variant="ghost" title="المستوى الوظيفي" onClick={() => { setActForm({ ...actForm, reason: '', level: e.careerLevel ?? 'trainee' }); setAction({ kind: 'career', emp: e }); }}>⬆</Button>
                     {e.status === 'suspended' ? <Button size="sm" variant="ghost" title="إعادة تفعيل" onClick={() => { setActForm({ ...actForm, reason: '' }); setAction({ kind: 'activate', emp: e }); }}><RotateCcw className="size-4" /></Button>
                       : <Button size="sm" variant="ghost" title="إيقاف" onClick={() => { setActForm({ ...actForm, reason: '' }); setAction({ kind: 'suspend', emp: e }); }}><Ban className="size-4 text-crimson" /></Button>}
+                    {e.id !== eid && e.accessRole !== 'gm' && <Button size="sm" variant="ghost" title="حذف الموظف" onClick={() => { setActForm({ ...actForm, reason: '' }); setAction({ kind: 'remove', emp: e }); }}><Trash2 className="size-4 text-crimson" /></Button>}
                   </div>
                 </td>
               </tr>
@@ -285,13 +287,14 @@ export default function Employees() {
 
       {form && <EmployeeForm init={form.init} preset={form.preset} emps={emps.data} onClose={() => setForm(null)} />}
       {action && (
-        <Modal open onClose={() => setAction(null)} title={{ suspend: 'إيقاف الحساب', activate: 'إعادة تفعيل', transfer: 'نقل الموظف', career: 'تحديث المستوى الوظيفي (قرار إداري)', invite: 'إرسال دعوة', unlink: 'فك ربط الحساب' }[action.kind] + ` — ${action.emp.fullName}`} footer={<Button variant={action.kind === 'suspend' || action.kind === 'unlink' ? 'danger' : 'primary'} onClick={runAction} disabled={action.kind === 'invite' ? !actForm.email : !actForm.reason}>تأكيد</Button>}>
+        <Modal open onClose={() => setAction(null)} title={{ suspend: 'إيقاف الحساب', activate: 'إعادة تفعيل', transfer: 'نقل الموظف', career: 'تحديث المستوى الوظيفي (قرار إداري)', invite: 'إرسال دعوة', unlink: 'فك ربط الحساب', remove: 'حذف الموظف' }[action.kind] + ` — ${action.emp.fullName}`} footer={<Button variant={action.kind === 'suspend' || action.kind === 'unlink' || action.kind === 'remove' ? 'danger' : 'primary'} onClick={runAction} disabled={action.kind === 'invite' ? !actForm.email : !actForm.reason}>تأكيد</Button>}>
           <div className="space-y-3">
             {action.kind === 'transfer' && <><Field label="الوظيفة الجديدة"><PositionSelect value={actForm.positionId} onChange={(v) => setActForm({ ...actForm, positionId: v })} /></Field>
               <Field label="المشرف الجديد"><Select value={actForm.supervisorId} onChange={(e) => setActForm({ ...actForm, supervisorId: e.target.value })}><option value="">—</option>{emps.data.filter((e) => ['supervisor', 'manager', 'gm'].includes(e.accessRole) && e.id !== action.emp.id).map((e) => <option key={e.id} value={e.id}>{e.fullName}</option>)}</Select></Field></>}
             {action.kind === 'career' && <><Alert tone="warn">الترقية قرار إداري يستند لمجموع الأدلة، ولا تتم تلقائيًا بناءً على درجة.</Alert><Field label="المستوى"><Select value={actForm.level} onChange={(e) => setActForm({ ...actForm, level: e.target.value })}>{[['trainee', 'متدرب'], ['junior', 'مبتدئ'], ['qualified', 'مؤهل'], ['advanced', 'متقدم'], ['senior', 'أول'], ['team_leader', 'قائد فريق']].map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select></Field></>}
             {action.kind === 'invite' && <Field label="بريد Google"><Input dir="ltr" value={actForm.email} onChange={(e) => setActForm({ ...actForm, email: e.target.value })} /></Field>}
             {action.kind === 'unlink' && <Alert tone="warn">حساب Google <b dir="ltr">{action.emp.email}</b> هيتشال من السجل ده ويخرج من الموقع. السجل نفسه (الكود، الحضور، الـKPI، التاريخ) مش هيتمسح، والموظف الصح يقدر يدخل بكوده ويتقبل من جديد.</Alert>}
+            {action.kind === 'remove' && <Alert tone="error" title="متأكد؟">الموظف ده هيتشال من الموقع خالص: مش هيظهر في القوائم، وحسابه (لو داخل) هيخرج فورًا، وكوده هيبقى فاضي. لو هو بس موقوف مؤقتًا استخدم <b>إيقاف</b> بدل الحذف.</Alert>}
             {action.kind === 'suspend' && <Alert tone="warn">سيتم تعطيل تسجيل الدخول وإلغاء الجلسات وإزالة الصلاحيات فورًا. تبقى كل السجلات محفوظة.</Alert>}
             {action.kind !== 'invite' && <Field label="السبب / المبررات (إلزامي)"><Textarea value={actForm.reason} onChange={(e) => setActForm({ ...actForm, reason: e.target.value })} /></Field>}
           </div>

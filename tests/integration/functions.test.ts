@@ -268,6 +268,19 @@ describe('backend end-to-end (emulators)', () => {
     expect(emp.get('status')).toBe('suspended');
   });
 
+  it('a manager can remove an employee; the account loses access and the code is free again', async () => {
+    await gm.call('importEmployees', { rows: [{ code: '0888', name: 'موظف هيمشي', position: 'ويتر' }] });
+    const leaver = await login('leaver@gmail.com', 'موظف هيمشي');
+    expect((await leaver.call<any>('requestAccess', { restaurantCode: JOIN, employeeCode: '888', fullName: 'موظف هيمشي', phone: '01001234567', shiftId: 'morning' })).linked).toBe(true);
+    const id = (await getDocs(query(collection(gm.db, `restaurants/${RID}/employees`), where('employeeCode', '==', '0888')))).docs[0].id;
+    expect(await errCode(waiter.call('deleteEmployee', { id, reason: 'x' }))).toContain('permission-denied');
+    expect(await errCode(gm.call('deleteEmployee', { id, reason: '' }))).toContain('invalid-argument');
+    await gm.call('deleteEmployee', { id, reason: 'ساب الشغل' });
+    expect((await getDoc(doc(gm.db, `restaurants/${RID}/employees`, id))).exists()).toBe(false);
+    expect((await leaver.call<any>('syncAccount')).status).not.toBe('active');
+    expect((await gm.call<any>('importEmployees', { rows: [{ code: '0888', name: 'موظف جديد مكانه', position: 'ويتر' }] })).added).toBe(1);
+  }, 60000);
+
   it('another restaurant cannot see this one', async () => {
     const other = await login('other.owner@gmail.com', 'مدير تاني');
     await other.call('createRestaurant', { name: 'مطعم تاني', managerName: 'مدير تاني', phone: '01001234567', city: 'الجيزة', address: 'شارع الهرم، الجيزة' });

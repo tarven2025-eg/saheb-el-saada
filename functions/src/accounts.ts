@@ -528,6 +528,34 @@ export const setEmployeeStatus = callable<{ id: string; status: 'active' | 'susp
   return { ok: true };
 });
 
+/** Manager: remove an employee from the restaurant. The record moves to removedEmployees (kept for history, never shown),
+ *  the linked Google account loses access at once, and the codes are free again. */
+export const deleteEmployee = callable<{ id: string; reason: string }, { ok: true }>(async (r) => {
+  const c = callerOf(r, 'manager');
+  const id = req(str(r.data.id, 80), 'الموظف مطلوب');
+  const reason = req(str(r.data.reason, 500), 'السبب مطلوب');
+  const ref = db.collection('employees').doc(id);
+  const snap = await ref.get();
+  if (!snap.exists) throw new HttpsError('not-found', 'الموظف مش موجود.');
+  const emp = snap.data()!;
+  if (id === c.eid) throw new HttpsError('permission-denied', 'مينفعش تحذف نفسك.');
+  if (emp.accessRole === 'gm') throw new HttpsError('permission-denied', 'مينفعش تحذف الإدارة العليا.');
+  if (c.role !== 'gm' && emp.accessRole === 'manager') throw new HttpsError('permission-denied', 'فقط الإدارة العليا تحذف المديرين.');
+  await db.collection('removedEmployees').doc(id).set({ ...emp, removedAt: FieldValue.serverTimestamp(), removedBy: c.uid, removedByName: c.name ?? null, removedReason: reason });
+  await ref.delete();
+  const uid = emp.uid as string | null;
+  if (uid) {
+    await setClaims(uid, null, null);
+    await gdb.collection('memberships').doc(uid).set({ rid: currentRid(), status: 'rejected', role: null, eid: null, reason: `اتشال من المطعم: ${reason}`, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+    await auth.revokeRefreshTokens(uid).catch(() => undefined);
+    await db.collection('users').doc(uid).set({ status: 'pending', employeeId: null }, { merge: true });
+  }
+  for (const d of (await db.collection('invites').where('employeeId', '==', id).where('status', '==', 'pending').get()).docs) await d.ref.update({ status: 'revoked' });
+  for (const d of (await db.collection('accessRequests').where('matchedEmployeeId', '==', id).where('status', '==', 'pending').get()).docs) await d.ref.update({ status: 'rejected', reason: 'الموظف اتشال من المطعم', reviewedBy: c.uid, reviewedAt: FieldValue.serverTimestamp() });
+  await audit(c, 'employee.delete', 'employee', id, { name: emp.fullName, code: emp.employeeCode, reason });
+  return { ok: true };
+});
+
 export const transferEmployee = callable<{ id: string; positionId?: string; branchId?: string; supervisorId?: string | null; reason: string }, { ok: true }>(async (r) => {
   const c = callerOf(r, 'manager');
   const emp = await getEmployee(req(r.data.id, 'الموظف مطلوب'));

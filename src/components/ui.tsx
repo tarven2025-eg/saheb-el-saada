@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom';
 import { createContext, useCallback, useContext, useEffect, useState, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react';
 import { X, Loader2, AlertTriangle, CheckCircle2, Info, Inbox } from 'lucide-react';
 
@@ -90,7 +91,8 @@ export function Modal({ open, onClose, title, children, footer, wide }: { open: 
     return () => window.removeEventListener('keydown', h);
   }, [open, onClose]);
   if (!open) return null;
-  return (
+  // rendered on <body>: an animated parent (transform) would otherwise trap the fixed overlay inside the page box
+  return createPortal(
     <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/40 backdrop-blur-[2px] p-0 sm:p-4" onMouseDown={onClose} role="dialog" aria-modal>
       <div onMouseDown={(e) => e.stopPropagation()} className={cx('toast-in flex max-h-[92vh] w-full flex-col rounded-t-2xl sm:rounded-2xl border border-line bg-surface shadow-xl', wide ? 'sm:max-w-4xl' : 'sm:max-w-xl')}>
         <div className="flex items-center justify-between border-b border-line px-5 py-3">
@@ -100,13 +102,14 @@ export function Modal({ open, onClose, title, children, footer, wide }: { open: 
         <div className="overflow-y-auto px-5 py-4">{children}</div>
         {footer && <div className="flex flex-wrap justify-end gap-2 border-t border-line px-5 py-3">{footer}</div>}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
 export function SidePanel({ open, onClose, title, children }: { open: boolean; onClose: () => void; title: ReactNode; children: ReactNode }) {
   if (!open) return null;
-  return (
+  return createPortal(
     <div className="fixed inset-0 z-40 flex bg-black/30" onMouseDown={onClose}>
       <aside onMouseDown={(e) => e.stopPropagation()} className="ms-auto h-full w-full max-w-2xl overflow-y-auto border-s border-line bg-canvas shadow-2xl">
         <div className="sticky top-0 z-10 flex items-center justify-between border-b border-line bg-surface px-5 py-3">
@@ -115,7 +118,8 @@ export function SidePanel({ open, onClose, title, children }: { open: boolean; o
         </div>
         <div className="p-4 sm:p-5 space-y-4">{children}</div>
       </aside>
-    </div>
+    </div>,
+    document.body,
   );
 }
 

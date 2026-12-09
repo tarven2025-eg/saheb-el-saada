@@ -1,3 +1,4 @@
+import { normName } from '@shared/dailySheet';
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { where } from 'firebase/firestore';
@@ -196,7 +197,7 @@ export default function Employees() {
   const [action, setAction] = useState<null | { kind: 'suspend' | 'activate' | 'transfer' | 'career' | 'invite' | 'unlink'; emp: Emp }>(null);
   const [actForm, setActForm] = useState({ reason: '', positionId: '', supervisorId: '', level: 'trainee', email: '' });
   const [approve, setApprove] = useState<null | { uid: string; positionId: string; accessRole: AccessRole; supervisorId: string; linkEmployeeId: string; reason: string; conflictWith: string[] }>(null);
-  const list = useMemo(() => emps.data.filter((e) => (status === 'all' || e.status === status) && (!q || e.fullName.includes(q) || e.employeeCode?.includes(q) || e.email?.includes(q))), [emps.data, q, status]);
+  const list = useMemo(() => emps.data.filter((e) => (status === 'all' || e.status === status) && (!q.trim() || normName(e.fullName).includes(normName(q)) || String(e.employeeCode ?? '').includes(q.trim()) || String(e.deviceUserId ?? '').includes(q.trim()) || !!e.email?.includes(q.trim().toLowerCase()))), [emps.data, q, status]);
   const appUrl = typeof window !== 'undefined' ? window.location.origin : '';
 
   async function runAction() {

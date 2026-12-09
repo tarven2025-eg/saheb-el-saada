@@ -1,3 +1,4 @@
+import { normName } from '@shared/dailySheet';
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { where } from 'firebase/firestore';
@@ -33,7 +34,7 @@ export default function ManagerDashboard() {
   const toast = useToast();
   const [reminding, setReminding] = useState(false);
   const [view, setView] = useState<'table' | 'cards'>('table');
-  const [f, setF] = useState({ q: '', dept: 'all', pos: 'all', status: 'active', grade: 'all' });
+  const [f, setF] = useState({ q: '', dept: 'all', pos: 'all', status: 'all', grade: 'all' });
   const [open, setOpen] = useState<Row | null>(null);
 
   const rows: Row[] = useMemo(() => emps.data.filter((e) => e.accessRole !== 'gm' && e.id !== eid).map((emp) => {
@@ -53,7 +54,7 @@ export default function ManagerDashboard() {
 
   const filtered = rows.filter((r) => (f.dept === 'all' || r.emp.department === f.dept) && (f.pos === 'all' || r.emp.positionId === f.pos) &&
     (f.status === 'all' || r.emp.status === f.status) && (f.grade === 'all' || r.kpi?.result.grade === f.grade || (f.grade === 'none' && !r.kpi)) &&
-    (!f.q || r.emp.fullName.includes(f.q) || r.emp.employeeCode?.includes(f.q)));
+    (!f.q.trim() || normName(r.emp.fullName).includes(normName(f.q)) || String(r.emp.employeeCode ?? '').includes(f.q.trim()) || String(r.emp.deviceUserId ?? '').includes(f.q.trim())));
   const active = rows.filter((r) => r.emp.status === 'active');
   const withKpi = rows.filter((r) => r.kpi);
   const needTraining = rows.filter((r) => (r.kpi && r.kpi.result.total < 70) || (r.weak ?? 0) >= 10);

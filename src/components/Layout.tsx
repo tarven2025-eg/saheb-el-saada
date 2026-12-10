@@ -19,9 +19,9 @@ import { positionById, roleLabel, type AccessRole } from '@shared/roles';
 import { cx } from './ui';
 import { isPlatformAdmin } from '@shared/platform';
 import { trialDaysLeft, planActive } from '@shared/plans';
-import { Crown, Lock , Target } from 'lucide-react';
+import { Crown, Lock , Target, MessageCircle } from 'lucide-react';
 import { SearchPalette } from './SearchPalette';
-import { ChatWidget } from './ChatWidget';
+import { ChatWidget, openChat } from './ChatWidget';
 
 /**
  * learnerOnly: training pages — hidden for management (GM / restaurant manager), who follow up instead of studying.
@@ -220,6 +220,7 @@ export function Layout() {
             <kbd className="ms-auto hidden sm:inline rounded border border-line px-1.5 text-[11px] num">Ctrl K</kbd>
           </button>
           <div className="flex items-center gap-1 sm:ms-auto">
+            {loc.pathname !== '/ai' && !isSupervisorOnly(can) && <button onClick={openChat} className="lg:hidden rounded-lg p-2 text-teal hover:bg-surface-2" aria-label="اسأل المساعد"><MessageCircle className="size-5" /></button>}
             <button onClick={toggleSound} className="rounded-lg p-2 hover:bg-surface-2" aria-label={sound ? 'كتم الأصوات' : 'تشغيل الأصوات'}>{sound ? <Volume2 className="size-5" /> : <VolumeX className="size-5" />}</button>
             <button onClick={toggleDark} className="rounded-lg p-2 hover:bg-surface-2" aria-label="تبديل المظهر">{dark ? <Sun className="size-5" /> : <Moon className="size-5" />}</button>
             <Notifications />

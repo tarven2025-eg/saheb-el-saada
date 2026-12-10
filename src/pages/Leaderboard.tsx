@@ -22,7 +22,7 @@ export default function Leaderboard() {
   const medal = ['🥇', '🥈', '🥉'];
   return (
     <div className="max-w-3xl mx-auto">
-      <PageHeader title="لوحة الأبطال" subtitle={`ترتيب ${monthLabel(month)} حسب نقاط التدريب (XP) — للتحفيز بس ومالهاش علاقة بالتقييم الرسمي`} icon={<Trophy className="size-6" />} />
+      <PageHeader title="لوحة الأبطال" subtitle={`ترتيب ${monthLabel(month)} حسب نقاط تدريب اليوم (10 لكل إجابة صح + 10 لكل يوم) — السلسلة بتتحسب بس للأيام اللي جبت فيها 60% أو أكتر`} icon={<Trophy className="size-6" />} />
       <div className="mb-4"><MonthlyChallenge /></div>
       <div className="mb-4"><DeptCup /></div>
       <Card className="mb-4">

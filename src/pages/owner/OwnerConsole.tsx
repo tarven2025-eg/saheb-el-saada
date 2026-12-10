@@ -19,12 +19,13 @@ import { ServioLogo } from '@/components/ServioLogo';
 
 export type Row = {
   id: string; name: string; city: string; phone: string; ownerEmail: string | null; createdAtMs: number | null;
-  plan: RestaurantPlan | null; active: boolean; branchCount: number; employees: number;
+  plan: RestaurantPlan | null; active: boolean; branchCount: number; employees: number; trainedToday?: number;
   suspended: boolean; approval: 'approved' | 'pending' | 'rejected'; joinCode: string; setupDone: boolean; note: string;
 };
 type LogRow = { id: string; rid: string | null; name: string | null; action: string; details: Record<string, unknown>; byEmail: string; atMs: number | null };
 type Overview = {
   restaurants: Row[]; deleted?: { id: string; name: string; deletedAtMs: number | null }[]; mrr: number; signups: { month: string; count: number }[]; log: LogRow[];
+  errors?: { id: string; message: string; path: string; kind: string; count: number; name: string | null; lastAtMs: number }[];
   settings: { requireApproval: boolean; signupsOpen: boolean; trialDays: number };
 };
 type Ctx = { data: Overview | null; err: string | null; load: () => Promise<void>; act: (p: Record<string, unknown>, ok: string) => Promise<boolean> };
@@ -176,7 +177,7 @@ function OverviewPage() {
         <Stat label="الإيراد الشهري" value={<span>{fmtEgp(data!.mrr)}</span>} hint="من الاشتراكات المدفوعة" icon={<TrendingUp className="size-5" />} />
       </div>
       <div className="mt-3 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Stat label="موظفين على المنصة" value={rows.reduce((s, r) => s + r.employees, 0)} icon={<Users className="size-5" />} />
+        <Stat label="موظفين على المنصة" value={rows.reduce((s, r) => s + r.employees, 0)} hint={`اتدرب النهارده: ${rows.reduce((s, r) => s + (r.trainedToday ?? 0), 0)}`} icon={<Users className="size-5" />} />
         <Stat label="مستنية موافقتك" value={review.length} icon={<Clock className="size-5" />} tone={review.length ? 'gold' : 'teal'} />
         <Stat label="منتهي الاشتراك" value={rows.filter((r) => !r.active).length} icon={<CreditCard className="size-5" />} tone="crimson" />
         <Stat label="موقوفة" value={rows.filter(isStopped).length} icon={<Ban className="size-5" />} tone="crimson" />
@@ -203,6 +204,18 @@ function OverviewPage() {
           )}
         </Card>
       </div>
+      <Card title="أخطاء الموقع" subtitle="أخطاء ظهرت عند الناس في آخر 7 أيام — نفس الخطأ في نفس الصفحة بيتعد مرة كل يوم" className="mt-4">
+        {!data!.errors?.length ? <p className="text-sm text-muted">مفيش أخطاء متسجلة 👌</p> : (
+          <ul className="divide-y divide-line text-sm">
+            {data!.errors.map((e) => (
+              <li key={e.id} className="py-2">
+                <p className="font-semibold break-words" dir="ltr">{e.message}</p>
+                <p className="text-xs text-muted"><span dir="ltr">{e.path}</span> · {e.name ?? 'بدون مطعم'} · <span className="num">{e.count}</span> مرة · {new Date(e.lastAtMs).toLocaleString('ar-EG')}</p>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Card>
 
       <Card title="آخر المطاعم المسجلة" className="mt-4">
         <RestaurantTable rows={rows.slice(0, 8)} />
@@ -227,7 +240,7 @@ function RestaurantTable({ rows }: { rows: Row[] }) {
     <div className="-mx-4 overflow-x-auto sm:mx-0">
       <table className="w-full min-w-[640px] text-sm">
         <thead><tr className="border-b border-line text-start text-xs text-muted">
-          <th className="px-3 py-2 text-start">المطعم</th><th className="px-3 py-2 text-start">الاشتراك</th><th className="px-3 py-2 text-start">الموظفين</th><th className="px-3 py-2 text-start">الفروع</th><th className="px-3 py-2 text-start">سجل في</th><th />
+          <th className="px-3 py-2 text-start">المطعم</th><th className="px-3 py-2 text-start">الاشتراك</th><th className="px-3 py-2 text-start">الموظفين</th><th className="px-3 py-2 text-start">اتدربوا النهارده</th><th className="px-3 py-2 text-start">الفروع</th><th className="px-3 py-2 text-start">سجل في</th><th />
         </tr></thead>
         <tbody>
           {rows.map((r) => {
@@ -244,6 +257,7 @@ function RestaurantTable({ rows }: { rows: Row[] }) {
                   <Badge tone={pl.tone}>{pl.text}</Badge>
                 </div></td>
                 <td className="px-3 py-2.5 num">{r.employees}</td>
+                <td className="px-3 py-2.5 num">{r.trainedToday ?? 0}{r.employees ? <span className="text-xs text-muted"> ({Math.round(((r.trainedToday ?? 0) / r.employees) * 100)}%)</span> : null}</td>
                 <td className="px-3 py-2.5 num">{r.branchCount}</td>
                 <td className="px-3 py-2.5">{fmtDate(r.createdAtMs)}</td>
                 <td className="px-3 py-2.5 text-muted"><ChevronLeft className="size-4" /></td>

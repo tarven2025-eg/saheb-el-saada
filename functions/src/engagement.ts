@@ -5,6 +5,7 @@ import { pickNudge, shortName, MORNING_LINES, EVENING_LINES } from '../../shared
 import { buildQueue } from '../../shared/srs';
 import { tenantMenu } from './menu';
 import { isoWeek, monthKey, monthLabel, prevMonths } from '../../shared/dates';
+import { addDays } from '../../shared/srs';
 import { positionById, atLeast } from '../../shared/roles';
 import { buildDeptCup } from './growth';
 import { GRADE_LABELS, type KpiResult } from '../../shared/kpi';
@@ -23,8 +24,11 @@ export const registerPushToken = callable<{ token: string; enabled?: boolean }, 
 });
 
 export async function buildLeaderboard(month: string) {
-  const [emps, progs, drills, cfgSnap] = await Promise.all([db.collection('employees').where('status', '==', 'active').get(), db.collection('trainingProgress').get(),
-    db.collection('dailyDrills').where('month', '==', month).get(), db.collection('systemSettings').doc('challenge').get()]);
+  const [emps, progs, drills, cfgSnap, totalsSnap] = await Promise.all([db.collection('employees').where('status', '==', 'active').get(), db.collection('trainingProgress').get(),
+    db.collection('dailyDrills').where('month', '==', month).get(), db.collection('systemSettings').doc('challenge').get(), db.collection('dailyTotals').get()]);
+  // The ranking uses server-graded data only (daily drills). Practice XP written by the phone stays personal and never ranks anyone.
+  const yesterday = addDays(today(), -1);
+  const serverStreak = new Map(totalsSnap.docs.map((t) => [t.id, (t.get('streakDay') as string | undefined) && (t.get('streakDay') as string) >= yesterday ? ((t.get('streak') as number) ?? 0) : 0]));
   const cfg = withChallengeDefaults(cfgSnap.data());
   const stats = new Map<string, { days: number; correct: number; total: number }>();
   drills.docs.forEach((d) => {
@@ -36,11 +40,11 @@ export async function buildLeaderboard(month: string) {
   });
   const rows = emps.docs.filter((e) => !['gm', 'manager'].includes(e.get('accessRole'))).map((e) => {
     const p = progs.docs.find((x) => x.id === e.id);
-    const xp = p && p.get('xpMonth') === month ? (p.get('xpThisMonth') as number) ?? 0 : 0;
     const s = stats.get(e.id) ?? { days: 0, correct: 0, total: 0 };
+    const xp = s.correct * 10 + s.days * 10;
     const ch = challengeProgress(s.days, s.correct, s.total, cfg);
-    return { eid: e.id, name: shortName(e.get('fullName') ?? ''), position: positionById(e.get('positionId'))?.titleAr ?? '', xp, streak: (p?.get('streak') as number) ?? 0, badges: ((p?.get('badges') as string[]) ?? []).length, days: ch.days, accuracy: ch.accuracy, won: ch.won };
-  }).sort((a, b) => b.xp - a.xp || b.streak - a.streak).slice(0, 50);
+    return { eid: e.id, name: shortName(e.get('fullName') ?? ''), position: positionById(e.get('positionId'))?.titleAr ?? '', xp, streak: serverStreak.get(e.id) ?? 0, badges: ((p?.get('badges') as string[]) ?? []).length, days: ch.days, accuracy: ch.accuracy, won: ch.won };
+  }).sort((a, b) => b.xp - a.xp || b.accuracy - a.accuracy || b.streak - a.streak).slice(0, 50);
   const theme = themeOf(month, cfg);
   await db.collection('leaderboard').doc(month).set({ month, rows, challenge: { ...cfg, topic: theme.id, topicAr: theme.nameAr, icon: theme.icon, winners: rows.filter((r) => r.won).length }, updatedAt: FieldValue.serverTimestamp() });
   return rows;

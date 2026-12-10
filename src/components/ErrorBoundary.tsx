@@ -26,6 +26,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, { error: u
   componentDidCatch(error: unknown) {
     console.error('page crashed', error);
     if (isStaleChunk(error)) reloadOnce();
+    else void import('@/lib/errorLog').then((m) => m.reportError(error, 'crash'));
   }
   render() {
     if (!this.state.error) return this.props.children;

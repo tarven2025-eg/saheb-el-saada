@@ -253,6 +253,9 @@ const PERSONA = [
   '- الإجراءات اللي اتنفذت أو اتلغت أو اترجعت بتظهر في المحادثة بين [ ]، متجهزهاش تاني إلا لو المستخدم طلب.',
 ].join('\n');
 
+/** Messages a day per manager/supervisor. */
+const AI_DAILY_LIMIT = 80;
+
 export const aiAssistant = callable<{ messages?: ChatTurn[]; prompt?: string; month?: string; date?: string; hasFile?: boolean }, { answer: string; model: string; actions: ProposedAction[] }>(async (r) => {
   const c = callerOf(r, 'staff');
   // Employees use the free helper in the browser; only managers and supervisors use (and pay for) Claude.
@@ -260,6 +263,14 @@ export const aiAssistant = callable<{ messages?: ChatTurn[]; prompt?: string; mo
   const general = await db.collection('systemSettings').doc('general').get();
   if (general.exists && general.get('aiEnabled') === false) throw new HttpsError('failed-precondition', 'المساعد الذكي مقفول من الإعدادات.');
   if (!(await geminiKey())) throw new HttpsError('failed-precondition', 'الذكاء الاصطناعي لسه متفعلش: صاحب المنصة لازم يحط مفتاح Gemini.');
+  // Cost guard: a daily cap per person, so a script or a stuck screen can't run up the AI bill.
+  const usageRef = db.collection('aiUsage').doc(`${c.uid}_${localDate()}`);
+  const usedToday = await db.runTransaction(async (tx) => {
+    const n = ((await tx.get(usageRef)).get('n') as number | undefined) ?? 0;
+    if (n < AI_DAILY_LIMIT) tx.set(usageRef, { uid: c.uid, date: localDate(), n: n + 1, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+    return n;
+  });
+  if (usedToday >= AI_DAILY_LIMIT) throw new HttpsError('resource-exhausted', `وصلت لحد المساعد النهارده (${AI_DAILY_LIMIT} رسالة). كمّل بكره.`);
   // Conversation history from the client: last 20 turns, alternating, starting with the user. A turn may carry an attached sheet.
   let turns: ChatTurn[] = (r.data.messages ?? (r.data.prompt ? [{ role: 'user', content: r.data.prompt }] : []))
     .filter((t) => (t.role === 'user' || t.role === 'assistant') && typeof t.content === 'string' && t.content.trim())

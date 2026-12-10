@@ -30,6 +30,8 @@ interface DrillView {
 
 const XP_PER_CORRECT = 10;
 const XP_FINISH = 10;
+/** Share of correct answers a day needs to count toward the leaderboard streak. */
+const STREAK_PASS = 0.6;
 
 /** Approved bank + (while the bank is still small) questions generated from the official menu and academy. */
 let generatedCache: Question[] | null = null;
@@ -221,7 +223,10 @@ async function finish(id: string) {
     const days = ((totals.get('days') as number) ?? 0) + 1;
     const allCorrect = ((totals.get('correct') as number) ?? 0) + correct;
     const allTotal = ((totals.get('total') as number) ?? 0) + total;
-    tx.set(totalsRef, { employeeId: eid, supervisorId: d.get('supervisorId') ?? null, days, correct: allCorrect, total: allTotal, lastDate: date }, { merge: true });
+    // Server-owned streak for the leaderboard: only days with a passing score (≥ 60%) count, so opening the app is not enough.
+    const passed = total > 0 && correct / total >= STREAK_PASS;
+    const sst = passed ? nextStreak({ streak: totals.get('streak') as number | undefined, lastActiveDay: totals.get('streakDay') as string | undefined }, date, addDays(date, -1)) : null;
+    tx.set(totalsRef, { employeeId: eid, supervisorId: d.get('supervisorId') ?? null, days, correct: allCorrect, total: allTotal, lastDate: date, ...(sst ? { streak: sst.streak, streakDay: sst.lastActiveDay } : {}) }, { merge: true });
     // Motivational only (never part of the KPI).
     const p = prog.data() ?? {};
     const xp = correct * XP_PER_CORRECT + XP_FINISH;

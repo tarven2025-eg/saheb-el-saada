@@ -7,6 +7,7 @@ import { callable, gdb, FieldValue, HttpsError, str } from './common';
 import { isPlatformAdmin } from '../../shared/platform';
 import { planActive, PLANS, EXTRA_BRANCH_USD, TRIAL_DAYS, type RestaurantPlan } from '../../shared/plans';
 import { localDate } from '../../shared/dates';
+import { createHash } from 'node:crypto';
 import { addDays } from '../../shared/srs';
 import { platformKeys, clearKeysCache, mask } from './keys';
 import { testPaypal } from './paypal';
@@ -32,10 +33,12 @@ export const platformOverview = callable<void, unknown>(async (r) => {
     const v = d.data();
     let employees = 0;
     try { employees = (await d.ref.collection('employees').where('status', '==', 'active').count().get()).data().count; } catch { /* count unavailable */ }
+    let trainedToday = 0;
+    try { trainedToday = (await d.ref.collection('dailyDrills').where('date', '==', localDate()).where('status', '==', 'done').count().get()).data().count; } catch { /* count unavailable */ }
     return {
       id: d.id, name: v.name ?? d.id, city: v.city ?? '', phone: v.phone ?? '', ownerEmail: v.ownerEmail ?? null,
       createdAtMs: ms(v.createdAt), plan: v.plan ?? null, active: planActive(v.plan), branchCount: v.branchCount ?? 1,
-      employees, suspended: v.suspended === true, approval: v.approval ?? 'approved', joinCode: v.joinCode ?? '',
+      employees, trainedToday, suspended: v.suspended === true, approval: v.approval ?? 'approved', joinCode: v.joinCode ?? '',
       setupDone: v.setup?.status === 'done', note: v.platformNote ?? '',
     };
   }));
@@ -53,8 +56,10 @@ export const platformOverview = callable<void, unknown>(async (r) => {
   const logSnap = await meta.ref.collection('log').orderBy('at', 'desc').limit(60).get();
   const names = new Map(restaurants.map((x) => [x.id, x.name]));
   const log = logSnap.docs.map((d) => ({ id: d.id, rid: d.get('rid') ?? null, name: d.get('rid') ? names.get(d.get('rid')) ?? d.get('rid') : null, action: d.get('action'), details: d.get('details') ?? {}, byEmail: d.get('byEmail'), atMs: ms(d.get('at')) }));
+  const errSnap = await gdb.collection('clientErrors').where('lastAtMs', '>=', Date.now() - 7 * 86400000).orderBy('lastAtMs', 'desc').limit(40).get().catch(() => null);
+  const errors = (errSnap?.docs ?? []).map((d) => ({ id: d.id, message: d.get('message'), path: d.get('path'), kind: d.get('kind'), count: d.get('count') ?? 1, rid: d.get('rid') ?? null, name: d.get('rid') ? names.get(d.get('rid')) ?? d.get('rid') : null, lastAtMs: d.get('lastAtMs') }));
   return {
-    restaurants, deleted, mrr, signups: [...byMonth.entries()].map(([month, count]) => ({ month, count })), log,
+    restaurants, deleted, mrr, errors, signups: [...byMonth.entries()].map(([month, count]) => ({ month, count })), log,
     settings: { requireApproval: meta.get('requireApproval') === true, signupsOpen: meta.get('signupsOpen') !== false, trialDays: Number(meta.get('trialDays')) || TRIAL_DAYS },
     requireApproval: meta.get('requireApproval') === true,
   };
@@ -233,3 +238,20 @@ export const platformKeysTest = callable<{ which: 'gemini' | 'paypal' | 'eleven'
     return { ok: false, message: e instanceof HttpsError ? e.message : 'فشل الاختبار.' };
   }
 }, { always: true, secrets: [GEMINI_SECRET], timeoutSeconds: 120 });
+
+/** Unexpected errors from people's browsers. Same error on the same page is counted on one doc per day, so a broken page can't flood the database. */
+export const logClientError = callable<{ kind?: string; message?: string; stack?: string; path?: string; ua?: string }, { ok: true }>(async (r) => {
+  if (!r.auth) return { ok: true };
+  const message = str(r.data?.message, 300);
+  if (!message) return { ok: true };
+  const path = str(r.data?.path, 120).replace(/[0-9A-Za-z]{18,}/g, ':id');
+  const day = localDate();
+  const id = `${day}_${createHash('sha1').update(`${message}|${path}`).digest('hex').slice(0, 16)}`;
+  const tok = r.auth.token as Record<string, unknown>;
+  await gdb.collection('clientErrors').doc(id).set({
+    day, message, path, kind: str(r.data?.kind, 20) || 'error', stack: str(r.data?.stack, 1500), ua: str(r.data?.ua, 200),
+    rid: typeof tok.rid === 'string' ? tok.rid : null, role: typeof tok.role === 'string' ? tok.role : null,
+    count: FieldValue.increment(1), lastAtMs: Date.now(),
+  }, { merge: true });
+  return { ok: true };
+}, { always: true });

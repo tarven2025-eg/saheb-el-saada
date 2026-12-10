@@ -9,8 +9,10 @@ import { firebaseConfigured } from './lib/firebase';
 import { SetupRequired } from './pages/SetupRequired';
 import { rememberJoinCode } from './pages/Gate';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { installErrorLog } from './lib/errorLog';
 
 rememberJoinCode();
+if (firebaseConfigured) installErrorLog();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

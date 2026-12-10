@@ -106,6 +106,18 @@ describe('exam integrity', () => {
     await assertFails(setDoc(doc(ctx(W1), 'restaurants/r1/dailyStats/e_w1_2026-12'), { days: 30, correct: 150, total: 150 }));
     await assertSucceeds(getDoc(doc(ctx(MGR), 'restaurants/r1/dailyTotals/e_w2')));
   });
+  it('skill map and floor challenges: server-written, own or scoped reads only', async () => {
+    await env.withSecurityRulesDisabled(async (c) => {
+      await setDoc(doc(c.firestore(), 'restaurants/r1/floorChallenges/e_w2_2026-W50'), { employeeId: 'e_w2', supervisorId: 'e_cap', status: 'claimed' });
+    });
+    await assertSucceeds(getDoc(doc(ctx(W1), 'restaurants/r1/skillStats/e_w1')));
+    await assertFails(getDoc(doc(ctx(W1), 'restaurants/r1/skillStats/e_w2')));
+    await assertFails(setDoc(doc(ctx(W1), 'restaurants/r1/skillStats/e_w1'), { skills: { menu: { n: 99, correct: 99 } } }));
+    await assertFails(getDoc(doc(ctx(W1), 'restaurants/r1/floorChallenges/e_w2_2026-W50')));
+    await assertFails(updateDoc(doc(ctx(W2), 'restaurants/r1/floorChallenges/e_w2_2026-W50'), { status: 'confirmed' }));
+    await assertFails(updateDoc(doc(ctx(CAP), 'restaurants/r1/floorChallenges/e_w2_2026-W50'), { status: 'confirmed' }));
+    await assertSucceeds(getDoc(doc(ctx(MGR), 'restaurants/r1/skillStats/e_w2')));
+  });
   it('answer keys and the question bank are hidden from employees', async () => {
     await assertFails(getDoc(doc(ctx(W1), 'restaurants/r1/questionBank/q1')));
     await assertFails(getDoc(doc(ctx(W1), 'restaurants/r1/examKeys/s1')));

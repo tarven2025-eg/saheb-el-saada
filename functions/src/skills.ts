@@ -1,0 +1,84 @@
+import { callable, callerOf, db, getEmployee, today } from './common';
+import { addDays } from '../../shared/srs';
+import { isoWeek } from '../../shared/dates';
+import { familyOfPosition, atLeast } from '../../shared/roles';
+import { withFloor, practicalBySkill, skillMap, skillsForFamily, weakestSkills, type SkillRow, type SkillStats } from '../../shared/skills';
+import { onboardingStatus, type Onboarding } from '../../shared/onboarding';
+
+type PA = Parameters<typeof practicalBySkill>[0][number];
+
+/** The caller's own skill map, his 3 weakest skills and his first-14-days path. */
+export const getMySkills = callable<Record<string, never>, { rows: SkillRow[]; weakest: string[]; onboarding: Onboarding; name: string }>(async (r) => {
+  const c = callerOf(r, 'staff');
+  const emp = await getEmployee(c.eid);
+  const [sk, pa, totals, fc] = await Promise.all([
+    db.collection('skillStats').doc(c.eid).get(),
+    db.collection('practicalAssessments').where('employeeId', '==', c.eid).get(),
+    db.collection('dailyTotals').doc(c.eid).get(),
+    db.collection('floorChallenges').where('employeeId', '==', c.eid).get(),
+  ]);
+  const assessments = pa.docs.map((d) => d.data() as PA);
+  const rows = skillMap(sk.get('skills') as SkillStats | undefined, withFloor(practicalBySkill(assessments), sk.get('floor') as Record<string, number> | undefined), skillsForFamily(familyOfPosition(emp.positionId)));
+  const created = (emp as unknown as { createdAt?: { toDate?: () => Date } }).createdAt?.toDate?.()?.toISOString().slice(0, 10) ?? null;
+  const onboarding = onboardingStatus({
+    start: emp.employmentDate ?? created, today: today(),
+    days: (totals.get('days') as number) ?? 0, correct: (totals.get('correct') as number) ?? 0, total: (totals.get('total') as number) ?? 0,
+    practical: assessments.filter((a) => a.status !== 'voided').length,
+    floorConfirmed: fc.docs.filter((d) => d.get('status') === 'confirmed').length,
+  });
+  return { rows, weakest: weakestSkills(rows, 3).map((x) => x.skill), onboarding, name: emp.fullName };
+});
+
+interface Member { id: string; name: string; rows: SkillRow[]; trainedToday: boolean; lastPractical: string | null }
+interface Missed { qid: string; prompt: string; correctText: string; wrong: number; people: number }
+
+/** Team view for a supervisor (his team) or a manager (everyone active). */
+export const getTeamSkills = callable<Record<string, never>, {
+  members: Member[]; mostMissed: Missed[]; pending: { id: string; employeeName: string; textAr: string; howAr: string; skill: string; week: string }[]; week: string; date: string;
+}>(async (r) => {
+  const c = callerOf(r, 'supervisor');
+  const isMgr = atLeast(c.role, 'manager');
+  const emps = (isMgr ? await db.collection('employees').get() : await db.collection('employees').where('supervisorId', '==', c.eid).get())
+    .docs.filter((d) => d.id !== c.eid && (d.get('status') ?? 'active') === 'active');
+  const ids = new Set(emps.map((d) => d.id));
+  const date = today();
+  const week = isoWeek(date);
+  const since = addDays(date, -7);
+  const [sk, pa, drills, fc] = await Promise.all([
+    db.collection('skillStats').get(),
+    db.collection('practicalAssessments').get(),
+    db.collection('dailyDrills').where('date', '>=', since).get(),
+    db.collection('floorChallenges').where('status', '==', 'claimed').get(),
+  ]);
+  const skBy = new Map(sk.docs.map((d) => [d.id, d]));
+  const paBy = new Map<string, PA[]>();
+  for (const d of pa.docs) { const e = d.get('employeeId') as string; if (ids.has(e)) (paBy.get(e) ?? paBy.set(e, []).get(e)!).push(d.data() as PA); }
+  const trained = new Set<string>();
+  const missed = new Map<string, Missed & { who: Set<string> }>();
+  for (const d of drills.docs) {
+    const e = d.get('employeeId') as string;
+    if (!ids.has(e) || d.get('status') !== 'done') continue;
+    if (d.get('date') === date) trained.add(e);
+    for (const it of (d.get('review') ?? []) as { qid: string; prompt: string; correctText: string; correct: boolean }[]) {
+      if (it.correct) continue;
+      const m = missed.get(it.qid) ?? { qid: it.qid, prompt: it.prompt, correctText: it.correctText, wrong: 0, people: 0, who: new Set<string>() };
+      m.wrong++; m.who.add(e); m.people = m.who.size; missed.set(it.qid, m);
+    }
+  }
+  const members: Member[] = emps.map((d) => {
+    const s = skBy.get(d.id);
+    const list = (paBy.get(d.id) ?? []).filter((a) => a.status !== 'voided');
+    return {
+      id: d.id, name: d.get('fullName') as string,
+      rows: skillMap(s?.get('skills') as SkillStats | undefined, withFloor(practicalBySkill(list), s?.get('floor') as Record<string, number> | undefined), skillsForFamily(familyOfPosition(d.get('positionId')))),
+      trainedToday: trained.has(d.id),
+      lastPractical: list.map((a) => a.date).sort().pop() ?? null,
+    };
+  }).sort((a, b) => a.name.localeCompare(b.name, 'ar'));
+  const mostMissed = [...missed.values()].sort((a, b) => b.people - a.people || b.wrong - a.wrong).slice(0, 5).map(({ who: _w, ...m }) => m);
+  const pending = fc.docs
+    .filter((d) => ids.has(d.get('employeeId')) && (isMgr || d.get('supervisorId') === c.eid))
+    .map((d) => ({ id: d.id, employeeName: d.get('employeeName'), textAr: d.get('textAr'), howAr: d.get('howAr'), skill: d.get('skill'), week: d.get('week') }));
+  return { members, mostMissed, pending, week, date };
+});
+

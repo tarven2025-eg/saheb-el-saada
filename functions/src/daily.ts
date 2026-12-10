@@ -19,6 +19,7 @@ import { monthKey } from '../../shared/dates';
 import { themeOf, withChallengeDefaults } from '../../shared/challenge';
 import { addDays } from '../../shared/srs';
 import { nextStreak } from '../../shared/nudges';
+import { addAnswer, withFloor, practicalBySkill, skillMap, skillsForFamily, weakestSkills, type SkillStats } from '../../shared/skills';
 import { pickDaily, buildReview, correctText, isAutoGradable, DAILY_QUESTIONS, DAILY_SECONDS, EASY_READ_EXTRA_SECONDS, DAILY_GRACE_MS, AMBASSADOR_DAYS, AMBASSADOR_ACCURACY } from '../../shared/daily';
 
 interface Result { qid: string; correct: boolean; timedOut: boolean; answer: Answer }
@@ -125,7 +126,11 @@ export const getDailyDrill = callable<{ peek?: boolean }, DrillView | { drillId:
     const menuIds = withMenuSync(menu, () => focusMenuIds(emp.positionId));
     const challenge = withChallengeDefaults((await db.collection('systemSettings').doc('challenge').get()).data());
     const themeTopic = themeOf(monthKey(date), challenge).id;
-    const { questions, key } = pickDaily(bank, familyOfPosition(emp.positionId), recent, mulberry32(randomInt(2 ** 31)), DAILY_QUESTIONS, { positionId: emp.positionId, retry, harder, menuIds, themeTopic });
+    // Personal: his 2 weakest skills (answers + floor ratings) get a question every day.
+    const fam = familyOfPosition(emp.positionId);
+    const [skillSnap, pa] = await Promise.all([db.collection('skillStats').doc(c.eid).get(), db.collection('practicalAssessments').where('employeeId', '==', c.eid).get()]);
+    const focus = weakestSkills(skillMap(skillSnap.get('skills') as SkillStats | undefined, withFloor(practicalBySkill(pa.docs.map((d) => d.data() as Parameters<typeof practicalBySkill>[0][number])), skillSnap.get('floor') as Record<string, number> | undefined), skillsForFamily(fam)), 2).map((x) => x.skill);
+    const { questions, key } = pickDaily(bank, fam, recent, mulberry32(randomInt(2 ** 31)), DAILY_QUESTIONS, { positionId: emp.positionId, retry, harder, menuIds, themeTopic, focus });
     if (questions.length < DAILY_QUESTIONS) throw new HttpsError('failed-precondition', 'مفيش أسئلة كفاية في بنك الأسئلة لسه. كلّم المدير.');
     await db.runTransaction(async (tx) => {
       const again = await tx.get(ref);
@@ -211,7 +216,16 @@ async function finish(id: string) {
     const statsRef = db.collection('dailyStats').doc(`${eid}_${month}`);
     const totalsRef = db.collection('dailyTotals').doc(eid);
     const progRef = db.collection('trainingProgress').doc(eid);
-    const [totals, prog] = await Promise.all([tx.get(totalsRef), tx.get(progRef)]);
+    const skillRef = db.collection('skillStats').doc(eid);
+    const [totals, prog, skillDoc] = await Promise.all([tx.get(totalsRef), tx.get(progRef), tx.get(skillRef)]);
+    // Skill map: every graded answer counts on its skill (scenarios count as "understands").
+    let skills = (skillDoc.get('skills') as SkillStats | undefined) ?? {};
+    const servedQs = (d.get('served') ?? []) as SessionQuestion[];
+    for (const res of results) {
+      const q = servedQs.find((x) => x.qid === res.qid);
+      if (q?.competency) skills = addAnswer(skills, q.competency, res.correct, res.qid.startsWith('sc_'), date);
+    }
+    tx.set(skillRef, { employeeId: eid, supervisorId: d.get('supervisorId') ?? null, skills, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
     // The day is over: save the questions with the right answers so he can review and memorise them later.
     const review = buildReview((d.get('served') ?? []) as SessionQuestion[], (k.get('key') ?? []) as SessionKeyEntry[], results);
     tx.update(ref, { status: 'done', correct, review, percent: total ? Math.round((correct / total) * 1000) / 10 : 0, finishedAt: FieldValue.serverTimestamp() });

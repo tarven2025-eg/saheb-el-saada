@@ -19,7 +19,7 @@ import { positionById, roleLabel, type AccessRole } from '@shared/roles';
 import { cx } from './ui';
 import { isPlatformAdmin } from '@shared/platform';
 import { trialDaysLeft, planActive } from '@shared/plans';
-import { Crown, Lock , Target, MessageCircle } from 'lucide-react';
+import { Crown, Lock , Target, MessageCircle, Brain, Grid3x3 } from 'lucide-react';
 import { SearchPalette } from './SearchPalette';
 import { ChatWidget, openChat } from './ChatWidget';
 
@@ -27,7 +27,7 @@ import { ChatWidget, openChat } from './ChatWidget';
  * learnerOnly: training pages — hidden for management (GM / restaurant manager), who follow up instead of studying.
  * inMenu false: reachable (home tiles, profile, search) but kept out of the side menu so staff only see the basics.
  */
-interface NavItem { to: string; label: string; icon: ReactNode; min: AccessRole; group: 'learn' | 'team' | 'admin'; learnerOnly?: true; inMenu?: false }
+interface NavItem { to: string; label: string; icon: ReactNode; min: AccessRole; group: 'learn' | 'more' | 'team' | 'admin'; learnerOnly?: true; inMenu?: false }
 /** Managers only: finish the AI setup, trial days left, subscription ended. */
 function ManagerBanners() {
   const { restaurant, can } = useAuth();
@@ -58,16 +58,18 @@ export const NAV: NavItem[] = [
   { to: '/academy', label: 'الأكاديمية', icon: <GraduationCap className="size-4" />, min: 'staff', group: 'learn', learnerOnly: true },
   { to: '/development', label: 'تطويري المستمر', icon: <Sprout className="size-4" />, min: 'staff', group: 'learn', learnerOnly: true, inMenu: false },
   { to: '/daily', label: 'تدريب النهارده', icon: <Zap className="size-4" />, min: 'staff', group: 'learn', learnerOnly: true },
+  { to: '/skills', label: 'مهاراتي', icon: <Brain className="size-4" />, min: 'staff', group: 'learn', learnerOnly: true },
   { to: '/mission', label: 'مهمة الأسبوع', icon: <Target className="size-4" />, min: 'staff', group: 'learn', learnerOnly: true },
-  { to: '/daily/history', label: 'سجل تدريبي ومراجعة', icon: <History className="size-4" />, min: 'staff', group: 'learn', learnerOnly: true },
-  { to: '/checklist', label: 'شيك ليست الوردية', icon: <ClipboardList className="size-4" />, min: 'staff', group: 'learn', learnerOnly: true },
-  { to: '/promotion', label: 'امتحان الترقية', icon: <Award className="size-4" />, min: 'staff', group: 'learn', learnerOnly: true },
+  { to: '/daily/history', label: 'سجل تدريبي ومراجعة', icon: <History className="size-4" />, min: 'staff', group: 'more', learnerOnly: true },
+  { to: '/checklist', label: 'شيك ليست الوردية', icon: <ClipboardList className="size-4" />, min: 'staff', group: 'more', learnerOnly: true },
+  { to: '/promotion', label: 'امتحان الترقية', icon: <Award className="size-4" />, min: 'staff', group: 'more', learnerOnly: true },
   { to: '/exams', label: 'الاختبارات', icon: <FileCheck2 className="size-4" />, min: 'staff', group: 'learn', learnerOnly: true, inMenu: false },
   { to: '/pay', label: 'فلوسي', icon: <Wallet className="size-4" />, min: 'staff', group: 'learn', learnerOnly: true },
-  { to: '/requests', label: 'الشيفتات والطلبات', icon: <CalendarClock className="size-4" />, min: 'staff', group: 'learn', learnerOnly: true },
+  { to: '/requests', label: 'الشيفتات والطلبات', icon: <CalendarClock className="size-4" />, min: 'staff', group: 'more', learnerOnly: true },
   { to: '/leaderboard', label: 'لوحة الأبطال', icon: <Trophy className="size-4" />, min: 'supervisor', group: 'team' },
   { to: '/profile', label: 'ملفي', icon: <UserRound className="size-4" />, min: 'staff', group: 'learn', learnerOnly: true },
   { to: '/ai', label: 'المساعد الذكي', icon: <Bot className="size-4" />, min: 'manager', group: 'learn' },
+  { to: '/team-skills', label: 'مهارات الفريق', icon: <Grid3x3 className="size-4" />, min: 'supervisor', group: 'team' },
   { to: '/weekly', label: 'التقرير الأسبوعي', icon: <CalendarRange className="size-4" />, min: 'supervisor', group: 'team' },
   { to: '/manager', label: 'لوحة الأداء', icon: <LayoutDashboard className="size-4" />, min: 'supervisor', group: 'team' },
   { to: '/attendance', label: 'الحضور', icon: <CalendarCheck className="size-4" />, min: 'supervisor', group: 'team' },
@@ -89,13 +91,13 @@ export const NAV: NavItem[] = [
   { to: '/settings', label: 'الإعدادات', icon: <Settings2 className="size-4" />, min: 'manager', group: 'admin' },
 ];
 const SHORT: Record<string, string> = { '/daily': 'تدريب اليوم', '/kpi': 'KPI', '/attendance': 'الحضور', '/reports': 'التقارير', '/manager': 'لوحة الأداء' };
-const GROUPS = { learn: 'التعلم', team: 'الفريق', admin: 'الإدارة' };
+const GROUPS = { learn: 'التعلم', more: 'المزيد', team: 'الفريق', admin: 'الإدارة' };
 const isManagement = (can: (r: AccessRole) => boolean) => can('manager');
 /** Supervisors only upload the daily attendance file — nothing else. */
 export const isSupervisorOnly = (can: (r: AccessRole) => boolean) => can('supervisor') && !can('manager');
 /** Pages this role may open (also used by search). */
 export const navFor = (can: (r: AccessRole) => boolean) =>
-  isSupervisorOnly(can) ? NAV.filter((n) => ['/attendance', '/requests', '/pay'].includes(n.to)) : NAV.filter((n) => can(n.min) && !(n.learnerOnly && isManagement(can)));
+  isSupervisorOnly(can) ? NAV.filter((n) => ['/attendance', '/team-skills', '/requests', '/pay'].includes(n.to)) : NAV.filter((n) => can(n.min) && !(n.learnerOnly && isManagement(can)));
 
 function NavList({ onNavigate }: { onNavigate?: () => void }) {
   const { can, employee, user } = useAuth();
@@ -197,7 +199,7 @@ export function Layout() {
     return () => window.removeEventListener('keydown', h);
   }, []);
   const bottom = useMemo(() => {
-    const want = isManagement(can) ? ['/manager', '/kpi', '/attendance', '/reports', '/employees'] : isSupervisorOnly(can) ? ['/attendance', '/requests', '/pay'] : ['/', '/menu', '/daily', '/academy', '/pay'];
+    const want = isManagement(can) ? ['/manager', '/kpi', '/attendance', '/reports', '/employees'] : isSupervisorOnly(can) ? ['/attendance', '/team-skills', '/requests', '/pay'] : ['/', '/menu', '/daily', '/academy', '/pay'];
     return want.map((t) => navFor(can).find((n) => n.to === t)).filter((n): n is NavItem => !!n);
   }, [can]);
 

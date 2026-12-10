@@ -19,3 +19,5 @@ export { staffImport } from './staffImport';
 export { voiceStatus, speakText, transcribeSpeech } from './voice';
 export { myPay, paySheet, addPayAdjustment, deletePayAdjustment, listStaffRequests, createStaffRequest, respondStaffRequest } from './pay';
 export { setPayCycle, onPayCycleChange } from './pay';
+export { getFloorChallenge, claimFloorChallenge, reviewFloorChallenge } from './floor';
+export { getMySkills, getTeamSkills } from './skills';

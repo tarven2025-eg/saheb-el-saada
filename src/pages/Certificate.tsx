@@ -1,0 +1,41 @@
+import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { Award, Printer, Lock } from 'lucide-react';
+import { call, errorMessage } from '@/lib/firebase';
+import { useAuth } from '@/lib/auth';
+import { Alert, Button, Card, Spinner } from '@/components/ui';
+import { STAGES } from '@shared/skills';
+import { localDate } from '@shared/dates';
+import type { MySkills } from './Skills';
+
+/** "Ready for the floor" certificate — shown only when the server says all onboarding steps are done. */
+export default function Certificate() {
+  const { restaurant } = useAuth();
+  const [d, setD] = useState<MySkills | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  useEffect(() => { call<MySkills>('getMySkills', {}).then(setD).catch((e) => setErr(errorMessage(e))); }, []);
+  if (err) return <Alert tone="error">{err}</Alert>;
+  if (!d) return <Spinner />;
+  if (!d.onboarding.certified) return (
+    <Card title={<span className="flex items-center gap-2"><Lock className="size-4" />الشهادة لسه مقفولة</span>}>
+      <p className="text-sm">فاضلك {d.onboarding.steps.filter((s) => !s.done).length} خطوة. كل خطوة بتتحسب من شغلك الحقيقي.</p>
+      <Link to="/skills"><Button className="mt-3">شوف الخطوات</Button></Link>
+    </Card>
+  );
+  const strong = d.rows.filter((r) => ['mastered', 'applies', 'understands'].includes(r.stage));
+  return (
+    <div className="space-y-4">
+      <div className="no-print flex justify-end"><Button variant="secondary" onClick={() => window.print()}><Printer className="size-4" />اطبع / احفظ PDF</Button></div>
+      <section className="print-area mx-auto max-w-2xl rounded-3xl border-4 border-gold/60 bg-surface p-8 text-center shadow-xl">
+        <Award className="mx-auto size-14 text-gold" />
+        <p className="mt-2 text-sm font-bold text-muted">{restaurant?.name}</p>
+        <h1 className="mt-1 text-3xl font-black">شهادة «جاهز للصالة»</h1>
+        <p className="mt-4 text-lg">تشهد الإدارة إن</p>
+        <p className="mt-1 text-2xl font-extrabold text-teal">{d.name}</p>
+        <p className="mt-3 text-sm leading-7">خلّص مسار أول 14 يوم: اتدرّب <b className="num">{d.onboarding.steps[0].progress.split('/')[0]}</b> أيام بدقة <b className="num">{d.onboarding.accuracy ?? '—'}%</b>، ونجح في تحدي صالة أكده المشرف، واتقيّم عمليًا.</p>
+        {strong.length > 0 && <p className="mt-3 text-sm">مهارات ثابتة: {strong.map((r) => `${r.labelAr} (${STAGES[r.stage].ar})`).join('، ')}</p>}
+        <p className="mt-6 text-xs text-muted num">{localDate()} · محسوبة من بيانات السيرفر فقط</p>
+      </section>
+    </div>
+  );
+}

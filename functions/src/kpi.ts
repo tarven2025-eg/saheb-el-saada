@@ -8,13 +8,14 @@ import { addDays } from '../../shared/srs';
 import { expectedMissionWeeks } from '../../shared/mission';
 
 export async function gatherInputs(employeeId: string, month: string, cfg: KpiConfig): Promise<KpiInputs> {
-  const [sessions, assessments, days, assignments, manual, daily] = await Promise.all([
+  const [sessions, assessments, days, assignments, manual, daily, ratings] = await Promise.all([
     db.collection('examSessions').where('employeeId', '==', employeeId).where('month', '==', month).get(),
     db.collection('practicalAssessments').where('employeeId', '==', employeeId).where('month', '==', month).get(),
     db.collection('attendanceDays').where('employeeId', '==', employeeId).where('month', '==', month).get(),
     db.collection('trainingAssignments').where('employeeId', '==', employeeId).where('month', '==', month).where('kind', '==', 'exam').get(),
     db.collection('practicalScores').doc(`${employeeId}_${month}`).get(),
     db.collection('dailyStats').doc(`${employeeId}_${month}`).get(),
+    db.collection('dailyRatings').where('employeeId', '==', employeeId).where('month', '==', month).get(),
   ]);
   const official = sessions.docs.filter((d) => d.get('mode') === 'official' && d.get('status') === 'graded');
   const exams: OfficialExamResult[] = official.map((d) => ({
@@ -49,10 +50,12 @@ export async function gatherInputs(employeeId: string, month: string, cfg: KpiCo
     missions = weeks.map((w, i) => ({ week: w, best: (docs[i].get('best') as number | null) ?? null, id: docs[i].id }));
   }
   const manualPractical = manual.exists ? { id: manual.id, score: manual.get('score') as number, maxPoints: manual.get('maxPoints') as number, note: manual.get('note') ?? '' } : null;
-  return { exams: exams.filter((e) => e.kind !== 'academy'), academy, practical, attendance, manualPractical, daily: dailyIn, missions };
+  const rp = ratings.docs.map((d) => ({ id: d.id, p: Number(d.get('percent')) })).filter((x) => Number.isFinite(x.p));
+  const dailyPractical = rp.length ? { percent: rp.reduce((s, x) => s + x.p, 0) / rp.length, count: rp.length, ids: rp.map((x) => x.id) } : null;
+  return { exams: exams.filter((e) => e.kind !== 'academy'), academy, practical, attendance, manualPractical, dailyPractical, daily: dailyIn, missions };
 }
 
-async function computeOne(c: Caller, employeeId: string, month: string, cfg: KpiConfig) {
+export async function computeOne(c: Caller, employeeId: string, month: string, cfg: KpiConfig) {
   const ref = db.collection('monthlyKPI').doc(`${employeeId}_${month}`);
   const prev = await ref.get();
   if (prev.exists && prev.get('locked')) return { employeeId, skipped: 'locked' as const };

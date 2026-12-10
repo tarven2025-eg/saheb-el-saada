@@ -26,3 +26,4 @@ export { saveOpsMetrics, getImpact, getSetupProgress, issueCertificate, getCerti
 export { penaltyTargets, addPenalty, listPenalties, readAdvancesSheet, saveAdvances, listAdvances } from './deductions';
 export { readOffSchedulePhoto, saveOffSchedule, listOffSchedule, myOffDays } from './offSchedule';
 export { setEmployeeDuties } from './duties';
+export { dailyRatingBoard, saveDailyRating } from './dailyRating';

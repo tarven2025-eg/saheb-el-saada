@@ -99,6 +99,8 @@ export interface KpiInputs {
   missions?: { week: string; best: number | null; id?: string }[] | null;
   /** Practical score entered by a manager (points out of `maxPoints`). */
   manualPractical?: { id: string; score: number; maxPoints: number; note?: string } | null;
+  /** The supervisor's daily floor ratings this month (average %), used when no manual score was entered. */
+  dailyPractical?: { percent: number; count: number; ids: string[] } | null;
 }
 
 export interface KpiComponent {
@@ -234,8 +236,11 @@ export function computeKpi(inputs: KpiInputs, cfg: KpiConfig = DEFAULT_KPI_CONFI
   const evalPoints = cfg.practicalPoints * (1 - attShare);
   if (cfg.practicalSource === 'manual') {
     const m = inputs.manualPractical;
+    const dp = inputs.dailyPractical;
     const pct = m && m.maxPoints > 0 ? (m.score / m.maxPoints) * 100 : null;
-    comps.push(mk('practicalManual', 'practical', 'التقييم العملي (يُسجَّل خارج الموقع)', evalPoints, pct,
+    if (!m && dp && dp.count > 0) comps.push(mk('practicalManual', 'practical', 'التقييم العملي اليومي (من المشرف)', evalPoints, dp.percent,
+      `متوسط ${dp.count} تقييم يومي = ${r1(dp.percent)}% × ${r1(evalPoints)}`, dp.ids.slice(-40)));
+    else comps.push(mk('practicalManual', 'practical', 'التقييم العملي (يُسجَّل خارج الموقع)', evalPoints, pct,
       m ? `الدرجة المُدخلة ${r1(m.score)} من ${m.maxPoints} = ${r1(pct!)}% × ${r1(evalPoints)}${m.note ? ` — ${m.note}` : ''}` : 'لم يتم إدخال الدرجة العملية لهذا الشهر بعد',
       m ? [m.id] : []));
   } else {

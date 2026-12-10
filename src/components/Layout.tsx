@@ -21,7 +21,7 @@ import { cx } from './ui';
 import { isPlatformAdmin } from '@shared/platform';
 import { trialDaysLeft, planActive } from '@shared/plans';
 import { useNavExtra } from '@/lib/duties';
-import { Crown, Lock , Target, MessageCircle, Brain, Grid3x3, LineChart, BellRing, Gavel, HandCoins, CalendarDays } from 'lucide-react';
+import { Crown, Lock , Target, MessageCircle, Brain, Grid3x3, LineChart, BellRing, Gavel, HandCoins, CalendarDays, Star } from 'lucide-react';
 import { DEFAULT_PAY } from '@shared/pay';
 import { SearchPalette } from './SearchPalette';
 import { ChatWidget, openChat } from './ChatWidget';
@@ -70,6 +70,7 @@ export const NAV: NavItem[] = [
   { to: '/promotion', label: 'امتحان الترقية', icon: <Award className="size-4" />, min: 'staff', group: 'more', learnerOnly: true },
   { to: '/exams', label: 'الاختبارات', icon: <FileCheck2 className="size-4" />, min: 'staff', group: 'learn', learnerOnly: true, inMenu: false },
   { to: '/pay', label: 'فلوسي', icon: <Wallet className="size-4" />, min: 'staff', group: 'learn', learnerOnly: true, only: (pos, can) => can('supervisor') || !!pos && DEFAULT_PAY.visiblePositions.includes(pos) },
+  { to: '/daily-rating', label: 'التقييم اليومي', icon: <Star className="size-4" />, min: 'staff', group: 'team', only: (pos, can) => can('supervisor') || pos === 'supervisor' },
   { to: '/off-schedule', label: 'جدول الإجازات', icon: <CalendarDays className="size-4" />, min: 'staff', group: 'more', only: (_p, can, x) => hasD(x, 'off_schedule') || can('gm') },
   { to: '/advances', label: 'ورقة السلف', icon: <HandCoins className="size-4" />, min: 'staff', group: 'more', only: (pos, can, x) => pos === 'control' || hasD(x, 'advances') || can('gm') },
   { to: '/requests', label: 'الشيفتات والطلبات', icon: <CalendarClock className="size-4" />, min: 'staff', group: 'more', learnerOnly: true },
@@ -106,7 +107,7 @@ const isManagement = (can: (r: AccessRole) => boolean) => can('manager');
 export const isSupervisorOnly = (can: (r: AccessRole) => boolean) => can('supervisor') && !can('manager');
 /** Pages this role may open (also used by search). */
 export const navFor = (can: (r: AccessRole) => boolean, pos?: string, x: NavExtra = {}) =>
-  (isSupervisorOnly(can) ? NAV.filter((n) => ['/attendance', '/off-schedule', '/advances', '/penalties', '/team-skills', '/requests', '/pay'].includes(n.to)) : NAV.filter((n) => can(n.min) && !(n.learnerOnly && isManagement(can))))
+  (isSupervisorOnly(can) ? NAV.filter((n) => ['/daily-rating', '/attendance', '/off-schedule', '/advances', '/penalties', '/team-skills', '/requests', '/pay'].includes(n.to)) : NAV.filter((n) => can(n.min) && !(n.learnerOnly && isManagement(can))))
     .filter((n) => !n.only || n.only(pos, can, x));
 
 function NavList({ onNavigate }: { onNavigate?: () => void }) {
@@ -215,7 +216,7 @@ export function Layout() {
     return () => window.removeEventListener('keydown', h);
   }, []);
   const bottom = useMemo(() => {
-    const want = isManagement(can) ? ['/manager', '/kpi', '/attendance', '/reports', '/employees'] : isSupervisorOnly(can) ? ['/attendance', '/off-schedule', '/advances', '/penalties', '/team-skills', '/requests', '/pay'] : ['/', '/menu', '/daily', '/academy', '/pay', '/advances', '/off-schedule', '/attendance', '/penalties'];
+    const want = isManagement(can) ? ['/manager', '/kpi', '/attendance', '/reports', '/employees'] : isSupervisorOnly(can) ? ['/daily-rating', '/attendance', '/off-schedule', '/advances', '/penalties', '/team-skills', '/requests', '/pay'] : ['/', '/daily-rating', '/menu', '/daily', '/academy', '/pay', '/advances', '/off-schedule', '/attendance', '/penalties'];
     return want.map((t) => navFor(can, employee?.positionId, navX).find((n) => n.to === t)).filter((n): n is NavItem => !!n).slice(0, 5);
   }, [can, employee?.positionId, navKey]);
 

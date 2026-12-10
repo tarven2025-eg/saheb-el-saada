@@ -56,6 +56,7 @@ const Impact = lazy(() => import('./pages/Impact'));
 const Penalties = lazy(() => import('./pages/Penalties'));
 const Advances = lazy(() => import('./pages/Advances'));
 const OffSchedule = lazy(() => import('./pages/OffSchedule'));
+const DailyRating = lazy(() => import('./pages/DailyRating'));
 const PublicCertificate = lazy(() => import('./pages/PublicCertificate'));
 const Requests = lazy(() => import('./pages/Requests'));
 const OwnerConsole = lazy(() => import('./pages/owner/OwnerConsole'));
@@ -108,9 +109,11 @@ function Routed() {
             <Route path="requests" element={<Requests />} />
             <Route path="requests/manage" element={<Requests />} />
             <Route path="off-schedule" element={<OffSchedule />} />
+          <Route path="daily-rating" element={<DailyRating />} />
+            <Route path="daily-rating" element={<DailyRating />} />
             <Route path="advances" element={<Advances />} />
             <Route path="penalties" element={<Penalties />} />
-            <Route path="*" element={<Navigate to="/attendance" replace />} />
+            <Route path="*" element={<Navigate to="/daily-rating" replace />} />
           </Route>
         </Routes>
       </Suspense>
@@ -169,6 +172,7 @@ function Routed() {
           <Route path="penalties" element={<Penalties />} />
           <Route path="advances" element={<Advances />} />
           <Route path="off-schedule" element={<OffSchedule />} />
+          <Route path="daily-rating" element={<DailyRating />} />
           <Route path="requests" element={<Requests />} />
           <Route path="requests/manage" element={<Guard min="supervisor"><Requests /></Guard>} />
           <Route path="join/*" element={<Navigate to="/" replace />} />

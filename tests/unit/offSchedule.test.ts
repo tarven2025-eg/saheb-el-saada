@@ -51,3 +51,19 @@ describe('no day off bonus', () => {
     expect(r.lines.find((l) => l.key === 'nooff')).toBeUndefined();
   });
 });
+
+import { ratingPercent } from '../../shared/dailyRating';
+import { computeKpi, withKpiDefaults } from '../../shared/kpi';
+describe('daily floor rating', () => {
+  it('1–5 stars → percent', () => {
+    expect(ratingPercent({ speed: 5, guest: 5, menu: 5, look: 5, team: 5 })).toBe(100);
+    expect(ratingPercent({ speed: 3, guest: 3, menu: 3, look: 3, team: 3 })).toBe(50);
+    expect(ratingPercent({ speed: 5 })).toBeNull();
+  });
+  it('the month average fills the practical part when no manual score', () => {
+    const cfg = withKpiDefaults({});
+    const r = computeKpi({ exams: [], academy: { assignedModuleIds: [], results: [] }, practical: [], attendance: null, dailyPractical: { percent: 80, count: 10, ids: [] } } as never, cfg);
+    const c = r.components.find((x: { key: string }) => x.key === "practicalManual") as unknown as { rawPercent: number | null };
+    expect(c.rawPercent).toBe(80);
+  });
+});

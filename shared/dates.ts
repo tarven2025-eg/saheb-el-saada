@@ -62,3 +62,23 @@ export function cycleRangeAr(month: string, start = cycleStartDay()) {
   const f = (x: string) => `${Number(x.slice(8, 10))} ${AR_MONTHS[Number(x.slice(5, 7)) - 1]}`;
   return `${f(d[0])} – ${f(d[d.length - 1])}`;
 }
+
+/** Epoch ms of a wall-clock time ("HH:MM") on `date` in the restaurant's time zone (handles DST). */
+export function zonedMs(date: string, hhmm: string, tz = RESTAURANT_TZ): number {
+  const [h, m] = hhmm.split(':').map(Number);
+  const [y, mo, d] = date.split('-').map(Number);
+  const want = Date.UTC(y, mo - 1, d, h || 0, m || 0);
+  let t = want - 2 * 3600_000;
+  for (let i = 0; i < 3; i++) {
+    const s = localDateTime(new Date(t), tz);
+    const got = Date.UTC(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10), +s.slice(11, 13), +s.slice(14, 16));
+    if (got === want) break;
+    t += want - got;
+  }
+  return t;
+}
+/** End of a shift that starts on `date` (an end at/before the start means it ends the next day). */
+export function shiftEndMs(date: string, start: string, end: string, tz = RESTAURANT_TZ): number {
+  const next = end <= start ? new Date(Date.UTC(+date.slice(0, 4), +date.slice(5, 7) - 1, +date.slice(8, 10) + 1)).toISOString().slice(0, 10) : date;
+  return zonedMs(next, end, tz);
+}

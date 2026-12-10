@@ -1,7 +1,9 @@
 /** "فلوسي" (expected monthly pay) + staff requests (day off / shift swap). */
 import { onDocumentUpdated } from 'firebase-functions/v2/firestore';
 import { withTenant, callable, callerOf, db, gdb, FieldValue, HttpsError, audit, notify, getSetting, str, req, isMonth, isDate, today, currentRid, setTenantCycleStart, type Caller } from './common';
-import { computePay, rateFor, withPayDefaults, ADJ_KINDS, type PayAdjustment, type PayConfig, type PayResult } from '../../shared/pay';
+import { computePay, rateFor, withPayDefaults, accrue, seesPay, ADJ_KINDS, type PayAdjustment, type PayConfig, type PayResult } from '../../shared/pay';
+import { shiftEndMs } from '../../shared/dates';
+import type { ShiftDef } from '../../shared/attendance';
 import { withKpiDefaults, type KpiConfig, type GradeKey } from '../../shared/kpi';
 import { summarizeMonth } from '../../shared/attendance';
 import { monthKey, monthDays, normalizeCycleStart } from '../../shared/dates';
@@ -9,7 +11,13 @@ import { positionById } from '../../shared/roles';
 import { nextStatus, type RequestAction, type StaffRequest, type StaffRequestType } from '../../shared/requests';
 import { loadShifts } from './attendanceSheet';
 
-async function payFor(emp: FirebaseFirestore.DocumentSnapshot, month: string, cfg: PayConfig, kcfg: KpiConfig, lbRows: { eid: string; won?: boolean }[]): Promise<PayResult & { adjustments: (PayAdjustment & { id: string })[] }> {
+/** End of the employee's shift on `date` (no shift set → the restaurant's first shift, else midnight). */
+function endFor(emp: FirebaseFirestore.DocumentSnapshot, shifts: ShiftDef[]) {
+  const s = shifts.find((x) => x.id === emp.get('shiftId')) ?? shifts.find((x) => x.id === 'morning') ?? shifts[0];
+  return (date: string) => (s ? shiftEndMs(date, s.start, s.end) : shiftEndMs(date, '00:00', '23:59'));
+}
+
+async function payFor(emp: FirebaseFirestore.DocumentSnapshot, month: string, cfg: PayConfig, kcfg: KpiConfig, lbRows: { eid: string; won?: boolean }[], shifts?: ShiftDef[]): Promise<PayResult & { adjustments: (PayAdjustment & { id: string })[] }> {
   const [kpi, days, adj] = await Promise.all([
     db.collection('monthlyKPI').doc(`${emp.id}_${month}`).get(),
     db.collection('attendanceDays').where('employeeId', '==', emp.id).where('month', '==', month).get(),
@@ -17,9 +25,12 @@ async function payFor(emp: FirebaseFirestore.DocumentSnapshot, month: string, cf
   ]);
   const att = days.docs.map((d) => ({ id: d.id, ...(d.data() as any) }));
   const s = att.length ? summarizeMonth(att, kcfg.attendance.monthlyOffDays) : null;
-  const adjustments = adj.docs.map((d) => ({ id: d.id, amount: d.get('amount') as number, reasonAr: (d.get('reasonAr') as string) ?? '', kind: d.get('kind') as PayAdjustment['kind'] }));
+  const adjustments = adj.docs.map((d) => ({ id: d.id, amount: d.get('amount') as number, reasonAr: (d.get('reasonAr') as string) ?? '', kind: d.get('kind') as PayAdjustment['kind'], days: (d.get('days') as number | undefined) ?? undefined, source: (d.get('source') as string | undefined) ?? undefined }));
+  const rate = rateFor(cfg, emp.id, emp.get('positionId'));
+  const accrual = rate && cfg.accrueDaily ? accrue(rate.base, monthDays(month), Date.now(), endFor(emp, shifts ?? (await loadShifts()))) : null;
   const res = computePay({
-    rate: rateFor(cfg, emp.id, emp.get('positionId')),
+    accrual,
+    rate,
     kpi: kpi.exists ? { total: kpi.get('result.total') as number, grade: kpi.get('result.grade') as GradeKey, locked: !!kpi.get('locked') } : null,
     attendance: s ? { offUnused: s.offUnused, unexcusedAbsences: s.unexcusedAbsences } : null,
     challengeWon: !!lbRows.find((r) => r.eid === emp.id)?.won,
@@ -46,6 +57,8 @@ export const myPay = callable<{ month?: string; employeeId?: string }, unknown>(
   if (!canSee(c, emp)) throw new HttpsError('permission-denied', 'مرتبات الزملاء مش متاحة.');
   const { cfg, kcfg } = await loadCfg();
   if (!cfg.enabled) return { enabled: false, month };
+  // Only the positions chosen by the restaurant see their money panel (a manager can still open anyone's).
+  if (emp.id === c.eid && !seesPay(cfg, emp.get('positionId'))) return { enabled: false, hidden: true, month };
   const res = await payFor(emp, month, cfg, kcfg, await lbOf(month));
   return { enabled: true, month, name: emp.get('fullName'), position: positionById(emp.get('positionId'))?.titleAr ?? '', ...res };
 });
@@ -55,10 +68,11 @@ export const paySheet = callable<{ month: string }, unknown>(async (r) => {
   if (!isMonth(r.data.month)) throw new HttpsError('invalid-argument', 'الشهر غير صحيح');
   const { cfg, kcfg } = await loadCfg();
   const lb = await lbOf(r.data.month);
+  const shifts = await loadShifts();
   const emps = (await db.collection('employees').where('status', 'in', ['active', 'invited', 'unlinked']).get()).docs.filter((d) => d.get('accessRole') !== 'gm');
   const rows = [];
   for (const e of emps) {
-    const p = await payFor(e, r.data.month, cfg, kcfg, lb);
+    const p = await payFor(e, r.data.month, cfg, kcfg, lb, shifts);
     rows.push({ employeeId: e.id, code: e.get('employeeCode') ?? '', name: e.get('fullName'), positionId: e.get('positionId'), position: positionById(e.get('positionId'))?.titleAr ?? '', ...p });
   }
   await audit(c, 'pay.sheet_view', 'payroll', r.data.month, { rows: rows.length });
@@ -89,6 +103,10 @@ export const deletePayAdjustment = callable<{ id: string }, { ok: true }>(async 
   if (!s.exists) throw new HttpsError('not-found', 'غير موجود');
   await ref.delete();
   await audit(c, 'pay.adjust_delete', 'payAdjustment', ref.id, { before: s.data() });
+  if (s.get('kind') === 'penalty') {
+    const emp = await db.collection('employees').doc(s.get('employeeId')).get();
+    await notify(emp.get('uid'), 'اتشال الجزاء ✅', `الجزاء (${Math.abs(s.get('amount'))} جنيه) اتلغى ورجع لمرتبك.`, '/pay', 'pay');
+  }
   return { ok: true };
 });
 

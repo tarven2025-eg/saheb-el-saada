@@ -53,6 +53,8 @@ const Skills = lazy(() => import('./pages/Skills'));
 const Certificate = lazy(() => import('./pages/Certificate'));
 const TeamSkills = lazy(() => import('./pages/TeamSkills'));
 const Impact = lazy(() => import('./pages/Impact'));
+const Penalties = lazy(() => import('./pages/Penalties'));
+const Advances = lazy(() => import('./pages/Advances'));
 const PublicCertificate = lazy(() => import('./pages/PublicCertificate'));
 const Requests = lazy(() => import('./pages/Requests'));
 const OwnerConsole = lazy(() => import('./pages/owner/OwnerConsole'));
@@ -160,6 +162,8 @@ function Routed() {
           <Route path="account" element={<Account />} />
           <Route path="pay" element={<Pay />} />
           <Route path="payroll" element={<Guard min="manager"><Pay /></Guard>} />
+          <Route path="penalties" element={<Guard min="manager"><Penalties /></Guard>} />
+          <Route path="advances" element={<Advances />} />
           <Route path="requests" element={<Requests />} />
           <Route path="requests/manage" element={<Guard min="supervisor"><Requests /></Guard>} />
           <Route path="join/*" element={<Navigate to="/" replace />} />

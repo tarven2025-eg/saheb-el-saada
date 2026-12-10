@@ -21,6 +21,10 @@ export interface PayConfig {
   deductUnexcusedAbsence: boolean;
   /** Extra cash for winning the monthly challenge (0 = none). */
   challengeBonus: number;
+  /** The base salary fills up day by day: each day's wage is added when the employee's shift ends. */
+  accrueDaily: boolean;
+  /** Positions that see "فلوسي" (the gold money panel). Empty = everyone with a salary. */
+  visiblePositions: string[];
 }
 
 export const DEFAULT_PAY: PayConfig = {
@@ -34,6 +38,8 @@ export const DEFAULT_PAY: PayConfig = {
   payUnusedOffDays: true,
   deductUnexcusedAbsence: true,
   challengeBonus: 0,
+  accrueDaily: true,
+  visiblePositions: ['waiter', 'captain'],
 };
 
 const money = (x: unknown, hi = 1_000_000) => {
@@ -69,6 +75,8 @@ export function withPayDefaults(v?: Partial<PayConfig> | null): PayConfig {
     payUnusedOffDays: s.payUnusedOffDays ?? true,
     deductUnexcusedAbsence: s.deductUnexcusedAbsence ?? true,
     challengeBonus: money(s.challengeBonus, 100_000),
+    accrueDaily: s.accrueDaily ?? true,
+    visiblePositions: Array.isArray(s.visiblePositions) ? s.visiblePositions.filter((x) => typeof x === 'string' && /^[a-z0-9_]{1,40}$/.test(x)).slice(0, 40) : [...DEFAULT_PAY.visiblePositions],
   };
 }
 
@@ -77,12 +85,35 @@ export const rateFor = (cfg: PayConfig, employeeId: string, positionId?: string 
 
 export const dayWage = (base: number) => Math.round(base / 30);
 
-export interface PayAdjustment { id?: string; amount: number; reasonAr: string; kind: 'tip' | 'bonus' | 'advance' | 'deduction' | 'other' }
+/** Can this position see its own money panel? */
+export const seesPay = (cfg: PayConfig, positionId?: string | null) => !cfg.visiblePositions.length || (!!positionId && cfg.visiblePositions.includes(positionId));
+
+/** A penalty in days (¼ … 30) → its amount from the monthly base (base ÷ 30 per day). */
+export const penaltyAmount = (base: number, days: number) => Math.round((base * days) / 30);
+export const PENALTY_DAYS = [0.25, 0.5, 1, 2, 3] as const;
+export const daysAr = (d: number) => d === 0.25 ? 'ربع يوم' : d === 0.5 ? 'نص يوم' : d === 0.75 ? 'تلت ربع يوم' : d === 1 ? 'يوم' : d === 2 ? 'يومين' : d <= 10 && Number.isInteger(d) ? `${d} أيام` : `${d} يوم`;
+
+/**
+ * Daily accrual: the month's base fills up one day at a time. A day counts once that day's shift
+ * has ended (night shifts end after midnight). `shiftEndMs(date)` gives the end of the shift that starts on `date`.
+ */
+export interface Accrual { earned: number; daysDone: number; daysTotal: number; perDay: number; addedToday: number; nextAtMs: number | null }
+export function accrue(base: number, days: string[], nowMs: number, shiftEndMs: (date: string) => number): Accrual {
+  const total = days.length || 30;
+  let done = 0, next: number | null = null;
+  for (const d of days) { const end = shiftEndMs(d); if (end <= nowMs) done++; else if (next == null) next = end; }
+  const at = (n: number) => Math.round((base * n) / total);
+  const earned = at(done);
+  return { earned, daysDone: done, daysTotal: total, perDay: Math.round(base / total), addedToday: done ? earned - at(done - 1) : 0, nextAtMs: next };
+}
+
+export interface PayAdjustment { id?: string; amount: number; reasonAr: string; kind: 'tip' | 'bonus' | 'advance' | 'deduction' | 'penalty' | 'other'; days?: number }
 export const ADJ_KINDS: Record<PayAdjustment['kind'], { ar: string; sign: 1 | -1 }> = {
   tip: { ar: 'تيبس', sign: 1 },
   bonus: { ar: 'مكافأة', sign: 1 },
   advance: { ar: 'سلفة', sign: -1 },
   deduction: { ar: 'خصم', sign: -1 },
+  penalty: { ar: 'جزاء', sign: -1 },
   other: { ar: 'تسوية', sign: 1 },
 };
 
@@ -92,6 +123,8 @@ export interface PayInputs {
   attendance: { offUnused: number; unexcusedAbsences: number } | null;
   challengeWon: boolean;
   adjustments: PayAdjustment[];
+  /** When set, the base line shows only what has been earned so far this month. */
+  accrual?: Accrual | null;
 }
 
 export interface PayLine { key: string; labelAr: string; amount: number; noteAr?: string }
@@ -105,6 +138,7 @@ export interface PayResult {
   kpiBonusMax: number;
   /** Motivation: what the next grade would add. */
   nextTier: { gradeAr: string; atScore: number; extra: number } | null;
+  accrual: Accrual | null;
 }
 
 const GRADE_AR: Record<GradeKey, string> = { excellent: 'ممتاز', very_good: 'جيد جدًا', good: 'جيد', needs_improvement: 'يحتاج إلى تحسين' };
@@ -116,7 +150,10 @@ export function computePay(i: PayInputs, cfg: PayConfig, gradeMins: Partial<Reco
   const lines: PayLine[] = [];
   const rate = i.rate;
   const base = rate?.base ?? 0, maxBonus = rate?.kpiBonus ?? 0;
-  if (rate) lines.push({ key: 'base', labelAr: 'المرتب الأساسي', amount: base });
+  const acc = rate && i.accrual ? i.accrual : null;
+  if (rate) lines.push(acc
+    ? { key: 'base', labelAr: 'يوميتك اللي اتجمعت', amount: acc.earned, noteAr: `${acc.daysDone} يوم من ${acc.daysTotal} × ${acc.perDay} — المرتب كامل ${base}` }
+    : { key: 'base', labelAr: 'المرتب الأساسي', amount: base });
   let earned = 0;
   if (rate && maxBonus) {
     if (i.kpi) {
@@ -134,7 +171,8 @@ export function computePay(i: PayInputs, cfg: PayConfig, gradeMins: Partial<Reco
   for (const a of i.adjustments) {
     const k = ADJ_KINDS[a.kind] ?? ADJ_KINDS.other;
     const amt = a.kind === 'other' ? Math.round(a.amount) : k.sign * Math.abs(Math.round(a.amount));
-    lines.push({ key: `adj_${a.id ?? lines.length}`, labelAr: k.ar, amount: amt, noteAr: a.reasonAr || undefined });
+    const note = a.kind === 'penalty' && a.days ? `${daysAr(a.days)}${a.reasonAr ? ` — ${a.reasonAr}` : ''}` : a.reasonAr || undefined;
+    lines.push({ key: `adj_${a.id ?? lines.length}`, labelAr: k.ar, amount: amt, noteAr: note });
   }
   let nextTier: PayResult['nextTier'] = null;
   if (rate && maxBonus && i.kpi && !i.kpi.locked) {
@@ -152,5 +190,6 @@ export function computePay(i: PayInputs, cfg: PayConfig, gradeMins: Partial<Reco
     kpiBonusEarned: earned,
     kpiBonusMax: maxBonus,
     nextTier,
+    accrual: acc,
   };
 }

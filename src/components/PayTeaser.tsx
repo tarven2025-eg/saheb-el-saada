@@ -50,10 +50,20 @@ export function TodayPlan({ light }: { light?: boolean }) {
 export function PayHero({ d, title, children, plan = true }: { d: MyPay; title?: ReactNode; children?: ReactNode; plan?: boolean }) {
   const pct = d.kpiBonusMax > 0 ? Math.round((d.kpiBonusEarned / d.kpiBonusMax) * 100) : 0;
   const atStake = Math.max(0, d.kpiBonusMax - d.kpiBonusEarned);
+  const a = d.accrual;
+  const minus = d.lines.filter((l) => l.amount < 0).reduce((s, l) => s - l.amount, 0);
   return (
     <div className="pay-hero rounded-2xl p-5">
-      <p className="flex items-center gap-1.5 text-sm font-semibold opacity-90"><Wallet className="size-4" />{title ?? 'فلوسي — المتوقع الشهر ده'}</p>
+      <p className="flex items-center gap-1.5 text-sm font-semibold opacity-90"><Wallet className="size-4" />{title ?? (a ? 'فلوسي — اتجمعلك لحد دلوقتي' : 'فلوسي — المتوقع الشهر ده')}</p>
       <p className="money my-1 text-5xl font-extrabold"><CountUp value={d.total} /> <span className="text-xl font-bold">جنيه</span></p>
+      {a && (
+        <div className="mt-2">
+          {a.addedToday > 0 && <p className="text-sm font-bold">✨ +{fmtNum(a.addedToday)} جنيه يوميتك اتضافت النهارده</p>}
+          <div className="mt-1.5 mb-1 flex justify-between text-xs font-bold"><span>يوم {a.daysDone} من {a.daysTotal}</span><span className="num">{fmtNum(a.perDay)} جنيه كل شيفت</span></div>
+          <div className="h-2.5 overflow-hidden rounded-full bg-black/20"><div className="h-full rounded-full bg-white/80" style={{ width: `${Math.round((a.daysDone / a.daysTotal) * 100)}%`, transition: 'width 1.2s' }} /></div>
+          {minus > 0 && <p className="mt-1.5 text-xs font-semibold opacity-90">بعد خصم {fmtNum(minus)} جنيه (سلف / جزاءات) — التفاصيل تحت</p>}
+        </div>
+      )}
       {d.kpiBonusMax > 0 && (
         <div className="mt-3">
           <div className="mb-1 flex justify-between text-xs font-bold"><span>حافز الـ KPI</span><span className="num">{fmtNum(d.kpiBonusEarned)} من {fmtNum(d.kpiBonusMax)}</span></div>
@@ -73,7 +83,12 @@ export function PayHero({ d, title, children, plan = true }: { d: MyPay; title?:
 /** Home card: expected pay this month on the gold panel. */
 export function PayTeaser() {
   const [d, setD] = useState<MyPay | null | false>(null);
-  useEffect(() => { call<MyPay>('myPay').then(setD).catch(() => setD(false)); }, []);
+  useEffect(() => {
+    const load = () => call<MyPay>('myPay').then(setD).catch(() => setD(false));
+    load();
+    const t = setInterval(load, 5 * 60_000);
+    return () => clearInterval(t);
+  }, []);
   if (d === null) return null;
   if (!d || !d.enabled || !d.hasRate) return <TodayPlan />;
   return (

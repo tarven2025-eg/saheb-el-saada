@@ -20,7 +20,8 @@ import { positionById, roleLabel, type AccessRole } from '@shared/roles';
 import { cx } from './ui';
 import { isPlatformAdmin } from '@shared/platform';
 import { trialDaysLeft, planActive } from '@shared/plans';
-import { Crown, Lock , Target, MessageCircle, Brain, Grid3x3, LineChart, BellRing } from 'lucide-react';
+import { Crown, Lock , Target, MessageCircle, Brain, Grid3x3, LineChart, BellRing, Gavel, HandCoins } from 'lucide-react';
+import { DEFAULT_PAY } from '@shared/pay';
 import { SearchPalette } from './SearchPalette';
 import { ChatWidget, openChat } from './ChatWidget';
 
@@ -28,7 +29,7 @@ import { ChatWidget, openChat } from './ChatWidget';
  * learnerOnly: training pages — hidden for management (GM / restaurant manager), who follow up instead of studying.
  * inMenu false: reachable (home tiles, profile, search) but kept out of the side menu so staff only see the basics.
  */
-interface NavItem { to: string; label: string; icon: ReactNode; min: AccessRole; group: 'learn' | 'more' | 'team' | 'admin'; learnerOnly?: true; inMenu?: false }
+interface NavItem { to: string; label: string; icon: ReactNode; min: AccessRole; group: 'learn' | 'more' | 'team' | 'admin'; learnerOnly?: true; inMenu?: false; /** Extra rule on the employee's position. */ only?: (pos: string | undefined, can: (r: AccessRole) => boolean) => boolean }
 /** Managers only: finish the AI setup, trial days left, subscription ended. */
 function ManagerBanners() {
   const { restaurant, can } = useAuth();
@@ -65,7 +66,8 @@ export const NAV: NavItem[] = [
   { to: '/checklist', label: 'شيك ليست الوردية', icon: <ClipboardList className="size-4" />, min: 'staff', group: 'more', learnerOnly: true },
   { to: '/promotion', label: 'امتحان الترقية', icon: <Award className="size-4" />, min: 'staff', group: 'more', learnerOnly: true },
   { to: '/exams', label: 'الاختبارات', icon: <FileCheck2 className="size-4" />, min: 'staff', group: 'learn', learnerOnly: true, inMenu: false },
-  { to: '/pay', label: 'فلوسي', icon: <Wallet className="size-4" />, min: 'staff', group: 'learn', learnerOnly: true },
+  { to: '/pay', label: 'فلوسي', icon: <Wallet className="size-4" />, min: 'staff', group: 'learn', learnerOnly: true, only: (pos, can) => can('supervisor') || !!pos && DEFAULT_PAY.visiblePositions.includes(pos) },
+  { to: '/advances', label: 'ورقة السلف', icon: <HandCoins className="size-4" />, min: 'staff', group: 'more', only: (pos, can) => pos === 'control' || can('gm') },
   { to: '/requests', label: 'الشيفتات والطلبات', icon: <CalendarClock className="size-4" />, min: 'staff', group: 'more', learnerOnly: true },
   { to: '/leaderboard', label: 'لوحة الأبطال', icon: <Trophy className="size-4" />, min: 'supervisor', group: 'team' },
   { to: '/profile', label: 'ملفي', icon: <UserRound className="size-4" />, min: 'staff', group: 'learn', learnerOnly: true },
@@ -86,6 +88,7 @@ export const NAV: NavItem[] = [
   { to: '/kpi', label: 'مؤشرات الأداء KPI', icon: <BarChart3 className="size-4" />, min: 'manager', group: 'admin' },
 
   { to: '/payroll', label: 'المرتبات', icon: <Wallet className="size-4" />, min: 'manager', group: 'admin' },
+  { to: '/penalties', label: 'الجزاءات', icon: <Gavel className="size-4" />, min: 'manager', group: 'admin' },
   { to: '/reports', label: 'التقارير والتصدير', icon: <FileSpreadsheet className="size-4" />, min: 'manager', group: 'admin' },
   { to: '/audit', label: 'سجل التدقيق', icon: <ScrollText className="size-4" />, min: 'manager', group: 'admin' },
   { to: '/account', label: 'حسابي والأمان', icon: <ShieldCheck className="size-4" />, min: 'manager', group: 'admin' },
@@ -98,14 +101,15 @@ const isManagement = (can: (r: AccessRole) => boolean) => can('manager');
 /** Supervisors only upload the daily attendance file — nothing else. */
 export const isSupervisorOnly = (can: (r: AccessRole) => boolean) => can('supervisor') && !can('manager');
 /** Pages this role may open (also used by search). */
-export const navFor = (can: (r: AccessRole) => boolean) =>
-  isSupervisorOnly(can) ? NAV.filter((n) => ['/attendance', '/team-skills', '/requests', '/pay'].includes(n.to)) : NAV.filter((n) => can(n.min) && !(n.learnerOnly && isManagement(can)));
+export const navFor = (can: (r: AccessRole) => boolean, pos?: string) =>
+  (isSupervisorOnly(can) ? NAV.filter((n) => ['/attendance', '/team-skills', '/requests', '/pay'].includes(n.to)) : NAV.filter((n) => can(n.min) && !(n.learnerOnly && isManagement(can))))
+    .filter((n) => !n.only || n.only(pos, can));
 
 function NavList({ onNavigate }: { onNavigate?: () => void }) {
   const { can, employee, user } = useAuth();
   const promo = employee;
   const owner = isPlatformAdmin(user?.email);
-  const items = navFor(can).filter((n) => n.inMenu !== false);
+  const items = navFor(can, employee?.positionId).filter((n) => n.inMenu !== false);
   const promoLocked = !promotionTarget(promo) && !promo?.promotionReady;
   return (
     <nav className="space-y-4">
@@ -204,9 +208,9 @@ export function Layout() {
     return () => window.removeEventListener('keydown', h);
   }, []);
   const bottom = useMemo(() => {
-    const want = isManagement(can) ? ['/manager', '/kpi', '/attendance', '/reports', '/employees'] : isSupervisorOnly(can) ? ['/attendance', '/team-skills', '/requests', '/pay'] : ['/', '/menu', '/daily', '/academy', '/pay'];
-    return want.map((t) => navFor(can).find((n) => n.to === t)).filter((n): n is NavItem => !!n);
-  }, [can]);
+    const want = isManagement(can) ? ['/manager', '/kpi', '/attendance', '/reports', '/employees'] : isSupervisorOnly(can) ? ['/attendance', '/team-skills', '/requests', '/pay'] : ['/', '/menu', '/daily', '/academy', '/pay', '/advances'];
+    return want.map((t) => navFor(can, employee?.positionId).find((n) => n.to === t)).filter((n): n is NavItem => !!n).slice(0, 5);
+  }, [can, employee?.positionId]);
 
   return (
     <div className="min-h-dvh">

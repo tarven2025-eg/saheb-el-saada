@@ -11,7 +11,7 @@ import { ADJ_KINDS, type PayAdjustment, type PayLine, type PayResult } from '@sh
 import { downloadCsv } from '@/lib/sheetFile';
 import { toCsv } from '@shared/csv';
 
-type MyPay = ({ enabled: true; name: string; position: string; month: string } & PayResult & { adjustments: (PayAdjustment & { id: string })[] }) | { enabled: false; month: string };
+type MyPay = ({ enabled: true; name: string; position: string; month: string } & PayResult & { adjustments: (PayAdjustment & { id: string })[] }) | { enabled: false; hidden?: boolean; month: string };
 type SheetRow = PayResult & { employeeId: string; code: string; name: string; position: string; adjustments: (PayAdjustment & { id: string })[] };
 
 const egp = (n: number) => `${fmtNum(n)} ج`;
@@ -34,7 +34,13 @@ function MyPayView({ employeeId }: { employeeId?: string }) {
   const [month, setMonth] = useState(monthKey(localDate()));
   const [d, setD] = useState<MyPay | null>(null);
   const [err, setErr] = useState('');
-  useEffect(() => { setD(null); setErr(''); call<MyPay>('myPay', { month, employeeId }).then(setD).catch((e) => setErr(errorMessage(e))); }, [month, employeeId]);
+  useEffect(() => {
+    setD(null); setErr('');
+    const load = () => call<MyPay>('myPay', { month, employeeId }).then(setD).catch((e) => setErr(errorMessage(e)));
+    load();
+    const t = setInterval(load, 5 * 60_000); // live: the day's wage shows up as soon as the shift ends
+    return () => clearInterval(t);
+  }, [month, employeeId]);
   const cur = monthKey(localDate());
   return (
     <div className="space-y-4">
@@ -43,12 +49,12 @@ function MyPayView({ employeeId }: { employeeId?: string }) {
       </div>
       {err && <Alert tone="error">{err}</Alert>}
       {!d && !err && <Spinner />}
-      {d && !d.enabled && <Empty title="حساب المرتب مش مفعّل في المطعم ده" />}
+      {d && !d.enabled && <Empty title={d.hidden ? 'فلوسي مش متاحة لوظيفتك' : 'حساب المرتب مش مفعّل في المطعم ده'} />}
       {d && d.enabled && !d.hasRate && <Empty title="مرتبك لسه متسجلش" icon={<Wallet className="size-8" />}>المدير لسه محددش المرتب لوظيفتك. أول ما يسجله هتلاقي حسابك هنا.</Empty>}
       {d && d.enabled && d.hasRate && (
         <>
           <PayHero d={d} plan={!employeeId && !d.final} title={<>{d.final ? 'مرتبك عن' : 'المتوقع لحد دلوقتي عن'} {monthLabel(d.month)}{cycleRangeAr(d.month) ? ` (${cycleRangeAr(d.month)})` : ''}</>}>
-            <span className="mt-3 inline-block rounded-full bg-white/20 px-3 py-1 text-xs font-bold">{d.final ? 'نهائي — الشهر اتقفل' : 'تقديري — بيتحدث كل يوم'}</span>
+            <span className="mt-3 inline-block rounded-full bg-white/20 px-3 py-1 text-xs font-bold">{d.final ? 'نهائي — الشهر اتقفل' : d.accrual ? 'يوميتك بتتضاف أول ما الشيفت يخلص' : 'تقديري — بيتحدث كل يوم'}</span>
           </PayHero>
           {d.nextTier && (
             <Card className="border-gold/40">

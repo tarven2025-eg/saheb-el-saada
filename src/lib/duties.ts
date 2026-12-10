@@ -1,0 +1,19 @@
+import { useAuth } from './auth';
+import { dutiesOf, type DutyId } from '@shared/duties';
+
+/** The duties the GM gave the signed-in employee, and whether a duty is held by anybody in the restaurant. */
+export function useDuties() {
+  const { employee, restaurant, can } = useAuth();
+  const mine = dutiesOf(employee as never);
+  const has = (d: DutyId) => mine.includes(d);
+  const assigned = (d: DutyId) => (restaurant?.dutyHolders?.[d]?.length ?? 0) > 0;
+  const canUploadAttendance = can('gm') || has('attendance_upload') || (!assigned('attendance_upload') && can('supervisor'));
+  const canViewAttendance = can('manager') || has('attendance_view') || has('attendance_upload');
+  return { mine, has, assigned, canUploadAttendance, canViewAttendance };
+}
+
+/** What the menu needs to know about the signed-in employee's duties. */
+export function useNavExtra() {
+  const d = useDuties();
+  return { duties: d.mine as string[], uploadAttendance: d.canUploadAttendance, viewAttendance: d.canViewAttendance };
+}

@@ -1,13 +1,13 @@
 /** "فلوسي" (expected monthly pay) + staff requests (day off / shift swap). */
 import { onDocumentUpdated } from 'firebase-functions/v2/firestore';
-import { withTenant, callable, callerOf, db, gdb, FieldValue, HttpsError, audit, notify, getSetting, str, req, isMonth, isDate, today, currentRid, setTenantCycleStart, type Caller } from './common';
+import { withTenant, callable, callerOf, callerFor, db, gdb, FieldValue, HttpsError, audit, notify, getSetting, str, req, isMonth, isDate, today, currentRid, setTenantCycleStart, type Caller } from './common';
 import { computePay, rateFor, withPayDefaults, accrue, seesPay, ADJ_KINDS, type PayAdjustment, type PayConfig, type PayResult } from '../../shared/pay';
 import { shiftEndMs } from '../../shared/dates';
 import type { ShiftDef } from '../../shared/attendance';
 import { withKpiDefaults, type KpiConfig, type GradeKey } from '../../shared/kpi';
 import { summarizeMonth } from '../../shared/attendance';
 import { monthKey, monthDays, normalizeCycleStart } from '../../shared/dates';
-import { positionById } from '../../shared/roles';
+import { positionById, atLeast } from '../../shared/roles';
 import { nextStatus, type RequestAction, type StaffRequest, type StaffRequestType } from '../../shared/requests';
 import { loadShifts } from './attendanceSheet';
 
@@ -98,10 +98,12 @@ export const addPayAdjustment = callable<{ employeeId: string; month: string; ki
 });
 
 export const deletePayAdjustment = callable<{ id: string }, { ok: true }>(async (r) => {
-  const c = callerOf(r, 'manager');
+  const c = await callerFor(r, 'penalties', 'manager');
   const ref = db.collection('payAdjustments').doc(req(r.data.id, 'المعرف مطلوب'));
   const s = await ref.get();
   if (!s.exists) throw new HttpsError('not-found', 'غير موجود');
+  // Someone given only the penalties duty may lift penalties, nothing else.
+  if (!atLeast(c.role, 'manager') && s.get('kind') !== 'penalty') throw new HttpsError('permission-denied', 'تقدر تشيل الجزاءات بس.');
   await ref.delete();
   await audit(c, 'pay.adjust_delete', 'payAdjustment', ref.id, { before: s.data() });
   if (s.get('kind') === 'penalty') {

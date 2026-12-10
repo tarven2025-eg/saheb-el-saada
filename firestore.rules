@@ -26,6 +26,9 @@ service cloud.firestore {
       function isGM() { return role() == 'gm'; }
       function isManager() { return role() in ['gm', 'manager']; }
       function isSupervisor() { return role() == 'supervisor'; }
+      // A duty the GM handed to this employee (shared/duties.ts).
+      function hasDuty(list) { return active() && get(/databases/$(database)/documents/restaurants/$(rid)/employees/$(eid())).data.get('duties', []).hasAny(list); }
+      function seesAttendance() { return isManager() || hasDuty(['attendance_view', 'attendance_upload']); }
 
       // Employee-scoped document: own, supervisor of the employee (denormalized), or manager.
       function canReadScoped(data) {
@@ -112,8 +115,9 @@ service cloud.firestore {
 
       // Attendance
       // المشرف (supervisor access) handles the whole restaurant's daily attendance.
-      match /attendanceDays/{id} { allow read: if canReadScoped(resource.data) || (active() && isSupervisor()); allow write: if false; }
-      match /attendanceUploads/{id} { allow read: if active() && (isManager() || isSupervisor()); allow write: if false; }
+      // Only management and the people the GM gave the attendance duties see everyone's attendance; others see their own.
+      match /attendanceDays/{id} { allow read: if active() && (resource.data.employeeId == eid() || seesAttendance()); allow write: if false; }
+      match /attendanceUploads/{id} { allow read: if active() && seesAttendance(); allow write: if false; }
       match /attendancePunches/{id} { allow read: if isManager(); allow write: if false; }
       match /attendanceCorrections/{id} { allow read: if isManager(); allow write: if false; }
       match /devices/{id} { allow read: if isManager(); allow write: if false; }

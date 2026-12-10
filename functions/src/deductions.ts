@@ -6,10 +6,11 @@
  *   The AI reads names + amounts; they are matched to the waiters/captains (the positions that see فلوسي)
  *   and, after a review, saved as advances that come off their pay.
  */
-import { callable, callerOf, db, FieldValue, HttpsError, audit, notify, getSetting, str, req, isMonth, today, type Caller } from './common';
+import { callable, callerOf, callerFor, db, FieldValue, HttpsError, audit, notify, getSetting, str, req, isMonth, today, type Caller } from './common';
 import { geminiGenerate, GEMINI_SECRET, type GTool } from './gemini';
 import { rateFor, withPayDefaults, penaltyAmount, daysAr, seesPay, type PayConfig } from '../../shared/pay';
 import { monthKey } from '../../shared/dates';
+import { dutiesOf } from '../../shared/duties';
 import { positionById } from '../../shared/roles';
 
 const payCfg = async () => withPayDefaults(await getSetting<Partial<PayConfig>>('pay', {}));
@@ -18,7 +19,7 @@ const activeEmps = async () => (await db.collection('employees').where('status',
 /* ───────── Penalties ───────── */
 
 export const penaltyTargets = callable<Record<string, never>, unknown>(async (r) => {
-  callerOf(r, 'manager');
+  await callerFor(r, 'penalties', 'manager');
   const cfg = await payCfg();
   return {
     month: monthKey(today()),
@@ -30,7 +31,7 @@ export const penaltyTargets = callable<Record<string, never>, unknown>(async (r)
 });
 
 export const addPenalty = callable<{ employeeId: string; days: number; reasonAr: string }, { id: string; amount: number }>(async (r) => {
-  const c = callerOf(r, 'manager');
+  const c = await callerFor(r, 'penalties', 'manager');
   const days = Math.round(Number(r.data.days) * 4) / 4;
   if (!Number.isFinite(days) || days < 0.25 || days > 30) throw new HttpsError('invalid-argument', 'عدد الأيام من ربع يوم لحد 30 يوم.');
   const reasonAr = req(str(r.data.reasonAr, 300), 'اكتب سبب الجزاء');
@@ -49,7 +50,7 @@ export const addPenalty = callable<{ employeeId: string; days: number; reasonAr:
 });
 
 export const listPenalties = callable<{ month?: string }, unknown>(async (r) => {
-  callerOf(r, 'manager');
+  await callerFor(r, 'penalties', 'manager');
   const month = isMonth(r.data.month) ? r.data.month! : monthKey(today());
   const snap = await db.collection('payAdjustments').where('month', '==', month).where('kind', '==', 'penalty').get();
   const names = new Map((await activeEmps()).map((e) => [e.id, e.get('fullName') as string]));
@@ -67,7 +68,7 @@ async function advancesCaller(r: Parameters<typeof callerOf>[0]): Promise<Caller
   const c = callerOf(r);
   if (c.role === 'gm') return { ...c, control: false };
   const me = await db.collection('employees').doc(c.eid).get();
-  if (me.get('positionId') !== 'control') throw new HttpsError('permission-denied', 'الصفحة دي للكنترول والمدير العام بس.');
+  if (me.get('positionId') !== 'control' && !dutiesOf(me.data() as never).includes('advances')) throw new HttpsError('permission-denied', 'الصفحة دي للكنترول والمدير العام بس.');
   return { ...c, control: true };
 }
 const advancesDayOk = (c: { control: boolean }) => !c.control || Number(today().slice(8, 10)) === 15;

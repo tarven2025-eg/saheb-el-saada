@@ -1,3 +1,4 @@
+import { dutiesOf, dutyAr } from '@shared/duties';
 import { normName } from '@shared/dailySheet';
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -229,7 +230,7 @@ export default function Employees() {
               <tr key={e.id}>
                 <td className="px-3 py-2 num">{e.employeeCode}</td>
                 <td className="px-3 py-2 font-semibold"><Link className="hover:text-teal" to={`/employees/${e.id}`}>{e.fullName}</Link>{e.isDemo && <Badge tone="gold" className="ms-1">تجريبي</Badge>}<span className="block text-xs text-muted" dir="ltr">{(e.id === eid && user?.email) || e.email}</span></td>
-                <td className="px-3 py-2">{positionById(e.positionId)?.titleAr}</td>
+                <td className="px-3 py-2">{positionById(e.positionId)?.titleAr}{dutiesOf(e as never).map((d) => <span key={d} className="mt-0.5 block text-xs font-semibold text-gold">✨ {dutyAr(d)}</span>)}</td>
                 <td className="px-3 py-2">{ACCESS_ROLES[e.accessRole]?.ar}</td>
                 <td className="px-3 py-2">{emps.data.find((x) => x.id === e.supervisorId)?.fullName ?? '—'}</td>
                 <td className="px-3 py-2"><Badge tone={STATUS[e.status]?.[1]}>{STATUS[e.status]?.[0]}</Badge></td>

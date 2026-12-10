@@ -4,6 +4,8 @@ import { where, orderBy, limit } from 'firebase/firestore';
 import { shrinkImage } from '@/lib/image';
 import { UserRound, Camera, Trophy, CheckCircle2, Circle, Sprout, ChevronLeft, Pencil, Brain } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
+import { DutiesCard } from '@/components/DutiesCard';
+import { dutiesOf, dutyAr } from '@shared/duties';
 import { useCollection, useDocData } from '@/lib/hooks';
 import { call, errorMessage } from '@/lib/firebase';
 import { Badge, BarList, Button, Card, Empty, PageHeader, Progress, Select, Spinner, Table, cx, useToast } from '@/components/ui';
@@ -105,7 +107,7 @@ export default function EmployeeProfile({ self }: { self?: boolean }) {
           </div>
           <div className="flex-1 min-w-60">
             <h2 className="text-2xl font-bold">{emp.fullName}</h2>
-            <div className="mt-1 flex flex-wrap gap-2"><Badge tone="teal">{positionById(emp.positionId)?.titleAr}</Badge><Badge>{DEPARTMENTS[emp.department]?.ar}</Badge><Badge>{ACCESS_ROLES[emp.accessRole]?.ar}</Badge><Badge tone="gold">{careerLabel(emp.careerLevel)}</Badge>{emp.isDemo && <Badge tone="crimson">بيانات تجريبية</Badge>}</div>
+            <div className="mt-1 flex flex-wrap gap-2"><Badge tone="teal">{positionById(emp.positionId)?.titleAr}</Badge>{dutiesOf(emp as never).map((d) => <Badge key={d} tone="gold">✨ {dutyAr(d)}</Badge>)}<Badge>{DEPARTMENTS[emp.department]?.ar}</Badge><Badge>{ACCESS_ROLES[emp.accessRole]?.ar}</Badge><Badge tone="gold">{careerLabel(emp.careerLevel)}</Badge>{emp.isDemo && <Badge tone="crimson">بيانات تجريبية</Badge>}</div>
           </div>
         </div>
         <div className="mt-4 grid gap-2 text-sm sm:grid-cols-2 lg:grid-cols-4">
@@ -132,6 +134,7 @@ export default function EmployeeProfile({ self }: { self?: boolean }) {
           </Link>
         )}
       </Card>
+      {can('gm') && <DutiesCard key={emp.id} emp={emp as never} />}
 
       {!self && can('manager') && emp && <PromotionGate emp={emp} id={id!} />}
 

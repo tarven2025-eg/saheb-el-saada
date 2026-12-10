@@ -25,3 +25,4 @@ export { getMySkills, getTeamSkills } from './skills';
 export { saveOpsMetrics, getImpact, getSetupProgress, issueCertificate, getCertificate } from './impact';
 export { penaltyTargets, addPenalty, listPenalties, readAdvancesSheet, saveAdvances, listAdvances } from './deductions';
 export { readOffSchedulePhoto, saveOffSchedule, listOffSchedule, myOffDays } from './offSchedule';
+export { setEmployeeDuties } from './duties';

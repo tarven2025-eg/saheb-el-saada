@@ -1,3 +1,4 @@
+import { useNavExtra } from '@/lib/duties';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Search, BookOpen, FileText, GraduationCap, UserRound } from 'lucide-react';
@@ -18,15 +19,16 @@ export function SearchPalette({ onClose }: { onClose: () => void }) {
   const [sel, setSel] = useState(0);
   const [emps, setEmps] = useState<{ id: string; fullName: string; employeeCode: string }[]>([]);
   const { can, employee } = useAuth();
+  const navX = useNavExtra();
   const nav = useNavigate();
   const ref = useRef<HTMLInputElement>(null);
   useEffect(() => { ref.current?.focus(); }, []);
   useEffect(() => { if (can('manager')) fetchAll<{ fullName: string; employeeCode: string }>('employees').then(setEmps).catch(() => undefined); }, [can]);
 
   const hits = useMemo<Hit[]>(() => {
-    if (!q.trim()) return navFor(can, employee?.positionId, { offSchedule: !!employee?.canUploadOffSchedule }).slice(0, 8).map((n) => ({ key: n.to, title: n.label, sub: 'صفحة', to: n.to, kind: 'page', score: 1 }));
+    if (!q.trim()) return navFor(can, employee?.positionId, navX).slice(0, 8).map((n) => ({ key: n.to, title: n.label, sub: 'صفحة', to: n.to, kind: 'page', score: 1 }));
     const out: Hit[] = [];
-    for (const n of navFor(can, employee?.positionId, { offSchedule: !!employee?.canUploadOffSchedule })) { const s = scoreMatch(n.label, q); if (s) out.push({ key: 'p' + n.to, title: n.label, sub: 'صفحة', to: n.to, kind: 'page', score: s + 5 }); }
+    for (const n of navFor(can, employee?.positionId, navX)) { const s = scoreMatch(n.label, q); if (s) out.push({ key: 'p' + n.to, title: n.label, sub: 'صفحة', to: n.to, kind: 'page', score: s + 5 }); }
     for (const i of MENU_ITEMS) {
       const s = Math.max(scoreMatch(i.nameAr, q), scoreMatch(i.nameEn, q), scoreMatch(i.descAr ?? '', q) / 3);
       if (s) out.push({ key: 'm' + i.id, title: `${i.nameAr} · ${i.nameEn}`, sub: `${categoryById(i.categoryId)?.nameAr} · ${i.price} ج.م`, to: `/menu/reference?item=${i.id}`, kind: 'menu', score: s });
@@ -38,7 +40,7 @@ export function SearchPalette({ onClose }: { onClose: () => void }) {
     for (const j of JOB_DESCRIPTIONS) { const s = Math.max(scoreMatch(j.titleAr, q), scoreMatch(j.titleEn, q)); if (s) out.push({ key: 'j' + j.id, title: j.titleAr, sub: `الوصف الوظيفي · ${j.titleEn}`, to: `/academy/jobs/${j.id}`, kind: 'job', score: s }); }
     for (const e of emps) { const s = Math.max(scoreMatch(e.fullName, q), scoreMatch(e.employeeCode ?? '', q)); if (s) out.push({ key: 'e' + e.id, title: e.fullName, sub: `موظف · ${e.employeeCode}`, to: `/employees/${e.id}`, kind: 'employee', score: s }); }
     return out.sort((a, b) => b.score - a.score).slice(0, 30);
-  }, [q, can, emps]);
+  }, [q, can, emps, JSON.stringify(navX)]);
 
   useEffect(() => setSel(0), [q]);
   const go = (h?: Hit) => { if (!h) return; onClose(); nav(h.to); };

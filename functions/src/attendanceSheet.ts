@@ -3,7 +3,7 @@
  * A supervisor uploads one file per day: code, name, check-in time, status (إذن / أجازة / غياب), note.
  * The client only parses the file; matching, late/absence decisions and saving happen here.
  */
-import { callable, callerOf, db, FieldValue, HttpsError, audit, notify, isDate, str, today, tenantRoot, type Caller } from './common';
+import { callable, callerOf, callerFor, dutiesOfCaller, dutyAssigned, db, FieldValue, HttpsError, audit, notify, isDate, str, today, type Caller } from './common';
 import { evaluateRow, pickShift, normCode, normName, matchSheetEmployee, type SheetRow, type SheetStatus } from '../../shared/dailySheet';
 import { DEFAULT_SHIFTS, type ShiftDef } from '../../shared/attendance';
 import { monthKey } from '../../shared/dates';
@@ -28,12 +28,12 @@ function addAltCodes(emps: FirebaseFirestore.QueryDocumentSnapshot[], byCode: Ma
   for (const [c, list] of owners) if (list.length === 1 && !byCode.has(c)) byCode.set(c, list[0]);
 }
 
-/** Who may upload attendance files: supervisors and up, unless the restaurant named its uploaders (attendanceUploaders) — then only them and the GM. */
+/** Who uploads attendance files: whoever the GM gave the duty to (and the GM). Nobody named yet → supervisors and up. */
 async function uploaderOf(r: Parameters<typeof callerOf>[0]): Promise<Caller> {
-  const c = callerOf(r, 'supervisor');
-  if (c.role === 'gm') return c;
-  const only = (await tenantRoot().get()).get('attendanceUploaders') as string[] | undefined;
-  if (Array.isArray(only) && only.length && !only.includes(c.eid)) throw new HttpsError('permission-denied', 'رفع ملف الحضور للمشرف المسؤول عنه بس.');
+  const c = callerOf(r);
+  if (c.role === 'gm' || (await dutiesOfCaller(c)).includes('attendance_upload')) return c;
+  if (await dutyAssigned('attendance_upload')) throw new HttpsError('permission-denied', 'رفع ملف الحضور للمسؤول اللي المدير العام عيّنه بس.');
+  if (!atLeast(c.role, 'supervisor')) throw new HttpsError('permission-denied', 'ليست لديك صلاحية لهذا الإجراء.');
   return c;
 }
 
@@ -225,7 +225,7 @@ export const uploadMonthAttendance = callable<{ rows: unknown; dryRun?: boolean;
 
 /** Changes one employee's day (time / status / note), e.g. a permission told verbally. */
 export const editAttendanceDay = callable<{ employeeId: string; date: string; time: string | null; status: SheetStatus; note?: string }, { ok: true }>(async (r) => {
-  const c = callerOf(r, 'supervisor');
+  const c = await callerFor(r, ['attendance_view', 'attendance_upload'], 'manager');
   const emp = await db.collection('employees').doc(str(r.data.employeeId, 60)).get();
   if (!emp.exists) throw new HttpsError('not-found', 'الموظف مش موجود');
   // The supervisor (المشرف) handles attendance for the whole restaurant.

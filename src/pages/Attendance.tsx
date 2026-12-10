@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { where } from 'firebase/firestore';
 import { CalendarCheck, FileSpreadsheet, Download, Pencil, Sparkles, CheckCircle2, Plus } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
+import { useDuties } from '@/lib/duties';
 import { useCollection, useDocData, useKpiConfig } from '@/lib/hooks';
 import { call, errorMessage } from '@/lib/firebase';
 import { readRowsWithFills, downloadCsv } from '@/lib/sheetFile';
@@ -343,12 +344,12 @@ function Sheet() {
 }
 
 export default function Attendance() {
-  const { can, eid, restaurant } = useAuth();
+  const { can } = useAuth();
   const mgr = can('manager');
-  const only = restaurant?.attendanceUploaders ?? [];
-  const canUpload = can('gm') || !only.length || (!!eid && only.includes(eid));
+  const { canUploadAttendance: canUpload, canViewAttendance: canView } = useDuties();
   const [tab, setTab] = useState<'upload' | 'month' | 'sheet' | 'records' | 'shifts'>(canUpload ? 'upload' : 'records');
-  const tabs = [...(canUpload ? [{ id: 'upload' as const, label: 'رفع حضور اليوم' }, { id: 'month' as const, label: 'رفع حضور الشهر' }] : []), ...(mgr ? [{ id: 'sheet' as const, label: 'كشف الشهر (Excel)' }] : []), { id: 'records' as const, label: 'السجلات' }, ...(mgr ? [{ id: 'shifts' as const, label: 'الورديات' }] : [])];
+  const tabs = [...(canUpload ? [{ id: 'upload' as const, label: 'رفع حضور اليوم' }, { id: 'month' as const, label: 'رفع حضور الشهر' }] : []), ...(mgr ? [{ id: 'sheet' as const, label: 'كشف الشهر (Excel)' }] : []), ...(canView ? [{ id: 'records' as const, label: 'السجلات' }] : []), ...(mgr ? [{ id: 'shifts' as const, label: 'الورديات' }] : [])];
+  if (!canUpload && !canView) return <div><PageHeader title="الحضور" icon={<CalendarCheck className="size-6" />} /><Alert tone="info">حضور الموظفين مع المسؤولين اللي المدير العام عيّنهم بس. حضورك إنت بيظهر في «فلوسي» وفي إشعاراتك.</Alert></div>;
   return (
     <div>
       <PageHeader title="الحضور" subtitle="المشرف بيرفع ملف حضور كل يوم، والموقع بيحسب التأخير والغياب والأجازات والـKPI لوحده" icon={<CalendarCheck className="size-6" />} />
@@ -356,7 +357,7 @@ export default function Attendance() {
       {tab === 'upload' && canUpload && <UploadDay />}
       {tab === 'month' && canUpload && <UploadMonth />}
       {tab === 'sheet' && mgr && <Sheet />}
-      {tab === 'records' && <Records />}
+      {tab === 'records' && canView && <Records />}
       {tab === 'shifts' && mgr && <Shifts />}
     </div>
   );

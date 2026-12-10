@@ -107,6 +107,9 @@ function Routed() {
             <Route path="pay" element={<Pay />} />
             <Route path="requests" element={<Requests />} />
             <Route path="requests/manage" element={<Requests />} />
+            <Route path="off-schedule" element={<OffSchedule />} />
+            <Route path="advances" element={<Advances />} />
+            <Route path="penalties" element={<Penalties />} />
             <Route path="*" element={<Navigate to="/attendance" replace />} />
           </Route>
         </Routes>
@@ -156,14 +159,14 @@ function Routed() {
           <Route path="employees/:id" element={<Guard min="supervisor"><EmployeeProfile /></Guard>} />
           <Route path="profile" element={<Learner><EmployeeProfile self /></Learner>} />
           <Route path="kpi" element={<Guard min="manager"><Kpi /></Guard>} />
-          <Route path="attendance" element={<Guard min="supervisor"><Attendance /></Guard>} />
+          <Route path="attendance" element={<Attendance />} />
           <Route path="reports" element={<Guard min="manager"><Reports /></Guard>} />
           <Route path="settings" element={<Guard min="manager"><Settings /></Guard>} />
           <Route path="setup" element={<Guard min="manager"><Restaurant /></Guard>} />
           <Route path="account" element={<Account />} />
           <Route path="pay" element={<Pay />} />
           <Route path="payroll" element={<Guard min="manager"><Pay /></Guard>} />
-          <Route path="penalties" element={<Guard min="manager"><Penalties /></Guard>} />
+          <Route path="penalties" element={<Penalties />} />
           <Route path="advances" element={<Advances />} />
           <Route path="off-schedule" element={<OffSchedule />} />
           <Route path="requests" element={<Requests />} />

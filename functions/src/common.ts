@@ -240,3 +240,21 @@ export async function createIfAbsent(ref: DocumentReference, data: Record<string
 export function scheduled(opts: ScheduleOptions, fn: () => Promise<unknown>) {
   return onSchedule(opts, async () => { await forEachRestaurant(async () => { await fn(); }); });
 }
+
+/* ───────── Duties the GM hands to employees ───────── */
+import { dutiesOf, type DutyId } from '../../shared/duties';
+export async function dutiesOfCaller(c: Caller): Promise<DutyId[]> {
+  return c.eid ? dutiesOf((await db.collection('employees').doc(c.eid).get()).data() as never) : [];
+}
+/** Allowed by role (the GM always; `minRole` and up when given) or by one of `duties` given to him. */
+export async function callerFor(req: CallableRequest<unknown>, duties: DutyId | DutyId[], minRole?: AccessRole): Promise<Caller & { duties: DutyId[] }> {
+  const c = callerOf(req);
+  const mine = await dutiesOfCaller(c);
+  const want = Array.isArray(duties) ? duties : [duties];
+  if (c.role === 'gm' || (minRole && atLeast(c.role, minRole)) || want.some((d) => mine.includes(d))) return { ...c, duties: mine };
+  throw new HttpsError('permission-denied', 'المهمة دي مش متعيّنالك. اطلبها من المدير العام.');
+}
+/** True when somebody in the restaurant holds this duty (then only he — and the GM — does it). */
+export async function dutyAssigned(duty: DutyId): Promise<boolean> {
+  return !(await db.collection('employees').where('duties', 'array-contains', duty).limit(1).get()).empty;
+}

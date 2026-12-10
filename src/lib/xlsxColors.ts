@@ -29,12 +29,31 @@ function colIndex(ref: string) {
   return n - 1;
 }
 
-export function readXlsxGrid(buf: ArrayBuffer): XlsxGrid {
+/** Sheet (tab) names in workbook order. */
+export function listXlsxSheets(buf: ArrayBuffer): string[] {
+  const files = unzipSync(new Uint8Array(buf), { filter: (f) => f.name === 'xl/workbook.xml' });
+  const wb = files['xl/workbook.xml'] ? strFromU8(files['xl/workbook.xml']) : '';
+  return [...wb.matchAll(/<sheet\b[^>]*>/g)].map((m) => unesc(attr(m[0], 'name') ?? ''));
+}
+
+/**
+ * The tab to read when none is chosen: the one named after the current month ("شهر 12", "12", "ديسمبر"),
+ * else the first. Attendance workbooks keep one tab per month.
+ */
+export function defaultSheet(names: string[], month = new Date().getMonth() + 1): string | undefined {
+  const AR = ['يناير', 'فبراير', 'مارس', 'ابريل', 'مايو', 'يونيو', 'يوليو', 'اغسطس', 'سبتمبر', 'اكتوبر', 'نوفمبر', 'ديسمبر'];
+  const n = (s: string) => s.replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace(/[أإآ]/g, 'ا').trim();
+  return names.find((x) => new RegExp(`(^|\\D)0?${month}(\\D|$)`).test(n(x))) ?? names.find((x) => n(x).includes(AR[month - 1])) ?? names[0];
+}
+
+export function readXlsxGrid(buf: ArrayBuffer, sheetName?: string): XlsxGrid {
   const files = unzipSync(new Uint8Array(buf));
   const get = (p: string) => (files[p] ? strFromU8(files[p]) : '');
   const wb = get('xl/workbook.xml');
   const rels = get('xl/_rels/workbook.xml.rels');
-  const firstRid = attr(wb.match(/<sheet\b[^>]*>/)?.[0] ?? '', 'r:id');
+  const tags = [...wb.matchAll(/<sheet\b[^>]*>/g)].map((m) => m[0]);
+  const tag = (sheetName != null ? tags.find((t) => unesc(attr(t, 'name') ?? '') === sheetName) : undefined) ?? tags[0] ?? '';
+  const firstRid = attr(tag, 'r:id');
   const target = firstRid ? attr(rels.match(new RegExp(`<Relationship\\b[^>]*Id="${firstRid}"[^>]*>`))?.[0] ?? '', 'Target') : undefined;
   const sheetPath = target ? (target.startsWith('/') ? target.slice(1) : `xl/${target.replace(/^\.\//, '')}`) : 'xl/worksheets/sheet1.xml';
   const sheet = get(sheetPath) || get('xl/worksheets/sheet1.xml');

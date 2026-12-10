@@ -159,6 +159,8 @@ function UploadMonth() {
   const [prev, setPrev] = useState<MonthPreview | null>(null);
   const [saved, setSaved] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
+  const [tab, setTab] = useState('');
+  const [tabs, setTabs] = useState<{ list: string[]; file: File } | null>(null);
   const reset = () => { setRows(null); setErrors([]); setPrev(null); setSaved(false); setFile(''); };
   async function template() {
     setBusy('tpl');
@@ -173,10 +175,12 @@ function UploadMonth() {
     } catch (e) { toast('error', errorMessage(e)); }
     setBusy(null);
   }
-  async function pick(f: File) {
+  async function pick(f: File, sheet?: string) {
     reset(); setFile(f.name); setBusy('read');
     try {
-      const g = await readRowsWithFills(f);
+      const g = await readRowsWithFills(f, { month: Number(month.slice(5, 7)), sheet });
+      setTabs(g.sheets && g.sheets.length > 1 ? { list: g.sheets, file: f } : null);
+      if (g.sheet) setTab(g.sheet);
       const parsed = parseSheet(g.rows, { fills: g.fills, periodEnd: month, today: localDate() });
       const dated = parsed.rows.filter((r) => r.date);
       const errs = [...parsed.errors];
@@ -201,18 +205,20 @@ function UploadMonth() {
   }
   return (
     <div className="space-y-4">
-      <Card title="رفع حضور الشهر" subtitle="ملف واحد يوم 25 فيه كل الموظفين في كل الأيام: الكود، الاسم، التاريخ، وقت الحضور، والحالة">
+      <Card title="رفع ملف الحضور (كل 15 يوم أو آخر الشهر)" subtitle="ارفع ملف الإكسيل زي ما هو — حتى لو عليه باسورد أو فيه كذا شيت. الموقع بيوزّع الحضور والتأخير والغياب على كل موظف لوحده">
         <div className="grid gap-3 sm:grid-cols-[200px_1fr_auto] sm:items-end">
           <Field label="الشهر (بيخلص يوم 25)"><Input type="month" value={month} onChange={(e) => { setMonth(e.target.value); reset(); }} /></Field>
           <Field label="ملف حضور الشهر (Excel أو CSV)"><Input type="file" accept=".xlsx,.csv,.xls" onChange={(e) => { const f = e.target.files?.[0]; if (f) pick(f); e.target.value = ''; }} /></Field>
           <Button variant="secondary" loading={busy === 'tpl'} onClick={template}><Download className="size-4" />نزّل نموذج الشهر</Button>
         </div>
+        {tabs && <Field label="الشيت اللي اتقرا (غيّره لو مش ده)" className="mt-3 max-w-xs"><Select value={tab} onChange={(e) => { setTab(e.target.value); pick(tabs.file, e.target.value); }}>{tabs.list.map((t) => <option key={t} value={t}>{t}</option>)}</Select></Field>}
         <ul className="mt-3 space-y-1 text-xs text-muted">
           <li>• <b>سطر لكل موظف في كل يوم</b>، والتاريخ زي 2026-11-03 أو 3/11/2026.</li>
           <li>• <b>وقت الحضور:</b> زي 8:30 أو 5:10 م. فاضي = مجاش.</li>
           <li>• <b>الحالة:</b> فاضية = عادي · إذن (تأخير أو غياب بإذن، مفيش خصم) · أجازة · غياب (بدون إذن).</li>
           <li>• <b>أو بالألوان:</b> ملف فيه صف لكل موظف وعمود لكل يوم (26…25): <span className="font-bold text-crimson">أحمر = متأخر</span> · <span className="font-bold text-ok">أخضر فاتح = استأذن</span> · <b>OF = أجازة</b> · <b>أسود = غياب بدون إذن</b>. لو في الخانة وقت بيتحسب منه التأخير.</li>
-          <li>• التأخير بيتحسب لوحده من ميعاد الوردية بعد 10 دقايق سماح. لو رفعت نفس الأيام تاني، بتتحدث.</li>
+          <li>• التأخير بيتحسب لوحده من ميعاد الوردية بعد دقايق السماح وبينزل من الـKPI. الغياب بدون إذن بيتخصم من المرتب على طول. لو رفعت نفس الأيام تاني، بتتحدث.</li>
+          <li>• الأسامي المختصرة في الملف (زي «محمد سعيد») بتتعرف لوحدها، ولو اسمين شبه بعض عمود الوظيفة بيفرق بينهم.</li>
         </ul>
         {busy === 'read' && <p className="mt-3 text-sm text-muted">بنقرا الملف…</p>}
         {errors.length > 0 && <div className="mt-3"><Alert tone="warn" title="ملاحظات على الملف">{errors.slice(0, 8).map((e) => <p key={e}>{e}</p>)}{errors.length > 8 && <p>و{errors.length - 8} ملاحظة كمان…</p>}</Alert></div>}

@@ -4,7 +4,7 @@ export { submitPracticalAssessment, amendPracticalAssessment, assignSurpriseAsse
 export { computeMonthlyKpi, lockMonthlyKpi, reopenMonthlyKpi, setPracticalScore, autoComputeKpi } from './kpi';
 // The fingerprint device integration was removed: attendance now comes from a daily sheet uploaded by a supervisor.
 export { upsertShift } from './attendance';
-export { uploadDailyAttendance, uploadMonthAttendance, editAttendanceDay, attendanceTemplate, importEmployees } from './attendanceSheet';
+export { uploadDailyAttendance, uploadMonthAttendance, editAttendanceDay, attendanceTemplate, importEmployees, unlockXlsx } from './attendanceSheet';
 export { updateSettings, setMenuOverride, approveLearningModule, aiAssistant, saveAiDraft, reviewAiDraft } from './settings';
 export { sendTestPush } from './engagement';
 export { registerPushToken, refreshLeaderboard, refreshLeaderboardNow, dailyNudges, morningNudge, eveningNudge, remindUntrained, sendTeamMessage, monthlyManagerReport, sendMonthlyReportNow } from './engagement';
@@ -24,3 +24,4 @@ export { getFloorChallenge, claimFloorChallenge, reviewFloorChallenge } from './
 export { getMySkills, getTeamSkills } from './skills';
 export { saveOpsMetrics, getImpact, getSetupProgress, issueCertificate, getCertificate } from './impact';
 export { penaltyTargets, addPenalty, listPenalties, readAdvancesSheet, saveAdvances, listAdvances } from './deductions';
+export { readOffSchedulePhoto, saveOffSchedule, listOffSchedule, myOffDays } from './offSchedule';

@@ -3,8 +3,8 @@
  * A supervisor uploads one file per day: code, name, check-in time, status (إذن / أجازة / غياب), note.
  * The client only parses the file; matching, late/absence decisions and saving happen here.
  */
-import { callable, callerOf, db, FieldValue, HttpsError, audit, isDate, str, today, type Caller } from './common';
-import { evaluateRow, pickShift, normCode, normName, type SheetRow, type SheetStatus } from '../../shared/dailySheet';
+import { callable, callerOf, db, FieldValue, HttpsError, audit, notify, isDate, str, today, type Caller } from './common';
+import { evaluateRow, pickShift, normCode, normName, matchSheetEmployee, type SheetRow, type SheetStatus } from '../../shared/dailySheet';
 import { DEFAULT_SHIFTS, type ShiftDef } from '../../shared/attendance';
 import { monthKey } from '../../shared/dates';
 import { addDays } from '../../shared/srs';
@@ -28,6 +28,24 @@ function addAltCodes(emps: FirebaseFirestore.QueryDocumentSnapshot[], byCode: Ma
   for (const [c, list] of owners) if (list.length === 1 && !byCode.has(c)) byCode.set(c, list[0]);
 }
 
+type Snap = FirebaseFirestore.QueryDocumentSnapshot;
+/** Code first, then the name (short names, saved aliases, job column to break ties). Remembers each name+job. */
+export function employeeFinder(emps: Snap[]) {
+  const byCode = new Map<string, Snap>();
+  for (const e of emps) for (const k of [e.get('employeeCode'), e.get('deviceUserId')]) if (k) byCode.set(normCode(k), e);
+  addAltCodes(emps, byCode);
+  const list = emps.map((e) => ({ id: e.id, name: String(e.get('fullName') ?? ''), positionId: e.get('positionId') ?? null, aliases: (e.get('sheetNames') as string[] | undefined) ?? [] }));
+  const byId = new Map(emps.map((e) => [e.id, e]));
+  const memo = new Map<string, { emp?: Snap; reason?: string }>();
+  return (row: { code?: string; name?: string; job?: string }): { emp?: Snap; reason?: string } => {
+    if (row.code) { const e = byCode.get(normCode(row.code)); if (e) return { emp: e }; }
+    if (!row.name) return { reason: 'مش متسجل في الموقع' };
+    const k = `${normName(row.name)}|${row.job ?? ''}`;
+    if (!memo.has(k)) { const m = matchSheetEmployee(row.name, row.job, list); memo.set(k, m.id ? { emp: byId.get(m.id) } : { reason: m.reason }); }
+    return memo.get(k)!;
+  };
+}
+
 function cleanRows(raw: unknown, max = 500): SheetRow[] {
   if (!Array.isArray(raw)) throw new HttpsError('invalid-argument', 'الملف فاضي');
   if (raw.length > max) throw new HttpsError('invalid-argument', `الملف فيه أكتر من ${max} سطر`);
@@ -39,6 +57,7 @@ function cleanRows(raw: unknown, max = 500): SheetRow[] {
     time: typeof r?.time === 'string' && /^\d{2}:\d{2}$/.test(r.time) ? r.time : null,
     status: st.includes(r?.status) ? r.status : 'normal',
     note: str(r?.note, 300),
+    ...(r?.job ? { job: str(r.job, 60) } : {}),
     ...(typeof r?.date === 'string' && isDate(r.date) ? { date: r.date } : {}),
     ...(r?.mark === 'late' || r?.mark === 'present' ? { mark: r.mark } : {}),
   }));
@@ -58,23 +77,16 @@ export const uploadDailyAttendance = callable<{ date: string; rows: unknown; dry
   const rows = cleanRows(r.data.rows);
   const [empSnap, shifts] = await Promise.all([db.collection('employees').where('status', 'in', ['active', 'invited', 'unlinked']).get(), loadShifts()]);
   const emps = empSnap.docs.filter((e) => e.get('accessRole') !== 'gm');
-  const byCode = new Map<string, FirebaseFirestore.QueryDocumentSnapshot>();
-  for (const e of emps) {
-    for (const k of [e.get('employeeCode'), e.get('deviceUserId')]) if (k) byCode.set(normCode(k), e);
-  }
-  addAltCodes(emps, byCode);
-  const byName = new Map<string, FirebaseFirestore.QueryDocumentSnapshot[]>();
-  for (const e of emps) { const k = normName(e.get('fullName')); byName.set(k, [...(byName.get(k) ?? []), e]); }
+  const find = employeeFinder(emps);
   const shiftById = new Map(shifts.map((s) => [s.id, s]));
 
   const seen = new Set<string>();
   const preview: PreviewRow[] = [];
   const writes: { id: string; data: Record<string, unknown> }[] = [];
   for (const row of rows) {
-    let emp = row.code ? byCode.get(normCode(row.code)) : undefined;
-    if (!emp && row.name) { const m = byName.get(normName(row.name)); if (m?.length === 1) emp = m[0]; }
+    const { emp, reason } = find(row);
     const base = { line: row.line, code: row.code, name: row.name, time: row.time, status: row.status, note: row.note };
-    if (!emp) { preview.push({ ...base, employeeId: null, employeeName: null, labelAr: '—', lateMinutes: 0, excused: false, problem: 'مش متسجل في الموقع' }); continue; }
+    if (!emp) { preview.push({ ...base, employeeId: null, employeeName: null, labelAr: '—', lateMinutes: 0, excused: false, problem: reason ?? 'مش متسجل في الموقع' }); continue; }
     if (seen.has(emp.id)) { preview.push({ ...base, employeeId: emp.id, employeeName: emp.get('fullName'), labelAr: '—', lateMinutes: 0, excused: false, problem: 'متكرر في الملف (اتحسب أول سطر بس)' }); continue; }
     seen.add(emp.id);
     const shift = pickShift(row.time, shiftById.get(emp.get('shiftId')) ?? null, shifts);
@@ -128,11 +140,7 @@ export const uploadMonthAttendance = callable<{ rows: unknown; dryRun?: boolean;
   const rows = cleanRows(r.data.rows, 6000);
   const [empSnap, shifts] = await Promise.all([db.collection('employees').where('status', 'in', ['active', 'invited', 'unlinked']).get(), loadShifts()]);
   const emps = empSnap.docs.filter((e) => e.get('accessRole') !== 'gm');
-  const byCode = new Map<string, FirebaseFirestore.QueryDocumentSnapshot>();
-  for (const e of emps) for (const k of [e.get('employeeCode'), e.get('deviceUserId')]) if (k) byCode.set(normCode(k), e);
-  addAltCodes(emps, byCode);
-  const byName = new Map<string, FirebaseFirestore.QueryDocumentSnapshot[]>();
-  for (const e of emps) { const k = normName(e.get('fullName')); byName.set(k, [...(byName.get(k) ?? []), e]); }
+  const find = employeeFinder(emps);
   const shiftById = new Map(shifts.map((s) => [s.id, s]));
   const minDate = addDays(today(), -62);
 
@@ -148,9 +156,8 @@ export const uploadMonthAttendance = callable<{ rows: unknown; dryRun?: boolean;
     if (!date) { bad('مفيش تاريخ'); continue; }
     if (date > today()) { bad('يوم لسه مجاش'); continue; }
     if (date < minDate) { bad('أقدم من شهرين'); continue; }
-    let emp = row.code ? byCode.get(normCode(row.code)) : undefined;
-    if (!emp && row.name) { const m = byName.get(normName(row.name)); if (m?.length === 1) emp = m[0]; }
-    if (!emp) { bad('مش متسجل في الموقع'); continue; }
+    const { emp, reason } = find(row);
+    if (!emp) { bad(reason ?? 'مش متسجل في الموقع'); continue; }
     const key = `${emp.id}_${date}`;
     if (seen.has(key)) { bad('نفس الموظف ونفس اليوم متكرر (اتحسب أول سطر بس)'); continue; }
     seen.add(key);
@@ -199,6 +206,11 @@ export const uploadMonthAttendance = callable<{ rows: unknown; dryRun?: boolean;
     uploadedBy: c.uid, uploadedByName: c.name, uploadedAt: FieldValue.serverTimestamp(),
   });
   await audit(c, 'attendance.month_upload', 'attendanceUpload', `period_${from}_${to}`, { rows: rows.length, saved: ok.length, skippedLocked: writes.length - ok.length });
+  // Each employee hears what the sheet says about him (only when there is something to fix).
+  const okIds = new Set(ok.map((w) => w.data.employeeId as string));
+  const uidOf = new Map(emps.map((e) => [e.id, e.get('uid') as string | null]));
+  await Promise.all(employees.filter((e) => okIds.has(e.employeeId) && (e.absentUnexcused || e.late)).map((e) => notify(uidOf.get(e.employeeId), 'الحضور اتحدّث 📋',
+    [e.absentUnexcused ? `${e.absentUnexcused} يوم غياب بدون إذن (بيتخصم من المرتب)` : '', e.late ? `${e.late} مرة تأخير (بتأثر على الـKPI)` : ''].filter(Boolean).join(' · ') + ` — من ${from} لحد ${to}`, '/pay', 'info')).map((p) => p.catch(() => 0)));
   return { ...out, saved: ok.length, skippedLocked: writes.length - ok.length };
 }, { timeoutSeconds: 300 });
 
@@ -274,3 +286,17 @@ export const importEmployees = callable<{ rows: { code: string; name: string; po
   await audit(c, 'employee.import', 'employee', 'bulk', { added: toAdd.length, skipped: skipped.length });
   return { added: toAdd.length, skipped, toAdd };
 });
+
+/** Opens a password-protected Excel (the attendance file is locked) and returns the plain file. Nothing is stored. */
+export const unlockXlsx = callable<{ data: string; password: string }, { data: string }>(async (r) => {
+  callerOf(r);
+  const data = typeof r.data.data === 'string' ? r.data.data : '';
+  if (!data || data.length > 14_000_000) throw new HttpsError('invalid-argument', 'الملف كبير أوي أو فاضي');
+  const password = str(r.data.password, 100);
+  if (!password) throw new HttpsError('invalid-argument', 'اكتب باسورد الملف');
+  const oc = await import('officecrypto-tool');
+  const buf = Buffer.from(data, 'base64');
+  if (!oc.isEncrypted(buf)) return { data };
+  try { return { data: (await oc.decrypt(buf, { password })).toString('base64') }; }
+  catch { throw new HttpsError('invalid-argument', 'الباسورد غلط'); }
+}, { timeoutSeconds: 60, memory: '512MiB' });

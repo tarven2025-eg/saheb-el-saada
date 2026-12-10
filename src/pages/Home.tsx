@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { MonthlyChallenge } from '@/components/MonthlyChallenge';
 import { PayTeaser } from '@/components/PayTeaser';
 import { WeekCard } from '@/components/WeekCard';
+import { MyOffDays } from '@/components/MyOffDays';
 import { Link } from 'react-router-dom';
 import { where } from 'firebase/firestore';
 import { BookOpen, GraduationCap, Trophy, Target, Bell, ClipboardList, Zap, Sprout, BarChart3, Sparkles, CheckCircle2, XCircle, Wrench, ListChecks, Swords, Ear, Award, Lock } from 'lucide-react';
@@ -162,6 +163,7 @@ export default function Home() {
         {(progress.badges ?? []).length > 0 && <div className="relative mt-4 flex flex-wrap gap-1.5">{(progress.badges ?? []).map((b) => <span key={b} className="glow-gold inline-flex items-center gap-1 rounded-full bg-white/20 px-2.5 py-0.5 text-xs font-semibold"><Trophy className="size-3" />{BADGES.find((x) => x.id === b)?.titleAr}</span>)}</div>}
         <p className="relative mt-3 text-[11px] text-white/70">النقاط والشارات للتحفيز بس ومش داخلة في التقييم الرسمي.</p>
       </section>
+      <MyOffDays />
       <WeekCard />
       <PayTeaser />
       <MonthlyChallenge compact />

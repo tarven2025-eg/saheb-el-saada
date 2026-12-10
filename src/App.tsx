@@ -55,6 +55,7 @@ const TeamSkills = lazy(() => import('./pages/TeamSkills'));
 const Impact = lazy(() => import('./pages/Impact'));
 const Penalties = lazy(() => import('./pages/Penalties'));
 const Advances = lazy(() => import('./pages/Advances'));
+const OffSchedule = lazy(() => import('./pages/OffSchedule'));
 const PublicCertificate = lazy(() => import('./pages/PublicCertificate'));
 const Requests = lazy(() => import('./pages/Requests'));
 const OwnerConsole = lazy(() => import('./pages/owner/OwnerConsole'));
@@ -164,6 +165,7 @@ function Routed() {
           <Route path="payroll" element={<Guard min="manager"><Pay /></Guard>} />
           <Route path="penalties" element={<Guard min="manager"><Penalties /></Guard>} />
           <Route path="advances" element={<Advances />} />
+          <Route path="off-schedule" element={<OffSchedule />} />
           <Route path="requests" element={<Requests />} />
           <Route path="requests/manage" element={<Guard min="supervisor"><Requests /></Guard>} />
           <Route path="join/*" element={<Navigate to="/" replace />} />

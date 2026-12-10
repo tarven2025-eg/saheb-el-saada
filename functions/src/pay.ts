@@ -32,7 +32,8 @@ async function payFor(emp: FirebaseFirestore.DocumentSnapshot, month: string, cf
     accrual,
     rate,
     kpi: kpi.exists ? { total: kpi.get('result.total') as number, grade: kpi.get('result.grade') as GradeKey, locked: !!kpi.get('locked') } : null,
-    attendance: s ? { offUnused: s.offUnused, unexcusedAbsences: s.unexcusedAbsences } : null,
+    // The "no day off" gift is decided only once the cycle is over.
+    attendance: s ? { offUnused: s.offUnused, unexcusedAbsences: s.unexcusedAbsences, noOffMonth: s.offDays === 0 && today() > monthDays(month).at(-1)! } : null,
     challengeWon: !!lbRows.find((r) => r.eid === emp.id)?.won,
     adjustments,
   }, cfg, { excellent: kcfg.grades.excellent, very_good: kcfg.grades.veryGood, good: kcfg.grades.good });

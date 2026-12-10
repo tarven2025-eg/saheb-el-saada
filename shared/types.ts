@@ -15,6 +15,10 @@ export interface UserDoc {
 }
 
 export interface EmployeeDoc {
+  /** Allowed to upload the weekly off-days table (جدول الإجازات). */
+  canUploadOffSchedule?: boolean;
+  /** Other ways this employee's name is written in attendance / off-day sheets. */
+  sheetNames?: string[];
   /** Opened by a manager for this employee only; the promotion exam is closed otherwise. */
   promotionOpen?: { target: string; by?: string; byName?: string | null; at?: string } | null;
   promotionReady?: { target: string; percent: number; date: string } | null;

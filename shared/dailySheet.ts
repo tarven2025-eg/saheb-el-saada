@@ -16,7 +16,7 @@ export const SHEET_STATUS_AR: Record<SheetStatus, string> = {
 };
 
 /** mark: what a coloured / ticked cell says when there is no status text — 'late' (red or light green) or 'present' (ticked / empty day in a colour-marked sheet). */
-export interface SheetRow { line: number; code: string; name: string; time: string | null; status: SheetStatus; note: string; date?: string; mark?: 'late' | 'present' }
+export interface SheetRow { line: number; code: string; name: string; time: string | null; status: SheetStatus; note: string; date?: string; mark?: 'late' | 'present'; /** Job title written next to the name (tells two people with the same short name apart). */ job?: string }
 
 export type ColorMark = 'late' | 'permission' | 'absent' | null;
 /** Red = late, green = permission (استأذن), black / very dark = absent without permission. Anything else means nothing. */
@@ -200,6 +200,13 @@ function parseMatrix(rows: unknown[][], opts: { fills?: (string | null)[][]; per
       dayCols.push({ col, date: `${d.getUTCFullYear()}-${two(d.getUTCMonth() + 1)}-${two(n)}` });
     });
     if (dayCols.length < 5) continue;
+    const jobCol = head.findIndex((c, i) => i !== h.code && i !== h.name && /وظيف|بوزيشن|^job|position|القسم/.test(norm(c)));
+    // A day header that is mistyped (e.g. "11/26/206") sits next to a good one: it is the day before / after.
+    dayCols.sort((a, b) => a.col - b.col);
+    const taken = new Set([h.code, h.name, jobCol, ...dayCols.map((d) => d.col)]);
+    const shiftDay = (d: string, by: number) => new Date(Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10) + by)).toISOString().slice(0, 10);
+    for (let k = dayCols[0].col - 1; k >= 0 && !taken.has(k) && String(head[k] ?? '').trim(); k--) { dayCols.unshift({ col: k, date: shiftDay(dayCols[0].date, -1) }); taken.add(k); }
+    for (let k = dayCols[dayCols.length - 1].col + 1; k < head.length && !taken.has(k) && String(head[k] ?? '').trim(); k++) { dayCols.push({ col: k, date: shiftDay(dayCols[dayCols.length - 1].date, 1) }); taken.add(k); }
     const errors: string[] = [];
     const out: SheetRow[] = [];
     for (let i = hi + 1; i < rows.length; i++) {
@@ -207,14 +214,18 @@ function parseMatrix(rows: unknown[][], opts: { fills?: (string | null)[][]; per
       const code = h.code >= 0 ? latinDigits(String(r[h.code] ?? '')).trim() : '';
       const name = h.name >= 0 ? String(r[h.name] ?? '').trim() : '';
       if (!code && !name) continue;
+      // Section titles and repeated headers inside the sheet ("الشفت المسائي", "الاسم", "التوقيت").
+      if (/^(الاسم|اسم|الموظف|التوقيت|الاجمالي|المجموع|الوظيفه)$|الشفت|شيفت|وردي/.test(norm(name))) continue;
+      const job = jobCol >= 0 ? String(r[jobCol] ?? '').trim() : '';
       for (const { col, date } of dayCols) {
         if (opts.today && date > opts.today) continue;
         const raw = r[col];
         const txt = norm(raw);
         const c = colorMark(opts.fills?.[i]?.[col]);
-        const row: SheetRow = { line: i + 1, code, name, time: null, status: 'normal', note: '', date };
+        const row: SheetRow = { line: i + 1, code, name, time: null, status: 'normal', note: '', date, ...(job ? { job } : {}) };
         if (isOffText(txt)) row.status = 'off';
-        else if (c === 'absent' || /^(غ|غياب|غايب|a|abs|absent)$/.test(txt)) row.status = 'absent';
+        else if (/غياب|غايب/.test(txt) && /باذن|بأذن|باجازه/.test(txt) && !/بدون/.test(txt)) { row.status = 'permission'; row.note = String(raw).trim().slice(0, 100); }
+        else if (c === 'absent' || /^(غ|غياب|غايب|a|abs|absent)$/.test(txt) || /غياب|غايب/.test(txt)) { row.status = 'absent'; if (/بدون/.test(txt)) row.note = 'غياب بدون إذن'; }
         else {
           const t = raw == null || raw === '' ? { time: null, pm: null } : parseTime(raw);
           row.time = t.time;
@@ -340,4 +351,55 @@ export function parseEmployeeSheet(rows: unknown[][]): { rows: { code: string; n
     return { rows: out, errors: out.length ? [] : ['الملف مفيهوش موظفين تحت العناوين.'] };
   }
   return { rows: [], errors: ['لازم يكون في الملف عمود "الكود" وعمود "الاسم".'] };
+}
+
+/** Job words used in attendance / off-day sheets → the positions they can mean (to tell same-name people apart). */
+const JOB_WORDS: [RegExp, string[]][] = [
+  [/سوبر|مشرف/, ['supervisor']], [/مدير|اداره/, ['restaurant_manager', 'assistant_manager', 'general_manager']], [/كاشير/, ['cashier']],
+  [/كنترول/, ['control']], [/امن|سكيوريتي/, ['security']], [/هوست|استقبال/, ['host']], [/كابتن/, ['captain']], [/ويتر|جرسون/, ['waiter', 'food_runner']],
+  [/شيشه/, ['bar_back']], [/باريستا/, ['barista', 'head_barista']], [/بار/, ['bartender', 'barista', 'bar_back', 'bar_manager', 'head_bartender', 'head_barista']],
+  [/فطير|فطاطري/, ['feteer_maker']], [/حلوان|حلويات/, ['pastry_chef']], [/مطبخ|شيف|كوميس/, ['chef_de_partie', 'commis_chef', 'kitchen_manager', 'sous_chef', 'executive_chef']],
+  [/ستيو|استيو|نظاف|هاوس/, ['steward', 'chief_steward', 'housekeeping']], [/مخزن/, ['storekeeper']],
+];
+export function jobPositions(job: unknown): string[] | null {
+  const t = norm(job);
+  if (!t) return null;
+  const hit = JOB_WORDS.find(([re]) => re.test(t));
+  return hit ? hit[1] : null;
+}
+
+export interface MatchEmp { id: string; name: string; positionId?: string | null; aliases?: string[] }
+const TOKEN_FIX: Record<string, string> = { 'على': 'علي', 'السيد': 'سيد' };
+const nameTokens = (s: unknown) => normName(s).replace(/عبد /g, 'عبد').replace(/ابو /g, 'ابو').replace(/ الدين/g, 'الدين').replace(/ة/g, 'ه').replace(/ى/g, 'ي')
+  .split(' ').filter(Boolean).map((t) => TOKEN_FIX[t] ?? t);
+
+/**
+ * Finds the employee a sheet row means. Sheets often carry only a short name ("محمد سعيد"), so:
+ * exact name / a saved alias first, then "the full name starts with these words", then "has all these words".
+ * Two people fitting equally are told apart by the job column; still a tie → no match (reported, never guessed).
+ */
+export function matchSheetEmployee(name: string, job: string | undefined, emps: MatchEmp[]): { id: string | null; reason?: string } {
+  const a = nameTokens(name);
+  if (!a.length) return { id: null, reason: 'مفيش اسم' };
+  const key = a.join(' ');
+  const alias = (e: MatchEmp) => (e.aliases ?? []).some((x) => nameTokens(x).join(' ') === key);
+  const score = (e: MatchEmp) => {
+    const b = nameTokens(e.name);
+    if (b.join(' ') === key) return 100;
+    if (a.every((t, i) => b[i] === t)) return 10 + a.length;
+    if (a[0] === b[0] && a.every((t) => b.includes(t))) return 5 + a.length;
+    return 0;
+  };
+  const aliased = emps.filter(alias);
+  if (aliased.length === 1) return { id: aliased[0].id };
+  let cands = emps.map((e) => ({ e, s: score(e) })).filter((x) => x.s > 0);
+  if (!cands.length) return { id: null, reason: 'مش متسجل في الموقع' };
+  // Same name for two people: the job column decides ("احمد عماد" ويتر vs "احمد عماد شيشه" شيشه).
+  const pos = jobPositions(job);
+  const fit = pos ? cands.filter((x) => x.e.positionId && pos.includes(x.e.positionId)) : [];
+  if (fit.length) cands = fit;
+  const best = Math.max(...cands.map((x) => x.s));
+  const top = cands.filter((x) => x.s === best);
+  if (top.length > 1) return { id: null, reason: `الاسم ينفع لأكتر من موظف (${top.slice(0, 3).map((x) => x.e.name).join('، ')})` };
+  return { id: top[0].e.id };
 }

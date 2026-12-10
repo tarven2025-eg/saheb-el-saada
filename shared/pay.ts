@@ -17,6 +17,8 @@ export interface PayConfig {
   bonusTiers: Record<GradeKey, number>;
   /** Unused monthly off days are paid at one day's wage (base ÷ 30). */
   payUnusedOffDays: boolean;
+  /** Extra paid day(s) for an employee who took no day off at all in the month (on top of the unused days). 0 = off. */
+  noOffBonusDays: number;
   /** Each unexcused absence deducts one day's wage. */
   deductUnexcusedAbsence: boolean;
   /** Extra cash for winning the monthly challenge (0 = none). */
@@ -36,6 +38,7 @@ export const DEFAULT_PAY: PayConfig = {
   employeeRates: {},
   bonusTiers: { excellent: 100, very_good: 80, good: 50, needs_improvement: 0 },
   payUnusedOffDays: true,
+  noOffBonusDays: 1,
   deductUnexcusedAbsence: true,
   challengeBonus: 0,
   accrueDaily: true,
@@ -73,6 +76,7 @@ export function withPayDefaults(v?: Partial<PayConfig> | null): PayConfig {
     employeeRates,
     bonusTiers: { excellent: pct(t.excellent, D.excellent), very_good: pct(t.very_good, D.very_good), good: pct(t.good, D.good), needs_improvement: pct(t.needs_improvement, D.needs_improvement) },
     payUnusedOffDays: s.payUnusedOffDays ?? true,
+    noOffBonusDays: Math.min(5, Math.max(0, Number.isFinite(Number(s.noOffBonusDays)) ? Number(s.noOffBonusDays) : 1)),
     deductUnexcusedAbsence: s.deductUnexcusedAbsence ?? true,
     challengeBonus: money(s.challengeBonus, 100_000),
     accrueDaily: s.accrueDaily ?? true,
@@ -120,7 +124,8 @@ export const ADJ_KINDS: Record<PayAdjustment['kind'], { ar: string; sign: 1 | -1
 export interface PayInputs {
   rate: PayRate | null;
   kpi: { total: number; grade: GradeKey; locked: boolean } | null;
-  attendance: { offUnused: number; unexcusedAbsences: number } | null;
+  /** noOffMonth: the month is over and the employee took no day off at all. */
+  attendance: { offUnused: number; unexcusedAbsences: number; noOffMonth?: boolean } | null;
   challengeWon: boolean;
   adjustments: PayAdjustment[];
   /** When set, the base line shows only what has been earned so far this month. */
@@ -165,6 +170,7 @@ export function computePay(i: PayInputs, cfg: PayConfig, gradeMins: Partial<Reco
   if (rate && i.attendance) {
     const w = dayWage(base);
     if (cfg.payUnusedOffDays && i.attendance.offUnused > 0) lines.push({ key: 'off', labelAr: 'أيام أجازة ماخدتهاش', amount: i.attendance.offUnused * w, noteAr: `${i.attendance.offUnused} يوم × ${w}` });
+    if (cfg.noOffBonusDays > 0 && i.attendance.noOffMonth) lines.push({ key: 'nooff', labelAr: 'مكافأة الالتزام 🎁', amount: Math.round(cfg.noOffBonusDays * w), noteAr: `ماخدتش ولا يوم أجازة طول الشهر ← ${cfg.noOffBonusDays} يوم زيادة هدية` });
     if (cfg.deductUnexcusedAbsence && i.attendance.unexcusedAbsences > 0) lines.push({ key: 'absence', labelAr: 'غياب بدون إذن', amount: -i.attendance.unexcusedAbsences * w, noteAr: `${i.attendance.unexcusedAbsences} يوم × ${w}` });
   }
   if (i.challengeWon && cfg.challengeBonus > 0) lines.push({ key: 'challenge', labelAr: 'مكافأة تحدي الشهر 🏆', amount: cfg.challengeBonus });

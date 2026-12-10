@@ -1,5 +1,5 @@
 /** Engagement: daily nudges (web push), monthly leaderboard, monthly manager report e-mail. */
-import { callable, callerOf, db, FieldValue, HttpsError, audit, notify, str, today, type Caller, scheduled } from './common';
+import { callable, callerOf, db, FieldValue, HttpsError, audit, notify, pushTo, str, today, type Caller, scheduled } from './common';
 import { pickNudge, shortName, MORNING_LINES, EVENING_LINES } from '../../shared/nudges';
 import { buildQueue } from '../../shared/srs';
 import { tenantMenu } from './menu';
@@ -191,4 +191,12 @@ export const sendTeamMessage = callable<{ employeeIds: string[]; titleAr: string
   }
   await audit(c, 'engagement.team_message', 'notifications', 'bulk', { sent, noAccount, title });
   return { sent, noAccount };
+});
+
+/** Sends the caller a test push on his own devices (to check notifications work on his phone). */
+export const sendTestPush = callable<Record<string, never>, { pushed: number }>(async (r) => {
+  if (!r.auth) throw new HttpsError('unauthenticated', 'سجّل دخول الأول.');
+  if (!(r.auth.token as Record<string, unknown>).rid) return { pushed: 0 };
+  const pushed = await pushTo(r.auth.uid, 'تجربة الإشعارات 🔔', 'لو شايف الرسالة دي يبقى كله تمام — رسايل المدير والتذكيرات هتوصلك كده.', '/account', 'manager');
+  return { pushed };
 });

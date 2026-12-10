@@ -20,7 +20,7 @@ import { positionById, roleLabel, type AccessRole } from '@shared/roles';
 import { cx } from './ui';
 import { isPlatformAdmin } from '@shared/platform';
 import { trialDaysLeft, planActive } from '@shared/plans';
-import { Crown, Lock , Target, MessageCircle, Brain, Grid3x3, LineChart } from 'lucide-react';
+import { Crown, Lock , Target, MessageCircle, Brain, Grid3x3, LineChart, BellRing } from 'lucide-react';
 import { SearchPalette } from './SearchPalette';
 import { ChatWidget, openChat } from './ChatWidget';
 
@@ -152,6 +152,9 @@ function Notifications() {
             <p className="font-bold">الإشعارات</p>
             {unread > 0 && <button className="text-xs text-teal font-semibold" onClick={() => call('markNotificationsRead')}>تحديد الكل كمقروء</button>}
           </div>
+          <button onClick={() => { setOpen(false); nav('/account'); }} className="flex w-full items-center gap-2 border-b border-line bg-gold-soft/40 px-4 py-2 text-start text-xs font-bold text-gold">
+            <BellRing className="size-4" />إشعارات الموبايل: {typeof Notification !== 'undefined' && Notification.permission === 'granted' ? 'مفعّلة ✔ — جرّبها' : 'مش مفعّلة — فعّلها من هنا'}
+          </button>
           <ul className="max-h-96 overflow-y-auto divide-y divide-line">
             {data.length === 0 && <li className="p-4 text-sm text-muted">لا توجد إشعارات</li>}
             {data.map((n) => (

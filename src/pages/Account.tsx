@@ -1,3 +1,4 @@
+import { PushSettings } from '@/components/PushSettings';
 import { useEffect, useState } from 'react';
 import { doc, onSnapshot } from 'firebase/firestore';
 import {
@@ -88,6 +89,7 @@ export default function Account() {
     <div className="mx-auto max-w-3xl space-y-4">
       <PageHeader title="حسابي" subtitle="بياناتك وأمان حسابك" icon={<UserRound className="size-6" />} />
 
+      <PushSettings />
       <Card title="بياناتي">
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="الاسم" hint={isMgmt ? undefined : 'الاسم بيتغير من المدير بس'}>

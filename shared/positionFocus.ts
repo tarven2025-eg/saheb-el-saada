@@ -20,7 +20,7 @@ const GROUP_BY_POSITION: Record<string, FocusGroup> = {
   executive_chef: 'kitchen', kitchen_manager: 'kitchen', sous_chef: 'kitchen', chef_de_partie: 'kitchen', commis_chef: 'kitchen',
   pastry_chef: 'pastry', feteer_maker: 'pastry',
   steward: 'steward', chief_steward: 'steward', housekeeping: 'steward',
-  storekeeper: 'support', purchasing_officer: 'support', food_safety_officer: 'support',
+  storekeeper: 'support', security: 'support', purchasing_officer: 'support', food_safety_officer: 'support',
   cashier: 'cashier',
 };
 
@@ -68,7 +68,7 @@ const GROWTH: Record<string, string[]> = {
   busser: ['food_runner', 'waiter'], food_runner: ['waiter'], waiter: ['captain'], host: ['captain'], captain: ['supervisor'], supervisor: ['assistant_manager'],
   bar_back: ['bartender'], bartender: ['head_bartender'], head_bartender: ['bar_manager'], barista: ['head_barista'], head_barista: ['bar_manager'],
   commis_chef: ['chef_de_partie'], chef_de_partie: ['sous_chef'], sous_chef: ['kitchen_manager'], pastry_chef: ['sous_chef'], feteer_maker: ['pastry_chef'],
-  storekeeper: ['purchasing_officer'],
+  storekeeper: ['purchasing_officer'], security: ['host'], control: ['captain'],
 };
 export function growthPositions(positionId?: string | null): string[] {
   return (positionId && GROWTH[positionId]) || [];

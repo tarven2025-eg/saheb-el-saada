@@ -332,9 +332,9 @@ describe('Exam builder & grader', () => {
 });
 
 describe('Roles, templates & misc', () => {
-  it('loads all 28 job descriptions + GM position', () => {
-    expect(JOB_DESCRIPTIONS.length).toBe(28);
-    expect(POSITIONS.length).toBe(29);
+  it('loads all 30 job descriptions + GM position', () => {
+    expect(JOB_DESCRIPTIONS.length).toBe(30);
+    expect(POSITIONS.length).toBe(31);
     expect(JOB_DESCRIPTIONS.every((j) => j.duties.length > 0 && j.kpisList.length > 0)).toBe(true);
   });
   it('practical templates have weights summing to 100 and score correctly', () => {

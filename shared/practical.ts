@@ -125,7 +125,7 @@ function fromJobKpis(id: string, family: RoleFamily, titleAr: string, positionId
 export const PRACTICAL_TEMPLATES: PracticalTemplate[] = [
   ...SPEC_TEMPLATES,
   fromJobKpis('busboy', 'busboy', 'تقييم عملي – باص بوي / ستيورد', ['busser', 'bar_back', 'steward', 'chief_steward'], 'speed_standards'),
-  fromJobKpis('hospitality', 'hospitality', 'تقييم عملي – الضيافة (هوست / هاوس كيبينج)', ['host', 'housekeeping'], 'speed_standards'),
+  fromJobKpis('hospitality', 'hospitality', 'تقييم عملي – الضيافة (هوست / هاوس كيبينج / أمن)', ['host', 'housekeeping', 'security'], 'speed_standards'),
   fromJobKpis('bar', 'bar', 'تقييم عملي – البار والباريستا', ['bartender', 'barista', 'head_bartender', 'head_barista'], 'speed_standards'),
   fromJobKpis('support', 'support', 'تقييم عملي – الدعم (مخزن / مشتريات / جودة)', ['storekeeper', 'purchasing_officer', 'food_safety_officer'], 'speed_standards'),
 ];

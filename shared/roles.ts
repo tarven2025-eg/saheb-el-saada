@@ -98,6 +98,8 @@ const FAMILY_BY_POSITION: Record<string, RoleFamily> = {
   pastry_chef: 'kitchen',
   feteer_maker: 'kitchen',
   commis_chef: 'kitchen',
+  security: 'hospitality',
+  control: 'waiter',
   storekeeper: 'support',
   purchasing_officer: 'support',
   food_safety_officer: 'support',
@@ -168,7 +170,7 @@ const TITLE_SYNONYMS: Record<string, string> = {
   'مساعد شيف': 'commis_chef', 'مساعد شيف مطبخ': 'commis_chef', 'مساعد': 'commis_chef', 'سنتر كيتشن': 'commis_chef', 'كوميس': 'commis_chef',
   'شيف حلويات': 'pastry_chef', 'حلواني': 'pastry_chef', 'فطاطري': 'feteer_maker', 'شيف فطير': 'feteer_maker', 'هيد فطير': 'feteer_maker', 'فطير': 'feteer_maker',
   'ستيوارد': 'steward', 'استيوارد': 'steward', 'ستيورد': 'steward', 'ستيوارد مطبخ': 'steward', 'ستيوارد بار': 'steward', 'هيد ستيوارد': 'chief_steward', 'عامل نظافه': 'housekeeping', 'نظافه': 'housekeeping',
-  'امين مخزن': 'storekeeper', 'مخزن': 'storekeeper', 'امن': 'storekeeper', 'كاميرا': 'storekeeper', 'كنترول': 'storekeeper', 'مشتريات': 'purchasing_officer', 'جوده': 'food_safety_officer',
+  'امين مخزن': 'storekeeper', 'مخزن': 'storekeeper', 'امن': 'security', 'الامن': 'security', 'سكيوريتي': 'security', 'كاميرا': 'security', 'كنترول': 'control', 'الكنترول': 'control', 'مشتريات': 'purchasing_officer', 'جوده': 'food_safety_officer',
 };
 
 const squash = (s: string) => s.replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/[\sـ_\-/]+/g, '').trim();

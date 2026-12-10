@@ -1,3 +1,4 @@
+import { SetupChecklist } from '@/components/SetupChecklist';
 import { normName } from '@shared/dailySheet';
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -71,6 +72,7 @@ export default function ManagerDashboard() {
     <div>
       <PageHeader title={can('manager') ? 'لوحة الأداء' : 'لوحة أداء فريقي'} subtitle={`${monthLabel(month)} · التقديرات توصيات لمراجعة الإدارة وليست قرارات وظيفية`} icon={<LayoutDashboard className="size-6" />}
         actions={<Input type="month" value={month} onChange={(e) => setMonth(e.target.value)} className="w-44" aria-label="الشهر" />} />
+      {can('manager') && <SetupChecklist />}
       <div className="grid gap-3 grid-cols-2 lg:grid-cols-6">
         <Stat label="عدد الموظفين" value={rows.length} icon={<Users className="size-4" />} />
         <Stat label="النشطون" value={active.length} icon={<UserCheck className="size-4" />} />

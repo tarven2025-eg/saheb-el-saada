@@ -21,3 +21,4 @@ export { myPay, paySheet, addPayAdjustment, deletePayAdjustment, listStaffReques
 export { setPayCycle, onPayCycleChange } from './pay';
 export { getFloorChallenge, claimFloorChallenge, reviewFloorChallenge } from './floor';
 export { getMySkills, getTeamSkills } from './skills';
+export { saveOpsMetrics, getImpact, getSetupProgress, issueCertificate, getCertificate } from './impact';

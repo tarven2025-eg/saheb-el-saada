@@ -52,6 +52,8 @@ const Mission = lazy(() => import('./pages/Mission'));
 const Skills = lazy(() => import('./pages/Skills'));
 const Certificate = lazy(() => import('./pages/Certificate'));
 const TeamSkills = lazy(() => import('./pages/TeamSkills'));
+const Impact = lazy(() => import('./pages/Impact'));
+const PublicCertificate = lazy(() => import('./pages/PublicCertificate'));
 const Requests = lazy(() => import('./pages/Requests'));
 const OwnerConsole = lazy(() => import('./pages/owner/OwnerConsole'));
 
@@ -69,6 +71,8 @@ function Learner({ children }: { children: ReactNode }) {
 function Routed() {
   const { status, can, user } = useAuth();
   const loc = useLocation();
+  // Public certificate check: works signed in or out.
+  if (loc.pathname.startsWith('/c/')) return <Suspense fallback={<Spinner />}><Routes><Route path="c/:code" element={<PublicCertificate />} /></Routes></Suspense>;
   if (status === 'loading') return <div className="min-h-dvh grid place-items-center"><Spinner label="جارٍ التحقق من الحساب…" /></div>;
   if (status === 'signed_out') return <Landing />;
   // The platform owner has his own console (separate from any restaurant); "/" takes him there.
@@ -136,6 +140,7 @@ function Routed() {
           <Route path="skills" element={<Learner><Skills /></Learner>} />
           <Route path="certificate" element={<Learner><Certificate /></Learner>} />
           <Route path="team-skills" element={<Guard min="supervisor"><TeamSkills /></Guard>} />
+          <Route path="impact" element={<Guard min="manager"><Impact /></Guard>} />
           <Route path="exams" element={<Learner><Exams /></Learner>} />
           <Route path="exams/take/:sessionId" element={<Learner><TakeExam /></Learner>} />
           <Route path="exams/review" element={<Guard min="supervisor"><ExamReview /></Guard>} />

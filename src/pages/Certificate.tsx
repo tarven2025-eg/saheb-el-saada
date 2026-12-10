@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Award, Printer, Lock } from 'lucide-react';
+import { Award, Printer, Lock, Share2 } from 'lucide-react';
 import { call, errorMessage } from '@/lib/firebase';
 import { useAuth } from '@/lib/auth';
-import { Alert, Button, Card, Spinner } from '@/components/ui';
+import { Alert, Button, Card, Spinner, useToast } from '@/components/ui';
 import { STAGES } from '@shared/skills';
 import { localDate } from '@shared/dates';
 import type { MySkills } from './Skills';
@@ -13,6 +13,20 @@ export default function Certificate() {
   const { restaurant } = useAuth();
   const [d, setD] = useState<MySkills | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  const toast = useToast();
+  const [sharing, setSharing] = useState(false);
+  async function share() {
+    setSharing(true);
+    try {
+      const { code } = await call<{ code: string }>('issueCertificate', {});
+      const url = `${location.origin}/c/${code}`;
+      const text = `خلّصت تدريب «جاهز للصالة» في ${restaurant?.name ?? ''} — الشهادة هنا:`;
+      if (navigator.share) await navigator.share({ title: 'شهادتي', text, url }).catch(() => undefined);
+      else { await navigator.clipboard?.writeText(url).catch(() => undefined); window.open(`https://wa.me/?text=${encodeURIComponent(`${text} ${url}`)}`, '_blank'); }
+      toast('ok', 'اللينك جاهز — أي حد يفتحه يتأكد إن الشهادة حقيقية');
+    } catch (e) { toast('error', errorMessage(e)); }
+    setSharing(false);
+  }
   useEffect(() => { call<MySkills>('getMySkills', {}).then(setD).catch((e) => setErr(errorMessage(e))); }, []);
   if (err) return <Alert tone="error">{err}</Alert>;
   if (!d) return <Spinner />;
@@ -25,7 +39,7 @@ export default function Certificate() {
   const strong = d.rows.filter((r) => ['mastered', 'applies', 'understands'].includes(r.stage));
   return (
     <div className="space-y-4">
-      <div className="no-print flex justify-end"><Button variant="secondary" onClick={() => window.print()}><Printer className="size-4" />اطبع / احفظ PDF</Button></div>
+      <div className="no-print flex flex-wrap justify-end gap-2"><Button loading={sharing} onClick={share}><Share2 className="size-4" />شارك الشهادة</Button><Button variant="secondary" onClick={() => window.print()}><Printer className="size-4" />اطبع / احفظ PDF</Button></div>
       <section className="print-area mx-auto max-w-2xl rounded-3xl border-4 border-gold/60 bg-surface p-8 text-center shadow-xl">
         <Award className="mx-auto size-14 text-gold" />
         <p className="mt-2 text-sm font-bold text-muted">{restaurant?.name}</p>

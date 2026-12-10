@@ -1,0 +1,123 @@
+import { createHash, randomBytes } from 'node:crypto';
+import { callable, callerOf, db, gdb, tenantRoot, currentRid, getEmployee, isMonth, audit, FieldValue, HttpsError, str, today } from './common';
+import { tenantMenu } from './menu';
+import { prevMonths } from '../../shared/dates';
+import { familyOfPosition } from '../../shared/roles';
+import { withFloor, practicalBySkill, skillMap, skillsForFamily, type SkillStats } from '../../shared/skills';
+import { onboardingStatus } from '../../shared/onboarding';
+import { STAGES } from '../../shared/skills';
+
+/* ───────────── Training ↔ operations ───────────── */
+
+const num = (v: unknown, max = 1e7) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= max ? Math.round(v) : null);
+
+/** The manager types the month's real operations numbers (from his POS / complaints book). */
+export const saveOpsMetrics = callable<{ month: string; orders?: number; orderErrors?: number; complaints?: number; note?: string }, { ok: true }>(async (r) => {
+  const c = callerOf(r, 'manager');
+  if (!isMonth(r.data.month)) throw new HttpsError('invalid-argument', 'الشهر غلط.');
+  const doc = { month: r.data.month, orders: num(r.data.orders), orderErrors: num(r.data.orderErrors), complaints: num(r.data.complaints), note: str(r.data.note, 300) || null };
+  if (doc.orders != null && doc.orderErrors != null && doc.orderErrors > doc.orders) throw new HttpsError('invalid-argument', 'الأخطاء أكتر من الطلبات؟ راجع الأرقام.');
+  await db.collection('opsMetrics').doc(r.data.month).set({ ...doc, updatedBy: c.eid, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+  await audit(c, 'ops.save', 'opsMetrics', r.data.month, doc);
+  return { ok: true };
+});
+
+export interface ImpactRow { month: string; trainees: number; trainingDays: number; accuracy: number | null; orders: number | null; orderErrors: number | null; complaints: number | null; errorRate: number | null; note: string | null }
+
+/** Last 6 months side by side: training (server data) next to the numbers the manager entered. */
+export const getImpact = callable<Record<string, never>, { rows: ImpactRow[]; staff: number }>(async (r) => {
+  callerOf(r, 'manager');
+  const months = prevMonths(today().slice(0, 7), 6).sort();
+  const [stats, ops, emps] = await Promise.all([
+    db.collection('dailyStats').where('month', 'in', months).get(),
+    db.collection('opsMetrics').get(),
+    db.collection('employees').where('status', '==', 'active').get(),
+  ]);
+  const opsBy = new Map(ops.docs.map((d) => [d.id, d.data()]));
+  const rows = months.map((m): ImpactRow => {
+    const s = stats.docs.filter((d) => d.get('month') === m);
+    const correct = s.reduce((a, d) => a + ((d.get('correct') as number) ?? 0), 0);
+    const total = s.reduce((a, d) => a + ((d.get('total') as number) ?? 0), 0);
+    const o = opsBy.get(m) ?? {};
+    const orders = (o.orders as number | null) ?? null, orderErrors = (o.orderErrors as number | null) ?? null;
+    return {
+      month: m, trainees: s.length, trainingDays: s.reduce((a, d) => a + ((d.get('days') as number) ?? 0), 0),
+      accuracy: total ? Math.round((correct / total) * 100) : null,
+      orders, orderErrors, complaints: (o.complaints as number | null) ?? null,
+      errorRate: orders && orderErrors != null ? Math.round((orderErrors / orders) * 10000) / 100 : null,
+      note: (o.note as string | null) ?? null,
+    };
+  });
+  return { rows, staff: emps.size };
+});
+
+/* ───────────── Setup in 10 minutes ───────────── */
+
+export interface SetupStep { id: string; titleAr: string; done: boolean; link: string; hint: string }
+
+/** What is left to get the restaurant running, computed from its real data. */
+export const getSetupProgress = callable<Record<string, never>, { steps: SetupStep[] }>(async (r) => {
+  callerOf(r, 'manager');
+  const [root, menu, emps, drill, att] = await Promise.all([
+    tenantRoot().get(),
+    tenantMenu(),
+    db.collection('employees').get(),
+    db.collection('dailyDrills').where('status', '==', 'done').limit(1).get(),
+    db.collection('attendanceUploads').limit(1).get(),
+  ]);
+  const staff = emps.docs.filter((d) => !['gm', 'manager'].includes(d.get('accessRole')));
+  const steps: SetupStep[] = [
+    { id: 'info', titleAr: 'بيانات المطعم', done: !!root.get('name'), link: '/setup', hint: 'الاسم والتليفون والعنوان' },
+    { id: 'menu', titleAr: 'المنيو بتاعك', done: menu.items.length > 0, link: '/setup', hint: 'ارفع صورة أو PDF المنيو والموقع يعمل الأسئلة لوحده' },
+    { id: 'staff', titleAr: 'ضيف الموظفين', done: staff.length >= 1, link: '/employees', hint: 'واحد واحد أو من شيت إكسيل' },
+    { id: 'join', titleAr: 'الموظفين يدخلوا', done: staff.some((d) => !!d.get('uid')), link: '/setup', hint: 'ابعتلهم لينك الانضمام على الواتساب' },
+    { id: 'super', titleAr: 'حدد مشرف لكل موظف', done: staff.length > 0 && staff.every((d) => !!d.get('supervisorId')), link: '/employees', hint: 'المشرف هو اللي بيأكد التحديات ويقيّم عملي' },
+    { id: 'drill', titleAr: 'أول تدريب يومي يخلص', done: !drill.empty, link: '/manager', hint: 'بيحصل لوحده لما أول موظف يدخل' },
+    { id: 'attendance', titleAr: 'ارفع شيت الحضور', done: !att.empty, link: '/attendance', hint: 'ملف الإكسيل بتاع الشهر' },
+  ];
+  return { steps };
+});
+
+/* ───────────── Shareable certificate ───────────── */
+
+/** The employee publishes his "ready for the floor" certificate (only if the server says he earned it). */
+export const issueCertificate = callable<Record<string, never>, { code: string }>(async (r) => {
+  const c = callerOf(r, 'staff');
+  const emp = (await getEmployee(c.eid)) as unknown as { fullName: string; positionId: string; employmentDate?: string | null; certificateCode?: string };
+  if (emp.certificateCode) return { code: emp.certificateCode };
+  const [sk, pa, totals, fc, root] = await Promise.all([
+    db.collection('skillStats').doc(c.eid).get(),
+    db.collection('practicalAssessments').where('employeeId', '==', c.eid).get(),
+    db.collection('dailyTotals').doc(c.eid).get(),
+    db.collection('floorChallenges').where('employeeId', '==', c.eid).get(),
+    tenantRoot().get(),
+  ]);
+  const assessments = pa.docs.map((d) => d.data() as Parameters<typeof practicalBySkill>[0][number]).filter((a) => a.status !== 'voided');
+  const o = onboardingStatus({
+    start: emp.employmentDate ?? null, today: today(),
+    days: (totals.get('days') as number) ?? 0, correct: (totals.get('correct') as number) ?? 0, total: (totals.get('total') as number) ?? 0,
+    practical: assessments.length, floorConfirmed: fc.docs.filter((d) => d.get('status') === 'confirmed').length,
+  });
+  if (!o.certified) throw new HttpsError('failed-precondition', 'الشهادة لسه مقفولة — كمّل الخطوات الأول.');
+  const rows = skillMap(sk.get('skills') as SkillStats | undefined, withFloor(practicalBySkill(assessments), sk.get('floor') as Record<string, number> | undefined), skillsForFamily(familyOfPosition(emp.positionId)));
+  const code = randomBytes(6).toString('base64url');
+  const cert = {
+    name: emp.fullName, restaurant: (root.get('name') as string) ?? '', issued: today(),
+    days: (totals.get('days') as number) ?? 0, accuracy: o.accuracy,
+    skills: rows.filter((x) => ['mastered', 'applies', 'understands'].includes(x.stage)).map((x) => `${x.labelAr} (${STAGES[x.stage].ar})`),
+    rid: currentRid(), eidHash: createHash('sha256').update(String(c.eid)).digest('hex').slice(0, 16), revoked: false,
+  };
+  await gdb.collection('certificates').doc(code).set({ ...cert, createdAt: FieldValue.serverTimestamp() });
+  await db.collection('employees').doc(c.eid).update({ certificateCode: code });
+  await audit(c, 'certificate.issue', 'certificate', code);
+  return { code };
+});
+
+/** Public check of a certificate link (no sign-in). Shows only what is printed on the certificate. */
+export const getCertificate = callable<{ code: string }, { name: string; restaurant: string; issued: string; days: number; accuracy: number | null; skills: string[] }>(async (r) => {
+  const code = str(r.data?.code, 20);
+  if (!/^[A-Za-z0-9_-]{6,20}$/.test(code)) throw new HttpsError('not-found', 'الشهادة مش موجودة.');
+  const d = await gdb.collection('certificates').doc(code).get();
+  if (!d.exists || d.get('revoked')) throw new HttpsError('not-found', 'الشهادة مش موجودة.');
+  return { name: d.get('name'), restaurant: d.get('restaurant'), issued: d.get('issued'), days: d.get('days'), accuracy: d.get('accuracy') ?? null, skills: d.get('skills') ?? [] };
+}, { always: true });

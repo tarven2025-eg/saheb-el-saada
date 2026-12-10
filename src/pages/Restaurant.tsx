@@ -1,3 +1,4 @@
+import { SetupChecklist } from '@/components/SetupChecklist';
 import { prepareMenuFiles } from '@/lib/menuFiles';
 import { useEffect, useState } from 'react';
 import { doc, onSnapshot } from 'firebase/firestore';
@@ -26,6 +27,7 @@ export default function Restaurant() {
   return (
     <div className="space-y-4">
       <PageHeader title={r.name} subtitle="بيانات المطعم والفروع والاشتراك" icon={<Store className="size-6" />} />
+      <SetupChecklist />
       {!planActive(r.plan) && <Alert tone="error" title="الاشتراك انتهى">الموظفين مش هيقدروا يكملوا تدريب لحد ما تجدد الاشتراك.</Alert>}
 
       <Card title="انضمام الموظفين" subtitle="ابعت اللينك أو الكود للموظفين — كل واحد يدخل بجوجل ويكتب كوده مرة واحدة">

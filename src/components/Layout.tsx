@@ -19,7 +19,7 @@ import { positionById, roleLabel, type AccessRole } from '@shared/roles';
 import { cx } from './ui';
 import { isPlatformAdmin } from '@shared/platform';
 import { trialDaysLeft, planActive } from '@shared/plans';
-import { Crown, Lock , Target, MessageCircle, Brain, Grid3x3 } from 'lucide-react';
+import { Crown, Lock , Target, MessageCircle, Brain, Grid3x3, LineChart } from 'lucide-react';
 import { SearchPalette } from './SearchPalette';
 import { ChatWidget, openChat } from './ChatWidget';
 
@@ -81,6 +81,7 @@ export const NAV: NavItem[] = [
   { to: '/menu/reference', label: 'المنيو والمكونات', icon: <BookOpen className="size-4" />, min: 'manager', group: 'admin' },
   { to: '/questions', label: 'بنك الأسئلة', icon: <Library className="size-4" />, min: 'manager', group: 'admin' },
   { to: '/exams/admin', label: 'إدارة الاختبارات', icon: <FileCheck2 className="size-4" />, min: 'manager', group: 'admin', inMenu: false },
+  { to: '/impact', label: 'أثر التدريب على التشغيل', icon: <LineChart className="size-4" />, min: 'manager', group: 'admin' },
   { to: '/kpi', label: 'مؤشرات الأداء KPI', icon: <BarChart3 className="size-4" />, min: 'manager', group: 'admin' },
 
   { to: '/payroll', label: 'المرتبات', icon: <Wallet className="size-4" />, min: 'manager', group: 'admin' },

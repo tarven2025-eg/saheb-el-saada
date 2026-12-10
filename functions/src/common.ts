@@ -4,6 +4,7 @@ import { initializeApp, getApps } from 'firebase-admin/app';
 import { getFirestore, FieldValue, type DocumentReference, type Transaction, type Firestore } from 'firebase-admin/firestore';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { getAuth } from 'firebase-admin/auth';
+import { getMessaging } from 'firebase-admin/messaging';
 import { onCall, HttpsError, type CallableRequest } from 'firebase-functions/v2/https';
 import { onSchedule, type ScheduleOptions } from 'firebase-functions/v2/scheduler';
 import { setGlobalOptions } from 'firebase-functions/v2';
@@ -144,9 +145,44 @@ export async function audit(actor: Partial<Caller> | 'system', action: string, t
   else await ref.set(data);
 }
 
-export async function notify(uid: string | null | undefined, titleAr: string, bodyAr: string, link = '/', type = 'info') {
-  if (!uid) return;
+/** How each kind of notification looks and feels on the phone. */
+const PUSH_STYLE: Record<string, { prefix: string; vibrate: number[]; sticky: boolean }> = {
+  manager: { prefix: '📣 ', vibrate: [400, 120, 400, 120, 700], sticky: true },
+  nudge: { prefix: '', vibrate: [120, 60, 120], sticky: false },
+  challenge: { prefix: '🎯 ', vibrate: [200, 80, 200], sticky: false },
+  badge: { prefix: '🏆 ', vibrate: [150, 60, 150, 60, 400], sticky: false },
+};
+
+/** Sends a phone/desktop push to every device the user turned notifications on. Returns how many devices got it. */
+export async function pushTo(uid: string, titleAr: string, bodyAr: string, link = '/', type = 'info'): Promise<number> {
+  const user = await db.collection('users').doc(uid).get();
+  const tokens = (user.get('fcmTokens') ?? []) as string[];
+  if (!tokens.length) return 0;
+  const st = PUSH_STYLE[type] ?? { prefix: '', vibrate: [150, 80, 150], sticky: false };
+  const title = /^\p{Extended_Pictographic}/u.test(titleAr) ? titleAr : st.prefix + titleAr;
+  try {
+    const res = await getMessaging().sendEachForMulticast({
+      tokens,
+      notification: { title, body: bodyAr },
+      data: { link, type },
+      android: { priority: 'high' },
+      webpush: {
+        headers: { Urgency: 'high', TTL: '86400' },
+        fcmOptions: { link },
+        notification: { icon: '/servio-192.png', badge: '/badge-96.png', dir: 'rtl', lang: 'ar', vibrate: st.vibrate, requireInteraction: st.sticky, tag: `${type}-${Date.now() % 100000}`, renotify: true },
+      },
+    });
+    const bad = res.responses.map((x, i) => (!x.success && /registration-token-not-registered|invalid-argument|invalid-registration/.test(x.error?.code ?? '') ? tokens[i] : null)).filter(Boolean) as string[];
+    if (bad.length) await user.ref.update({ fcmTokens: FieldValue.arrayRemove(...bad), pushEnabled: tokens.length > bad.length });
+    return res.successCount;
+  } catch (e) { console.warn('push', uid, e); return 0; }
+}
+
+/** In-app notification + the same message on his phone (if he turned notifications on). */
+export async function notify(uid: string | null | undefined, titleAr: string, bodyAr: string, link = '/', type = 'info'): Promise<number> {
+  if (!uid) return 0;
   await db.collection('notifications').add({ uid, titleAr, bodyAr, link, type, read: false, createdAt: FieldValue.serverTimestamp() });
+  return pushTo(uid, titleAr, bodyAr, link, type);
 }
 
 export async function notifyRole(minRole: AccessRole, titleAr: string, bodyAr: string, link = '/', type = 'info') {

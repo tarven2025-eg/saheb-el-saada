@@ -1,5 +1,4 @@
 /** Engagement: daily nudges (web push), monthly leaderboard, monthly manager report e-mail. */
-import { getMessaging } from 'firebase-admin/messaging';
 import { callable, callerOf, db, FieldValue, HttpsError, audit, notify, str, today, type Caller, scheduled } from './common';
 import { pickNudge, shortName, MORNING_LINES, EVENING_LINES } from '../../shared/nudges';
 import { buildQueue } from '../../shared/srs';
@@ -68,7 +67,6 @@ export const dailyNudges = scheduled({ schedule: '0 13 * * *', timeZone: 'Africa
   const seed = Number(day.replace(/-/g, ''));
   const lb = (await db.collection('leaderboard').doc(month).get()).get('rows') as { eid: string; name: string }[] | undefined;
   const emps = await db.collection('employees').where('status', '==', 'active').get();
-  const messaging = getMessaging();
   let sent = 0;
   for (const e of emps.docs) {
     if (!e.get('uid') || ['gm', 'manager'].includes(e.get('accessRole'))) continue; // management follows up, doesn't study
@@ -87,13 +85,7 @@ export const dailyNudges = scheduled({ schedule: '0 13 * * *', timeZone: 'Africa
       rankAhead: idx > 0 ? lb![idx - 1].name : null,
       itemName: mainItems.length ? mainItems[(seed + e.id.charCodeAt(1 % e.id.length)) % mainItems.length].nameAr : null,
     }, seed + e.id.charCodeAt(0));
-    await notify(e.get('uid'), nudge.title, nudge.body, nudge.link, 'nudge');
-    const tokens = (user.get('fcmTokens') ?? []) as string[];
-    if (!tokens.length) continue;
-    const res = await messaging.sendEachForMulticast({ tokens, notification: { title: nudge.title, body: nudge.body }, webpush: { fcmOptions: { link: nudge.link }, notification: { icon: '/icon-192.png', dir: 'rtl', lang: 'ar' } } });
-    const bad = res.responses.map((x, i) => (!x.success && /registration-token-not-registered|invalid-argument/.test(x.error?.code ?? '') ? tokens[i] : null)).filter(Boolean) as string[];
-    if (bad.length) await user.ref.update({ fcmTokens: FieldValue.arrayRemove(...bad) });
-    sent += res.successCount;
+    sent += await notify(e.get('uid'), nudge.title, nudge.body, nudge.link, 'nudge');
   }
   await audit('system', 'engagement.daily_nudges', 'notifications', day, { sent });
 });
@@ -130,15 +122,8 @@ export const sendMonthlyReportNow = callable<{ month: string }, { recipients: nu
 });
 
 /** In-app notification + phone push (if the employee turned it on). */
-async function nudgeOne(e: FirebaseFirestore.DocumentSnapshot, title: string, body: string, link: string) {
-  await notify(e.get('uid'), title, body, link, 'nudge');
-  const user = await db.collection('users').doc(e.get('uid')).get();
-  const tokens = (user.get('fcmTokens') ?? []) as string[];
-  if (!tokens.length) return 0;
-  const res = await getMessaging().sendEachForMulticast({ tokens, notification: { title, body }, webpush: { fcmOptions: { link }, notification: { icon: '/icon-192.png', dir: 'rtl', lang: 'ar' } } });
-  const bad = res.responses.map((x, i) => (!x.success && /registration-token-not-registered|invalid-argument/.test(x.error?.code ?? '') ? tokens[i] : null)).filter(Boolean) as string[];
-  if (bad.length) await user.ref.update({ fcmTokens: FieldValue.arrayRemove(...bad) });
-  return res.successCount;
+async function nudgeOne(e: FirebaseFirestore.DocumentSnapshot, title: string, body: string, link: string, type = 'nudge') {
+  return notify(e.get('uid'), title, body, link, type);
 }
 
 /** Staff (not management) in the caller's scope who have not finished today's training. */
@@ -171,16 +156,17 @@ export const eveningNudge = scheduled({ schedule: '30 21 * * *', timeZone: 'Afri
 });
 
 /** A supervisor/manager reminds everyone in his scope who hasn't trained today (once every 3 hours). */
-export const remindUntrained = callable<Record<string, never>, { reminded: number }>(async (r) => {
+export const remindUntrained = callable<Record<string, never>, { reminded: number; pushed: number }>(async (r) => {
   const c = callerOf(r, 'manager');
   const lockRef = db.collection('reminderLocks').doc(c.eid);
   const last = (await lockRef.get()).get('atMs') as number | undefined;
   if (last && Date.now() - last < 3 * 3600_000) throw new HttpsError('resource-exhausted', 'بعت تذكير من شوية. استنى 3 ساعات بين كل تذكير والتاني.');
   const { emps, day } = await untrainedToday(c.role === 'supervisor' ? c.eid : null);
-  for (const e of emps) await nudgeOne(e, `${c.name.split(/\s|–/)[0]} بيفكرك 👀`, 'لسه معملتش تدريب النهارده… أقل من دقيقة يا بطل 💪', '/daily');
+  let pushed = 0;
+  for (const e of emps) pushed += (await nudgeOne(e, `${c.name.split(/\s|–/)[0]} بيفكرك 👀`, 'لسه معملتش تدريب النهارده… أقل من دقيقة يا بطل 💪', '/daily', 'manager')) > 0 ? 1 : 0;
   await lockRef.set({ atMs: Date.now(), day });
   await audit(c, 'engagement.remind_untrained', 'notifications', day, { reminded: emps.length });
-  return { reminded: emps.length };
+  return { reminded: emps.length, pushed };
 });
 
 /** A short message from a supervisor (own team) or a manager (anyone) — used by the assistant's "send_message". */
@@ -200,7 +186,7 @@ export const sendTeamMessage = callable<{ employeeIds: string[]; titleAr: string
   let noAccount = 0;
   for (const e of emps) {
     if (!e.get('uid')) { noAccount++; continue; }
-    await nudgeOne(e, title, `${body}\n— ${c.name}`, '/');
+    await nudgeOne(e, title, `${body}\n— ${c.name}`, '/', 'manager');
     sent++;
   }
   await audit(c, 'engagement.team_message', 'notifications', 'bulk', { sent, noAccount, title });

@@ -3,7 +3,7 @@
  * A supervisor uploads one file per day: code, name, check-in time, status (إذن / أجازة / غياب), note.
  * The client only parses the file; matching, late/absence decisions and saving happen here.
  */
-import { callable, callerOf, db, FieldValue, HttpsError, audit, notify, isDate, str, today, type Caller } from './common';
+import { callable, callerOf, db, FieldValue, HttpsError, audit, notify, isDate, str, today, tenantRoot, type Caller } from './common';
 import { evaluateRow, pickShift, normCode, normName, matchSheetEmployee, type SheetRow, type SheetStatus } from '../../shared/dailySheet';
 import { DEFAULT_SHIFTS, type ShiftDef } from '../../shared/attendance';
 import { monthKey } from '../../shared/dates';
@@ -26,6 +26,15 @@ function addAltCodes(emps: FirebaseFirestore.QueryDocumentSnapshot[], byCode: Ma
   const owners = new Map<string, FirebaseFirestore.QueryDocumentSnapshot[]>();
   for (const e of emps) for (const k of (e.get('altCodes') as string[] | undefined) ?? []) { const c = normCode(k); owners.set(c, [...(owners.get(c) ?? []), e]); }
   for (const [c, list] of owners) if (list.length === 1 && !byCode.has(c)) byCode.set(c, list[0]);
+}
+
+/** Who may upload attendance files: supervisors and up, unless the restaurant named its uploaders (attendanceUploaders) — then only them and the GM. */
+async function uploaderOf(r: Parameters<typeof callerOf>[0]): Promise<Caller> {
+  const c = callerOf(r, 'supervisor');
+  if (c.role === 'gm') return c;
+  const only = (await tenantRoot().get()).get('attendanceUploaders') as string[] | undefined;
+  if (Array.isArray(only) && only.length && !only.includes(c.eid)) throw new HttpsError('permission-denied', 'رفع ملف الحضور للمشرف المسؤول عنه بس.');
+  return c;
 }
 
 type Snap = FirebaseFirestore.QueryDocumentSnapshot;
@@ -68,7 +77,7 @@ export const uploadDailyAttendance = callable<{ date: string; rows: unknown; dry
   rows: PreviewRow[]; missing: { id: string; name: string; code: string }[]; saved: number;
   counts: Record<string, number>;
 }>(async (r) => {
-  const c = callerOf(r, 'supervisor');
+  const c = await uploaderOf(r);
   const date = r.data.date;
   if (!isDate(date)) throw new HttpsError('invalid-argument', 'التاريخ غلط');
   if (date > today()) throw new HttpsError('invalid-argument', 'مينفعش ترفع حضور ليوم لسه مجاش');
@@ -136,7 +145,7 @@ export const uploadMonthAttendance = callable<{ rows: unknown; dryRun?: boolean;
   from: string; to: string; employees: MonthEmp[]; problems: { line: number; code: string; name: string; date: string; problem: string }[];
   missing: { id: string; name: string; code: string }[]; saved: number; skippedLocked: number; counts: Record<string, number>;
 }>(async (r) => {
-  const c = callerOf(r, 'supervisor');
+  const c = await uploaderOf(r);
   const rows = cleanRows(r.data.rows, 6000);
   const [empSnap, shifts] = await Promise.all([db.collection('employees').where('status', 'in', ['active', 'invited', 'unlinked']).get(), loadShifts()]);
   const emps = empSnap.docs.filter((e) => e.get('accessRole') !== 'gm');
@@ -247,7 +256,7 @@ async function uploadOne(c: Caller, emp: FirebaseFirestore.DocumentSnapshot, d: 
 
 /** Codes and names for the ready-to-fill template (supervisors can't list all employees directly). */
 export const attendanceTemplate = callable<Record<string, never>, { employees: { code: string; name: string }[] }>(async (r) => {
-  callerOf(r, 'supervisor');
+  await uploaderOf(r);
   const s = await db.collection('employees').where('status', 'in', ['active', 'invited', 'unlinked']).get();
   return { employees: s.docs.filter((e) => e.get('accessRole') !== 'gm').map((e) => ({ code: String(e.get('employeeCode') ?? ''), name: String(e.get('fullName') ?? '') })).sort((a, b) => a.code.localeCompare(b.code, 'en', { numeric: true })) };
 });

@@ -343,16 +343,18 @@ function Sheet() {
 }
 
 export default function Attendance() {
-  const { can } = useAuth();
+  const { can, eid, restaurant } = useAuth();
   const mgr = can('manager');
-  const [tab, setTab] = useState<'upload' | 'month' | 'sheet' | 'records' | 'shifts'>('upload');
-  const tabs = [{ id: 'upload' as const, label: 'رفع حضور اليوم' }, { id: 'month' as const, label: 'رفع حضور الشهر' }, ...(mgr ? [{ id: 'sheet' as const, label: 'كشف الشهر (Excel)' }] : []), { id: 'records' as const, label: 'السجلات' }, ...(mgr ? [{ id: 'shifts' as const, label: 'الورديات' }] : [])];
+  const only = restaurant?.attendanceUploaders ?? [];
+  const canUpload = can('gm') || !only.length || (!!eid && only.includes(eid));
+  const [tab, setTab] = useState<'upload' | 'month' | 'sheet' | 'records' | 'shifts'>(canUpload ? 'upload' : 'records');
+  const tabs = [...(canUpload ? [{ id: 'upload' as const, label: 'رفع حضور اليوم' }, { id: 'month' as const, label: 'رفع حضور الشهر' }] : []), ...(mgr ? [{ id: 'sheet' as const, label: 'كشف الشهر (Excel)' }] : []), { id: 'records' as const, label: 'السجلات' }, ...(mgr ? [{ id: 'shifts' as const, label: 'الورديات' }] : [])];
   return (
     <div>
       <PageHeader title="الحضور" subtitle="المشرف بيرفع ملف حضور كل يوم، والموقع بيحسب التأخير والغياب والأجازات والـKPI لوحده" icon={<CalendarCheck className="size-6" />} />
       <Tabs tabs={tabs} value={tab} onChange={setTab} />
-      {tab === 'upload' && <UploadDay />}
-      {tab === 'month' && <UploadMonth />}
+      {tab === 'upload' && canUpload && <UploadDay />}
+      {tab === 'month' && canUpload && <UploadMonth />}
       {tab === 'sheet' && mgr && <Sheet />}
       {tab === 'records' && <Records />}
       {tab === 'shifts' && mgr && <Shifts />}

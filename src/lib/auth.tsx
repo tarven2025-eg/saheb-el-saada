@@ -34,7 +34,7 @@ interface AuthState {
   /** The signed-in user's restaurant (name shown in the header, reports, assistant). */
   restaurant: RestaurantInfo | null;
 }
-export interface RestaurantInfo { id: string; name: string; isSaada: boolean; setupDone: boolean; plan: RestaurantPlan | null }
+export interface RestaurantInfo { id: string; name: string; isSaada: boolean; setupDone: boolean; plan: RestaurantPlan | null; /** When set, only these employees (and the GM) upload attendance files. */ attendanceUploaders?: string[] }
 const Ctx = createContext<AuthState>(null as never);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -87,10 +87,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const fallback = isSaada ? 'صاحب السعادة' : 'مطعمي';
     return onSnapshot(doc(db, 'restaurants', rid),
       (s) => {
-        const d = (s.data?.() ?? {}) as { name?: string; setup?: { status?: string }; plan?: RestaurantPlan; payCycleStartDay?: number };
+        const d = (s.data?.() ?? {}) as { name?: string; setup?: { status?: string }; plan?: RestaurantPlan; payCycleStartDay?: number; attendanceUploaders?: string[] };
         const cs = normalizeCycleStart(d.payCycleStartDay);
         setCycleStartResolver(() => cs);
-        setRestaurant({ id: rid, name: d.name || fallback, isSaada, setupDone: isSaada || d.setup?.status === 'done', plan: d.plan ?? null });
+        setRestaurant({ id: rid, name: d.name || fallback, isSaada, setupDone: isSaada || d.setup?.status === 'done', plan: d.plan ?? null, attendanceUploaders: Array.isArray(d.attendanceUploaders) ? d.attendanceUploaders : [] });
       },
       () => setRestaurant({ id: rid, name: fallback, isSaada, setupDone: true, plan: null }));
   }, [rid, status]);

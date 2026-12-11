@@ -225,7 +225,8 @@ export const uploadMonthAttendance = callable<{ rows: unknown; dryRun?: boolean;
 
 /** Changes one employee's day (time / status / note), e.g. a permission told verbally. */
 export const editAttendanceDay = callable<{ employeeId: string; date: string; time: string | null; status: SheetStatus; note?: string }, { ok: true }>(async (r) => {
-  const c = await callerFor(r, ['attendance_view', 'attendance_upload'], 'manager');
+  // Management, the attendance duties, or whoever may upload the file (supervisors while nobody is named).
+  const c = await callerFor(r, ['attendance_view', 'attendance_upload'], 'manager').catch(() => uploaderOf(r));
   const emp = await db.collection('employees').doc(str(r.data.employeeId, 60)).get();
   if (!emp.exists) throw new HttpsError('not-found', 'الموظف مش موجود');
   // The supervisor (المشرف) handles attendance for the whole restaurant.

@@ -57,6 +57,7 @@ const Penalties = lazy(() => import('./pages/Penalties'));
 const Advances = lazy(() => import('./pages/Advances'));
 const OffSchedule = lazy(() => import('./pages/OffSchedule'));
 const DailyRating = lazy(() => import('./pages/DailyRating'));
+const PromotionCertificates = lazy(() => import('./pages/PromotionCertificates'));
 const PublicCertificate = lazy(() => import('./pages/PublicCertificate'));
 const Requests = lazy(() => import('./pages/Requests'));
 const OwnerConsole = lazy(() => import('./pages/owner/OwnerConsole'));
@@ -109,8 +110,9 @@ function Routed() {
             <Route path="requests" element={<Requests />} />
             <Route path="requests/manage" element={<Requests />} />
             <Route path="off-schedule" element={<OffSchedule />} />
-          <Route path="daily-rating" element={<DailyRating />} />
             <Route path="daily-rating" element={<DailyRating />} />
+            <Route path="certificates" element={<PromotionCertificates />} />
+            <Route path="certificates/:id" element={<PromotionCertificates />} />
             <Route path="advances" element={<Advances />} />
             <Route path="penalties" element={<Penalties />} />
             <Route path="*" element={<Navigate to="/daily-rating" replace />} />
@@ -148,6 +150,8 @@ function Routed() {
           <Route path="mission" element={<Learner><Mission /></Learner>} />
           <Route path="skills" element={<Learner><Skills /></Learner>} />
           <Route path="certificate" element={<Learner><Certificate /></Learner>} />
+          <Route path="certificates" element={<PromotionCertificates />} />
+          <Route path="certificates/:id" element={<PromotionCertificates />} />
           <Route path="team-skills" element={<Guard min="supervisor"><TeamSkills /></Guard>} />
           <Route path="impact" element={<Guard min="manager"><Impact /></Guard>} />
           <Route path="exams" element={<Learner><Exams /></Learner>} />

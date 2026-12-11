@@ -27,3 +27,4 @@ export { penaltyTargets, addPenalty, listPenalties, readAdvancesSheet, saveAdvan
 export { readOffSchedulePhoto, saveOffSchedule, listOffSchedule, myOffDays } from './offSchedule';
 export { setEmployeeDuties } from './duties';
 export { dailyRatingBoard, saveDailyRating } from './dailyRating';
+export { listPromotionCerts, getPromotionCert, issueCurrentPromotionCert } from './promotionCert';

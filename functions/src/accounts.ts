@@ -1,3 +1,6 @@
+import { careerLabel } from '../../shared/career';
+import { issuePromotionCert } from './promotionCert';
+import { isPositionUp, isLevelUp } from '../../shared/promotionCert';
 /**
  * Accounts, invitations, access requests and employee management.
  * Roles are ONLY assigned here (custom claims) — never from client writes.
@@ -471,6 +474,9 @@ export const updateEmployee = callable<{ id: string; patch: Partial<EmployeeInpu
   for (const k of Object.keys(patch)) before[k] = emp[k] ?? null;
   await db.collection('employees').doc(emp.id).update({ ...patch, updatedAt: FieldValue.serverTimestamp() });
   if (patch.accessRole && emp.uid && emp.status === 'active') await setClaims(emp.uid, patch.accessRole as AccessRole, emp.id);
+  if (isPositionUp(emp.positionId, patch.positionId as string | undefined)) {
+    await issuePromotionCert({ ...emp, ...patch }, c, 'position', positionById(emp.positionId)?.titleAr ?? String(emp.positionId), positionById(patch.positionId as string)?.titleAr ?? String(patch.positionId));
+  }
   await addHistory(emp.id, c, 'updated', 'تعديل بيانات الموظف', { before, after: patch });
   await audit(c, 'employee.update', 'employee', emp.id, { before, after: patch });
   return { ok: true };
@@ -585,6 +591,7 @@ export const setCareerLevel = callable<{ id: string; level: string; reason: stri
   await db.collection('employees').doc(emp.id).update({ careerLevel, updatedAt: FieldValue.serverTimestamp() });
   await addHistory(emp.id, c, 'career_level', `تغيير المستوى الوظيفي من ${emp.careerLevel} إلى ${careerLevel} (قرار إداري): ${reason}`, { from: emp.careerLevel, to: careerLevel });
   await audit(c, 'employee.career_level', 'employee', emp.id, { from: emp.careerLevel, to: careerLevel, reason });
+  if (isLevelUp(emp.careerLevel, careerLevel)) await issuePromotionCert(emp, c, 'level', careerLabel(emp.careerLevel), careerLabel(careerLevel));
   if (emp.uid) await notify(emp.uid, 'تحديث المسار الوظيفي', 'تم تحديث مستواك الوظيفي. راجع ملفك الشخصي.', '/profile');
   return { ok: true };
 });

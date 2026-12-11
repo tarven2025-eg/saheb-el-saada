@@ -5,6 +5,7 @@ import { shrinkImage } from '@/lib/image';
 import { UserRound, Camera, Trophy, CheckCircle2, Circle, Sprout, ChevronLeft, Pencil, Brain } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
 import { DutiesCard } from '@/components/DutiesCard';
+import { PromotionCertsCard } from '@/pages/PromotionCertificates';
 import { dutiesOf, dutyAr } from '@shared/duties';
 import { useCollection, useDocData } from '@/lib/hooks';
 import { call, errorMessage } from '@/lib/firebase';
@@ -137,6 +138,7 @@ export default function EmployeeProfile({ self }: { self?: boolean }) {
       {can('gm') && <DutiesCard key={emp.id} emp={emp as never} />}
 
       {!self && can('manager') && emp && <PromotionGate emp={emp} id={id!} />}
+      {(self || can('manager')) && id && <PromotionCertsCard key={id} employeeId={self ? undefined : id} manage={!self && can('manager')} />}
 
       <Card title="المسار الوظيفي" subtitle="مؤشرات استرشادية — الترقية قرار إداري ولا تتم تلقائيًا">
         <ol className="flex flex-wrap gap-2">

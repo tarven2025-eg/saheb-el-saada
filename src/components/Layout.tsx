@@ -68,6 +68,7 @@ export const NAV: NavItem[] = [
   { to: '/mission', label: 'مهمة الأسبوع', icon: <Target className="size-4" />, min: 'staff', group: 'learn', learnerOnly: true },
   { to: '/daily/history', label: 'سجل تدريبي ومراجعة', icon: <History className="size-4" />, min: 'staff', group: 'more', learnerOnly: true },
   { to: '/checklist', label: 'شيك ليست الوردية', icon: <ClipboardList className="size-4" />, min: 'staff', group: 'more', learnerOnly: true },
+  { to: '/certificates', label: 'شهاداتي', icon: <Award className="size-4" />, min: 'staff', group: 'more', learnerOnly: true },
   { to: '/promotion', label: 'امتحان الترقية', icon: <Award className="size-4" />, min: 'staff', group: 'more', learnerOnly: true },
   { to: '/exams', label: 'الاختبارات', icon: <FileCheck2 className="size-4" />, min: 'staff', group: 'learn', learnerOnly: true, inMenu: false },
   { to: '/pay', label: 'فلوسي', icon: <Wallet className="size-4" />, min: 'staff', group: 'learn', learnerOnly: true, only: (pos, can) => can('supervisor') || !!pos && DEFAULT_PAY.visiblePositions.includes(pos) },

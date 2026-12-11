@@ -15,14 +15,30 @@ jobs:
       - run: npm ci --prefix functions
       - run: npm test
       - run: npm run build
+      # Deploy only when the Firebase key is saved in the repo's secrets;
+      # without it the run still tests and builds, then stops cleanly.
+      - name: Check deploy key
+        id: keys
+        env:
+          SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          AI: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          echo "deploy=$([ -n "$SA" ] && echo yes || echo no)" >> "$GITHUB_OUTPUT"
+          echo "ai=$([ -n "$AI" ] && echo yes || echo no)" >> "$GITHUB_OUTPUT"
+          [ -n "$SA" ] || echo "::notice::No FIREBASE_SERVICE_ACCOUNT secret; tests and build passed, deploy skipped."
       - name: Write service account
-        run: echo '${{ secrets.FIREBASE_SERVICE_ACCOUNT }}' > "$RUNNER_TEMP/sa.json"
+        if: steps.keys.outputs.deploy == 'yes'
+        env:
+          SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: printf '%s' "$SA" > "$RUNNER_TEMP/sa.json"
       - name: Set assistant secret
+        if: steps.keys.outputs.deploy == 'yes' && steps.keys.outputs.ai == 'yes'
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/sa.json
         run: printf '%s' "$ANTHROPIC_API_KEY" | npx firebase-tools@14 functions:secrets:set ANTHROPIC_API_KEY --project saheb-el-saada --data-file - --force
       - name: Deploy
+        if: steps.keys.outputs.deploy == 'yes'
         env:
           GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/sa.json
         run: npx firebase-tools@14 deploy --project saheb-el-saada --only firestore,storage,functions,hosting --force --non-interactive

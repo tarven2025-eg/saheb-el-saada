@@ -2,7 +2,6 @@ import { initializeApp, type FirebaseApp } from 'firebase/app';
 import { getAuth, connectAuthEmulator, GoogleAuthProvider, signInWithCredential, type Auth } from 'firebase/auth';
 import { getFirestore, connectFirestoreEmulator, type Firestore } from 'firebase/firestore';
 import { getFunctions, connectFunctionsEmulator, httpsCallable, type Functions } from 'firebase/functions';
-import { getStorage, connectStorageEmulator, type FirebaseStorage } from 'firebase/storage';
 import { initializeAppCheck, ReCaptchaEnterpriseProvider } from 'firebase/app-check';
 
 const env = import.meta.env;
@@ -22,7 +21,7 @@ const config = {
 export const IS_DEMO = env.VITE_DEMO === 'true';
 export const firebaseConfigured = IS_DEMO || USE_EMULATORS || Boolean(config.apiKey && config.projectId && config.appId);
 
-let app: FirebaseApp, auth: Auth, db: Firestore, functions: Functions, storage: FirebaseStorage;
+let app: FirebaseApp, auth: Auth, db: Firestore, functions: Functions;
 
 if (firebaseConfigured) {
   app = initializeApp(USE_EMULATORS ? { apiKey: 'demo-key', authDomain: 'demo-saheb.firebaseapp.com', projectId: env.VITE_FIREBASE_PROJECT_ID || 'demo-saheb', appId: 'demo-app', storageBucket: 'demo-saheb.appspot.com' } : config);
@@ -32,20 +31,18 @@ if (firebaseConfigured) {
   auth = getAuth(app);
   db = getFirestore(app);
   functions = getFunctions(app, FUNCTIONS_REGION);
-  storage = getStorage(app);
   if (USE_EMULATORS) {
     const host = env.VITE_EMULATOR_HOST || '127.0.0.1';
     connectAuthEmulator(auth, `http://${host}:9099`, { disableWarnings: true });
     connectFirestoreEmulator(db, host, 8080);
     connectFunctionsEmulator(functions, host, 5001);
-    connectStorageEmulator(storage, host, 9199);
     // Emulator-only helper for automated UI tests (the Auth emulator accepts unsigned test tokens; production never does).
     (window as unknown as Record<string, unknown>).__saadaEmulatorSignIn = (email: string, name: string) =>
       signInWithCredential(auth, GoogleAuthProvider.credential(JSON.stringify({ sub: `sub-${email}`, email, email_verified: true, name })));
   }
 }
 
-export { app, auth, db, functions, storage };
+export { app, auth, db, functions };
 
 /** Current restaurant (custom claim `rid`). Every restaurant's data lives under restaurants/{rid}/… */
 let currentRid: string | null = null;

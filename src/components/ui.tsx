@@ -7,7 +7,7 @@ export const cx = (...c: (string | false | null | undefined)[]) => c.filter(Bool
 type Variant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'gold';
 export function Button({ variant = 'primary', size = 'md', loading, className, children, ...p }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant; size?: 'sm' | 'md' | 'lg'; loading?: boolean }) {
   const v = {
-    primary: 'bg-gradient-to-l from-teal to-teal-2 text-white shadow-[0_6px_16px_-8px_var(--teal)] hover:shadow-[0_10px_22px_-8px_var(--teal)] hover:brightness-105 dark:text-[#14171a]',
+    primary: 'btn-primary bg-gradient-to-l from-teal to-teal-2 text-white shadow-[0_6px_16px_-8px_var(--teal)] hover:shadow-[0_10px_22px_-8px_var(--teal)] hover:brightness-105 dark:text-[#14171a]',
     secondary: 'glass text-ink hover:bg-surface-2',
     ghost: 'text-ink hover:bg-surface-2',
     danger: 'bg-crimson text-white hover:brightness-110 dark:text-[#14171a]',

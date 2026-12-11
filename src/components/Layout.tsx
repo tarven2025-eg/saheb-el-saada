@@ -1,6 +1,6 @@
 import { PushPrompt } from './PushPrompt';
 import { ErrorBoundary } from './ErrorBoundary';
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { where, orderBy, limit } from 'firebase/firestore';
 import {
@@ -23,8 +23,8 @@ import { trialDaysLeft, planActive } from '@shared/plans';
 import { useNavExtra } from '@/lib/duties';
 import { Crown, Lock , Target, MessageCircle, Brain, Grid3x3, LineChart, BellRing, Gavel, HandCoins, CalendarDays, Star } from 'lucide-react';
 import { DEFAULT_PAY } from '@shared/pay';
-import { SearchPalette } from './SearchPalette';
-import { ChatWidget, openChat } from './ChatWidget';
+import { ChatWidget, openChat } from './ChatLauncher';
+const SearchPalette = lazy(() => import('./SearchPalette').then((m) => ({ default: m.SearchPalette })));
 
 /**
  * learnerOnly: training pages — hidden for management (GM / restaurant manager), who follow up instead of studying.
@@ -53,6 +53,7 @@ function ManagerBanners() {
 /** Restaurant logo: Saheb El Saada has its own; every other restaurant gets its initial. */
 export function RestaurantMark({ className }: { className?: string }) {
   const { restaurant } = useAuth();
+  if (restaurant?.id === 'saada') return <img src="/brand/saada-logo.webp" alt="صاحب السعادة" width={420} height={144} className={cx('w-auto', className)} />;
   if (!restaurant || restaurant.isSaada) return <img src="/logo.png" alt="صاحب السعادة" className={cx('w-auto rounded-md', className)} />;
   return <span className={cx('grid aspect-square place-items-center rounded-xl bg-gradient-to-br from-teal to-teal-2 text-lg font-black text-white', className)}>{restaurant.name.trim().charAt(0) || 'S'}</span>;
 }
@@ -290,7 +291,7 @@ export function Layout() {
           </aside>
         </div>
       )}
-      {search && <SearchPalette onClose={() => setSearch(false)} />}
+      {search && <Suspense fallback={null}><SearchPalette onClose={() => setSearch(false)} /></Suspense>}
       {loc.pathname !== '/ai' && !isSupervisorOnly(can) && <ChatWidget />}
     </div>
   );

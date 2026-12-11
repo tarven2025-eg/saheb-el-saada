@@ -81,6 +81,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return onSnapshot(doc(db, tp('employees'), eid), (s) => { const e = s.exists() ? ({ id: s.id, ...(s.data() as EmployeeDoc) }) : null; document.documentElement.classList.toggle('easy-read', (e as { easyRead?: boolean } | null)?.easyRead === true); setEmployee(e); }, () => setEmployee(null));
   }, [eid, status]);
 
+  // Saheb El Saada gets its own brand look (src/index.css html.brand-saada); every other restaurant keeps Servio's.
+  useEffect(() => {
+    if (status === 'loading') return;
+    const on = rid === 'saada';
+    document.documentElement.classList.toggle('brand-saada', on);
+    try { if (on) localStorage.setItem('saada.brand', 'saada'); else if (rid) localStorage.removeItem('saada.brand'); } catch { /* storage blocked */ }
+  }, [rid, status]);
+
   useEffect(() => {
     if (!rid || status !== 'active') { setRestaurant(null); setCycleStartResolver(() => 1); return; }
     const isSaada = rid === 'saada' || rid === 'demo';

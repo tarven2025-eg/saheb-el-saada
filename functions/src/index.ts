@@ -23,7 +23,7 @@ export { setPayCycle, onPayCycleChange } from './pay';
 export { getFloorChallenge, claimFloorChallenge, reviewFloorChallenge } from './floor';
 export { getMySkills, getTeamSkills } from './skills';
 export { saveOpsMetrics, getImpact, getSetupProgress, issueCertificate, getCertificate } from './impact';
-export { penaltyTargets, addPenalty, listPenalties, readAdvancesSheet, saveAdvances, listAdvances } from './deductions';
+export { penaltyTargets, addPenalty, listPenalties, employeePenalties, readAdvancesSheet, saveAdvances, listAdvances } from './deductions';
 export { readOffSchedulePhoto, saveOffSchedule, listOffSchedule, myOffDays } from './offSchedule';
 export { setEmployeeDuties } from './duties';
 export { dailyRatingBoard, saveDailyRating } from './dailyRating';

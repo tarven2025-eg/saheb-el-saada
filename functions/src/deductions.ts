@@ -49,6 +49,21 @@ export const addPenalty = callable<{ employeeId: string; days: number; reasonAr:
   return { id: ref.id, amount };
 });
 
+/** One employee's penalties for a month, with who gave each and why. The employee sees his own. */
+export const employeePenalties = callable<{ employeeId?: string; month?: string }, { rows: { id: string; days: number; amount: number; reasonAr: string; byName: string | null; at: number }[] }>(async (r) => {
+  const c = callerOf(r);
+  const id = r.data.employeeId || c.eid;
+  if (!id) return { rows: [] };
+  if (id !== c.eid) await callerFor(r, 'penalties', 'manager');
+  const month = isMonth(r.data.month) ? r.data.month! : monthKey(today());
+  const snap = await db.collection('payAdjustments').where('employeeId', '==', id).where('month', '==', month).get();
+  return {
+    rows: snap.docs.filter((d) => d.get('kind') === 'penalty')
+      .map((d) => ({ id: d.id, days: Number(d.get('days') ?? 0), amount: Number(d.get('amount') ?? 0), reasonAr: String(d.get('reasonAr') ?? ''), byName: d.get('byName') ?? null, at: d.get('createdAt')?.toMillis?.() ?? 0 }))
+      .sort((a, b) => b.at - a.at),
+  };
+});
+
 export const listPenalties = callable<{ month?: string }, unknown>(async (r) => {
   await callerFor(r, 'penalties', 'manager');
   const month = isMonth(r.data.month) ? r.data.month! : monthKey(today());

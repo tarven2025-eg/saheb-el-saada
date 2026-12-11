@@ -451,7 +451,7 @@ export const reviewAccessRequest = callable<{ uid: string; approve: boolean; pos
   await db.collection('users').doc(s.get('uid')).set({ status: 'active' }, { merge: true });
   await addHistory(eRef.id, c, 'access_approved', `قبول طلب الانضمام وربط الحساب ${s.get('email')}`);
   await audit(c, 'access.approve', 'employee', eRef.id, { uid: s.get('uid'), role });
-  await notify(s.get('uid'), 'تم قبول طلبك', 'مرحبًا بك في نظام صاحب السعادة. أعد تحميل الصفحة للمتابعة.', '/');
+  await notify(s.get('uid'), 'تم قبول طلبك', 'مرحبًا بك في Servio. أعد تحميل الصفحة للمتابعة.', '/');
   return { employeeId: eRef.id };
 });
 

@@ -99,7 +99,7 @@ async function sendMonthlyReport(actor: Caller | 'system', month: string) {
   const dist = (Object.keys(GRADE_LABELS) as (keyof typeof GRADE_LABELS)[]).map((g) => `${GRADE_LABELS[g]}: ${rows.filter((x) => x.r.grade === g).length}`).join(' · ');
   const td = 'style="border:1px solid #ddd;padding:6px"';
   const html = `<div dir="rtl" style="font-family:Tahoma,Arial">
-    <h2 style="color:#0e7874">صاحب السعادة – تقرير الأداء الشهري: ${monthLabel(month)}</h2>
+    <h2 style="color:#0e7874">Servio – تقرير الأداء الشهري: ${monthLabel(month)}</h2>
     <p>عدد الموظفين: <b>${rows.length}</b> · متوسط KPI: <b>${avg.toFixed(1)}</b><br>${dist}</p>
     <table style="border-collapse:collapse;font-size:13px"><tr><th ${td}>#</th><th ${td}>الموظف</th><th ${td}>الوظيفة</th><th ${td}>نظري</th><th ${td}>عملي</th><th ${td}>الإجمالي</th><th ${td}>التقدير</th><th ${td}>الحالة</th></tr>
     ${rows.map((x, i) => `<tr><td ${td}>${i + 1}</td><td ${td}>${x.name}</td><td ${td}>${x.pos}</td><td ${td}>${x.r.theoretical}</td><td ${td}>${x.r.practical}</td><td ${td}><b>${x.r.total}</b></td><td ${td}>${x.r.gradeAr}</td><td ${td}>${x.locked ? 'معتمد' : 'مبدئي'}</td></tr>`).join('')}

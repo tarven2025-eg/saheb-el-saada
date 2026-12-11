@@ -6,7 +6,7 @@ import { callable, callerOf, db, FieldValue, HttpsError, audit, notify, str, isD
 import { RATING_CRITERIA, RATED_POSITIONS, ratingPercent, type RatingKey } from '../../shared/dailyRating';
 import { monthKey } from '../../shared/dates';
 import { addDays } from '../../shared/srs';
-import { atLeast, positionById } from '../../shared/roles';
+import { atLeast, positionById, isTrainingOnly } from '../../shared/roles';
 import { withKpiDefaults, validateKpiConfig, type KpiConfig } from '../../shared/kpi';
 import { computeOne } from './kpi';
 

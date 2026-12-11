@@ -141,7 +141,14 @@ export const POSITIONS: Position[] = [
     defaultAccess: DEFAULT_ACCESS[j.id] ?? 'staff',
     hasJobDescription: true,
   })),
+  {
+    id: 'kitchen', titleAr: 'مطبخ', titleEn: 'Kitchen', department: 'kitchen',
+    family: 'kitchen', defaultAccess: 'staff', hasJobDescription: false,
+  },
 ];
+
+/** Kitchen staff use the site for training only: no KPI, attendance, pay, off-days, penalties or advances. */
+export const isTrainingOnly = (positionId?: string | null) => positionId === 'kitchen';
 
 export const positionById = (id?: string | null) => POSITIONS.find((p) => p.id === id);
 export const familyOfPosition = (id?: string | null): RoleFamily => (id && FAMILY_BY_POSITION[id]) || 'waiter';

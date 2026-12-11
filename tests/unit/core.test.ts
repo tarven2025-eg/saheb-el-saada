@@ -9,7 +9,7 @@ import { MENU_ITEMS, MENU_CATEGORIES, MENU_STATS } from '../../shared/data/menu2
 import { generateMenuQuestions } from '../../shared/menuQuestions';
 import { similarItemTraps, mandatoryGuestQuestions } from '../../shared/menuInsights';
 import { PRACTICAL_TEMPLATES, scoreAssessment } from '../../shared/practical';
-import { POSITIONS, JOB_DESCRIPTIONS } from '../../shared/roles';
+import { POSITIONS, JOB_DESCRIPTIONS, isTrainingOnly } from '../../shared/roles';
 import { applyXp, DAILY_XP_CAP, levelOf } from '../../shared/gamification';
 import { toCsv } from '../../shared/csv';
 import { weeklyActivities } from '../../shared/micro';
@@ -332,10 +332,11 @@ describe('Exam builder & grader', () => {
 });
 
 describe('Roles, templates & misc', () => {
-  it('loads all 30 job descriptions + GM position', () => {
+  it('loads all 30 job descriptions + GM + kitchen (training only) positions', () => {
     expect(JOB_DESCRIPTIONS.length).toBe(30);
-    expect(POSITIONS.length).toBe(31);
+    expect(POSITIONS.length).toBe(32);
     expect(JOB_DESCRIPTIONS.every((j) => j.duties.length > 0 && j.kpisList.length > 0)).toBe(true);
+    expect(isTrainingOnly('kitchen') && !isTrainingOnly('feteer_maker') && !isTrainingOnly('waiter')).toBe(true);
   });
   it('practical templates have weights summing to 100 and score correctly', () => {
     for (const t of PRACTICAL_TEMPLATES) expect(Math.round(t.competencies.reduce((s, c) => s + c.weight, 0))).toBe(100);

@@ -8,13 +8,13 @@ import { geminiGenerate, GEMINI_SECRET, type GTool } from './gemini';
 import { employeeFinder } from './attendanceSheet';
 import { weekDates, dateOfWeekday, weekdayOf } from '../../shared/offSchedule';
 import { addDays } from '../../shared/srs';
-import { positionById } from '../../shared/roles';
+import { positionById, isTrainingOnly } from '../../shared/roles';
 
 const DAY_AR = ['الأحد', 'الاتنين', 'التلات', 'الأربع', 'الخميس', 'الجمعة', 'السبت'];
 const dayAr = (date: string) => `${DAY_AR[new Date(`${date}T12:00:00Z`).getUTCDay()]} ${Number(date.slice(8))}/${Number(date.slice(5, 7))}`;
 
 const offCaller = (r: Parameters<typeof callerOf>[0]): Promise<Caller> => callerFor(r, 'off_schedule');
-const staff = async () => (await db.collection('employees').where('status', 'in', ['active', 'invited', 'unlinked']).get()).docs.filter((d) => d.get('accessRole') !== 'gm');
+const staff = async () => (await db.collection('employees').where('status', 'in', ['active', 'invited', 'unlinked']).get()).docs.filter((d) => d.get('accessRole') !== 'gm' && !isTrainingOnly(d.get('positionId')));
 const okWeek = (w: unknown): string => {
   if (!isDate(w)) throw new HttpsError('invalid-argument', 'اختار أول يوم في الأسبوع');
   if (w < addDays(today(), -14) || w > addDays(today(), 21)) throw new HttpsError('invalid-argument', 'الأسبوع لازم يكون قريب من النهارده');

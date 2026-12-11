@@ -7,7 +7,7 @@ import type { ShiftDef } from '../../shared/attendance';
 import { withKpiDefaults, type KpiConfig, type GradeKey } from '../../shared/kpi';
 import { summarizeMonth } from '../../shared/attendance';
 import { monthKey, monthDays, normalizeCycleStart } from '../../shared/dates';
-import { positionById, atLeast } from '../../shared/roles';
+import { positionById, atLeast, isTrainingOnly } from '../../shared/roles';
 import { nextStatus, type RequestAction, type StaffRequest, type StaffRequestType } from '../../shared/requests';
 import { loadShifts } from './attendanceSheet';
 
@@ -70,7 +70,7 @@ export const paySheet = callable<{ month: string }, unknown>(async (r) => {
   const { cfg, kcfg } = await loadCfg();
   const lb = await lbOf(r.data.month);
   const shifts = await loadShifts();
-  const emps = (await db.collection('employees').where('status', 'in', ['active', 'invited', 'unlinked']).get()).docs.filter((d) => d.get('accessRole') !== 'gm');
+  const emps = (await db.collection('employees').where('status', 'in', ['active', 'invited', 'unlinked']).get()).docs.filter((d) => d.get('accessRole') !== 'gm' && !isTrainingOnly(d.get('positionId')));
   const rows = [];
   for (const e of emps) {
     const p = await payFor(e, r.data.month, cfg, kcfg, lb, shifts);

@@ -11,10 +11,10 @@ import { geminiGenerate, GEMINI_SECRET, type GTool } from './gemini';
 import { rateFor, withPayDefaults, penaltyAmount, daysAr, seesPay, type PayConfig } from '../../shared/pay';
 import { monthKey } from '../../shared/dates';
 import { dutiesOf } from '../../shared/duties';
-import { positionById } from '../../shared/roles';
+import { positionById, isTrainingOnly } from '../../shared/roles';
 
 const payCfg = async () => withPayDefaults(await getSetting<Partial<PayConfig>>('pay', {}));
-const activeEmps = async () => (await db.collection('employees').where('status', 'in', ['active', 'invited', 'unlinked']).get()).docs.filter((d) => d.get('accessRole') !== 'gm');
+const activeEmps = async () => (await db.collection('employees').where('status', 'in', ['active', 'invited', 'unlinked']).get()).docs.filter((d) => d.get('accessRole') !== 'gm' && !isTrainingOnly(d.get('positionId')));
 
 /* ───────── Penalties ───────── */
 

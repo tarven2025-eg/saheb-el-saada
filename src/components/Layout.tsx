@@ -1,7 +1,7 @@
 import { PushPrompt } from './PushPrompt';
 import { ErrorBoundary } from './ErrorBoundary';
 import { lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { where, orderBy, limit } from 'firebase/firestore';
 import {
   Wallet, CalendarClock,
@@ -16,7 +16,7 @@ import { usePrefs } from '@/lib/prefs';
 import { useCollection } from '@/lib/hooks';
 import { call, IS_DEMO } from '@/lib/firebase';
 import { fmtDateTime } from '@/lib/format';
-import { positionById, roleLabel, type AccessRole } from '@shared/roles';
+import { positionById, roleLabel, isTrainingOnly, type AccessRole } from '@shared/roles';
 import { cx } from './ui';
 import { isPlatformAdmin } from '@shared/platform';
 import { trialDaysLeft, planActive } from '@shared/plans';
@@ -110,7 +110,10 @@ export const isSupervisorOnly = (can: (r: AccessRole) => boolean) => can('superv
 /** Pages this role may open (also used by search). */
 export const navFor = (can: (r: AccessRole) => boolean, pos?: string, x: NavExtra = {}) =>
   (isSupervisorOnly(can) ? NAV.filter((n) => ['/daily-rating', '/attendance', '/off-schedule', '/advances', '/penalties', '/team-skills', '/requests', '/pay'].includes(n.to)) : NAV.filter((n) => can(n.min) && !(n.learnerOnly && isManagement(can))))
-    .filter((n) => !n.only || n.only(pos, can, x));
+    .filter((n) => !n.only || n.only(pos, can, x))
+    // Kitchen: training only (no attendance, pay, KPI, requests…).
+    .filter((n) => can('supervisor') || !isTrainingOnly(pos) || TRAINING_ONLY_PAGES.includes(n.to));
+const TRAINING_ONLY_PAGES = ['/', '/menu', '/academy', '/development', '/daily', '/skills', '/mission', '/daily/history', '/exams'];
 
 function NavList({ onNavigate }: { onNavigate?: () => void }) {
   const { can, employee, user } = useAuth();
@@ -211,6 +214,7 @@ export function Layout() {
   const [drawer, setDrawer] = useState(false);
   const [search, setSearch] = useState(false);
   const loc = useLocation();
+  const kitchenBlocked = !can('supervisor') && isTrainingOnly(employee?.positionId) && !TRAINING_ONLY_PAGES.some((p) => p === '/' ? loc.pathname === '/' : loc.pathname === p || loc.pathname.startsWith(p + '/'));
   useEffect(() => setDrawer(false), [loc.pathname]);
   useEffect(() => {
     const h = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && (e.key === 'k' || e.key === 'K' || e.key === 'ن')) { e.preventDefault(); setSearch(true); } };
@@ -262,7 +266,7 @@ export function Layout() {
         <main className="min-w-0 flex-1 px-3 py-5 pb-24 sm:px-6 lg:pb-8">
           <ManagerBanners />
           <PushPrompt />
-          <div key={loc.pathname} className="page-enter"><ErrorBoundary><Outlet /></ErrorBoundary></div>
+          <div key={loc.pathname} className="page-enter"><ErrorBoundary>{kitchenBlocked ? <Navigate to="/" replace /> : <Outlet />}</ErrorBoundary></div>
           <footer className="mt-10 border-t border-line pt-4 text-center text-xs text-muted no-print">
             {restaurant?.isSaada ? 'صاحب السعادة – مسرح ومطعم' : restaurant?.name} · نظام التدريب وإدارة الأداء · <span className="font-semibold" dir="ltr">Servio</span>
           </footer>

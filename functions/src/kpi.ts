@@ -61,7 +61,7 @@ export async function computeOne(c: Caller, employeeId: string, month: string, c
   const prev = await ref.get();
   if (prev.exists && prev.get('locked')) return { employeeId, skipped: 'locked' as const };
   const emp = await db.collection('employees').doc(employeeId).get();
-  if (isTrainingOnly(emp.get('positionId'))) return { employeeId, skipped: 'training_only' as const };
+  if (isTrainingOnly(emp.get('positionId'), currentRid())) return { employeeId, skipped: 'training_only' as const };
   const inputs = await gatherInputs(employeeId, month, cfg);
   const result = computeKpi(inputs, cfg);
   await ref.set({
@@ -78,7 +78,7 @@ export const computeMonthlyKpi = callable<{ month: string; employeeId?: string }
   const cfg = withKpiDefaults(await getSetting<Partial<KpiConfig>>('kpi', {}));
   const errs = validateKpiConfig(cfg);
   if (errs.length) throw new HttpsError('failed-precondition', `إعدادات KPI غير صالحة: ${errs.join('، ')}`);
-  const ids = r.data.employeeId ? [r.data.employeeId] : (await db.collection('employees').where('status', 'in', ['active', 'invited', 'unlinked']).get()).docs.filter((d) => !['gm', 'manager'].includes(d.get('accessRole')) && !isTrainingOnly(d.get('positionId'))).map((d) => d.id);
+  const ids = r.data.employeeId ? [r.data.employeeId] : (await db.collection('employees').where('status', 'in', ['active', 'invited', 'unlinked']).get()).docs.filter((d) => !['gm', 'manager'].includes(d.get('accessRole')) && !isTrainingOnly(d.get('positionId'), currentRid())).map((d) => d.id);
   let computed = 0, skippedLocked = 0;
   for (const id of ids) {
     const res = await computeOne(c, id, r.data.month, cfg);
@@ -153,7 +153,7 @@ export async function recomputeMonths(months: string[]) {
 async function computeAll(month: string) {
   const cfg = withKpiDefaults(await getSetting<Partial<KpiConfig>>('kpi', {}));
   if (validateKpiConfig(cfg).length) return 0;
-  const emps = (await db.collection('employees').where('status', 'in', ['active', 'invited', 'unlinked']).get()).docs.filter((d) => !['gm', 'manager'].includes(d.get('accessRole')) && !isTrainingOnly(d.get('positionId')));
+  const emps = (await db.collection('employees').where('status', 'in', ['active', 'invited', 'unlinked']).get()).docs.filter((d) => !['gm', 'manager'].includes(d.get('accessRole')) && !isTrainingOnly(d.get('positionId'), currentRid()));
   let n = 0;
   for (const e of emps) { const r = await computeOne(systemCaller(), e.id, month, cfg); if (!('skipped' in r)) n++; }
   return n;

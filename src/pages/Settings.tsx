@@ -13,7 +13,7 @@ import { TOPICS } from '@shared/data/knowledgeBank';
 import { themeOf, withChallengeDefaults, type ChallengeConfig } from '@shared/challenge';
 import { localDate, monthKey, cycleStartDay, normalizeCycleStart, cycleRangeAr, monthLabel } from '@shared/dates';
 import { withPayDefaults, type PayConfig } from '@shared/pay';
-import { POSITIONS } from '@shared/roles';
+import { positionsFor } from '@shared/roles';
 import { useSearchParams } from 'react-router-dom';
 
 function useSave() {
@@ -205,7 +205,7 @@ function PaySettings() {
   const [c, setC] = useState<PayConfig>(withPayDefaults());
   useEffect(() => { if (data) setC(withPayDefaults(data)); }, [data]); // eslint-disable-line react-hooks/exhaustive-deps
   const { busy, save } = useSave();
-  const positions = POSITIONS.filter((p) => p.defaultAccess !== 'gm');
+  const positions = positionsFor(null).filter((p) => p.defaultAccess !== 'gm'); // kitchen (training only) has no pay
   const setRate = (id: string, k: 'base' | 'kpiBonus', v: string) => setC({ ...c, rates: { ...c.rates, [id]: { base: c.rates[id]?.base ?? 0, kpiBonus: c.rates[id]?.kpiBonus ?? 0, [k]: Number(v) || 0 } } });
   const { restaurant } = useAuth();
   const toast = useToast();

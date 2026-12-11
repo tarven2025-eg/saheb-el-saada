@@ -15,5 +15,6 @@ export function useDuties() {
 /** What the menu needs to know about the signed-in employee's duties. */
 export function useNavExtra() {
   const d = useDuties();
-  return { duties: d.mine as string[], uploadAttendance: d.canUploadAttendance, viewAttendance: d.canViewAttendance };
+  const { rid } = useAuth();
+  return { duties: d.mine as string[], uploadAttendance: d.canUploadAttendance, viewAttendance: d.canViewAttendance, rid };
 }

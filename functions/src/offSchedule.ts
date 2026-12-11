@@ -3,7 +3,7 @@
  * upload it. The client reads the Excel; a photo is read by the AI. Names are matched to the staff (short names,
  * saved aliases, job column) and each employee gets his day(s) off for that week plus a notification.
  */
-import { callable, callerOf, callerFor, db, FieldValue, HttpsError, audit, notify, str, isDate, today, type Caller } from './common';
+import { callable, callerOf, callerFor, db, FieldValue, HttpsError, audit, notify, str, isDate, today, type Caller, currentRid } from './common';
 import { geminiGenerate, GEMINI_SECRET, type GTool } from './gemini';
 import { employeeFinder } from './attendanceSheet';
 import { weekDates, dateOfWeekday, weekdayOf } from '../../shared/offSchedule';
@@ -14,7 +14,7 @@ const DAY_AR = ['الأحد', 'الاتنين', 'التلات', 'الأربع', 
 const dayAr = (date: string) => `${DAY_AR[new Date(`${date}T12:00:00Z`).getUTCDay()]} ${Number(date.slice(8))}/${Number(date.slice(5, 7))}`;
 
 const offCaller = (r: Parameters<typeof callerOf>[0]): Promise<Caller> => callerFor(r, 'off_schedule');
-const staff = async () => (await db.collection('employees').where('status', 'in', ['active', 'invited', 'unlinked']).get()).docs.filter((d) => d.get('accessRole') !== 'gm' && !isTrainingOnly(d.get('positionId')));
+const staff = async () => (await db.collection('employees').where('status', 'in', ['active', 'invited', 'unlinked']).get()).docs.filter((d) => d.get('accessRole') !== 'gm' && !isTrainingOnly(d.get('positionId'), currentRid()));
 const okWeek = (w: unknown): string => {
   if (!isDate(w)) throw new HttpsError('invalid-argument', 'اختار أول يوم في الأسبوع');
   if (w < addDays(today(), -14) || w > addDays(today(), 21)) throw new HttpsError('invalid-argument', 'الأسبوع لازم يكون قريب من النهارده');

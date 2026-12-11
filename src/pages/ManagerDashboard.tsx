@@ -10,7 +10,7 @@ import { useCollection } from '@/lib/hooks';
 import { Badge, BarList, Button, Card, Input, PageHeader, Select, SidePanel, Stat, Table, Empty, Progress, cx, useToast } from '@/components/ui';
 import { fmtNum, monthLabel } from '@/lib/format';
 import { localDate, monthKey, prevMonths } from '@shared/dates';
-import { DEPARTMENTS, POSITIONS, positionById, type DepartmentId } from '@shared/roles';
+import { DEPARTMENTS, positionsFor, positionById, type DepartmentId } from '@shared/roles';
 import { GRADE_LABELS, trendOf, type GradeKey } from '@shared/kpi';
 import { isWeak, type CardState } from '@shared/srs';
 import { careerLabel } from '@shared/career';
@@ -19,7 +19,7 @@ import type { EmployeeDoc, MonthlyKpiDoc } from '@shared/types';
 interface Row { emp: EmployeeDoc & { id: string }; kpi?: MonthlyKpiDoc; prev?: MonthlyKpiDoc; assessments: number; late: number; absent: number; missing: number; weak: number | null; trend: ReturnType<typeof trendOf> }
 
 export default function ManagerDashboard() {
-  const { can, eid } = useAuth();
+  const { can, eid, rid } = useAuth();
   const [month, setMonth] = useState(monthKey(localDate()));
   const months = prevMonths(month, 3);
   const scope = can('manager') ? [] : [where('supervisorId', '==', eid ?? '')];
@@ -120,7 +120,7 @@ export default function ManagerDashboard() {
         <div className="mb-3 grid gap-2 sm:grid-cols-5">
           <Input placeholder="بحث بالاسم أو الكود" value={f.q} onChange={(e) => setF({ ...f, q: e.target.value })} />
           <Select value={f.dept} onChange={(e) => setF({ ...f, dept: e.target.value })}><option value="all">كل الأقسام</option>{Object.entries(DEPARTMENTS).map(([k2, v]) => <option key={k2} value={k2}>{v.ar}</option>)}</Select>
-          <Select value={f.pos} onChange={(e) => setF({ ...f, pos: e.target.value })}><option value="all">كل الوظائف</option>{POSITIONS.map((p) => <option key={p.id} value={p.id}>{p.titleAr}</option>)}</Select>
+          <Select value={f.pos} onChange={(e) => setF({ ...f, pos: e.target.value })}><option value="all">كل الوظائف</option>{positionsFor(rid).map((p) => <option key={p.id} value={p.id}>{p.titleAr}</option>)}</Select>
           <Select value={f.status} onChange={(e) => setF({ ...f, status: e.target.value })}><option value="all">كل الحالات</option><option value="active">نشط</option><option value="invited">مدعو</option><option value="unlinked">غير مرتبط بحساب</option><option value="suspended">موقوف</option></Select>
           <Select value={f.grade} onChange={(e) => setF({ ...f, grade: e.target.value })}><option value="all">كل التقديرات</option>{grades.map((g) => <option key={g} value={g}>{GRADE_LABELS[g]}</option>)}<option value="none">غير محسوب</option></Select>
         </div>

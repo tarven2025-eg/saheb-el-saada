@@ -147,8 +147,11 @@ export const POSITIONS: Position[] = [
   },
 ];
 
-/** Kitchen staff use the site for training only: no KPI, attendance, pay, off-days, penalties or advances. */
-export const isTrainingOnly = (positionId?: string | null) => positionId === 'kitchen';
+/** Saheb El Saada only: kitchen staff use the site for training only (no KPI, attendance, pay, off-days, penalties, advances). */
+export const KITCHEN_TRAINING_TENANT = 'saada';
+export const isTrainingOnly = (positionId: string | null | undefined, rid: string | null | undefined) => rid === KITCHEN_TRAINING_TENANT && positionId === 'kitchen';
+/** The "مطبخ" position is offered only at Saheb El Saada. */
+export const positionsFor = (rid: string | null | undefined) => POSITIONS.filter((p) => p.id !== 'kitchen' || rid === KITCHEN_TRAINING_TENANT);
 
 export const positionById = (id?: string | null) => POSITIONS.find((p) => p.id === id);
 export const familyOfPosition = (id?: string | null): RoleFamily => (id && FAMILY_BY_POSITION[id]) || 'waiter';

@@ -9,7 +9,7 @@ import { useCollection } from '@/lib/hooks';
 import { call, errorMessage } from '@/lib/firebase';
 import { Alert, Badge, Button, Card, Field, Input, Modal, PageHeader, Select, Table, Tabs, Textarea, useToast } from '@/components/ui';
 import { fmtDateTime } from '@/lib/format';
-import { ACCESS_ROLES, DEPARTMENTS, POSITIONS, positionById, type AccessRole } from '@shared/roles';
+import { ACCESS_ROLES, DEPARTMENTS, positionsFor, positionById, type AccessRole } from '@shared/roles';
 import type { EmployeeDoc } from '@shared/types';
 import { parseEmployeeSheet } from '@shared/dailySheet';
 import { readRows } from '@/lib/sheetFile';
@@ -19,9 +19,10 @@ const STATUS: Record<string, [string, 'ok' | 'gold' | 'neutral' | 'crimson']> = 
 const DAYS = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
 
 function PositionSelect({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const { rid } = useAuth();
   return (
     <Select value={value} onChange={(e) => onChange(e.target.value)}>
-      {Object.entries(DEPARTMENTS).map(([d, dl]) => <optgroup key={d} label={dl.ar}>{POSITIONS.filter((p) => p.department === d).map((p) => <option key={p.id} value={p.id}>{p.titleAr}</option>)}</optgroup>)}
+      {Object.entries(DEPARTMENTS).map(([d, dl]) => <optgroup key={d} label={dl.ar}>{positionsFor(rid).filter((p) => p.department === d).map((p) => <option key={p.id} value={p.id}>{p.titleAr}</option>)}</optgroup>)}
     </Select>
   );
 }

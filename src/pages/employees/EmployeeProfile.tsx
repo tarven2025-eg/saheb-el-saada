@@ -11,7 +11,7 @@ import { useCollection, useDocData } from '@/lib/hooks';
 import { call, errorMessage } from '@/lib/firebase';
 import { Badge, BarList, Button, Card, Empty, PageHeader, Progress, Select, Spinner, Table, cx, useToast } from '@/components/ui';
 import { fmtDate, fmtDateTime, fmtNum, fmtPct, monthLabel } from '@/lib/format';
-import { ACCESS_ROLES, DEPARTMENTS, POSITIONS, positionById } from '@shared/roles';
+import { ACCESS_ROLES, DEPARTMENTS, positionsFor, positionById } from '@shared/roles';
 import { growthPositions } from '@shared/positionFocus';
 import { CAREER_LEVELS, careerLabel, readinessIndicators } from '@shared/career';
 import { masteryPercent } from '@shared/srs';
@@ -244,7 +244,7 @@ function PromotionGate({ emp, id }: { emp: EmployeeDoc; id: string }) {
     catch (e) { toast('error', errorMessage(e)); }
     setBusy(false);
   }
-  const others = POSITIONS.filter((p) => p.id !== emp.positionId);
+  const others = positionsFor(null).filter((p) => p.id !== emp.positionId); // no promotion exam into the kitchen (training-only) position
   return (
     <Card title="امتحان الترقية" subtitle="مقفول لكل الموظفين؛ بيتفتح من المدير بس لموظف معيّن ولوظيفة معيّنة">
       {emp.promotionReady && <p className="mb-2 text-sm font-bold text-ok">✔ نجح في امتحان {positionById(emp.promotionReady.target)?.titleAr} بنسبة {emp.promotionReady.percent}% ({emp.promotionReady.date})</p>}

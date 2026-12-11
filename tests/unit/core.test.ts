@@ -336,7 +336,7 @@ describe('Roles, templates & misc', () => {
     expect(JOB_DESCRIPTIONS.length).toBe(30);
     expect(POSITIONS.length).toBe(32);
     expect(JOB_DESCRIPTIONS.every((j) => j.duties.length > 0 && j.kpisList.length > 0)).toBe(true);
-    expect(isTrainingOnly('kitchen') && !isTrainingOnly('feteer_maker') && !isTrainingOnly('waiter')).toBe(true);
+    expect(isTrainingOnly('kitchen', 'saada') && !isTrainingOnly('kitchen', 'other') && !isTrainingOnly('feteer_maker', 'saada')).toBe(true);
   });
   it('practical templates have weights summing to 100 and score correctly', () => {
     for (const t of PRACTICAL_TEMPLATES) expect(Math.round(t.competencies.reduce((s, c) => s + c.weight, 0))).toBe(100);

@@ -3,7 +3,7 @@
  * A supervisor uploads one file per day: code, name, check-in time, status (إذن / أجازة / غياب), note.
  * The client only parses the file; matching, late/absence decisions and saving happen here.
  */
-import { callable, callerOf, callerFor, dutiesOfCaller, dutyAssigned, db, FieldValue, HttpsError, audit, notify, isDate, str, today, type Caller } from './common';
+import { callable, callerOf, callerFor, dutiesOfCaller, dutyAssigned, db, FieldValue, HttpsError, audit, notify, isDate, str, today, type Caller, currentRid } from './common';
 import { evaluateRow, pickShift, normCode, normName, matchSheetEmployee, type SheetRow, type SheetStatus } from '../../shared/dailySheet';
 import { DEFAULT_SHIFTS, type ShiftDef } from '../../shared/attendance';
 import { monthKey } from '../../shared/dates';
@@ -94,7 +94,7 @@ export const uploadDailyAttendance = callable<{ date: string; rows: unknown; dry
   const writes: { id: string; data: Record<string, unknown> }[] = [];
   for (const row of rows) {
     const { emp, reason } = find(row);
-    if (emp && isTrainingOnly(emp.get('positionId'))) continue; // kitchen: training only, attendance not tracked
+    if (emp && isTrainingOnly(emp.get('positionId'), currentRid())) continue; // kitchen: training only, attendance not tracked
     const base = { line: row.line, code: row.code, name: row.name, time: row.time, status: row.status, note: row.note };
     if (!emp) { preview.push({ ...base, employeeId: null, employeeName: null, labelAr: '—', lateMinutes: 0, excused: false, problem: reason ?? 'مش متسجل في الموقع' }); continue; }
     if (seen.has(emp.id)) { preview.push({ ...base, employeeId: emp.id, employeeName: emp.get('fullName'), labelAr: '—', lateMinutes: 0, excused: false, problem: 'متكرر في الملف (اتحسب أول سطر بس)' }); continue; }
@@ -167,7 +167,7 @@ export const uploadMonthAttendance = callable<{ rows: unknown; dryRun?: boolean;
     if (date > today()) { bad('يوم لسه مجاش'); continue; }
     if (date < minDate) { bad('أقدم من شهرين'); continue; }
     const { emp, reason } = find(row);
-    if (emp && isTrainingOnly(emp.get('positionId'))) continue; // kitchen: training only
+    if (emp && isTrainingOnly(emp.get('positionId'), currentRid())) continue; // kitchen: training only
     if (!emp) { bad(reason ?? 'مش متسجل في الموقع'); continue; }
     const key = `${emp.id}_${date}`;
     if (seen.has(key)) { bad('نفس الموظف ونفس اليوم متكرر (اتحسب أول سطر بس)'); continue; }
@@ -261,7 +261,7 @@ async function uploadOne(c: Caller, emp: FirebaseFirestore.DocumentSnapshot, d: 
 export const attendanceTemplate = callable<Record<string, never>, { employees: { code: string; name: string }[] }>(async (r) => {
   await uploaderOf(r);
   const s = await db.collection('employees').where('status', 'in', ['active', 'invited', 'unlinked']).get();
-  return { employees: s.docs.filter((e) => e.get('accessRole') !== 'gm' && !isTrainingOnly(e.get('positionId'))).map((e) => ({ code: String(e.get('employeeCode') ?? ''), name: String(e.get('fullName') ?? '') })).sort((a, b) => a.code.localeCompare(b.code, 'en', { numeric: true })) };
+  return { employees: s.docs.filter((e) => e.get('accessRole') !== 'gm' && !isTrainingOnly(e.get('positionId'), currentRid())).map((e) => ({ code: String(e.get('employeeCode') ?? ''), name: String(e.get('fullName') ?? '') })).sort((a, b) => a.code.localeCompare(b.code, 'en', { numeric: true })) };
 });
 
 /** Adds employees from a file (code + name, optional job title). Existing codes are skipped. Managers only. */

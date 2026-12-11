@@ -31,7 +31,7 @@ const SearchPalette = lazy(() => import('./SearchPalette').then((m) => ({ defaul
  * inMenu false: reachable (home tiles, profile, search) but kept out of the side menu so staff only see the basics.
  */
 interface NavItem { to: string; label: string; icon: ReactNode; min: AccessRole; group: 'learn' | 'more' | 'team' | 'admin'; learnerOnly?: true; inMenu?: false; /** Extra rule on the employee's position. */ only?: (pos: string | undefined, can: (r: AccessRole) => boolean, x: NavExtra) => boolean }
-export interface NavExtra { duties?: string[]; uploadAttendance?: boolean; viewAttendance?: boolean }
+export interface NavExtra { duties?: string[]; uploadAttendance?: boolean; viewAttendance?: boolean; rid?: string | null }
 const hasD = (x: NavExtra, d: string) => !!x.duties?.includes(d);
 /** Managers only: finish the AI setup, trial days left, subscription ended. */
 function ManagerBanners() {
@@ -112,7 +112,7 @@ export const navFor = (can: (r: AccessRole) => boolean, pos?: string, x: NavExtr
   (isSupervisorOnly(can) ? NAV.filter((n) => ['/daily-rating', '/attendance', '/off-schedule', '/advances', '/penalties', '/team-skills', '/requests', '/pay'].includes(n.to)) : NAV.filter((n) => can(n.min) && !(n.learnerOnly && isManagement(can))))
     .filter((n) => !n.only || n.only(pos, can, x))
     // Kitchen: training only (no attendance, pay, KPI, requests…).
-    .filter((n) => can('supervisor') || !isTrainingOnly(pos) || TRAINING_ONLY_PAGES.includes(n.to));
+    .filter((n) => can('supervisor') || !isTrainingOnly(pos, x.rid) || TRAINING_ONLY_PAGES.includes(n.to));
 const TRAINING_ONLY_PAGES = ['/', '/menu', '/academy', '/development', '/daily', '/skills', '/mission', '/daily/history', '/exams'];
 
 function NavList({ onNavigate }: { onNavigate?: () => void }) {
@@ -214,7 +214,7 @@ export function Layout() {
   const [drawer, setDrawer] = useState(false);
   const [search, setSearch] = useState(false);
   const loc = useLocation();
-  const kitchenBlocked = !can('supervisor') && isTrainingOnly(employee?.positionId) && !TRAINING_ONLY_PAGES.some((p) => p === '/' ? loc.pathname === '/' : loc.pathname === p || loc.pathname.startsWith(p + '/'));
+  const kitchenBlocked = !can('supervisor') && isTrainingOnly(employee?.positionId, navX.rid) && !TRAINING_ONLY_PAGES.some((p) => p === '/' ? loc.pathname === '/' : loc.pathname === p || loc.pathname.startsWith(p + '/'));
   useEffect(() => setDrawer(false), [loc.pathname]);
   useEffect(() => {
     const h = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && (e.key === 'k' || e.key === 'K' || e.key === 'ن')) { e.preventDefault(); setSearch(true); } };

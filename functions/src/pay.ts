@@ -70,7 +70,7 @@ export const paySheet = callable<{ month: string }, unknown>(async (r) => {
   const { cfg, kcfg } = await loadCfg();
   const lb = await lbOf(r.data.month);
   const shifts = await loadShifts();
-  const emps = (await db.collection('employees').where('status', 'in', ['active', 'invited', 'unlinked']).get()).docs.filter((d) => d.get('accessRole') !== 'gm' && !isTrainingOnly(d.get('positionId')));
+  const emps = (await db.collection('employees').where('status', 'in', ['active', 'invited', 'unlinked']).get()).docs.filter((d) => d.get('accessRole') !== 'gm' && !isTrainingOnly(d.get('positionId'), currentRid()));
   const rows = [];
   for (const e of emps) {
     const p = await payFor(e, r.data.month, cfg, kcfg, lb, shifts);

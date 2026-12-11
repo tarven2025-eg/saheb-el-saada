@@ -279,3 +279,4 @@ html.brand-saada .pay-hero::after { display: none; }
 /* Main actions: the gold pill of the reservation site. */
 html.brand-saada .btn-primary { background: linear-gradient(90deg, #e0a82e, #f0cc70); color: #0b4540; box-shadow: 0 8px 20px -10px rgb(224 168 46 / 0.8); }
 html.brand-saada .hero-glass::before { background: radial-gradient(90% 70% at 100% 0%, rgb(224 168 46 / 0.14), transparent 60%); }
+html.brand-saada.dark .bg-teal.text-white, html.brand-saada.dark .from-teal.text-white { color: #0b2622; }

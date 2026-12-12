@@ -103,7 +103,7 @@ export const deletePayAdjustment = callable<{ id: string }, { ok: true }>(async 
   const s = await ref.get();
   if (!s.exists) throw new HttpsError('not-found', 'غير موجود');
   // Someone given only the penalties duty may lift penalties, nothing else.
-  if (!atLeast(c.role, 'manager') && !['penalty', 'deduction'].includes(s.get('kind'))) throw new HttpsError('permission-denied', 'تقدر تشيل الجزاءات والخصومات بس.');
+  if (!atLeast(c.role, 'manager') && s.get('kind') !== 'penalty') throw new HttpsError('permission-denied', 'تقدر تشيل الجزاءات بس.');
   await ref.delete();
   await audit(c, 'pay.adjust_delete', 'payAdjustment', ref.id, { before: s.data() });
   if (s.get('kind') === 'penalty' || s.get('kind') === 'deduction') {

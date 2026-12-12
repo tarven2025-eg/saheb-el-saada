@@ -4,7 +4,8 @@ import { useSearchParams } from 'react-router-dom';
 import { call, errorMessage } from '@/lib/firebase';
 import { Alert, Button, Card, Empty, Field, Input, PageHeader, Spinner, Tabs, cx, useToast } from '@/components/ui';
 import { useMenu } from '@/lib/hooks';
-import { DEDUCTION_TYPES, DEDUCTION_SHARES, linesTotal, type DeductionType } from '@shared/deductions';
+import { DEDUCTION_TYPES, DISCOUNT_CHOICES, SERVICE_PCT, TAX_PCT, orderBill, type DeductionType } from '@shared/deductions';
+import { useAuth } from '@/lib/auth';
 import { fmtNum, monthLabel } from '@/lib/format';
 import { PENALTY_DAYS, daysAr, penaltyAmount } from '@shared/pay';
 
@@ -15,11 +16,13 @@ type Tab = 'penalties' | 'deductions';
 /** Penalties (in days) and deductions (a menu item or a fixed amount) — both come off فلوسي. */
 export default function Penalties() {
   const [sp, setSp] = useSearchParams();
-  const tab: Tab = sp.get('tab') === 'deductions' ? 'deductions' : 'penalties';
+  const { can } = useAuth();
+  const mgr = can('manager'); // deductions: restaurant manager + GM only
+  const tab: Tab = mgr && sp.get('tab') === 'deductions' ? 'deductions' : 'penalties';
   return (
     <div className="space-y-5">
-      <PageHeader title="الجزاءات والخصومات" icon={<Gavel className="size-6" />} subtitle="اللي بتسجله بيتخصم من مرتب الموظف على طول، وبيوصله إشعار بالسبب" />
-      <Tabs<Tab> tabs={[{ id: 'penalties', label: 'جزاءات (بالأيام)' }, { id: 'deductions', label: 'خصومات (مبلغ / صنف من المنيو)' }]} value={tab} onChange={(t) => setSp(t === 'deductions' ? { tab: t } : {}, { replace: true })} />
+      <PageHeader title={mgr ? 'الجزاءات والخصومات' : 'الجزاءات'} icon={<Gavel className="size-6" />} subtitle="اللي بتسجله بيتخصم من مرتب الموظف على طول، وبيوصله إشعار بالسبب" />
+      {mgr && <Tabs<Tab> tabs={[{ id: 'penalties', label: 'جزاءات (بالأيام)' }, { id: 'deductions', label: 'خصومات (مبلغ / صنف من المنيو)' }]} value={tab} onChange={(t) => setSp(t === 'deductions' ? { tab: t } : {}, { replace: true })} />}
       {tab === 'penalties' ? <PenaltiesPanel /> : <DeductionsPanel />}
     </div>
   );
@@ -142,7 +145,7 @@ function DeductionsPanel() {
   const [pick, setPick] = useState<Target | null>(null);
   const [type, setType] = useState<DeductionType>('menu_item');
   const [lines, setLines] = useState<Line[]>([]);
-  const [share, setShare] = useState<number>(100);
+  const [discount, setDiscount] = useState<number>(0);
   const [mq, setMq] = useState('');
   const [amount, setAmount] = useState('');
   const [note, setNote] = useState('');
@@ -162,16 +165,17 @@ function DeductionsPanel() {
     setMq('');
   };
   const setQty = (id: string, d: number) => setLines((ls) => ls.map((l) => l.itemId === id ? { ...l, qty: Math.max(0, Math.min(50, l.qty + d)) } : l).filter((l) => l.qty > 0));
-  const total = type === 'menu_item' ? linesTotal(lines, share) : Math.round(Number(amount) || 0);
+  const bill = orderBill(lines, discount);
+  const total = type === 'menu_item' ? bill.total : Math.round(Number(amount) || 0);
   const ready = !!pick && total >= 1 && (type === 'menu_item' ? lines.length > 0 : true) && (type !== 'other' || !!note.trim());
 
   const save = async () => {
     if (!pick) return;
     setBusy(true);
     try {
-      const r = await call<{ amount: number }>('addDeduction', { employeeId: pick.id, type, items: type === 'menu_item' ? lines.map((l) => ({ itemId: l.itemId, qty: l.qty })) : undefined, share, amount: type === 'menu_item' ? undefined : total, note });
+      const r = await call<{ amount: number }>('addDeduction', { employeeId: pick.id, type, items: type === 'menu_item' ? lines.map((l) => ({ itemId: l.itemId, qty: l.qty })) : undefined, discount, amount: type === 'menu_item' ? undefined : total, note });
       toast('ok', `اتسجل الخصم: ${fmtNum(r.amount)} جنيه على ${pick.name}`);
-      setPick(null); setLines([]); setAmount(''); setNote(''); setShare(100); load();
+      setPick(null); setLines([]); setAmount(''); setNote(''); setDiscount(0); load();
     } catch (e) { toast('error', errorMessage(e)); } finally { setBusy(false); }
   };
   const remove = async (r: DRow) => {
@@ -223,13 +227,22 @@ function DeductionsPanel() {
                     ))}
                   </ul>
                 )}
-                <Field label="الموظف يدفع">
+                <Field label="خصم للموظف على الأوردر">
                   <div className="flex flex-wrap gap-2">
-                    {DEDUCTION_SHARES.map((p) => (
-                      <button key={p} onClick={() => setShare(p)} className={cx('rounded-full border px-4 py-1.5 text-sm font-bold', share === p ? 'border-crimson bg-crimson/10 text-crimson' : 'border-line')}>{p === 100 ? 'السعر كامل' : `${p}٪ من السعر`}</button>
+                    {DISCOUNT_CHOICES.map((d) => (
+                      <button key={d} onClick={() => setDiscount(d)} className={cx('rounded-full border px-4 py-1.5 text-sm font-bold', discount === d ? 'border-teal bg-teal/10 text-teal' : 'border-line')}>{d ? `${d}٪` : 'من غير خصم'}</button>
                     ))}
                   </div>
                 </Field>
+                {!!lines.length && (
+                  <div className="space-y-1 rounded-xl bg-surface-2 p-3 text-sm">
+                    <p className="flex justify-between"><span>الأصناف</span><span className="num">{fmtNum(bill.subtotal)} ج</span></p>
+                    {discount > 0 && <p className="flex justify-between text-teal"><span>خصم {discount}٪</span><span className="num">−{fmtNum(bill.discount)} ج</span></p>}
+                    <p className="flex justify-between text-muted"><span>خدمة {SERVICE_PCT}٪</span><span className="num">+{fmtNum(bill.service)} ج</span></p>
+                    <p className="flex justify-between text-muted"><span>ضريبة {TAX_PCT}٪</span><span className="num">+{fmtNum(bill.tax)} ج</span></p>
+                    <p className="flex justify-between border-t border-line pt-1 font-bold"><span>على الموظف</span><span className="num">{fmtNum(bill.total)} ج</span></p>
+                  </div>
+                )}
               </>
             ) : (
               <Field label="المبلغ (جنيه)"><Input type="number" inputMode="numeric" min={1} value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="مثلًا 150" className="w-40" /></Field>

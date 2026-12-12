@@ -1,6 +1,6 @@
 /**
  * Deductions (خصومات): money an employee bears, apart from penalties in days.
- * - menu_item: a menu item "اتشال" on the employee (dropped, wrong order, ate it…) → menu price × qty × share.
+ * - menu_item: a menu item "اتشال" on the employee (dropped, wrong order, ate it…) → billed like a guest: (price × qty − discount) + 12% service + 14% tax.
  * - the rest: a fixed amount the manager types (breakage, cash shortage, walk-out, lost custody, other).
  */
 export type DeductionType = 'menu_item' | 'breakage' | 'cash_shortage' | 'walkout' | 'lost_custody' | 'other';
@@ -15,19 +15,33 @@ export const DEDUCTION_TYPES: Record<DeductionType, { ar: string; hint: string }
 };
 export const isDeductionType = (t: unknown): t is DeductionType => typeof t === 'string' && t in DEDUCTION_TYPES;
 
-/** How much of the menu price the employee pays. */
-export const DEDUCTION_SHARES = [100, 50] as const;
+/** Menu prices are before service and tax (printed on the menu: يضاف 12% خدمة و 14% ضريبة). */
+export const SERVICE_PCT = 12;
+export const TAX_PCT = 14;
+/** The manager may give the employee a discount on the order: none, or 10%…50%. */
+export const DISCOUNT_MIN = 10;
+export const DISCOUNT_MAX = 50;
+export const DISCOUNT_CHOICES = [0, 10, 20, 30, 40, 50] as const;
+export const validDiscount = (d: number) => d === 0 || (Number.isInteger(d) && d >= DISCOUNT_MIN && d <= DISCOUNT_MAX);
 export const MAX_DEDUCTION = 100_000;
 
 export interface DeductionLine { itemId: string; nameAr: string; price: number; qty: number }
 
-export const linesTotal = (lines: Pick<DeductionLine, 'price' | 'qty'>[], share: number) =>
-  Math.round(lines.reduce((s, l) => s + l.price * l.qty, 0) * share / 100);
+/** Like the guest's bill: items − discount, then 12% service, then 14% tax on (items + service). */
+export function orderBill(lines: Pick<DeductionLine, 'price' | 'qty'>[], discount: number) {
+  const subtotal = lines.reduce((s, l) => s + l.price * l.qty, 0);
+  const discountAmt = subtotal * discount / 100;
+  const net = subtotal - discountAmt;
+  const service = net * SERVICE_PCT / 100;
+  const tax = (net + service) * TAX_PCT / 100;
+  const r2 = (n: number) => Math.round(n * 100) / 100;
+  return { subtotal: r2(subtotal), discount: r2(discountAmt), service: r2(service), tax: r2(tax), total: Math.round(net + service + tax) };
+}
 
 /** The text the employee sees on فلوسي and his profile. */
-export function deductionReason(type: DeductionType, lines: Pick<DeductionLine, 'nameAr' | 'qty'>[], share: number, note: string) {
+export function deductionReason(type: DeductionType, lines: Pick<DeductionLine, 'nameAr' | 'qty'>[], discount: number, note: string) {
   const head = type === 'menu_item'
-    ? `${DEDUCTION_TYPES.menu_item.ar}: ${lines.map((l) => `${l.qty} × ${l.nameAr}`).join('، ')}${share !== 100 ? ` (${share}٪ من السعر)` : ''}`
+    ? `${DEDUCTION_TYPES.menu_item.ar}: ${lines.map((l) => `${l.qty} × ${l.nameAr}`).join('، ')} (بالخدمة والضريبة${discount ? `، بعد خصم ${discount}٪` : ''})`
     : DEDUCTION_TYPES[type].ar;
   return note ? `${head} — ${note}` : head;
 }

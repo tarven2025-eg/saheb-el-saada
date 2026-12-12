@@ -15,6 +15,10 @@ export interface UserDoc {
 }
 
 export interface EmployeeDoc {
+  /** Steward only: where he works (picked by himself in his profile). */
+  stewardArea?: 'floor' | 'kitchen' | 'bar';
+  /** Salary the employee typed himself (positions with no salary set by the restaurant). Counts only once a manager confirms it. */
+  selfPay?: { base: number; kpiBonus: number; status: 'pending' | 'confirmed' | 'rejected'; atMs: number; note?: string };
   /** Allowed to upload the weekly off-days table (جدول الإجازات). */
   canUploadOffSchedule?: boolean;
   /** Other ways this employee's name is written in attendance / off-day sheets. */

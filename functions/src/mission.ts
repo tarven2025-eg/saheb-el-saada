@@ -10,6 +10,7 @@ import { correctText } from '../../shared/daily';
 import { monthKey } from '../../shared/dates';
 import { themeOf, withChallengeDefaults } from '../../shared/challenge';
 import { topicById } from '../../shared/data/knowledgeBank';
+import { posKey } from '../../shared/roles';
 import { MISSION_ATTEMPTS, MISSION_QUESTIONS, MISSION_SECONDS, missionMonth, missionTopic, missionWeek, weekEnd } from '../../shared/mission';
 
 const GRACE_MS = 4000;
@@ -44,7 +45,7 @@ export const getMission = callable<{ start?: boolean; next?: boolean }, unknown>
   const keyRef = db.collection('missionKeys').doc(id);
   // A mission already started this week keeps its topic.
   const [me, existing] = await Promise.all([getEmployee(c.eid), ref.get()]);
-  const topic = topicById(existing.get('topic')) ?? await topicFor(week, me.positionId);
+  const topic = topicById(existing.get('topic')) ?? await topicFor(week, posKey(me.positionId, (me as { stewardArea?: string }).stewardArea));
 
   if (r.data?.start) {
     const emp = await getEmployee(c.eid);

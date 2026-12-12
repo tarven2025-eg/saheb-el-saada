@@ -1,4 +1,5 @@
 import { Link, useParams } from 'react-router-dom';
+import { posKey } from '@shared/roles';
 import { FileText, Printer } from 'lucide-react';
 import { Badge, Button, Card, PageHeader } from '@/components/ui';
 import { DEPARTMENTS, JOB_DESCRIPTIONS, positionById, ROLE_FAMILIES, type DepartmentId } from '@shared/roles';
@@ -9,7 +10,7 @@ export default function JobDescriptions() {
   const { jobId } = useParams();
   const { employee, can } = useAuth();
   const isManager = can('manager');
-  const readable = JOB_DESCRIPTIONS.filter((j) => canReadJob(employee?.positionId, j.id, isManager));
+  const readable = JOB_DESCRIPTIONS.filter((j) => canReadJob(posKey(employee?.positionId, employee?.stewardArea), j.id, isManager));
   const job = readable.find((j) => j.id === (jobId ?? employee?.positionId)) ?? readable[0] ?? JOB_DESCRIPTIONS[0];
   return (
     <div>

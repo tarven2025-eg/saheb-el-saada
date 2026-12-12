@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { posKey } from '@shared/roles';
 import { useAuth } from '@/lib/auth';
 import { MENU_CATEGORIES, MENU_ITEMS } from '@shared/data/menu2026';
 import { allowedCategories, focusOf, growthCategories, growthLabel } from '@shared/positionFocus';
@@ -9,7 +10,7 @@ import { allowedCategories, focusOf, growthCategories, growthLabel } from '@shar
  */
 export function useSection() {
   const { employee, can } = useAuth();
-  const pid = employee?.positionId;
+  const pid = posKey(employee?.positionId, employee?.stewardArea);
   const isManager = can('manager');
   return useMemo(() => {
     const focus = focusOf(pid);

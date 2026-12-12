@@ -1,4 +1,4 @@
-export { syncAccount, requestAccess, reviewAccessRequest, createEmployee, inviteEmployee, revokeInvite, updateEmployee, setEmployeeStatus, deleteEmployee, unlinkAccount, transferEmployee, setCareerLevel, markNotificationsRead, updateMyProfile } from './accounts';
+export { syncAccount, requestAccess, reviewAccessRequest, createEmployee, inviteEmployee, revokeInvite, updateEmployee, setEmployeeStatus, deleteEmployee, unlinkAccount, transferEmployee, setCareerLevel, markNotificationsRead, updateMyProfile, setMyStewardArea } from './accounts';
 export { upsertQuestion, setQuestionStatus, generateQuestionDrafts, upsertExamTemplate, startExam, saveExamAnswers, submitExam, expireExamSessions, logIntegrityEvent, reviewExamSession, voidExamSession, recordPaperExam, createExamEvent, manageExamEvent } from './exams';
 export { submitPracticalAssessment, amendPracticalAssessment, assignSurpriseAssessment, cancelSurpriseAssessment, saveDevelopmentMeeting, acknowledgeMeeting, upsertDevelopmentPlan, assignTraining, completeTrainingAssignment, weeklyMicroTraining, runWeeklyTrainingNow, recordPracticeActivity } from './development';
 export { computeMonthlyKpi, lockMonthlyKpi, reopenMonthlyKpi, setPracticalScore, autoComputeKpi } from './kpi';
@@ -19,7 +19,7 @@ export { paypalSubscribe, paypalConfirm, paypalCancel, paypalSync } from './payp
 export { updateMyAccount, updateRestaurantInfo, revokeMySessions, noteSecurityEvent, getMyLoginEmails, setMyLoginEmail } from './account';
 export { staffImport } from './staffImport';
 export { voiceStatus, speakText, transcribeSpeech } from './voice';
-export { myPay, paySheet, addPayAdjustment, deletePayAdjustment, listStaffRequests, createStaffRequest, respondStaffRequest } from './pay';
+export { myPay, setMySalary, reviewSelfPay, paySheet, addPayAdjustment, deletePayAdjustment, listStaffRequests, createStaffRequest, respondStaffRequest } from './pay';
 export { setPayCycle, onPayCycleChange } from './pay';
 export { getFloorChallenge, claimFloorChallenge, reviewFloorChallenge } from './floor';
 export { getMySkills, getTeamSkills } from './skills';

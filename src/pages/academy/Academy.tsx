@@ -9,7 +9,7 @@ import type { LearningPath } from '@shared/academy';
 import { myPaths, focusOf, canReadJob, growthLabel } from '@shared/positionFocus';
 import { useAuth } from '@/lib/auth';
 import { BADGES } from '@shared/gamification';
-import { JOB_DESCRIPTIONS, positionById } from '@shared/roles';
+import { JOB_DESCRIPTIONS, positionById, posKey } from '@shared/roles';
 
 const COLORS = { teal: 'bg-teal-soft text-teal', gold: 'bg-gold-soft text-gold', crimson: 'bg-crimson-soft text-crimson', slate: 'bg-surface-2 text-ink' };
 
@@ -17,8 +17,9 @@ export default function Academy() {
   const { progress } = useProgress();
   const { employee, can } = useAuth();
   const isManager = can('manager');
-  const { mine, general, growth, all } = myPaths(employee?.positionId, isManager);
-  const jobs = JOB_DESCRIPTIONS.filter((j) => canReadJob(employee?.positionId, j.id, isManager));
+  const pk = posKey(employee?.positionId, employee?.stewardArea);
+  const { mine, general, growth, all } = myPaths(pk, isManager);
+  const jobs = JOB_DESCRIPTIONS.filter((j) => canReadJob(pk, j.id, isManager));
   const focus = focusOf(employee?.positionId);
   const approvals = useCollection<{ approved: boolean }>('learningModules', [], 'lm');
   const card = (p: LearningPath, highlight = false) => {
@@ -49,7 +50,7 @@ export default function Academy() {
       <PageHeader title="أكاديمية التدريب" subtitle={`مساراتك كـ${positionById(employee?.positionId)?.titleAr ?? 'موظف'} الأول، وبعدها المسارات العامة والدليل الوظيفي`} icon={<GraduationCap className="size-6" />} />
       <HouseRules />
       {mine.length > 0 && <div className="mb-4 grid gap-4 md:grid-cols-2">{mine.map((p) => card(p, true))}</div>}
-      {focus.group !== 'steward' && (
+      {(
         <Link to="/academy/scenarios" className="mb-4 flex items-center gap-3 rounded-2xl border border-gold bg-gold-soft/40 p-4 hover:border-teal">
           <Swords className="size-8 text-gold" />
           <span><span className="block font-bold">مواقف الشغل: تعمل إيه لو…؟</span><span className="text-sm text-muted">ضيف زعلان، أوردر اتأخر، حساسية، ضغط ذروة — اختار التصرف الصح وافهم ليه</span></span>
@@ -59,7 +60,7 @@ export default function Academy() {
       <div className="grid gap-4 md:grid-cols-2">{general.map((p) => card(p))}</div>
       {growth.length > 0 && (
         <>
-          <h2 className="mb-1 mt-6 font-bold">عاوز تترقّى لـ{growthLabel(employee?.positionId)}؟ ذاكر دول</h2>
+          <h2 className="mb-1 mt-6 font-bold">عاوز تترقّى لـ{growthLabel(pk)}؟ ذاكر دول</h2>
           <p className="mb-2 text-sm text-muted">اختياري — مش داخل في تقييمك، بس بيجهّزك للخطوة الجاية في مسارك.</p>
           <div className="grid gap-4 md:grid-cols-2">{growth.map((p) => card(p))}</div>
         </>

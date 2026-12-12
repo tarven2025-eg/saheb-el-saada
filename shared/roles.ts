@@ -158,9 +158,23 @@ export const KITCHEN_TRAINING_TENANT = 'saada';
 /** The live demo restaurant ('demo') mirrors Saheb El Saada's rules so the owner can try every position. */
 export const DEMO_RID = 'demo';
 export const isSaadaRules = (rid: string | null | undefined) => rid === KITCHEN_TRAINING_TENANT || rid === DEMO_RID;
-export const isTrainingOnly = (positionId: string | null | undefined, rid: string | null | undefined) => isSaadaRules(rid) && positionId === 'kitchen';
-/** The "مطبخ" position is offered only at Saheb El Saada. */
-export const positionsFor = (rid: string | null | undefined) => POSITIONS.filter((p) => p.id !== 'kitchen' || isSaadaRules(rid));
+/** Saheb El Saada: kitchen and cashier use the site for training only. */
+export const TRAINING_ONLY_POSITIONS = ['kitchen', 'cashier'];
+export const isTrainingOnly = (positionId: string | null | undefined, rid: string | null | undefined) => isSaadaRules(rid) && !!positionId && TRAINING_ONLY_POSITIONS.includes(positionId);
+/** Positions Saheb El Saada doesn't use on the site at all. */
+export const HIDDEN_AT_SAADA = ['security'];
+/** The "مطبخ" position is offered only at Saheb El Saada; security is not offered there. */
+export const positionsFor = (rid: string | null | undefined) => POSITIONS.filter((p) => (p.id !== 'kitchen' || isSaadaRules(rid)) && !(isSaadaRules(rid) && HIDDEN_AT_SAADA.includes(p.id)));
+
+/** Where a steward works: he picks it in his profile and gets that area's training. */
+export type StewardArea = 'floor' | 'kitchen' | 'bar';
+export const STEWARD_AREAS: Record<StewardArea, string> = { floor: 'ستيوارد صالة', kitchen: 'ستيوارد مطبخ', bar: 'ستيوارد بار' };
+export const isStewardArea = (v: unknown): v is StewardArea => v === 'floor' || v === 'kitchen' || v === 'bar';
+/** Position key used for the promotion path: a steward's path depends on his area ("steward:bar"). */
+export const posKey = (positionId?: string | null, stewardArea?: string | null) =>
+  positionId && isStewardSection(positionId) && isStewardArea(stewardArea) ? `${positionId}:${stewardArea}` : positionId ?? null;
+export const basePos = (key?: string | null) => (key ? key.split(':')[0] : key ?? null);
+export const areaOf = (key?: string | null): StewardArea | null => { const a = key?.split(':')[1]; return isStewardArea(a) ? a : null; };
 
 export const positionById = (id?: string | null) => POSITIONS.find((p) => p.id === id);
 export const familyOfPosition = (id?: string | null): RoleFamily => (id && FAMILY_BY_POSITION[id]) || 'waiter';

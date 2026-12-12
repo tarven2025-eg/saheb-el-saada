@@ -6,7 +6,7 @@ import { isPositionUp, isLevelUp } from '../../shared/promotionCert';
  * Roles are ONLY assigned here (custom claims) — never from client writes.
  */
 import { callable, callerOf, db, gdb, auth, currentRid, tenantRoot, withTenant, FieldValue, HttpsError, audit, notify, notifyRole, getEmployee, addHistory, str, req, type Caller } from './common';
-import { DEFAULT_BRANCH, positionById, isSaadaRules, isAccessRole, atLeast, type AccessRole } from '../../shared/roles';
+import { DEFAULT_BRANCH, positionById, isSaadaRules, isAccessRole, atLeast, isStewardSection, isStewardArea, STEWARD_AREAS, type AccessRole } from '../../shared/roles';
 import { CAREER_LEVELS } from '../../shared/career';
 import { DEFAULT_SHIFTS } from '../../shared/attendance';
 import { namesMatch, normCode, normName } from '../../shared/dailySheet';
@@ -329,6 +329,7 @@ function cleanEmployee(d: Partial<EmployeeInput>) {
   if (d.positionId !== undefined) {
     const p = positionById(d.positionId);
     if (!p) throw new HttpsError('invalid-argument', 'الوظيفة غير صحيحة');
+    if (p.id === 'security' && isSaadaRules(currentRid())) throw new HttpsError('invalid-argument', 'الوظيفة غير صحيحة');
     if (p.id === 'kitchen' && !isSaadaRules(currentRid())) throw new HttpsError('invalid-argument', 'الوظيفة غير صحيحة');
     out.positionId = p.id; out.department = p.department; out.family = p.family;
   }
@@ -607,6 +608,17 @@ export const markNotificationsRead = callable<{ ids?: string[] }, { ok: true }>(
 });
 
 export { atLeast };
+
+/** A steward picks where he works (floor / kitchen / bar); his training follows it. Only he sets it. */
+export const setMyStewardArea = callable<{ area: string }, { ok: true }>(async (r) => {
+  const c = callerOf(r, 'staff');
+  const me = await getEmployee(c.eid);
+  if (!isStewardSection(me.positionId as string)) throw new HttpsError('failed-precondition', 'الاختيار ده للستيوارد بس.');
+  if (!isStewardArea(r.data.area)) throw new HttpsError('invalid-argument', 'اختار صالة أو مطبخ أو بار.');
+  await db.collection('employees').doc(c.eid).update({ stewardArea: r.data.area, updatedAt: FieldValue.serverTimestamp() });
+  await addHistory(c.eid, c, 'steward_area', `اختار نوع الشغل: ${STEWARD_AREAS[r.data.area]}`, { stewardArea: r.data.area });
+  return { ok: true };
+});
 
 /** Employees may update a small set of their own profile fields. */
 export const updateMyProfile = callable<{ photoURL?: string | null; phone?: string | null }, { ok: true }>(async (r) => {

@@ -7,7 +7,7 @@ import { MENU_ITEMS, type MenuItem } from './data/menu2026';
 import { LEARNING_PATHS, type LearningPath } from './academy';
 import { jobTrack } from './jobTrack';
 import { proDeptsFor, proTrack, PRO_TRACKS } from './proKnowledge';
-import { positionById } from './roles';
+import { positionById, basePos, areaOf } from './roles';
 
 export type FocusGroup = 'floor' | 'cashier' | 'bar' | 'barista' | 'kitchen' | 'pastry' | 'steward' | 'support';
 
@@ -38,8 +38,45 @@ const FOCUS: Record<FocusGroup, FocusDef> = {
 };
 
 export function focusGroup(positionId?: string | null): FocusGroup {
-  return (positionId && GROUP_BY_POSITION[positionId]) || 'floor';
+  const p = basePos(positionId);
+  return (p && GROUP_BY_POSITION[p]) || 'floor';
 }
+
+/**
+ * What each section is trained and tested on (daily drill, skills map). null = everything (the floor).
+ * Each section sees only its own work: a barista gets coffee and drinks, a feteer maker his feteer and hygiene,
+ * never the waiter's service steps or the captain's sales.
+ */
+const SECTION_COMPETENCIES: Record<FocusGroup, string[] | null> = {
+  floor: null,
+  cashier: ['menu', 'pos', 'guest_last', 'operations', 'role'],
+  bar: ['menu', 'bar', 'haccp', 'operations', 'role'],
+  barista: ['menu', 'bar', 'haccp', 'operations', 'role'],
+  kitchen: ['menu', 'kitchen', 'haccp', 'operations', 'role'],
+  pastry: ['menu', 'kitchen', 'haccp', 'operations', 'role'],
+  steward: ['haccp', 'operations', 'role'],
+  support: ['haccp', 'operations', 'role'],
+};
+export const sectionCompetencies = (positionId?: string | null): string[] | null => SECTION_COMPETENCIES[focusGroup(positionId)];
+
+/** Weekly-mission topics per section (null = the team's rotation through every topic). */
+const SECTION_TOPICS: Record<FocusGroup, string[] | null> = {
+  floor: null,
+  cashier: ['cashier', 'guest', 'haccp', 'team'],
+  bar: ['drinks', 'coffee', 'haccp', 'safety', 'team'],
+  barista: ['coffee', 'drinks', 'haccp', 'safety', 'team'],
+  kitchen: ['kitchen', 'egyptian', 'haccp', 'safety', 'team'],
+  pastry: ['kitchen', 'egyptian', 'haccp', 'safety', 'team'],
+  steward: ['steward', 'haccp', 'safety', 'team'],
+  support: ['haccp', 'safety', 'team'],
+};
+export function sectionTopics(positionId?: string | null): string[] | null {
+  const t = SECTION_TOPICS[focusGroup(positionId)];
+  const a = areaOf(positionId);
+  return t && a ? [`steward_${a}`, ...t] : t;
+}
+/** Floor-only practice (captain challenge, rush hour, listen-to-order, guest scenarios): waiters, captains, hosts, cashiers. */
+export const usesFloorPractice = (positionId?: string | null) => ['floor', 'cashier'].includes(focusGroup(positionId));
 
 export function focusOf(positionId?: string | null) {
   const group = focusGroup(positionId);
@@ -64,6 +101,8 @@ export function focusMenuIds(positionId?: string | null): Set<string> | undefine
  * Management sees everything.
  */
 const GROWTH: Record<string, string[]> = {
+  // A steward's next step depends on where he works.
+  'steward:floor': ['waiter'], 'steward:kitchen': ['commis_chef'], 'steward:bar': ['barista'],
   steward: ['barista'], housekeeping: ['waiter'],
   busser: ['food_runner', 'waiter'], food_runner: ['waiter'], waiter: ['captain'], host: ['captain'], captain: ['supervisor'], supervisor: ['assistant_manager'],
   bar_back: ['bartender'], bartender: ['head_bartender'], head_bartender: ['bar_manager'], barista: ['head_barista'], head_barista: ['bar_manager'],
@@ -71,7 +110,8 @@ const GROWTH: Record<string, string[]> = {
   storekeeper: ['purchasing_officer'], security: ['host'], control: ['captain'],
 };
 export function growthPositions(positionId?: string | null): string[] {
-  return (positionId && GROWTH[positionId]) || [];
+  if (!positionId) return [];
+  return GROWTH[positionId] ?? GROWTH[basePos(positionId)!] ?? [];
 }
 export function growthLabel(positionId?: string | null): string {
   return growthPositions(positionId).map((g) => positionById(g)?.titleAr ?? g).join(' / ');
@@ -102,8 +142,8 @@ export function growthCategories(positionId?: string | null): string[] | null {
 
 /** Academy paths for this position: his job path and his department's pro path(s), the general paths that matter, and his promotion paths. */
 export function myPaths(positionId?: string | null, isManager = false): { mine: LearningPath[]; general: LearningPath[]; growth: LearningPath[]; all: LearningPath[] } {
-  const job = jobTrack(positionId);
-  const ownDepts = proDeptsFor(positionId);
+  const job = jobTrack(basePos(positionId));
+  const ownDepts = proDeptsFor(basePos(positionId));
   const mine = [...(job ? [job] : []), ...ownDepts.map(proTrack)];
   const { generalPaths } = focusOf(positionId);
   const general = LEARNING_PATHS.filter((p) => isManager || generalPaths.includes(p.id));
@@ -129,7 +169,7 @@ export function canOpenPath(positionId: string | null | undefined, pathId: strin
 
 /** Job descriptions he can read: his own and his next step's (management: all). */
 export function canReadJob(positionId: string | null | undefined, jobId: string, isManager = false): boolean {
-  return isManager || jobId === positionId || growthPositions(positionId).includes(jobId);
+  return isManager || jobId === basePos(positionId) || growthPositions(positionId).includes(jobId);
 }
 
 /** Lessons that count for this position (his own paths + the relevant general ones). */

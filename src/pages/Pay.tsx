@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Wallet, TrendingUp, Plus, Trash2, Download } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
@@ -7,11 +7,12 @@ import { PayHero } from '@/components/PayTeaser';
 import { Alert, Badge, Button, Card, Empty, Field, Input, Modal, PageHeader, Select, Spinner, Table, Tabs, cx, useToast } from '@/components/ui';
 import { fmtNum, monthLabel } from '@/lib/format';
 import { localDate, monthKey, cycleRangeAr } from '@shared/dates';
-import { ADJ_KINDS, type PayAdjustment, type PayLine, type PayResult } from '@shared/pay';
+import { ADJ_KINDS, selfKpiBonus, SELF_PAY_KPI_PCT, SELF_PAY_MIN, SELF_PAY_MAX, type PayAdjustment, type PayLine, type PayResult } from '@shared/pay';
 import { downloadCsv } from '@/lib/sheetFile';
 import { toCsv } from '@shared/csv';
 
-type MyPay = ({ enabled: true; name: string; position: string; month: string } & PayResult & { adjustments: (PayAdjustment & { id: string })[] }) | { enabled: false; hidden?: boolean; month: string };
+type SelfPay = { canSet: true; base: number | null; kpiBonus: number | null; status: 'pending' | 'confirmed' | 'rejected' | null; note: string | null } | null;
+type MyPay = ({ enabled: true; name: string; position: string; month: string; selfPay?: SelfPay } & PayResult & { adjustments: (PayAdjustment & { id: string })[] }) | { enabled: false; hidden?: boolean; month: string };
 type SheetRow = PayResult & { employeeId: string; code: string; name: string; position: string; adjustments: (PayAdjustment & { id: string })[] };
 
 const egp = (n: number) => `${fmtNum(n)} ج`;
@@ -34,9 +35,11 @@ function MyPayView({ employeeId }: { employeeId?: string }) {
   const [month, setMonth] = useState(monthKey(localDate()));
   const [d, setD] = useState<MyPay | null>(null);
   const [err, setErr] = useState('');
+  const loadRef = useRef<() => void>(() => {});
   useEffect(() => {
     setD(null); setErr('');
     const load = () => call<MyPay>('myPay', { month, employeeId }).then(setD).catch((e) => setErr(errorMessage(e)));
+    loadRef.current = load;
     load();
     const t = setInterval(load, 5 * 60_000); // live: the day's wage shows up as soon as the shift ends
     return () => clearInterval(t);
@@ -50,7 +53,8 @@ function MyPayView({ employeeId }: { employeeId?: string }) {
       {err && <Alert tone="error">{err}</Alert>}
       {!d && !err && <Spinner />}
       {d && !d.enabled && <Empty title={d.hidden ? 'فلوسي مش متاحة لوظيفتك' : 'حساب المرتب مش مفعّل في المطعم ده'} />}
-      {d && d.enabled && !d.hasRate && <Empty title="مرتبك لسه متسجلش" icon={<Wallet className="size-8" />}>المدير لسه محددش المرتب لوظيفتك. أول ما يسجله هتلاقي حسابك هنا.</Empty>}
+      {d && d.enabled && d.selfPay && !employeeId && <SelfSalaryCard s={d.selfPay} onSaved={() => loadRef.current()} />}
+      {d && d.enabled && !d.hasRate && !d.selfPay && <Empty title="مرتبك لسه متسجلش" icon={<Wallet className="size-8" />}>المدير لسه محددش المرتب لوظيفتك. أول ما يسجله هتلاقي حسابك هنا.</Empty>}
       {d && d.enabled && d.hasRate && (
         <>
           <PayHero d={d} plan={!employeeId && !d.final} title={<>{d.final ? 'مرتبك عن' : 'المتوقع لحد دلوقتي عن'} {monthLabel(d.month)}{cycleRangeAr(d.month) ? ` (${cycleRangeAr(d.month)})` : ''}</>}>
@@ -72,6 +76,49 @@ function MyPayView({ employeeId }: { employeeId?: string }) {
         </>
       )}
     </div>
+  );
+}
+
+/** Positions the restaurant hasn't priced: the employee types his salary; KPI = 12% of it; a manager confirms it. */
+function SelfSalaryCard({ s, onSaved }: { s: NonNullable<SelfPay>; onSaved: () => void }) {
+  const toast = useToast();
+  const [edit, setEdit] = useState(!s.base || s.status === 'rejected');
+  const [val, setVal] = useState(s.base ? String(s.base) : '');
+  const [busy, setBusy] = useState(false);
+  const n = Math.round(Number(val));
+  const valid = Number.isFinite(n) && n >= SELF_PAY_MIN && n <= SELF_PAY_MAX;
+  const save = async () => {
+    setBusy(true);
+    try { await call('setMySalary', { base: n }); toast('ok', 'اتسجل — مستني المدير يأكده'); setEdit(false); onSaved(); } catch (e) { toast('error', errorMessage(e)); } finally { setBusy(false); }
+  };
+  const tone = s.status === 'confirmed' ? 'teal' : s.status === 'rejected' ? 'crimson' : 'gold';
+  return (
+    <Card className="border-gold/50" title={<span className="flex items-center gap-2"><Wallet className="size-5 text-gold" />مرتبك والـ KPI بتاعك</span>}
+      subtitle={`اكتب مرتبك الأساسي اللي بتقبضه — الموقع بيحسبلك الـ KPI بتاعك (${SELF_PAY_KPI_PCT}٪ من المرتب) ويزوّده عليه`}>
+      {s.base && !edit ? (
+        <div className="space-y-3">
+          <div className="grid grid-cols-3 gap-2 text-center">
+            <div className="rounded-xl bg-surface-2 p-3"><p className="text-xs text-muted">مرتبك</p><p className="num text-lg font-extrabold">{egp(s.base)}</p></div>
+            <div className="rounded-xl bg-teal-soft/60 p-3"><p className="text-xs text-muted">الـ KPI الكامل</p><p className="num text-lg font-extrabold text-teal">+{egp(s.kpiBonus ?? selfKpiBonus(s.base))}</p></div>
+            <div className="rounded-xl bg-gold-soft/60 p-3"><p className="text-xs text-muted">لو قفلت الـ KPI</p><p className="num text-lg font-extrabold">{egp(s.base + (s.kpiBonus ?? selfKpiBonus(s.base)))}</p></div>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge tone={tone as never}>{s.status === 'confirmed' ? 'المدير أكّده ✅' : s.status === 'rejected' ? 'المدير ما أكّدوش' : 'مستني تأكيد المدير'}</Badge>
+            {s.note && <span className="text-xs text-muted">ملاحظة المدير: {s.note}</span>}
+            <Button size="sm" variant="secondary" onClick={() => setEdit(true)}>عدّل</Button>
+          </div>
+          <p className="text-xs text-muted">الـ KPI بتاعك بيتحسب من تدريبك ومهمتك وتقييمك العملي وحضورك — كل ما تقييمك يعلى، تاخد نسبة أكبر من الـ {egp(s.kpiBonus ?? selfKpiBonus(s.base))}.</p>
+        </div>
+      ) : (
+        <div className="space-y-3">
+          {s.status === 'rejected' && <Alert tone="error">المدير ما أكّدش الرقم اللي كتبته{s.note ? `: ${s.note}` : ''} — اكتبه تاني صح.</Alert>}
+          <Field label="مرتبك الأساسي في الشهر (جنيه)"><Input inputMode="numeric" value={val} onChange={(e) => setVal(e.target.value.replace(/[^\d]/g, ''))} placeholder="مثلًا 5500" /></Field>
+          {valid && <p className="rounded-xl bg-teal-soft/50 p-3 text-sm">الـ KPI بتاعك: <b className="num text-teal">{egp(selfKpiBonus(n))}</b> — يعني لو قفلت الـ KPI هتاخد <b className="num">{egp(n + selfKpiBonus(n))}</b></p>}
+          <div className="flex gap-2"><Button disabled={!valid || busy} onClick={save}>{busy ? 'بيتسجل…' : 'سجّل مرتبي'}</Button>{s.base && <Button variant="secondary" onClick={() => setEdit(false)}>إلغاء</Button>}</div>
+          <p className="text-xs text-muted">الرقم ده بيتراجع من المدير، ومبيدخلش في الحسابات غير بعد ما يأكده.</p>
+        </div>
+      )}
+    </Card>
   );
 }
 

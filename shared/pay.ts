@@ -87,6 +87,11 @@ export function withPayDefaults(v?: Partial<PayConfig> | null): PayConfig {
 export const rateFor = (cfg: PayConfig, employeeId: string, positionId?: string | null): PayRate | null =>
   cfg.employeeRates[employeeId] ?? (positionId ? cfg.rates[positionId] : undefined) ?? null;
 
+/** Self-entered salary (positions the restaurant hasn't priced): the full KPI bonus is 12% of it. */
+export const SELF_PAY_KPI_PCT = 12;
+export const SELF_PAY_MIN = 1000, SELF_PAY_MAX = 100000;
+export const selfKpiBonus = (base: number) => Math.round((base * SELF_PAY_KPI_PCT) / 100);
+
 export const dayWage = (base: number) => Math.round(base / 30);
 
 /** Can this position see its own money panel? */

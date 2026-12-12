@@ -16,7 +16,7 @@ import { usePrefs } from '@/lib/prefs';
 import { useCollection } from '@/lib/hooks';
 import { call, IS_DEMO } from '@/lib/firebase';
 import { fmtDateTime } from '@/lib/format';
-import { positionById, roleLabel, isTrainingOnly, type AccessRole } from '@shared/roles';
+import { positionById, roleLabel, isTrainingOnly, isSaadaRules, type AccessRole } from '@shared/roles';
 import { cx } from './ui';
 import { isPlatformAdmin } from '@shared/platform';
 import { trialDaysLeft, planActive } from '@shared/plans';
@@ -72,7 +72,7 @@ export const NAV: NavItem[] = [
   { to: '/certificates', label: 'شهاداتي', icon: <Award className="size-4" />, min: 'staff', group: 'more', learnerOnly: true },
   { to: '/promotion', label: 'امتحان الترقية', icon: <Award className="size-4" />, min: 'staff', group: 'more', learnerOnly: true },
   { to: '/exams', label: 'الاختبارات', icon: <FileCheck2 className="size-4" />, min: 'staff', group: 'learn', learnerOnly: true, inMenu: false },
-  { to: '/pay', label: 'فلوسي', icon: <Wallet className="size-4" />, min: 'staff', group: 'learn', learnerOnly: true, only: (pos, can, x) => { const v = x.payVisible ?? DEFAULT_PAY.visiblePositions; return can('supervisor') || !v.length || (!!pos && v.includes(pos)); } },
+  { to: '/pay', label: 'فلوسي', icon: <Wallet className="size-4" />, min: 'staff', group: 'learn', learnerOnly: true, only: (pos, can, x) => { const v = x.payVisible ?? DEFAULT_PAY.visiblePositions; return can('supervisor') || !v.length || (!!pos && v.includes(pos)) || (isSaadaRules(x.rid) && !isTrainingOnly(pos, x.rid)); } },
   { to: '/daily-rating', label: 'التقييم اليومي', icon: <Star className="size-4" />, min: 'staff', group: 'team', only: (pos, can) => can('supervisor') || pos === 'supervisor' },
   { to: '/off-schedule', label: 'جدول الإجازات', icon: <CalendarDays className="size-4" />, min: 'staff', group: 'more', only: (_p, can, x) => hasD(x, 'off_schedule') || can('gm') },
   { to: '/advances', label: 'ورقة السلف', icon: <HandCoins className="size-4" />, min: 'staff', group: 'more', only: (pos, can, x) => pos === 'control' || hasD(x, 'advances') || can('gm') },

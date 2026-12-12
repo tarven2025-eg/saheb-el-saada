@@ -11,7 +11,7 @@ import { useCollection, useDocData } from '@/lib/hooks';
 import { call, errorMessage } from '@/lib/firebase';
 import { Badge, BarList, Button, Card, Empty, PageHeader, Progress, Select, Spinner, Table, cx, useToast } from '@/components/ui';
 import { fmtDate, fmtDateTime, fmtNum, fmtPct, monthLabel } from '@/lib/format';
-import { ACCESS_ROLES, DEPARTMENTS, positionsFor, positionById } from '@shared/roles';
+import { ACCESS_ROLES, DEPARTMENTS, positionsFor, positionById, isStewardSection, STEWARD_AREAS, posKey, type StewardArea } from '@shared/roles';
 import { growthPositions } from '@shared/positionFocus';
 import { CAREER_LEVELS, careerLabel, readinessIndicators } from '@shared/career';
 import { masteryPercent } from '@shared/srs';
@@ -141,8 +141,10 @@ export default function EmployeeProfile({ self }: { self?: boolean }) {
           </Link>
         )}
       </Card>
+      {isStewardSection(emp.positionId) && <StewardAreaCard area={emp.stewardArea ?? null} editable={!!self} />}
       {can('gm') && <DutiesCard key={emp.id} emp={emp as never} />}
 
+      {!self && can('manager') && emp?.selfPay && <SelfPayReview emp={emp} id={id!} />}
       {!self && can('manager') && emp && <PromotionGate emp={emp} id={id!} />}
       {(self || can('manager')) && id && <PromotionCertsCard key={id} employeeId={self ? undefined : id} manage={!self && can('manager')} />}
 
@@ -265,6 +267,57 @@ function PromotionGate({ emp, id }: { emp: EmployeeDoc; id: string }) {
           <Button loading={busy} disabled={!target} onClick={() => save(target)}>افتح امتحان الترقية</Button>
         </div>
       )}
+    </Card>
+  );
+}
+
+/** Steward: where he works. He picks it himself; his training and promotion path follow it. */
+function StewardAreaCard({ area, editable }: { area: StewardArea | null; editable: boolean }) {
+  const toast = useToast();
+  const [busy, setBusy] = useState<StewardArea | null>(null);
+  const pick = async (a: StewardArea) => {
+    setBusy(a);
+    try { await call('setMyStewardArea', { area: a }); toast('ok', `تمام — تدريبك بقى تدريب ${STEWARD_AREAS[a]}`); } catch (e) { toast('error', errorMessage(e)); } finally { setBusy(null); }
+  };
+  const next = area ? growthPositions(posKey('steward', area)).map((g) => positionById(g)?.titleAr).join(' / ') : '';
+  return (
+    <Card title="نوع شغلك كستيوارد" subtitle={editable ? 'اختار المكان اللي بتشتغل فيه — التدريبات والأسئلة هتبقى عن شغلك إنت بالظبط' : 'الستيوارد هو اللي بيحدده من ملفه'}>
+      {!area && editable && <p className="mb-3 rounded-xl bg-gold-soft/50 p-3 text-sm font-semibold">لسه ما اخترتش — اختار دلوقتي عشان تدريبك يبقى على مقاسك.</p>}
+      <div className="grid grid-cols-3 gap-2">
+        {(Object.keys(STEWARD_AREAS) as StewardArea[]).map((a) => (
+          <button key={a} disabled={!editable || !!busy} onClick={() => pick(a)}
+            className={cx('rounded-xl border p-3 text-center font-bold transition', area === a ? 'border-teal bg-teal text-white dark:text-[#14171a]' : 'border-line bg-surface-2', editable && area !== a && 'hover:border-teal', busy === a && 'animate-pulse')}>
+            {STEWARD_AREAS[a].replace('ستيوارد ', '')}
+          </button>
+        ))}
+      </div>
+      {area && next && <p className="mt-3 text-sm text-muted">طريق ترقيتك: <b className="text-ink">{next}</b> — هتلاقي مذاكرتها في الأكاديمية.</p>}
+    </Card>
+  );
+}
+
+/** Manager: confirm the salary the employee typed (it becomes his pay rate; KPI = 12%). */
+function SelfPayReview({ emp, id }: { emp: EmployeeDoc; id: string }) {
+  const toast = useToast();
+  const sp = emp.selfPay!;
+  const [base, setBase] = useState(String(sp.base));
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(false);
+  const go = async (approve: boolean) => {
+    setBusy(true);
+    try { await call('reviewSelfPay', { employeeId: id, approve, base: Number(base), note }); toast('ok', approve ? 'اتأكد المرتب' : 'اترفض وهيكتبه تاني'); } catch (e) { toast('error', errorMessage(e)); } finally { setBusy(false); }
+  };
+  const n = Math.round(Number(base)) || 0;
+  return (
+    <Card className={sp.status === 'pending' ? 'border-gold' : ''} title="المرتب اللي الموظف كتبه" subtitle="الموظف كتب مرتبه بنفسه — الـ KPI بيبقى 12٪ منه. مبيدخلش في الجزاءات والمرتبات غير بعد تأكيدك.">
+      <div className="flex flex-wrap items-end gap-2">
+        <label className="text-sm"><span className="mb-1 block text-muted">المرتب (ج)</span><input value={base} onChange={(e) => setBase(e.target.value.replace(/[^\d]/g, ''))} inputMode="numeric" className="h-10 w-32 rounded-lg border border-line bg-canvas px-2" /></label>
+        <span className="pb-2 text-sm">KPI: <b className="num text-teal">{Math.round(n * 0.12)} ج</b></span>
+        <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="ملاحظة (اختياري)" className="h-10 min-w-40 flex-1 rounded-lg border border-line bg-canvas px-2 text-sm" />
+        <Button disabled={busy || n < 1000} onClick={() => go(true)}>{sp.status === 'confirmed' ? 'حدّث' : 'أكّد'}</Button>
+        {sp.status !== 'confirmed' && <Button variant="secondary" disabled={busy} onClick={() => go(false)}>ارفض</Button>}
+      </div>
+      <p className="mt-2 text-xs text-muted">الحالة: {sp.status === 'confirmed' ? 'متأكد ✅' : sp.status === 'rejected' ? 'مرفوض' : 'مستني تأكيدك'}</p>
     </Card>
   );
 }

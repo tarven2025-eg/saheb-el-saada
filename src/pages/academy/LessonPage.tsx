@@ -1,4 +1,5 @@
 import { Link, useNavigate, useParams } from 'react-router-dom';
+import { posKey } from '@shared/roles';
 import { Lightbulb } from 'lucide-react';
 import { useProgress } from '@/lib/hooks';
 import { usePrefs } from '@/lib/prefs';
@@ -33,7 +34,7 @@ export default function LessonPage() {
   const nav = useNavigate();
   const { employee, can } = useAuth();
   if (!path || !lesson) return <Empty title="الدرس غير موجود" />;
-  if (!canOpenPath(employee?.positionId, path.id, can('manager'))) return <Empty title="الدرس ده لقسم تاني">افتح مساراتك ومسار ترقيتك من الأكاديمية.</Empty>;
+  if (!canOpenPath(posKey(employee?.positionId, employee?.stewardArea), path.id, can('manager'))) return <Empty title="الدرس ده لقسم تاني">افتح مساراتك ومسار ترقيتك من الأكاديمية.</Empty>;
   const idx = path.lessons.indexOf(lesson);
   const next = path.lessons[idx + 1];
   const done = !!progress.lessonsDone?.[lesson.id];

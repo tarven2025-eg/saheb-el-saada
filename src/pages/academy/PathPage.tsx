@@ -1,4 +1,5 @@
 import { Link, useParams } from 'react-router-dom';
+import { posKey } from '@shared/roles';
 import { CheckCircle2, Circle, Clock } from 'lucide-react';
 import { useProgress } from '@/lib/hooks';
 import { Button, Card, Empty, PageHeader } from '@/components/ui';
@@ -12,7 +13,7 @@ export default function PathPage() {
   const { progress } = useProgress();
   const { employee, can } = useAuth();
   if (!path) return <Empty title="المسار غير موجود" />;
-  if (!canOpenPath(employee?.positionId, path.id, can('manager'))) return <Empty title="المسار ده لقسم تاني">افتح مساراتك ومسار ترقيتك من الأكاديمية.</Empty>;
+  if (!canOpenPath(posKey(employee?.positionId, employee?.stewardArea), path.id, can('manager'))) return <Empty title="المسار ده لقسم تاني">افتح مساراتك ومسار ترقيتك من الأكاديمية.</Empty>;
   return (
     <div className="max-w-3xl mx-auto">
       <PageHeader title={/^(job|pro)_/.test(path.id) ? path.titleAr : `المسار ${path.number}: ${path.titleAr}`} subtitle={path.descAr} actions={<Link to="/academy"><Button variant="secondary" size="sm">الأكاديمية</Button></Link>} />

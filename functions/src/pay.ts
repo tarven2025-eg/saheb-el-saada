@@ -1,13 +1,13 @@
 /** "فلوسي" (expected monthly pay) + staff requests (day off / shift swap). */
 import { onDocumentUpdated } from 'firebase-functions/v2/firestore';
 import { withTenant, callable, callerOf, callerFor, db, gdb, FieldValue, HttpsError, audit, notify, getSetting, str, req, isMonth, isDate, today, currentRid, setTenantCycleStart, type Caller } from './common';
-import { computePay, rateFor, withPayDefaults, accrue, seesPay, ADJ_KINDS, type PayAdjustment, type PayConfig, type PayResult } from '../../shared/pay';
+import { computePay, rateFor, withPayDefaults, accrue, seesPay, ADJ_KINDS, selfKpiBonus, SELF_PAY_MIN, SELF_PAY_MAX, type PayAdjustment, type PayConfig, type PayRate, type PayResult } from '../../shared/pay';
 import { shiftEndMs } from '../../shared/dates';
 import type { ShiftDef } from '../../shared/attendance';
 import { withKpiDefaults, type KpiConfig, type GradeKey } from '../../shared/kpi';
 import { summarizeMonth } from '../../shared/attendance';
 import { monthKey, monthDays, normalizeCycleStart } from '../../shared/dates';
-import { positionById, atLeast, isTrainingOnly } from '../../shared/roles';
+import { positionById, atLeast, isTrainingOnly, isSaadaRules } from '../../shared/roles';
 import { nextStatus, type RequestAction, type StaffRequest, type StaffRequestType } from '../../shared/requests';
 import { loadShifts } from './attendanceSheet';
 
@@ -17,7 +17,7 @@ function endFor(emp: FirebaseFirestore.DocumentSnapshot, shifts: ShiftDef[]) {
   return (date: string) => (s ? shiftEndMs(date, s.start, s.end) : shiftEndMs(date, '00:00', '23:59'));
 }
 
-async function payFor(emp: FirebaseFirestore.DocumentSnapshot, month: string, cfg: PayConfig, kcfg: KpiConfig, lbRows: { eid: string; won?: boolean }[], shifts?: ShiftDef[]): Promise<PayResult & { adjustments: (PayAdjustment & { id: string })[] }> {
+async function payFor(emp: FirebaseFirestore.DocumentSnapshot, month: string, cfg: PayConfig, kcfg: KpiConfig, lbRows: { eid: string; won?: boolean }[], shifts?: ShiftDef[], previewRate?: PayRate | null): Promise<PayResult & { adjustments: (PayAdjustment & { id: string })[] }> {
   const [kpi, days, adj] = await Promise.all([
     db.collection('monthlyKPI').doc(`${emp.id}_${month}`).get(),
     db.collection('attendanceDays').where('employeeId', '==', emp.id).where('month', '==', month).get(),
@@ -26,7 +26,7 @@ async function payFor(emp: FirebaseFirestore.DocumentSnapshot, month: string, cf
   const att = days.docs.map((d) => ({ id: d.id, ...(d.data() as any) }));
   const s = att.length ? summarizeMonth(att, kcfg.attendance.monthlyOffDays) : null;
   const adjustments = adj.docs.map((d) => ({ id: d.id, amount: d.get('amount') as number, reasonAr: (d.get('reasonAr') as string) ?? '', kind: d.get('kind') as PayAdjustment['kind'], days: (d.get('days') as number | undefined) ?? undefined, source: (d.get('source') as string | undefined) ?? undefined }));
-  const rate = rateFor(cfg, emp.id, emp.get('positionId'));
+  const rate = rateFor(cfg, emp.id, emp.get('positionId')) ?? previewRate ?? null;
   const accrual = rate && cfg.accrueDaily ? accrue(rate.base, monthDays(month), Date.now(), endFor(emp, shifts ?? (await loadShifts()))) : null;
   const res = computePay({
     accrual,
@@ -58,10 +58,65 @@ export const myPay = callable<{ month?: string; employeeId?: string }, unknown>(
   if (!canSee(c, emp)) throw new HttpsError('permission-denied', 'مرتبات الزملاء مش متاحة.');
   const { cfg, kcfg } = await loadCfg();
   if (!cfg.enabled) return { enabled: false, month };
+  const pos = emp.get('positionId') as string;
+  const rid = currentRid();
+  if (isTrainingOnly(pos, rid)) return { enabled: false, hidden: true, month };
+  // Saheb El Saada: everyone sees his money; a position the restaurant hasn't priced types his own salary.
+  const selfMode = isSaadaRules(rid) && !cfg.rates[pos];
   // Only the positions chosen by the restaurant see their money panel (a manager can still open anyone's).
-  if (emp.id === c.eid && !seesPay(cfg, emp.get('positionId'))) return { enabled: false, hidden: true, month };
-  const res = await payFor(emp, month, cfg, kcfg, await lbOf(month));
-  return { enabled: true, month, name: emp.get('fullName'), position: positionById(emp.get('positionId'))?.titleAr ?? '', ...res };
+  if (emp.id === c.eid && !selfMode && !seesPay(cfg, pos)) return { enabled: false, hidden: true, month };
+  const self = emp.get('selfPay') as { base: number; kpiBonus: number; status: string; note?: string } | undefined;
+  const confirmed = !!cfg.employeeRates[emp.id];
+  // Until a manager confirms it, his own number is shown to him as a preview only.
+  const preview = selfMode && !confirmed && self && self.status !== 'rejected' ? { base: self.base, kpiBonus: self.kpiBonus } : null;
+  const res = await payFor(emp, month, cfg, kcfg, await lbOf(month), undefined, preview);
+  return { enabled: true, month, name: emp.get('fullName'), position: positionById(pos)?.titleAr ?? '', ...res,
+    selfPay: selfMode ? { canSet: true, base: self?.base ?? null, kpiBonus: self?.kpiBonus ?? null, status: confirmed ? 'confirmed' : self?.status ?? null, note: self?.note ?? null } : null };
+});
+
+/** Employee types the salary he actually gets (only positions the restaurant hasn't priced, Saheb El Saada).
+ *  His KPI bonus is 12% of it; it counts for penalties and payroll only after a manager confirms it. */
+export const setMySalary = callable<{ base: number }, { base: number; kpiBonus: number }>(async (r) => {
+  const c = callerOf(r);
+  const base = Math.round(Number(r.data.base));
+  if (!Number.isFinite(base) || base < SELF_PAY_MIN || base > SELF_PAY_MAX) throw new HttpsError('invalid-argument', `اكتب مرتبك الأساسي بالجنيه (من ${SELF_PAY_MIN} لـ ${SELF_PAY_MAX}).`);
+  const rid = currentRid();
+  const ref = db.collection('employees').doc(c.eid);
+  const emp = await ref.get();
+  const pos = emp.get('positionId') as string;
+  const { cfg } = await loadCfg();
+  if (!isSaadaRules(rid) || isTrainingOnly(pos, rid) || cfg.rates[pos]) throw new HttpsError('failed-precondition', 'مرتب وظيفتك بيحدده المطعم.');
+  const kpiBonus = selfKpiBonus(base);
+  await ref.update({ selfPay: { base, kpiBonus, status: 'pending', atMs: Date.now() }, updatedAt: FieldValue.serverTimestamp() });
+  await audit(c, 'pay.self_set', 'employee', c.eid, { base, kpiBonus });
+  const managers = await db.collection('employees').where('accessRole', 'in', ['manager', 'gm']).where('status', '==', 'active').get();
+  await Promise.all(managers.docs.map((m) => m.get('uid') ? notify(m.get('uid'), 'مرتب محتاج تأكيد', `${emp.get('fullName')} كتب إن مرتبه ${base} ج — أكّده من ملفه.`, `/employees/${c.eid}`) : null));
+  return { base, kpiBonus };
+});
+
+/** Manager confirms (or rejects) the salary an employee typed. Confirmed = it becomes his pay rate. */
+export const reviewSelfPay = callable<{ employeeId: string; approve: boolean; base?: number; note?: string }, { ok: true }>(async (r) => {
+  const c = callerOf(r, 'manager');
+  const ref = db.collection('employees').doc(req(r.data.employeeId, 'الموظف مطلوب'));
+  const emp = await ref.get();
+  const self = emp.get('selfPay') as { base: number } | undefined;
+  if (!emp.exists || !self) throw new HttpsError('not-found', 'مفيش مرتب متسجل للموظف ده.');
+  const note = str(r.data.note, 200) || null;
+  if (r.data.approve) {
+    const base = r.data.base !== undefined ? Math.round(Number(r.data.base)) : self.base;
+    if (!Number.isFinite(base) || base < SELF_PAY_MIN || base > SELF_PAY_MAX) throw new HttpsError('invalid-argument', 'المرتب غير صحيح.');
+    const kpiBonus = selfKpiBonus(base);
+    const pay = db.collection('systemSettings').doc('pay');
+    await pay.set({ employeeRates: { [emp.id]: { base, kpiBonus } } }, { merge: true });
+    await ref.update({ selfPay: { base, kpiBonus, status: 'confirmed', atMs: Date.now(), note }, updatedAt: FieldValue.serverTimestamp() });
+    await audit(c, 'pay.self_confirm', 'employee', emp.id, { base, kpiBonus });
+    if (emp.get('uid')) await notify(emp.get('uid'), 'مرتبك اتأكد ✅', `المدير أكّد مرتبك ${base} ج — والـ KPI الكامل ${kpiBonus} ج.`, '/pay');
+  } else {
+    await ref.update({ 'selfPay.status': 'rejected', 'selfPay.note': note, updatedAt: FieldValue.serverTimestamp() });
+    await audit(c, 'pay.self_reject', 'employee', emp.id, { note });
+    if (emp.get('uid')) await notify(emp.get('uid'), 'راجع مرتبك', `المدير ما أكّدش المرتب اللي كتبته${note ? `: ${note}` : ''}. اكتبه تاني صح.`, '/pay');
+  }
+  return { ok: true };
 });
 
 export const paySheet = callable<{ month: string }, unknown>(async (r) => {

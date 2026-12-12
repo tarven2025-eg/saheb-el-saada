@@ -14,7 +14,7 @@ import { proQuestions } from '../../shared/proKnowledge';
 import { factoryQuestions } from '../../shared/questionFactory';
 import { focusMenuIds } from '../../shared/positionFocus';
 import { tenantMenu, withMenuSync, isBuiltInMenu, type TenantMenu } from './menu';
-import { familyOfPosition } from '../../shared/roles';
+import { familyOfPosition, isStewardSection, STEWARD_COMPETENCIES } from '../../shared/roles';
 import { monthKey } from '../../shared/dates';
 import { themeOf, withChallengeDefaults } from '../../shared/challenge';
 import { addDays } from '../../shared/srs';
@@ -129,8 +129,8 @@ export const getDailyDrill = callable<{ peek?: boolean }, DrillView | { drillId:
     // Personal: his 2 weakest skills (answers + floor ratings) get a question every day.
     const fam = familyOfPosition(emp.positionId);
     const [skillSnap, pa] = await Promise.all([db.collection('skillStats').doc(c.eid).get(), db.collection('practicalAssessments').where('employeeId', '==', c.eid).get()]);
-    const focus = weakestSkills(skillMap(skillSnap.get('skills') as SkillStats | undefined, withFloor(practicalBySkill(pa.docs.map((d) => d.data() as Parameters<typeof practicalBySkill>[0][number])), skillSnap.get('floor') as Record<string, number> | undefined), skillsForFamily(fam)), 2).map((x) => x.skill);
-    const { questions, key } = pickDaily(bank, fam, recent, mulberry32(randomInt(2 ** 31)), DAILY_QUESTIONS, { positionId: emp.positionId, retry, harder, menuIds, themeTopic, focus });
+    const focus = weakestSkills(skillMap(skillSnap.get('skills') as SkillStats | undefined, withFloor(practicalBySkill(pa.docs.map((d) => d.data() as Parameters<typeof practicalBySkill>[0][number])), skillSnap.get('floor') as Record<string, number> | undefined), skillsForFamily(fam, emp.positionId)), 2).map((x) => x.skill);
+    const { questions, key } = pickDaily(bank, fam, recent, mulberry32(randomInt(2 ** 31)), DAILY_QUESTIONS, { positionId: emp.positionId, retry, harder, menuIds, themeTopic, focus, onlyCompetencies: isStewardSection(emp.positionId) ? STEWARD_COMPETENCIES : undefined });
     if (questions.length < DAILY_QUESTIONS) throw new HttpsError('failed-precondition', 'مفيش أسئلة كفاية في بنك الأسئلة لسه. كلّم المدير.');
     await db.runTransaction(async (tx) => {
       const again = await tx.get(ref);

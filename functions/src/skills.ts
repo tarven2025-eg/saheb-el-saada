@@ -18,7 +18,7 @@ export const getMySkills = callable<Record<string, never>, { rows: SkillRow[]; w
     db.collection('floorChallenges').where('employeeId', '==', c.eid).get(),
   ]);
   const assessments = pa.docs.map((d) => d.data() as PA);
-  const rows = skillMap(sk.get('skills') as SkillStats | undefined, withFloor(practicalBySkill(assessments), sk.get('floor') as Record<string, number> | undefined), skillsForFamily(familyOfPosition(emp.positionId)));
+  const rows = skillMap(sk.get('skills') as SkillStats | undefined, withFloor(practicalBySkill(assessments), sk.get('floor') as Record<string, number> | undefined), skillsForFamily(familyOfPosition(emp.positionId), emp.positionId));
   const created = (emp as unknown as { createdAt?: { toDate?: () => Date } }).createdAt?.toDate?.()?.toISOString().slice(0, 10) ?? null;
   const onboarding = onboardingStatus({
     start: emp.employmentDate ?? created, today: today(),
@@ -70,7 +70,7 @@ export const getTeamSkills = callable<Record<string, never>, {
     const list = (paBy.get(d.id) ?? []).filter((a) => a.status !== 'voided');
     return {
       id: d.id, name: d.get('fullName') as string,
-      rows: skillMap(s?.get('skills') as SkillStats | undefined, withFloor(practicalBySkill(list), s?.get('floor') as Record<string, number> | undefined), skillsForFamily(familyOfPosition(d.get('positionId')))),
+      rows: skillMap(s?.get('skills') as SkillStats | undefined, withFloor(practicalBySkill(list), s?.get('floor') as Record<string, number> | undefined), skillsForFamily(familyOfPosition(d.get('positionId')), d.get('positionId'))),
       trainedToday: trained.has(d.id),
       lastPractical: list.map((a) => a.date).sort().pop() ?? null,
     };

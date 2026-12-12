@@ -99,7 +99,7 @@ export const issueCertificate = callable<Record<string, never>, { code: string }
     practical: assessments.length, floorConfirmed: fc.docs.filter((d) => d.get('status') === 'confirmed').length,
   });
   if (!o.certified) throw new HttpsError('failed-precondition', 'الشهادة لسه مقفولة — كمّل الخطوات الأول.');
-  const rows = skillMap(sk.get('skills') as SkillStats | undefined, withFloor(practicalBySkill(assessments), sk.get('floor') as Record<string, number> | undefined), skillsForFamily(familyOfPosition(emp.positionId)));
+  const rows = skillMap(sk.get('skills') as SkillStats | undefined, withFloor(practicalBySkill(assessments), sk.get('floor') as Record<string, number> | undefined), skillsForFamily(familyOfPosition(emp.positionId), emp.positionId));
   const code = randomBytes(6).toString('base64url');
   const cert = {
     name: emp.fullName, restaurant: (root.get('name') as string) ?? '', issued: today(),

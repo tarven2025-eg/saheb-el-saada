@@ -147,6 +147,12 @@ export const POSITIONS: Position[] = [
   },
 ];
 
+/** Steward section (dishes, chemicals, cleaning): their own training, no floor-service content. */
+export const STEWARD_POSITIONS = ['steward', 'chief_steward', 'housekeeping'];
+export const isStewardSection = (positionId?: string | null) => !!positionId && STEWARD_POSITIONS.includes(positionId);
+/** What a steward is trained and tested on: hygiene, safety & teamwork, and his own job/craft. */
+export const STEWARD_COMPETENCIES = ['haccp', 'operations', 'role'];
+
 /** Saheb El Saada only: kitchen staff use the site for training only (no KPI, attendance, pay, off-days, penalties, advances). */
 export const KITCHEN_TRAINING_TENANT = 'saada';
 export const isTrainingOnly = (positionId: string | null | undefined, rid: string | null | undefined) => rid === KITCHEN_TRAINING_TENANT && positionId === 'kitchen';

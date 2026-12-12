@@ -17,8 +17,8 @@ export const getFloorChallenge = callable<Record<string, never>, FloorDoc>(async
   const emp = await getEmployee(c.eid);
   const fam = familyOfPosition(emp.positionId);
   const [sk, pa] = await Promise.all([db.collection('skillStats').doc(c.eid).get(), db.collection('practicalAssessments').where('employeeId', '==', c.eid).get()]);
-  const rows = skillMap(sk.get('skills') as SkillStats | undefined, withFloor(practicalBySkill(pa.docs.map((d) => d.data() as Parameters<typeof practicalBySkill>[0][number])), sk.get('floor') as Record<string, number> | undefined), skillsForFamily(fam));
-  const ch = pickChallenge(skillsForFamily(fam), weakestSkills(rows, 3).map((x) => x.skill), week);
+  const rows = skillMap(sk.get('skills') as SkillStats | undefined, withFloor(practicalBySkill(pa.docs.map((d) => d.data() as Parameters<typeof practicalBySkill>[0][number])), sk.get('floor') as Record<string, number> | undefined), skillsForFamily(fam, emp.positionId));
+  const ch = pickChallenge(skillsForFamily(fam, emp.positionId), weakestSkills(rows, 3).map((x) => x.skill), week);
   const doc: Omit<FloorDoc, 'id'> = { employeeId: c.eid, employeeName: emp.fullName, supervisorId: emp.supervisorId ?? null, uid: c.uid, week, challengeId: ch.id, skill: ch.skill, textAr: ch.textAr, howAr: ch.howAr, status: 'open', note: null };
   await ref.create({ ...doc, createdAt: FieldValue.serverTimestamp() }).catch(() => undefined);
   const fresh = await ref.get();

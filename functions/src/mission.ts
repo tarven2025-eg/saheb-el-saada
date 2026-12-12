@@ -9,14 +9,15 @@ import { knowledgeQuestions } from '../../shared/questionFactory';
 import { correctText } from '../../shared/daily';
 import { monthKey } from '../../shared/dates';
 import { themeOf, withChallengeDefaults } from '../../shared/challenge';
+import { topicById } from '../../shared/data/knowledgeBank';
 import { MISSION_ATTEMPTS, MISSION_QUESTIONS, MISSION_SECONDS, missionMonth, missionTopic, missionWeek, weekEnd } from '../../shared/mission';
 
 const GRACE_MS = 4000;
 interface Result { qid: string; correct: boolean; timedOut: boolean }
 
-async function topicFor(week: string) {
+async function topicFor(week: string, positionId?: string | null) {
   const challenge = withChallengeDefaults((await db.collection('systemSettings').doc('challenge').get()).data());
-  return missionTopic(week, themeOf(monthKey(week), challenge).id);
+  return missionTopic(week, themeOf(monthKey(week), challenge).id, positionId);
 }
 
 function view(d: FirebaseFirestore.DocumentData | undefined) {
@@ -38,10 +39,12 @@ export const getMission = callable<{ start?: boolean; next?: boolean }, unknown>
   const c = callerOf(r, 'staff');
   const date = today();
   const week = missionWeek(date);
-  const topic = await topicFor(week);
   const id = `${c.eid}_${week}`;
   const ref = db.collection('missions').doc(id);
   const keyRef = db.collection('missionKeys').doc(id);
+  // A mission already started this week keeps its topic.
+  const [me, existing] = await Promise.all([getEmployee(c.eid), ref.get()]);
+  const topic = topicById(existing.get('topic')) ?? await topicFor(week, me.positionId);
 
   if (r.data?.start) {
     const emp = await getEmployee(c.eid);

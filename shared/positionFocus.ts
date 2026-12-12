@@ -109,10 +109,12 @@ export function myPaths(positionId?: string | null, isManager = false): { mine: 
   const general = LEARNING_PATHS.filter((p) => isManager || generalPaths.includes(p.id));
   const growth: LearningPath[] = [];
   const add = (p: LearningPath | null) => { if (p && ![...mine, ...general, ...growth].some((x) => x.id === p.id)) growth.push(p); };
+  const steward = focusGroup(positionId) === 'steward';
   for (const g of growthPositions(positionId)) {
     add(jobTrack(g));
     proDeptsFor(g).forEach((d) => add(proTrack(d)));
-    LEARNING_PATHS.filter((p) => focusOf(g).generalPaths.includes(p.id)).forEach(add);
+    // A steward studying for barista gets the barista craft, not the floor's guest/sales paths.
+    if (!steward) LEARNING_PATHS.filter((p) => focusOf(g).generalPaths.includes(p.id)).forEach(add);
   }
   const all = isManager ? PRO_TRACKS.filter((p) => !mine.some((m) => m.id === p.id)) : [];
   return { mine, general, growth, all };

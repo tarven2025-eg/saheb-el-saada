@@ -3,7 +3,8 @@
  * The employee studies the topic's short lessons, then takes a short timed quiz (best of 2 attempts).
  * Its score is part of the monthly KPI, so learning outside the daily drill counts too.
  */
-import { TOPICS, knowledgeRows, type Topic, type KnowledgeQuestion } from './data/knowledgeBank';
+import { TOPICS, STEWARD_TOPIC, topicById, knowledgeRows, type Topic, type KnowledgeQuestion } from './data/knowledgeBank';
+import { isStewardSection } from './roles';
 import { weekStart } from './competition';
 import { monthDays, monthKey } from './dates';
 import { addDays } from './srs';
@@ -17,8 +18,11 @@ export const MISSION_LAUNCH_WEEK = '2026-12-05';
 const weekIndex = (week: string) => Math.round((Date.parse(`${week}T12:00:00Z`) - Date.parse(`${MISSION_LAUNCH_WEEK}T12:00:00Z`)) / (7 * 86400000));
 
 /** The topic of the week: rotates through all topics, skipping the month's challenge theme (it is already in the daily drill). */
-export function missionTopic(week: string, themeTopic?: string | null): Topic {
-  const pool = TOPICS.filter((t) => t.id !== themeTopic);
+export function missionTopic(week: string, themeTopic?: string | null, positionId?: string | null): Topic {
+  // Stewards rotate through their own topics: their craft, hygiene, safety, teamwork.
+  const pool = isStewardSection(positionId)
+    ? [STEWARD_TOPIC, ...(['haccp', 'safety', 'team'] as const).map((id) => topicById(id)!)]
+    : TOPICS.filter((t) => t.id !== themeTopic);
   const i = ((weekIndex(week) % pool.length) + pool.length) % pool.length;
   return pool[i];
 }

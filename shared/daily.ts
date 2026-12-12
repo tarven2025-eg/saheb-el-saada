@@ -46,6 +46,8 @@ export interface PickOptions {
   focus?: string[];
   /** This month's challenge topic: one question of it comes every day. */
   themeTopic?: string;
+  /** Only these competencies (e.g. stewards: hygiene, safety, their own job — no floor service). */
+  onlyCompetencies?: string[];
 }
 
 /**
@@ -56,7 +58,8 @@ export interface PickOptions {
  */
 export function pickDaily(bank: Question[], fam: RoleFamily, recent: Set<string>, rand: () => number, n = DAILY_QUESTIONS, opts: PickOptions = {}): { questions: SessionQuestion[]; key: SessionKeyEntry[] } {
   const menuOk = (q: Question) => q.competency !== 'menu' || !opts.menuIds || (!!q.menuItemId && opts.menuIds.has(q.menuItemId));
-  const ok = bank.filter((q) => isAutoGradable(q) && roleOk(q, fam, opts.positionId) && menuOk(q));
+  const compOk = (q: Question) => !opts.onlyCompetencies || opts.onlyCompetencies.includes(q.competency);
+  const ok = bank.filter((q) => isAutoGradable(q) && roleOk(q, fam, opts.positionId) && menuOk(q) && compOk(q));
   const level = (q: Question) => (opts.harder ? (q.difficulty >= 2 ? 0 : 1) : 0);
   const freshFirst = (arr: Question[]) => {
     const fresh = shuffle(arr.filter((q) => !recent.has(q.id)), rand).sort((x, y) => level(x) - level(y));

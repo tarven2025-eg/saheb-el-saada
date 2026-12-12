@@ -49,10 +49,12 @@ export default function Academy() {
       <PageHeader title="أكاديمية التدريب" subtitle={`مساراتك كـ${positionById(employee?.positionId)?.titleAr ?? 'موظف'} الأول، وبعدها المسارات العامة والدليل الوظيفي`} icon={<GraduationCap className="size-6" />} />
       <HouseRules />
       {mine.length > 0 && <div className="mb-4 grid gap-4 md:grid-cols-2">{mine.map((p) => card(p, true))}</div>}
-      <Link to="/academy/scenarios" className="mb-4 flex items-center gap-3 rounded-2xl border border-gold bg-gold-soft/40 p-4 hover:border-teal">
-        <Swords className="size-8 text-gold" />
-        <span><span className="block font-bold">مواقف الشغل: تعمل إيه لو…؟</span><span className="text-sm text-muted">ضيف زعلان، أوردر اتأخر، حساسية، ضغط ذروة — اختار التصرف الصح وافهم ليه</span></span>
-      </Link>
+      {focus.group !== 'steward' && (
+        <Link to="/academy/scenarios" className="mb-4 flex items-center gap-3 rounded-2xl border border-gold bg-gold-soft/40 p-4 hover:border-teal">
+          <Swords className="size-8 text-gold" />
+          <span><span className="block font-bold">مواقف الشغل: تعمل إيه لو…؟</span><span className="text-sm text-muted">ضيف زعلان، أوردر اتأخر، حساسية، ضغط ذروة — اختار التصرف الصح وافهم ليه</span></span>
+        </Link>
+      )}
       <h2 className="mb-2 mt-2 font-bold">مسارات تهمّك</h2>
       <div className="grid gap-4 md:grid-cols-2">{general.map((p) => card(p))}</div>
       {growth.length > 0 && (

@@ -11,6 +11,7 @@
  * Nothing here is decided by AI.
  */
 import { COMPETENCIES } from './exam';
+import { isStewardSection, STEWARD_COMPETENCIES } from './roles';
 
 export type SkillId = keyof typeof COMPETENCIES;
 
@@ -119,7 +120,8 @@ export function weakestSkills(rows: SkillRow[], k = 3): SkillRow[] {
 }
 
 /** Skills of each section (the map only shows what matters for his job). */
-export function skillsForFamily(fam: string): string[] {
+export function skillsForFamily(fam: string, positionId?: string | null): string[] {
+  if (isStewardSection(positionId)) return [...STEWARD_COMPETENCIES];
   const common = ['menu', 'service', 'guest_last', 'sales', 'haccp', 'role'];
   if (fam === 'cashier') return ['menu', 'pos', 'guest_last', 'sales', 'operations', 'role'];
   if (fam === 'kitchen') return ['menu', 'kitchen', 'haccp', 'operations', 'role'];

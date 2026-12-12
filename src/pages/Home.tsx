@@ -180,7 +180,7 @@ export default function Home() {
           { to: '/development', icon: <Bell className="size-7" />, title: 'تدريب الأسبوع', sub: weekItems.length ? `${weekItems.length - weekDone} نشاط فاضل` : 'مفيش أنشطة' },
           ...(can('manager') ? [] : [
             { to: '/checklist', icon: <ListChecks className="size-7" />, title: 'شيك ليست الوردية', sub: 'فتح وقفل' },
-            { to: '/academy/scenarios', icon: <Swords className="size-7" />, title: 'مواقف الشغل', sub: 'تعمل إيه لو…؟' },
+            ...(focus.group === 'steward' ? [] : [{ to: '/academy/scenarios', icon: <Swords className="size-7" />, title: 'مواقف الشغل', sub: 'تعمل إيه لو…؟' }]),
             ...(MAIN_ITEMS.length ? [{ to: '/menu/listen', icon: <Ear className="size-7" />, title: 'اسمع الطلب', sub: 'تدريب بالصوت' }] : []),
             promotionTarget(employee)
               ? { to: '/promotion', icon: <Award className="size-7" />, title: 'امتحان الترقية مفتوح ليك 🎯', sub: positionById(promotionTarget(employee)!)?.titleAr ?? '' }

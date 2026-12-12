@@ -134,7 +134,7 @@ export function knowledgeQuestions(): Question[] {
   for (const r of knowledgeRows()) {
     const t = topicById(r.topic)!;
     const q = make(r.id, { roles: t.roles, competency: t.competency, reference: `بنك المعرفة – ${t.nameAr}`, source: 'knowledge' }, r.difficulty, r.prompt, r.correct, r.wrong, r.explanation);
-    if (q) out.push({ ...q, source: 'knowledge', author: 'system:knowledge-bank', topic: r.topic });
+    if (q) out.push({ ...q, source: 'knowledge', author: 'system:knowledge-bank', topic: r.topic, ...(t.positions ? { positions: t.positions } : {}) });
   }
   return out;
 }

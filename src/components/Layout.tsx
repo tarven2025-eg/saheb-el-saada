@@ -31,7 +31,7 @@ const SearchPalette = lazy(() => import('./SearchPalette').then((m) => ({ defaul
  * inMenu false: reachable (home tiles, profile, search) but kept out of the side menu so staff only see the basics.
  */
 interface NavItem { to: string; label: string; icon: ReactNode; min: AccessRole; group: 'learn' | 'more' | 'team' | 'admin'; learnerOnly?: true; inMenu?: false; /** Extra rule on the employee's position. */ only?: (pos: string | undefined, can: (r: AccessRole) => boolean, x: NavExtra) => boolean }
-export interface NavExtra { duties?: string[]; uploadAttendance?: boolean; viewAttendance?: boolean; rid?: string | null }
+export interface NavExtra { duties?: string[]; uploadAttendance?: boolean; viewAttendance?: boolean; rid?: string | null; payVisible?: string[] }
 const hasD = (x: NavExtra, d: string) => !!x.duties?.includes(d);
 /** Managers only: finish the AI setup, trial days left, subscription ended. */
 function ManagerBanners() {
@@ -71,7 +71,7 @@ export const NAV: NavItem[] = [
   { to: '/certificates', label: 'شهاداتي', icon: <Award className="size-4" />, min: 'staff', group: 'more', learnerOnly: true },
   { to: '/promotion', label: 'امتحان الترقية', icon: <Award className="size-4" />, min: 'staff', group: 'more', learnerOnly: true },
   { to: '/exams', label: 'الاختبارات', icon: <FileCheck2 className="size-4" />, min: 'staff', group: 'learn', learnerOnly: true, inMenu: false },
-  { to: '/pay', label: 'فلوسي', icon: <Wallet className="size-4" />, min: 'staff', group: 'learn', learnerOnly: true, only: (pos, can) => can('supervisor') || !!pos && DEFAULT_PAY.visiblePositions.includes(pos) },
+  { to: '/pay', label: 'فلوسي', icon: <Wallet className="size-4" />, min: 'staff', group: 'learn', learnerOnly: true, only: (pos, can, x) => { const v = x.payVisible ?? DEFAULT_PAY.visiblePositions; return can('supervisor') || !v.length || (!!pos && v.includes(pos)); } },
   { to: '/daily-rating', label: 'التقييم اليومي', icon: <Star className="size-4" />, min: 'staff', group: 'team', only: (pos, can) => can('supervisor') || pos === 'supervisor' },
   { to: '/off-schedule', label: 'جدول الإجازات', icon: <CalendarDays className="size-4" />, min: 'staff', group: 'more', only: (_p, can, x) => hasD(x, 'off_schedule') || can('gm') },
   { to: '/advances', label: 'ورقة السلف', icon: <HandCoins className="size-4" />, min: 'staff', group: 'more', only: (pos, can, x) => pos === 'control' || hasD(x, 'advances') || can('gm') },

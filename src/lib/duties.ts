@@ -1,4 +1,5 @@
 import { useAuth } from './auth';
+import { useDocData } from './hooks';
 import { dutiesOf, type DutyId } from '@shared/duties';
 
 /** The duties the GM gave the signed-in employee, and whether a duty is held by anybody in the restaurant. */
@@ -16,5 +17,6 @@ export function useDuties() {
 export function useNavExtra() {
   const d = useDuties();
   const { rid } = useAuth();
-  return { duties: d.mine as string[], uploadAttendance: d.canUploadAttendance, viewAttendance: d.canViewAttendance, rid };
+  const { data: pay } = useDocData<{ visiblePositions?: string[] }>('systemSettings/payPublic');
+  return { duties: d.mine as string[], uploadAttendance: d.canUploadAttendance, viewAttendance: d.canViewAttendance, rid, payVisible: pay?.visiblePositions };
 }

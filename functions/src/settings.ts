@@ -97,6 +97,8 @@ export const updateSettings = callable<{ key: SettingKey; value: Record<string, 
       throw new HttpsError('invalid-argument', 'إعداد غير معروف');
   }
   await ref.set({ ...value, updatedAt: FieldValue.serverTimestamp(), updatedBy: c.uid }, { merge: key !== 'practicalTemplates' && key !== 'pay' });
+  // Staff can't read the pay settings (salaries); the menu only needs who sees "فلوسي".
+  if (key === 'pay') await db.collection('systemSettings').doc('payPublic').set({ enabled: value.enabled !== false, visiblePositions: value.visiblePositions ?? [], updatedAt: FieldValue.serverTimestamp() });
   await audit(c, `settings.${key}`, 'systemSettings', key, { before: prev, after: value });
   return { ok: true };
 });

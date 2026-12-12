@@ -103,12 +103,13 @@ export const deletePayAdjustment = callable<{ id: string }, { ok: true }>(async 
   const s = await ref.get();
   if (!s.exists) throw new HttpsError('not-found', 'غير موجود');
   // Someone given only the penalties duty may lift penalties, nothing else.
-  if (!atLeast(c.role, 'manager') && s.get('kind') !== 'penalty') throw new HttpsError('permission-denied', 'تقدر تشيل الجزاءات بس.');
+  if (!atLeast(c.role, 'manager') && !['penalty', 'deduction'].includes(s.get('kind'))) throw new HttpsError('permission-denied', 'تقدر تشيل الجزاءات والخصومات بس.');
   await ref.delete();
   await audit(c, 'pay.adjust_delete', 'payAdjustment', ref.id, { before: s.data() });
-  if (s.get('kind') === 'penalty') {
+  if (s.get('kind') === 'penalty' || s.get('kind') === 'deduction') {
     const emp = await db.collection('employees').doc(s.get('employeeId')).get();
-    await notify(emp.get('uid'), 'اتشال الجزاء ✅', `الجزاء (${Math.abs(s.get('amount'))} جنيه) اتلغى ورجع لمرتبك.`, '/pay', 'pay');
+    const w = s.get('kind') === 'penalty' ? 'الجزاء' : 'الخصم';
+    await notify(emp.get('uid'), `اتشال ${w} ✅`, `${w} (${Math.abs(s.get('amount'))} جنيه) اتلغى ورجع لمرتبك.`, '/pay', 'pay');
   }
   return { ok: true };
 });

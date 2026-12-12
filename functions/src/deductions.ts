@@ -12,6 +12,8 @@ import { rateFor, withPayDefaults, penaltyAmount, daysAr, seesPay, type PayConfi
 import { monthKey } from '../../shared/dates';
 import { dutiesOf } from '../../shared/duties';
 import { positionById, isTrainingOnly } from '../../shared/roles';
+import { isDeductionType, DEDUCTION_SHARES, MAX_DEDUCTION, linesTotal, deductionReason, type DeductionLine } from '../../shared/deductions';
+import { tenantMenu } from './menu';
 
 const payCfg = async () => withPayDefaults(await getSetting<Partial<PayConfig>>('pay', {}));
 const activeEmps = async () => (await db.collection('employees').where('status', 'in', ['active', 'invited', 'unlinked']).get()).docs.filter((d) => d.get('accessRole') !== 'gm' && !isTrainingOnly(d.get('positionId'), currentRid()));
@@ -49,8 +51,73 @@ export const addPenalty = callable<{ employeeId: string; days: number; reasonAr:
   return { id: ref.id, amount };
 });
 
-/** One employee's penalties for a month, with who gave each and why. The employee sees his own. */
-export const employeePenalties = callable<{ employeeId?: string; month?: string }, { rows: { id: string; days: number; amount: number; reasonAr: string; byName: string | null; at: number }[] }>(async (r) => {
+/* ───────── Deductions (خصومات): a menu item or a fixed amount the employee bears ───────── */
+
+async function targetFor(c: Caller, employeeId: string) {
+  const emp = await db.collection('employees').doc(req(employeeId, 'اختار الموظف')).get();
+  if (!emp.exists) throw new HttpsError('not-found', 'الموظف غير موجود');
+  if (emp.id === c.eid) throw new HttpsError('permission-denied', 'متقدرش تسجل خصم على نفسك.');
+  if (emp.get('accessRole') === 'gm' || (emp.get('accessRole') === 'manager' && c.role !== 'gm')) throw new HttpsError('permission-denied', 'الخصم على المديرين من الإدارة العليا بس.');
+  if (isTrainingOnly(emp.get('positionId'), currentRid())) throw new HttpsError('failed-precondition', 'الموظف ده مطبخ — تدريب بس، ملوش مرتبات في الموقع.');
+  return emp;
+}
+
+export const addDeduction = callable<{ employeeId: string; type: string; items?: { itemId: string; qty: number }[]; share?: number; amount?: number; note?: string }, { id: string; amount: number }>(async (r) => {
+  const c = await callerFor(r, 'penalties', 'manager');
+  const type = r.data.type;
+  if (!isDeductionType(type)) throw new HttpsError('invalid-argument', 'اختار نوع الخصم.');
+  const note = str(r.data.note, 300);
+  const emp = await targetFor(c, r.data.employeeId);
+  let lines: DeductionLine[] = [];
+  let share = 100;
+  let amount: number;
+  if (type === 'menu_item') {
+    share = Number(r.data.share ?? 100);
+    if (!(DEDUCTION_SHARES as readonly number[]).includes(share)) throw new HttpsError('invalid-argument', 'نسبة الخصم غير صحيحة.');
+    const raw = Array.isArray(r.data.items) ? r.data.items.slice(0, 30) : [];
+    if (!raw.length) throw new HttpsError('invalid-argument', 'اختار الصنف من المنيو.');
+    const menu = await tenantMenu();
+    const over = new Map((await db.collection('menuOverrides').get()).docs.map((d) => [d.id, d.get('price')]));
+    const merged = new Map<string, DeductionLine>();
+    for (const x of raw) {
+      const item = menu.items.find((i) => i.id === x?.itemId);
+      const qty = Math.round(Number(x?.qty));
+      if (!item) throw new HttpsError('invalid-argument', 'صنف مش موجود في المنيو.');
+      if (!(qty >= 1 && qty <= 50)) throw new HttpsError('invalid-argument', 'العدد من 1 لـ 50.');
+      const o = over.get(item.id);
+      const price = typeof o === 'number' ? o : item.price;
+      const prev = merged.get(item.id);
+      merged.set(item.id, { itemId: item.id, nameAr: item.nameAr, price, qty: Math.min(50, (prev?.qty ?? 0) + qty) });
+    }
+    lines = [...merged.values()];
+    amount = linesTotal(lines, share);
+  } else {
+    amount = Math.round(Number(r.data.amount));
+    if (type === 'other' && !note) throw new HttpsError('invalid-argument', 'اكتب سبب الخصم.');
+  }
+  if (!(amount >= 1 && amount <= MAX_DEDUCTION)) throw new HttpsError('invalid-argument', `المبلغ من 1 لـ ${MAX_DEDUCTION.toLocaleString('en-US')} جنيه.`);
+  const reasonAr = deductionReason(type, lines, share, note);
+  const month = monthKey(today());
+  const ref = await db.collection('payAdjustments').add({ employeeId: emp.id, month, kind: 'deduction', dtype: type, items: lines, share, note, amount, reasonAr, byName: c.name, byUid: c.uid, createdAt: FieldValue.serverTimestamp() });
+  await audit(c, 'pay.deduction', 'payAdjustment', ref.id, { employeeId: emp.id, month, type, amount, reasonAr });
+  await notify(emp.get('uid'), 'اتسجل عليك خصم', `اتخصم ${amount} جنيه من مرتبك — ${reasonAr}`, '/pay', 'manager');
+  return { id: ref.id, amount };
+});
+
+export const listDeductions = callable<{ month?: string }, unknown>(async (r) => {
+  await callerFor(r, 'penalties', 'manager');
+  const month = isMonth(r.data.month) ? r.data.month! : monthKey(today());
+  const snap = await db.collection('payAdjustments').where('month', '==', month).where('kind', '==', 'deduction').get();
+  const names = new Map((await activeEmps()).map((e) => [e.id, e.get('fullName') as string]));
+  return {
+    month,
+    rows: snap.docs.map((d) => ({ id: d.id, employeeId: d.get('employeeId'), name: names.get(d.get('employeeId')) ?? '—', type: d.get('dtype') ?? 'other', amount: Math.abs(Number(d.get('amount') ?? 0)), reasonAr: d.get('reasonAr'), byName: d.get('byName'), at: d.get('createdAt')?.toMillis?.() ?? 0 }))
+      .sort((a, b) => b.at - a.at),
+  };
+});
+
+/** One employee's penalties and deductions for a month, with who gave each and why. The employee sees his own. */
+export const employeePenalties = callable<{ employeeId?: string; month?: string }, { rows: { id: string; kind: 'penalty' | 'deduction'; days: number; amount: number; reasonAr: string; byName: string | null; at: number }[] }>(async (r) => {
   const c = callerOf(r);
   const id = r.data.employeeId || c.eid;
   if (!id) return { rows: [] };
@@ -58,8 +125,8 @@ export const employeePenalties = callable<{ employeeId?: string; month?: string 
   const month = isMonth(r.data.month) ? r.data.month! : monthKey(today());
   const snap = await db.collection('payAdjustments').where('employeeId', '==', id).where('month', '==', month).get();
   return {
-    rows: snap.docs.filter((d) => d.get('kind') === 'penalty')
-      .map((d) => ({ id: d.id, days: Number(d.get('days') ?? 0), amount: Number(d.get('amount') ?? 0), reasonAr: String(d.get('reasonAr') ?? ''), byName: d.get('byName') ?? null, at: d.get('createdAt')?.toMillis?.() ?? 0 }))
+    rows: snap.docs.filter((d) => d.get('kind') === 'penalty' || d.get('kind') === 'deduction')
+      .map((d) => ({ id: d.id, kind: d.get('kind') as 'penalty' | 'deduction', days: Number(d.get('days') ?? 0), amount: Math.abs(Number(d.get('amount') ?? 0)), reasonAr: String(d.get('reasonAr') ?? ''), byName: d.get('byName') ?? null, at: d.get('createdAt')?.toMillis?.() ?? 0 }))
       .sort((a, b) => b.at - a.at),
   };
 });

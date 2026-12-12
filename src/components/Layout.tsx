@@ -95,7 +95,7 @@ export const NAV: NavItem[] = [
   { to: '/kpi', label: 'مؤشرات الأداء KPI', icon: <BarChart3 className="size-4" />, min: 'manager', group: 'admin' },
 
   { to: '/payroll', label: 'المرتبات', icon: <Wallet className="size-4" />, min: 'manager', group: 'admin' },
-  { to: '/penalties', label: 'الجزاءات', icon: <Gavel className="size-4" />, min: 'staff', group: 'admin', only: (_p, can, x) => can('manager') || hasD(x, 'penalties') },
+  { to: '/penalties', label: 'الجزاءات والخصومات', icon: <Gavel className="size-4" />, min: 'staff', group: 'admin', only: (_p, can, x) => can('manager') || hasD(x, 'penalties') },
   { to: '/reports', label: 'التقارير والتصدير', icon: <FileSpreadsheet className="size-4" />, min: 'manager', group: 'admin' },
   { to: '/audit', label: 'سجل التدقيق', icon: <ScrollText className="size-4" />, min: 'manager', group: 'admin' },
   { to: '/account', label: 'حسابي والأمان', icon: <ShieldCheck className="size-4" />, min: 'manager', group: 'admin' },

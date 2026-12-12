@@ -64,7 +64,7 @@ export default function EmployeeProfile({ self }: { self?: boolean }) {
     menuMasteryPercent: mastery, leadershipAvg: leadVals.length ? leadVals.reduce((s, x) => s + x, 0) / leadVals.length : null, openImprovementPlans: plans.data.filter((x) => x.status === 'active').length,
   });
   const att = summarizeMonth(days.data);
-  const [penalties, setPenalties] = useState<{ id: string; days: number; amount: number; reasonAr: string; byName: string | null; at: number }[] | null>(null);
+  const [penalties, setPenalties] = useState<{ id: string; kind: 'penalty' | 'deduction'; days: number; amount: number; reasonAr: string; byName: string | null; at: number }[] | null>(null);
   useEffect(() => {
     setPenalties(null);
     if (!id || !(self || can('manager'))) return;
@@ -169,13 +169,16 @@ export default function EmployeeProfile({ self }: { self?: boolean }) {
         <Card title={`الحضور – ${monthLabel(month)}`}>
           <div className="grid grid-cols-3 gap-2 text-center text-sm">
             {[['حضور', att.presentDays], ['أيام تأخير', att.lateArrivals], ['غياب بدون إذن', att.unexcusedAbsences], ['أجازات', att.offDays], ['أجازات مش مأخوذة', att.offUnused]].map(([l, v]) => <div key={l as string} className="rounded-xl bg-surface-2 p-2"><p className="text-xl font-extrabold num">{v}</p><p className="text-xs text-muted">{l}</p></div>)}
-            {penalties && <div className={cx('rounded-xl p-2', penalties.length ? 'bg-crimson-soft text-crimson' : 'bg-surface-2')}><p className="text-xl font-extrabold num">{penalties.length}</p><p className="text-xs">جزاءات</p></div>}
+            {penalties && (() => { const pn = penalties.filter((x) => x.kind !== 'deduction').length, dn = penalties.length - pn; return <>
+              <div className={cx('rounded-xl p-2', pn ? 'bg-crimson-soft text-crimson' : 'bg-surface-2')}><p className="text-xl font-extrabold num">{pn}</p><p className="text-xs">جزاءات</p></div>
+              <div className={cx('rounded-xl p-2', dn ? 'bg-crimson-soft text-crimson' : 'bg-surface-2')}><p className="text-xl font-extrabold num">{dn}</p><p className="text-xs">خصومات</p></div>
+            </>; })()}
           </div>
           {!!penalties?.length && (
             <ul className="mt-3 space-y-2">
               {penalties.map((x) => (
                 <li key={x.id} className="rounded-xl border border-crimson/30 bg-crimson-soft/40 p-3 text-sm">
-                  <p className="font-bold text-crimson">جزاء {fmtNum(x.days)} يوم · <span className="num">{fmtNum(x.amount)}</span> جنيه</p>
+                  <p className="font-bold text-crimson">{x.kind === 'deduction' ? 'خصم' : `جزاء ${fmtNum(x.days)} يوم`} · <span className="num">{fmtNum(x.amount)}</span> جنيه</p>
                   <p className="mt-1"><span className="text-muted">السبب: </span>{x.reasonAr}</p>
                   <p className="mt-1 text-xs text-muted">من: {x.byName ?? '—'}{x.at ? ` · ${fmtDate(new Date(x.at))}` : ''}</p>
                 </li>

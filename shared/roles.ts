@@ -155,9 +155,12 @@ export const STEWARD_COMPETENCIES = ['haccp', 'operations', 'role'];
 
 /** Saheb El Saada only: kitchen staff use the site for training only (no KPI, attendance, pay, off-days, penalties, advances). */
 export const KITCHEN_TRAINING_TENANT = 'saada';
-export const isTrainingOnly = (positionId: string | null | undefined, rid: string | null | undefined) => rid === KITCHEN_TRAINING_TENANT && positionId === 'kitchen';
+/** The live demo restaurant ('demo') mirrors Saheb El Saada's rules so the owner can try every position. */
+export const DEMO_RID = 'demo';
+export const isSaadaRules = (rid: string | null | undefined) => rid === KITCHEN_TRAINING_TENANT || rid === DEMO_RID;
+export const isTrainingOnly = (positionId: string | null | undefined, rid: string | null | undefined) => isSaadaRules(rid) && positionId === 'kitchen';
 /** The "مطبخ" position is offered only at Saheb El Saada. */
-export const positionsFor = (rid: string | null | undefined) => POSITIONS.filter((p) => p.id !== 'kitchen' || rid === KITCHEN_TRAINING_TENANT);
+export const positionsFor = (rid: string | null | undefined) => POSITIONS.filter((p) => p.id !== 'kitchen' || isSaadaRules(rid));
 
 export const positionById = (id?: string | null) => POSITIONS.find((p) => p.id === id);
 export const familyOfPosition = (id?: string | null): RoleFamily => (id && FAMILY_BY_POSITION[id]) || 'waiter';

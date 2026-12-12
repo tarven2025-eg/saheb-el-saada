@@ -6,7 +6,7 @@ import { isPositionUp, isLevelUp } from '../../shared/promotionCert';
  * Roles are ONLY assigned here (custom claims) — never from client writes.
  */
 import { callable, callerOf, db, gdb, auth, currentRid, tenantRoot, withTenant, FieldValue, HttpsError, audit, notify, notifyRole, getEmployee, addHistory, str, req, type Caller } from './common';
-import { DEFAULT_BRANCH, positionById, KITCHEN_TRAINING_TENANT, isAccessRole, atLeast, type AccessRole } from '../../shared/roles';
+import { DEFAULT_BRANCH, positionById, isSaadaRules, isAccessRole, atLeast, type AccessRole } from '../../shared/roles';
 import { CAREER_LEVELS } from '../../shared/career';
 import { DEFAULT_SHIFTS } from '../../shared/attendance';
 import { namesMatch, normCode, normName } from '../../shared/dailySheet';
@@ -329,7 +329,7 @@ function cleanEmployee(d: Partial<EmployeeInput>) {
   if (d.positionId !== undefined) {
     const p = positionById(d.positionId);
     if (!p) throw new HttpsError('invalid-argument', 'الوظيفة غير صحيحة');
-    if (p.id === 'kitchen' && currentRid() !== KITCHEN_TRAINING_TENANT) throw new HttpsError('invalid-argument', 'الوظيفة غير صحيحة');
+    if (p.id === 'kitchen' && !isSaadaRules(currentRid())) throw new HttpsError('invalid-argument', 'الوظيفة غير صحيحة');
     out.positionId = p.id; out.department = p.department; out.family = p.family;
   }
   if (d.accessRole !== undefined) { if (!isAccessRole(d.accessRole)) throw new HttpsError('invalid-argument', 'الصلاحية غير صحيحة'); out.accessRole = d.accessRole; }

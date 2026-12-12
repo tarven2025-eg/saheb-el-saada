@@ -62,7 +62,7 @@ function CertView({ id }: { id: string }) {
   if (err) return <Alert tone="error">{err}</Alert>;
   if (!c) return <Spinner />;
   const name = c.restaurantName || restaurant?.name || '';
-  const saada = restaurant?.id === 'saada';
+  const saada = restaurant?.id === 'saada' || restaurant?.id === 'demo';
   const unit = c.kind === 'level' ? 'مستوى' : 'وظيفة';
   return (
     <div className="space-y-4">

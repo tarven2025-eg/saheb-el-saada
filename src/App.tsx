@@ -61,6 +61,7 @@ const PromotionCertificates = lazy(() => import('./pages/PromotionCertificates')
 const PublicCertificate = lazy(() => import('./pages/PublicCertificate'));
 const Requests = lazy(() => import('./pages/Requests'));
 const OwnerConsole = lazy(() => import('./pages/owner/OwnerConsole'));
+const TryDemo = lazy(() => import('./pages/TryDemo'));
 
 function Guard({ min, children }: { min: AccessRole; children: ReactNode }) {
   const { can } = useAuth();
@@ -78,6 +79,8 @@ function Routed() {
   const loc = useLocation();
   // Public certificate check: works signed in or out.
   if (loc.pathname.startsWith('/c/')) return <Suspense fallback={<Spinner />}><Routes><Route path="c/:code" element={<PublicCertificate />} /></Routes></Suspense>;
+  // Live demo restaurant: /try or /try/<position> signs this browser into the demo as that position.
+  if (loc.pathname === '/try' || loc.pathname.startsWith('/try/')) return <Suspense fallback={<Spinner />}><TryDemo /></Suspense>;
   if (status === 'loading') return <div className="min-h-dvh grid place-items-center"><Spinner label="جارٍ التحقق من الحساب…" /></div>;
   if (status === 'signed_out') return <Landing />;
   // The platform owner has his own console (separate from any restaurant); "/" takes him there.

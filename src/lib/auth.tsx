@@ -84,7 +84,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // Saheb El Saada gets its own brand look (src/index.css html.brand-saada); every other restaurant keeps Servio's.
   useEffect(() => {
     if (status === 'loading') return;
-    const on = rid === 'saada';
+    const on = rid === 'saada' || rid === 'demo';
     document.documentElement.classList.toggle('brand-saada', on);
     try { if (on) localStorage.setItem('saada.brand', 'saada'); else if (rid) localStorage.removeItem('saada.brand'); } catch { /* storage blocked */ }
   }, [rid, status]);

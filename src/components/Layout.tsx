@@ -24,6 +24,7 @@ import { useNavExtra } from '@/lib/duties';
 import { Crown, Lock , Target, MessageCircle, Brain, Grid3x3, LineChart, BellRing, Gavel, HandCoins, CalendarDays, Star } from 'lucide-react';
 import { DEFAULT_PAY } from '@shared/pay';
 import { ChatWidget, openChat } from './ChatLauncher';
+import { LIVE_DEMO_ACCOUNTS } from '@shared/liveDemo';
 const SearchPalette = lazy(() => import('./SearchPalette').then((m) => ({ default: m.SearchPalette })));
 
 /**
@@ -53,7 +54,7 @@ function ManagerBanners() {
 /** Restaurant logo: Saheb El Saada has its own; every other restaurant gets its initial. */
 export function RestaurantMark({ className }: { className?: string }) {
   const { restaurant } = useAuth();
-  if (restaurant?.id === 'saada') return <img src="/brand/saada-logo.webp" alt="صاحب السعادة" width={420} height={144} className={cx('w-auto', className)} />;
+  if (restaurant?.id === 'saada' || restaurant?.id === 'demo') return <img src="/brand/saada-logo.webp" alt="صاحب السعادة" width={420} height={144} className={cx('w-auto', className)} />;
   if (!restaurant || restaurant.isSaada) return <img src="/logo.png" alt="صاحب السعادة" className={cx('w-auto rounded-md', className)} />;
   return <span className={cx('grid aspect-square place-items-center rounded-xl bg-gradient-to-br from-teal to-teal-2 text-lg font-black text-white', className)}>{restaurant.name.trim().charAt(0) || 'S'}</span>;
 }
@@ -206,6 +207,20 @@ function DemoBanner() {
   );
 }
 
+/** Live demo restaurant: switch position in one tap (real site, fake staff, separate from the real restaurant). */
+function LiveDemoBanner() {
+  const { employee } = useAuth();
+  const [busy, setBusy] = useState<string | null>(null);
+  const sw = async (k: string) => { setBusy(k); try { const m = await import('@/lib/liveDemo'); await m.liveDemoSignIn(k); location.assign('/'); } catch { setBusy(null); } };
+  return (
+    <div className="no-print flex flex-wrap items-center justify-center gap-1.5 bg-[#9e2228] px-3 py-1.5 text-xs text-white">
+      <span className="font-bold">نسخة تجريبية — موظفين وهميين ومنفصلة عن المطعم الحقيقي</span>
+      <span className="opacity-80">جرّب كـ:</span>
+      {LIVE_DEMO_ACCOUNTS.map((a) => <button key={a.key} disabled={!!busy} onClick={() => sw(a.key)} className={cx('rounded-full px-3 py-0.5 font-bold', employee?.email === a.email ? 'bg-white text-[#9e2228]' : 'bg-white/20', busy === a.key && 'animate-pulse')}>{a.label}</button>)}
+    </div>
+  );
+}
+
 export function Layout() {
   const { employee, role, user, signOut, can, restaurant } = useAuth();
   const navX = useNavExtra();
@@ -230,6 +245,7 @@ export function Layout() {
     <div className="min-h-dvh">
       <div className="ambient" aria-hidden />
       {IS_DEMO && <DemoBanner />}
+      {!IS_DEMO && restaurant?.id === 'demo' && <LiveDemoBanner />}
       <header className="glass-bar sticky top-0 z-30 border-b border-line/60 no-print">
         <div className="mx-auto flex h-16 max-w-[1500px] items-center gap-2 px-3 sm:px-4">
           <button className="lg:hidden rounded-lg p-2 hover:bg-surface-2" onClick={() => setDrawer(true)} aria-label="القائمة"><MenuIcon className="size-5" /></button>

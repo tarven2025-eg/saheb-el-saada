@@ -67,13 +67,13 @@ export function Landing() {
           <nav className="ms-6 hidden items-center gap-5 text-sm font-semibold text-muted md:flex">
             {nav.map(([h, l]) => <a key={h} href={h} className="hover:text-teal">{l}</a>)}
           </nav>
-          <div className="ms-auto hidden items-center gap-2 md:flex"><GoogleButton label="تسجيل الدخول" size="md" mode="signin" secondary /><GoogleButton label="حساب جديد" size="md" /></div>
+          <div className="ms-auto hidden items-center gap-2 md:flex"><a href="/login" className="inline-flex h-10 items-center gap-2 rounded-xl border border-line bg-surface px-4 text-sm font-bold hover:border-teal"><LogIn className="size-4" />تسجيل الدخول</a><GoogleButton label="حساب جديد" size="md" /></div>
           <button className="ms-auto rounded-lg p-2 md:hidden" onClick={() => setMenu((v) => !v)} aria-label="القائمة">{menu ? <X className="size-5" /> : <MenuIcon className="size-5" />}</button>
         </div>
         {menu && (
           <div className="border-t border-line bg-surface px-4 py-3 md:hidden">
             {nav.map(([h, l]) => <a key={h} href={h} onClick={() => setMenu(false)} className="block py-2 font-semibold">{l}</a>)}
-            <GoogleButton label="تسجيل الدخول" size="md" className="mt-2 w-full" mode="signin" secondary />
+            <a href="/login" className="mt-2 flex h-10 w-full items-center justify-center gap-2 rounded-xl border border-line bg-surface text-sm font-bold"><LogIn className="size-4" />تسجيل الدخول</a>
             <GoogleButton label="حساب جديد" size="md" className="mt-2 w-full" />
           </div>
         )}
@@ -89,7 +89,7 @@ export function Landing() {
             {error && <div className="mt-4"><Alert tone="error">{error}</Alert></div>}
             <div className="mt-6 flex flex-wrap gap-3">
               <GoogleButton label={`ابدأ تجربة ${TRIAL_DAYS} يوم مجانًا`} />
-              <a href="#staff" className="inline-flex h-12 items-center gap-2 rounded-xl border border-line bg-surface px-5 font-semibold hover:bg-surface-2"><UserRound className="size-5" />أنا موظف</a>
+              <a href="/login" className="inline-flex h-12 items-center gap-2 rounded-xl border border-line bg-surface px-5 font-semibold hover:bg-surface-2"><UserRound className="size-5" />أنا موظف — ادخل</a>
             </div>
             <p className="mt-3 text-xs text-muted">من غير فيزا • تلغي في أي وقت • بيانات كل مطعم منفصلة ومحمية</p>
           </div>
@@ -137,7 +137,7 @@ export function Landing() {
                   <li key={t} className="flex gap-3"><span className="grid size-6 shrink-0 place-items-center rounded-full bg-gold-soft text-xs font-black text-gold num">{i + 1}</span>{t}</li>
                 ))}
               </ol>
-              <GoogleButton label="دخول الموظفين" className="mt-6" mode="signin" />
+              <a href="/login" className="mt-6 inline-flex h-12 items-center gap-2 rounded-xl bg-teal px-5 font-bold text-white"><LogIn className="size-5" />دخول الموظفين</a>
             </div>
             <div className="rounded-2xl border border-line bg-surface p-6">
               <div className="flex items-center gap-2 font-bold"><Lock className="size-5 text-teal" />دخول آمن</div>

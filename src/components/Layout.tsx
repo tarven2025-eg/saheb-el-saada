@@ -25,6 +25,7 @@ import { Crown, Lock , Pencil, UserPlus, Target, MessageCircle, Brain, Grid3x3, 
 import { DEFAULT_PAY } from '@shared/pay';
 import { ChatWidget, openChat } from './ChatLauncher';
 import { LIVE_DEMO_ACCOUNTS } from '@shared/liveDemo';
+import { saveLastLogin } from '@/lib/lastLogin';
 const SearchPalette = lazy(() => import('./SearchPalette').then((m) => ({ default: m.SearchPalette })));
 
 /**
@@ -291,6 +292,12 @@ export function Layout() {
   const loc = useLocation();
   const kitchenBlocked = !can('supervisor') && isTrainingOnly(employee?.positionId, navX.rid) && !TRAINING_ONLY_PAGES.some((p) => p === '/' ? loc.pathname === '/' : loc.pathname === p || loc.pathname.startsWith(p + '/'));
   useEffect(() => setDrawer(false), [loc.pathname]);
+  // Remember this account on this device → one-tap sign-in next time (never for the shared live demo).
+  useEffect(() => {
+    if (!user?.email || restaurant?.id === 'demo') return;
+    const google = user.providerData.some((p) => p.providerId === 'google.com');
+    saveLastLogin({ name: employee?.fullName?.split(/\s–\s|–/).pop()?.trim() || user.displayName || user.email, email: user.email, photo: user.photoURL ?? null, method: google ? 'google' : 'password', restaurant: restaurant?.name ?? null, restaurantId: restaurant?.id ?? null });
+  }, [user, employee?.fullName, restaurant?.id, restaurant?.name]);
   useEffect(() => {
     const h = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && (e.key === 'k' || e.key === 'K' || e.key === 'ن')) { e.preventDefault(); setSearch(true); } };
     window.addEventListener('keydown', h);

@@ -2,7 +2,8 @@
  * Minimal Google Gemini client (REST, no extra dependency). The key lives in Secret Manager as GEMINI_API_KEY.
  */
 import { HttpsError } from './common';
-import { geminiKey } from './keys';
+import { geminiKey, claudeKey } from './keys';
+import { claudeGenerate } from './claude';
 
 export const GEMINI_SECRET = 'GEMINI_API_KEY';
 /** Always points at Google's current Flash model (fast, has a free tier). */
@@ -10,7 +11,8 @@ export const GEMINI_MODEL = 'gemini-flash-latest';
 const GEMINI_FALLBACKS = [GEMINI_MODEL, 'gemini-flash-lite-latest', 'gemini-3.7-flash', 'gemini-3.5-flash-lite'];
 
 export type GPart = { text?: string; inlineData?: { mimeType: string; data: string }; functionCall?: { name: string; args?: Record<string, unknown>; id?: string }; functionResponse?: { name: string; response: Record<string, unknown>; id?: string }; thoughtSignature?: string; thought?: boolean };
-export type GContent = { role: 'user' | 'model'; parts: GPart[] };
+/** `claude` keeps Claude's own reply blocks (thinking included) so a tool loop can send them back unchanged. */
+export type GContent = { role: 'user' | 'model'; parts: GPart[]; claude?: unknown[] };
 export type GTool = { name: string; description: string; parametersJsonSchema: Record<string, unknown> };
 
 export interface GenOptions {
@@ -21,9 +23,16 @@ export interface GenOptions {
   forceTool?: string;
   maxOutputTokens?: number;
   timeoutMs?: number;
+  /** Skip Claude even when its key is saved (the console's Gemini test). */
+  onlyGemini?: boolean;
 }
 
-export async function geminiGenerate(o: GenOptions): Promise<{ content: GContent; text: string; calls: NonNullable<GPart['functionCall']>[]; finishReason: string; model: string }> {
+export type GenResult = { content: GContent; text: string; calls: NonNullable<GPart['functionCall']>[]; finishReason: string; model: string };
+
+/** Runs on Claude when the platform owner saved a Claude key, otherwise on Gemini. */
+export async function geminiGenerate(o: GenOptions): Promise<GenResult> {
+  const ck = o.onlyGemini ? undefined : await claudeKey();
+  if (ck) return claudeGenerate(ck, o);
   const key = await geminiKey();
   if (!key) throw new HttpsError('failed-precondition', 'الذكاء الاصطناعي لسه متفعلش: صاحب المنصة لازم يحط مفتاح Gemini.');
   const body: Record<string, unknown> = {

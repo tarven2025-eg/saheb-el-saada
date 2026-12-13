@@ -6,6 +6,8 @@ import { gdb } from './common';
 
 export interface PlatformKeys {
   geminiKey?: string;
+  /** Anthropic (Claude) API key — when set, every AI feature runs on Claude instead of Gemini. */
+  claudeKey?: string;
   paypalClientId?: string;
   paypalSecret?: string;
   paypalMode?: 'sandbox' | 'live';
@@ -29,6 +31,11 @@ export const clearKeysCache = () => { cache = null; };
 /** The console-entered key wins; Secret Manager (GEMINI_API_KEY) is the fallback. */
 export async function geminiKey(): Promise<string | undefined> {
   return (await platformKeys()).geminiKey || process.env.GEMINI_API_KEY || undefined;
+}
+
+/** The console-entered Claude key; ANTHROPIC_API_KEY in the environment is the fallback. */
+export async function claudeKey(): Promise<string | undefined> {
+  return (await platformKeys()).claudeKey || process.env.ANTHROPIC_API_KEY || undefined;
 }
 
 export const mask = (s?: string) => (!s ? '' : s.length <= 8 ? '••••' : `${s.slice(0, 4)}••••${s.slice(-4)}`);

@@ -9,10 +9,11 @@ import { planActive, PLANS, EXTRA_BRANCH_EGP, TRIAL_DAYS, paidExtraBranches, typ
 import { localDate } from '../../shared/dates';
 import { createHash } from 'node:crypto';
 import { addDays } from '../../shared/srs';
-import { platformKeys, clearKeysCache, mask } from './keys';
+import { platformKeys, clearKeysCache, mask, claudeKey } from './keys';
 import { testPaypal } from './paypal';
 import { tts, DEFAULT_VOICE, DEFAULT_TTS_MODEL } from './voice';
 import { geminiGenerate, GEMINI_SECRET } from './gemini';
+import { claudeGenerate } from './claude';
 
 const DAY = 86400000;
 
@@ -199,15 +200,22 @@ export const platformKeysGet = callable<void, unknown>(async (r) => {
   assertPlatformAdmin(r);
   const k = await platformKeys();
   return {
+    claude: { set: !!(k.claudeKey || process.env.ANTHROPIC_API_KEY), masked: mask(k.claudeKey) },
     gemini: { set: !!(k.geminiKey || process.env.GEMINI_API_KEY), masked: mask(k.geminiKey) || (process.env.GEMINI_API_KEY ? 'من Secret Manager' : '') },
     paypal: { set: !!(k.paypalClientId && k.paypalSecret), clientId: mask(k.paypalClientId), mode: k.paypalMode === 'sandbox' ? 'sandbox' : 'live' },
     eleven: { set: !!k.elevenKey, masked: mask(k.elevenKey), voiceId: k.elevenVoiceId || DEFAULT_VOICE, model: k.elevenModel || DEFAULT_TTS_MODEL },
   };
 }, { always: true, secrets: [GEMINI_SECRET], timeoutSeconds: 120 });
 
-export const platformKeysSet = callable<{ geminiKey?: string; paypalClientId?: string; paypalSecret?: string; paypalMode?: 'sandbox' | 'live'; elevenKey?: string; elevenVoiceId?: string; elevenModel?: string }, { ok: true }>(async (r) => {
+export const platformKeysSet = callable<{ claudeKey?: string; geminiKey?: string; paypalClientId?: string; paypalSecret?: string; paypalMode?: 'sandbox' | 'live'; elevenKey?: string; elevenVoiceId?: string; elevenModel?: string }, { ok: true }>(async (r) => {
   const admin = assertPlatformAdmin(r);
   const patch: Record<string, unknown> = {};
+  const ck = str(r.data.claudeKey, 300);
+  if (ck) {
+    if (/^sk-ant-oat/.test(ck)) throw new HttpsError('invalid-argument', 'ده توكن اشتراك Claude Code، مش بيشتغل في المواقع. محتاج مفتاح API بيبدأ بـ sk-ant-api من console.anthropic.com.');
+    if (!/^sk-ant-api[A-Za-z0-9_\-]{20,}$/.test(ck)) throw new HttpsError('invalid-argument', 'مفتاح Claude شكله غلط — لازم يبدأ بـ sk-ant-api، انسخه كامل من console.anthropic.com.');
+    patch.claudeKey = ck;
+  }
   const g = str(r.data.geminiKey, 200);
   if (g) { if (!/^[A-Za-z0-9_.\-]{20,}$/.test(g)) throw new HttpsError('invalid-argument', 'مفتاح Gemini شكله غلط — انسخه كامل من Google AI Studio.'); patch.geminiKey = g; }
   const id = str(r.data.paypalClientId, 200); const sec = str(r.data.paypalSecret, 200);
@@ -228,13 +236,19 @@ export const platformKeysSet = callable<{ geminiKey?: string; paypalClientId?: s
 }, { always: true });
 
 /** Tries the saved keys for real and says what works. */
-export const platformKeysTest = callable<{ which: 'gemini' | 'paypal' | 'eleven' }, { ok: boolean; message: string }>(async (r) => {
+export const platformKeysTest = callable<{ which: 'claude' | 'gemini' | 'paypal' | 'eleven' }, { ok: boolean; message: string }>(async (r) => {
   assertPlatformAdmin(r);
   clearKeysCache();
   try {
     if (r.data.which === 'eleven') { const b = await tts('أهلًا بيك، الصوت شغال تمام.'); return { ok: true, message: `الصوت شغال ✔ (${Math.round(b.length / 1024)} كيلوبايت)` }; }
     if (r.data.which === 'paypal') { const mode = await testPaypal(); return { ok: true, message: `PayPal شغال ✔ (${mode === 'live' ? 'حقيقي — فلوس حقيقية' : 'تجريبي Sandbox'})` }; }
-    const res = await geminiGenerate({ contents: [{ role: 'user', parts: [{ text: 'رد بكلمة واحدة: تمام' }] }], maxOutputTokens: 50, timeoutMs: 90000 });
+    if (r.data.which === 'claude') {
+      const key = await claudeKey();
+      if (!key) return { ok: false, message: 'مفتاح Claude مش متحط.' };
+      const res = await claudeGenerate(key, { contents: [{ role: 'user', parts: [{ text: 'رد بكلمة واحدة: تمام' }] }], maxOutputTokens: 50, timeoutMs: 90000 });
+      return { ok: true, message: `Claude شغال ✔ (${res.model}) — كل خدمات الذكاء الاصطناعي ماشية عليه دلوقتي` };
+    }
+    const res = await geminiGenerate({ contents: [{ role: 'user', parts: [{ text: 'رد بكلمة واحدة: تمام' }] }], maxOutputTokens: 50, timeoutMs: 90000, onlyGemini: true });
     return { ok: true, message: `الذكاء الاصطناعي شغال ✔ (${res.model})` };
   } catch (e) {
     return { ok: false, message: e instanceof HttpsError ? e.message : 'فشل الاختبار.' };

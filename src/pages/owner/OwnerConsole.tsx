@@ -584,13 +584,14 @@ function SettingsPage() {
   );
 }
 
-type KeysInfo = { gemini: { set: boolean; masked: string }; paypal: { set: boolean; clientId: string; mode: 'live' | 'sandbox' }; eleven?: { set: boolean; masked: string; voiceId: string; model: string } };
+type KeysInfo = { claude?: { set: boolean; masked: string }; gemini: { set: boolean; masked: string }; paypal: { set: boolean; clientId: string; mode: 'live' | 'sandbox' }; eleven?: { set: boolean; masked: string; voiceId: string; model: string } };
 
 /** Gemini + PayPal + ElevenLabs keys: typed here (never in chat), stored on the server, shown back masked. */
 function KeysCard() {
   const toast = useToast();
   const [info, setInfo] = useState<KeysInfo | null>(null);
   const [gem, setGem] = useState('');
+  const [cl, setCl] = useState('');
   const [pid, setPid] = useState('');
   const [psec, setPsec] = useState('');
   const [ek, setEk] = useState('');
@@ -604,11 +605,11 @@ function KeysCard() {
   useEffect(() => { void load(); }, [load]);
   const save = async (k: string, data: Record<string, unknown>, after: () => void) => {
     setBusy(k);
-    try { await call('platformKeysSet', data); after(); toast('ok', 'اتحفظ'); await load(); await test(k as 'gemini' | 'paypal' | 'eleven'); }
+    try { await call('platformKeysSet', data); after(); toast('ok', 'اتحفظ'); await load(); await test(k as 'claude' | 'gemini' | 'paypal' | 'eleven'); }
     catch (e) { toast('error', errorMessage(e)); }
     setBusy(null);
   };
-  const test = async (which: 'gemini' | 'paypal' | 'eleven') => {
+  const test = async (which: 'claude' | 'gemini' | 'paypal' | 'eleven') => {
     setBusy('t' + which);
     try { const r = await call<{ ok: boolean; message: string }>('platformKeysTest', { which }); setRes((x) => ({ ...x, [which]: r })); }
     catch (e) { setRes((x) => ({ ...x, [which]: { ok: false, message: errorMessage(e) } })); }
@@ -618,7 +619,18 @@ function KeysCard() {
     <Card title="الربط والمفاتيح" subtitle="بتتحفظ على السيرفر بس — محدش يقدر يشوفها حتى إنت (بتظهر متخبية)" className="lg:col-span-2">
       <div className="grid gap-5 md:grid-cols-2">
         <div className="space-y-2">
-          <p className="font-bold">الذكاء الاصطناعي (Google Gemini)</p>
+          <p className="font-bold">الذكاء الاصطناعي (Claude) — الأساسي</p>
+          <p className="text-xs text-muted">الحالي: {info ? (info.claude?.set ? <b dir="ltr">{info.claude.masked}</b> : <span className="text-crimson">مش متحط</span>) : '…'}</p>
+          <p className="text-xs text-muted">لما يتحط، كل خدمات الذكاء الاصطناعي (المساعد، قراءة المنيو، صور الجداول والسلف) بتشتغل بيه بدل Gemini. مفتاح API من console.anthropic.com بيبدأ بـ sk-ant-api.</p>
+          <Input dir="ltr" type="password" placeholder="sk-ant-api…" value={cl} onChange={(e) => setCl(e.target.value)} autoComplete="off" />
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" loading={busy === 'claude'} disabled={!cl.trim()} onClick={() => save('claude', { claudeKey: cl.trim() }, () => setCl(''))}>حفظ</Button>
+            <Button size="sm" variant="secondary" loading={busy === 'tclaude'} onClick={() => test('claude')}>اختبار</Button>
+          </div>
+          {res.claude && <Alert tone={res.claude.ok ? 'ok' : 'error'}>{res.claude.message}</Alert>}
+        </div>
+        <div className="space-y-2">
+          <p className="font-bold">الذكاء الاصطناعي (Google Gemini){info?.claude?.set ? ' — احتياطي' : ''}</p>
           <p className="text-xs text-muted">الحالي: {info ? (info.gemini.set ? <b dir="ltr">{info.gemini.masked}</b> : <span className="text-crimson">مش متحط</span>) : '…'}</p>
           <Input dir="ltr" type="password" placeholder="AIza… أو AQ.…" value={gem} onChange={(e) => setGem(e.target.value)} autoComplete="off" />
           <div className="flex flex-wrap gap-2">

@@ -40,16 +40,24 @@ export default function Certificate() {
   return (
     <div className="space-y-4">
       <div className="no-print flex flex-wrap justify-end gap-2"><Button loading={sharing} onClick={share}><Share2 className="size-4" />شارك الشهادة</Button><Button variant="secondary" onClick={() => window.print()}><Printer className="size-4" />اطبع / احفظ PDF</Button></div>
-      <section className="print-area mx-auto max-w-2xl rounded-3xl border-4 border-gold/60 bg-surface p-8 text-center shadow-xl">
-        <Award className="mx-auto size-14 text-gold" />
-        <p className="mt-2 text-sm font-bold text-muted">{restaurant?.name}</p>
-        <h1 className="mt-1 text-3xl font-black">شهادة «جاهز للصالة»</h1>
-        <p className="mt-4 text-lg">تشهد الإدارة إن</p>
-        <p className="mt-1 text-2xl font-extrabold text-teal">{d.name}</p>
-        <p className="mt-3 text-sm leading-7">خلّص مسار أول 14 يوم: اتدرّب <b className="num">{d.onboarding.steps[0].progress.split('/')[0]}</b> أيام بدقة <b className="num">{d.onboarding.accuracy ?? '—'}%</b>، ونجح في تحدي صالة أكده المشرف، واتقيّم عمليًا.</p>
-        {strong.length > 0 && <p className="mt-3 text-sm">مهارات ثابتة: {strong.map((r) => `${r.labelAr} (${STAGES[r.stage].ar})`).join('، ')}</p>}
-        <p className="mt-6 text-xs text-muted num">{localDate()} · محسوبة من بيانات السيرفر فقط</p>
-      </section>
+      <FloorCertSheet restaurantName={restaurant?.name ?? ''} name={d.name} days={d.onboarding.steps[0].progress.split('/')[0]} accuracy={d.onboarding.accuracy ?? null}
+        strong={strong.map((r) => `${r.labelAr} (${STAGES[r.stage].ar})`)} date={localDate()} />
     </div>
+  );
+}
+
+/** The "ready for the floor" certificate itself (also used by the manager's preview). */
+export function FloorCertSheet({ restaurantName, name, days, accuracy, strong, date }: { restaurantName: string; name: string; days: string | number; accuracy: number | null; strong: string[]; date: string }) {
+  return (
+    <section className="print-area mx-auto max-w-2xl rounded-3xl border-4 border-gold/60 bg-surface p-8 text-center shadow-xl">
+      <Award className="mx-auto size-14 text-gold" />
+      <p className="mt-2 text-sm font-bold text-muted">{restaurantName}</p>
+      <h1 className="mt-1 text-3xl font-black">شهادة «جاهز للصالة»</h1>
+      <p className="mt-4 text-lg">تشهد الإدارة إن</p>
+      <p className="mt-1 text-2xl font-extrabold text-teal">{name}</p>
+      <p className="mt-3 text-sm leading-7">خلّص مسار أول 14 يوم: اتدرّب <b className="num">{days}</b> أيام بدقة <b className="num">{accuracy ?? '—'}%</b>، ونجح في تحدي صالة أكده المشرف، واتقيّم عمليًا.</p>
+      {strong.length > 0 && <p className="mt-3 text-sm">مهارات ثابتة: {strong.join('، ')}</p>}
+      <p className="mt-6 text-xs text-muted num">{date} · محسوبة من بيانات السيرفر فقط</p>
+    </section>
   );
 }

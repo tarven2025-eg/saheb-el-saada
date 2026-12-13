@@ -55,44 +55,51 @@ export default function PromotionCertificates() {
 const arDate = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString('ar-EG-u-nu-latn', { day: 'numeric', month: 'long', year: 'numeric' });
 
 function CertView({ id }: { id: string }) {
-  const { restaurant } = useAuth();
   const [c, setC] = useState<PromotionCert | null>(null);
   const [err, setErr] = useState<string | null>(null);
   useEffect(() => { call<PromotionCert>('getPromotionCert', { id }).then(setC).catch((e) => setErr(errorMessage(e))); }, [id]);
   if (err) return <Alert tone="error">{err}</Alert>;
   if (!c) return <Spinner />;
-  const name = c.restaurantName || restaurant?.name || '';
-  const saada = restaurant?.id === 'saada' || restaurant?.id === 'demo';
-  const unit = c.kind === 'level' ? 'مستوى' : 'وظيفة';
   return (
     <div className="space-y-4">
       <div className="no-print flex flex-wrap items-center justify-between gap-2">
         <p className="text-sm text-muted">اطبعها على ورق A4 بالعرض، وبعدين اختمها بختم المطعم في الدايرة.</p>
         <Button onClick={() => window.print()}><Printer className="size-4" />اطبع الشهادة</Button>
       </div>
-      <div className="overflow-x-auto">
-        <section className="promo-cert print-area" dir="rtl">
-          <div className="promo-cert-inner">
-            <span className="pc-corner pc-tr">✦</span><span className="pc-corner pc-tl">✦</span><span className="pc-corner pc-br">✦</span><span className="pc-corner pc-bl">✦</span>
-            <div className="pc-head">
-              {saada ? <img src="/brand/saada-logo.webp" alt={name} className="pc-logo" /> : <p className="pc-rname">{name}</p>}
-            </div>
-            <h1 className="pc-title">شهادة ترقية</h1>
-            <p className="pc-line">يتشرّف {saada ? 'مطعم ومسرح صاحب السعادة' : name} بمنح هذه الشهادة إلى</p>
-            <p className="pc-name">{c.employeeName}</p>
-            {c.employeeCode && <p className="pc-code">كود الموظف: <span className="num">{c.employeeCode}</span></p>}
-            <p className="pc-line">
-              بمناسبة ترقيته {c.fromAr ? <>من {unit} <b>{c.fromAr}</b> </> : null}إلى {unit} <b className="pc-to">{c.toAr}</b>
-            </p>
-            <p className="pc-small">تقديرًا للتميّز في الأداء والالتزام، مع خالص التمنيات بدوام التوفيق والنجاح.</p>
-            <div className="pc-foot">
-              <div className="pc-sign"><span className="pc-sign-line" /><p>توقيع المدير العام</p></div>
-              <div className="pc-stamp" aria-label="مكان الختم"><span>مكان الختم</span></div>
-              <div className="pc-meta"><p>التاريخ: {arDate(c.date)}</p><p>رقم الشهادة: <bdi dir="ltr" className="num">{c.serial}</bdi></p></div>
-            </div>
+      <PromotionCertSheet c={c} />
+    </div>
+  );
+}
+
+/** The promotion certificate itself (also used by the manager's preview). */
+export function PromotionCertSheet({ c }: { c: Pick<PromotionCert, 'restaurantName' | 'employeeName' | 'employeeCode' | 'kind' | 'fromAr' | 'toAr' | 'date' | 'serial'> }) {
+  const { restaurant } = useAuth();
+  const name = c.restaurantName || restaurant?.name || '';
+  const saada = restaurant?.id === 'saada' || restaurant?.id === 'demo';
+  const unit = c.kind === 'level' ? 'مستوى' : 'وظيفة';
+  return (
+    <div className="overflow-x-auto">
+      <section className="promo-cert print-area" dir="rtl">
+        <div className="promo-cert-inner">
+          <span className="pc-corner pc-tr">✦</span><span className="pc-corner pc-tl">✦</span><span className="pc-corner pc-br">✦</span><span className="pc-corner pc-bl">✦</span>
+          <div className="pc-head">
+            {saada ? <img src="/brand/saada-logo.webp" alt={name} className="pc-logo" /> : <p className="pc-rname">{name}</p>}
           </div>
-        </section>
-      </div>
+          <h1 className="pc-title">شهادة ترقية</h1>
+          <p className="pc-line">يتشرّف {saada ? 'مطعم ومسرح صاحب السعادة' : name} بمنح هذه الشهادة إلى</p>
+          <p className="pc-name">{c.employeeName}</p>
+          {c.employeeCode && <p className="pc-code">كود الموظف: <span className="num">{c.employeeCode}</span></p>}
+          <p className="pc-line">
+            بمناسبة ترقيته {c.fromAr ? <>من {unit} <b>{c.fromAr}</b> </> : null}إلى {unit} <b className="pc-to">{c.toAr}</b>
+          </p>
+          <p className="pc-small">تقديرًا للتميّز في الأداء والالتزام، مع خالص التمنيات بدوام التوفيق والنجاح.</p>
+          <div className="pc-foot">
+            <div className="pc-sign"><span className="pc-sign-line" /><p>توقيع المدير العام</p></div>
+            <div className="pc-stamp" aria-label="مكان الختم"><span>مكان الختم</span></div>
+            <div className="pc-meta"><p>التاريخ: {arDate(c.date)}</p><p>رقم الشهادة: <bdi dir="ltr" className="num">{c.serial}</bdi></p></div>
+          </div>
+        </div>
+      </section>
     </div>
   );
 }

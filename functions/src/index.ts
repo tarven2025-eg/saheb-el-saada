@@ -29,3 +29,4 @@ export { readOffSchedulePhoto, saveOffSchedule, listOffSchedule, myOffDays } fro
 export { setEmployeeDuties } from './duties';
 export { dailyRatingBoard, saveDailyRating } from './dailyRating';
 export { listPromotionCerts, getPromotionCert, issueCurrentPromotionCert } from './promotionCert';
+export { createCandidate, renewCandidateLink, listCandidates, getCandidate, saveInterview, decideCandidate, candidateTest } from './hiring';

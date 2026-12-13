@@ -21,7 +21,7 @@ import { cx } from './ui';
 import { isPlatformAdmin } from '@shared/platform';
 import { trialDaysLeft, planActive } from '@shared/plans';
 import { useNavExtra } from '@/lib/duties';
-import { Crown, Lock , Target, MessageCircle, Brain, Grid3x3, LineChart, BellRing, Gavel, HandCoins, CalendarDays, Star } from 'lucide-react';
+import { Crown, Lock , Pencil, UserPlus, Target, MessageCircle, Brain, Grid3x3, LineChart, BellRing, Gavel, HandCoins, CalendarDays, Star } from 'lucide-react';
 import { DEFAULT_PAY } from '@shared/pay';
 import { ChatWidget, openChat } from './ChatLauncher';
 import { LIVE_DEMO_ACCOUNTS } from '@shared/liveDemo';
@@ -89,6 +89,8 @@ export const NAV: NavItem[] = [
   { to: '/development/manage', label: 'إدارة التطوير', icon: <Workflow className="size-4" />, min: 'supervisor', group: 'team' },
   { to: '/exams/review', label: 'مراجعة الاختبارات', icon: <ListChecks className="size-4" />, min: 'supervisor', group: 'team', inMenu: false },
   { to: '/employees', label: 'الموظفون', icon: <Users className="size-4" />, min: 'manager', group: 'admin' },
+  { to: '/hiring', label: 'التوظيف (امتحان + إنترفيو)', icon: <UserPlus className="size-4" />, min: 'manager', group: 'admin' },
+  { to: '/certificates/preview', label: 'شكل الشهادات', icon: <Award className="size-4" />, min: 'manager', group: 'admin' },
   { to: '/menu/reference', label: 'المنيو والمكونات', icon: <BookOpen className="size-4" />, min: 'manager', group: 'admin' },
   { to: '/questions', label: 'بنك الأسئلة', icon: <Library className="size-4" />, min: 'manager', group: 'admin' },
   { to: '/exams/admin', label: 'إدارة الاختبارات', icon: <FileCheck2 className="size-4" />, min: 'manager', group: 'admin', inMenu: false },
@@ -103,7 +105,7 @@ export const NAV: NavItem[] = [
   { to: '/setup', label: 'مطعمي والاشتراك', icon: <Store className="size-4" />, min: 'manager', group: 'admin' },
   { to: '/settings', label: 'الإعدادات', icon: <Settings2 className="size-4" />, min: 'manager', group: 'admin' },
 ];
-const SHORT: Record<string, string> = { '/daily': 'تدريب اليوم', '/kpi': 'KPI', '/attendance': 'الحضور', '/reports': 'التقارير', '/manager': 'لوحة الأداء' };
+const SHORT: Record<string, string> = { '/daily': 'تدريب اليوم', '/kpi': 'KPI', '/attendance': 'الحضور', '/reports': 'التقارير', '/manager': 'لوحة الأداء', '/hiring': 'التوظيف', '/certificates/preview': 'الشهادات', '/daily-rating': 'التقييم', '/off-schedule': 'الإجازات', '/advances': 'السلف', '/penalties': 'الجزاءات', '/team-skills': 'المهارات', '/requests': 'الطلبات', '/requests/manage': 'طلبات الفريق', '/daily/history': 'سجلي', '/menu/reference': 'المنيو', '/payroll': 'المرتبات' };
 const GROUPS = { learn: 'التعلم', more: 'المزيد', team: 'الفريق', admin: 'الإدارة' };
 const isManagement = (can: (r: AccessRole) => boolean) => can('manager');
 /** Supervisors only upload the daily attendance file — nothing else. */
@@ -115,6 +117,64 @@ export const navFor = (can: (r: AccessRole) => boolean, pos?: string, x: NavExtr
     // Kitchen: training only (no attendance, pay, KPI, requests…).
     .filter((n) => can('supervisor') || !isTrainingOnly(pos, x.rid) || TRAINING_ONLY_PAGES.includes(n.to));
 const TRAINING_ONLY_PAGES = ['/', '/menu', '/academy', '/development', '/daily', '/skills', '/mission', '/daily/history', '/exams'];
+
+/** Pages that show the shortcuts row at the top. */
+const QUICK_ON = ['/', '/manager', '/daily-rating'];
+const DEFAULT_PINS = {
+  manager: ['/hiring', '/employees', '/attendance', '/payroll', '/penalties', '/requests/manage', '/kpi', '/certificates/preview'],
+  supervisor: ['/daily-rating', '/attendance', '/team-skills', '/off-schedule', '/requests', '/pay'],
+  staff: ['/daily', '/menu', '/pay', '/requests', '/off-schedule', '/certificates', '/profile', '/promotion'],
+};
+const pinKey = () => `quickPins:${location.host}`;
+const PIN_EVENT = 'quickpins';
+/** The user's own shortcuts (this browser); null = role defaults. */
+function usePins(): [string[] | null, (v: string[] | null) => void] {
+  const read = () => { try { const v = localStorage.getItem(pinKey()); return v ? (JSON.parse(v) as string[]) : null; } catch { return null; } };
+  const [pins, setPins] = useState<string[] | null>(read);
+  useEffect(() => { const h = () => setPins(read()); window.addEventListener(PIN_EVENT, h); return () => window.removeEventListener(PIN_EVENT, h); }, []);
+  const save = (v: string[] | null) => { try { if (v) localStorage.setItem(pinKey(), JSON.stringify(v)); else localStorage.removeItem(pinKey()); } catch { /* private mode */ } window.dispatchEvent(new Event(PIN_EVENT)); };
+  return [pins, save];
+}
+
+/** One-tap shortcuts row (staff and managers), editable: the same pins feed the phone's bottom bar. */
+function QuickBar() {
+  const { can, employee } = useAuth();
+  const navX = useNavExtra();
+  const [pins, setPins] = usePins();
+  const [edit, setEdit] = useState(false);
+  const all = navFor(can, employee?.positionId, navX);
+  const defaults = isManagement(can) ? DEFAULT_PINS.manager : isSupervisorOnly(can) ? DEFAULT_PINS.supervisor : DEFAULT_PINS.staff;
+  const chosen = (pins ?? defaults).map((t) => all.find((n) => n.to === t)).filter((n): n is NavItem => !!n);
+  const toggle = (to: string) => { const cur = chosen.map((n) => n.to); setPins(cur.includes(to) ? cur.filter((t) => t !== to) : [...cur, to].slice(0, 10)); };
+  return (
+    <section className="mb-4 no-print" aria-label="اختصارات">
+      <div className="mb-1.5 flex items-center justify-between">
+        <h2 className="text-xs font-bold text-muted">⚡ وصول سريع</h2>
+        <button onClick={() => setEdit((e) => !e)} className="flex items-center gap-1 text-xs font-bold text-teal"><Pencil className="size-3" />{edit ? 'خلصت' : 'عدّل اختصاراتي'}</button>
+      </div>
+      {!edit ? (
+        <div className="flex gap-2 overflow-x-auto pb-1 [scrollbar-width:none]">
+          {chosen.map((n) => (
+            <Link key={n.to} to={n.to} className="press glass flex min-w-[5.5rem] shrink-0 flex-col items-center gap-1 rounded-2xl px-2 py-2.5 text-center text-[11px] font-bold hover:border-teal">
+              <span className="grid size-8 place-items-center rounded-xl bg-teal-soft text-teal">{n.icon}</span>
+              <span className="line-clamp-1">{SHORT[n.to] ?? n.label}</span>
+            </Link>
+          ))}
+        </div>
+      ) : (
+        <div className="glass rounded-2xl p-3">
+          <p className="mb-2 text-xs text-muted">اختار الصفحات اللي بتفتحها كتير (لحد 10). أول 5 بيظهروا كمان في الشريط اللي تحت على الموبايل.</p>
+          <div className="flex flex-wrap gap-1.5">
+            {all.map((n) => { const on = chosen.some((c) => c.to === n.to); return (
+              <button key={n.to} onClick={() => toggle(n.to)} className={cx('flex items-center gap-1 rounded-xl border px-2 py-1 text-xs font-semibold', on ? 'border-teal bg-teal text-white' : 'border-line')}>{n.icon}{SHORT[n.to] ?? n.label}</button>
+            ); })}
+          </div>
+          <button onClick={() => setPins(null)} className="mt-2 text-xs text-muted underline">رجّع الاختصارات الأصلية</button>
+        </div>
+      )}
+    </section>
+  );
+}
 
 function NavList({ onNavigate }: { onNavigate?: () => void }) {
   const { can, employee, user } = useAuth();
@@ -236,10 +296,13 @@ export function Layout() {
     window.addEventListener('keydown', h);
     return () => window.removeEventListener('keydown', h);
   }, []);
+  const [pins] = usePins();
   const bottom = useMemo(() => {
+    const all = navFor(can, employee?.positionId, navX);
+    if (pins?.length) { const mine = pins.map((t) => all.find((n) => n.to === t)).filter((n): n is NavItem => !!n).slice(0, 5); if (mine.length >= 3) return mine; }
     const want = isManagement(can) ? ['/manager', '/kpi', '/attendance', '/reports', '/employees'] : isSupervisorOnly(can) ? ['/daily-rating', '/attendance', '/off-schedule', '/advances', '/penalties', '/team-skills', '/requests', '/pay'] : ['/', '/daily-rating', '/menu', '/daily', '/academy', '/pay', '/advances', '/off-schedule', '/attendance', '/penalties'];
     return want.map((t) => navFor(can, employee?.positionId, navX).find((n) => n.to === t)).filter((n): n is NavItem => !!n).slice(0, 5);
-  }, [can, employee?.positionId, navKey]);
+  }, [can, employee?.positionId, navKey, pins]);
 
   return (
     <div className="min-h-dvh">
@@ -282,6 +345,7 @@ export function Layout() {
         <main className="min-w-0 flex-1 px-3 py-5 pb-24 sm:px-6 lg:pb-8">
           <ManagerBanners />
           <PushPrompt />
+          {QUICK_ON.includes(loc.pathname) && !kitchenBlocked && <QuickBar />}
           <div key={loc.pathname} className="page-enter"><ErrorBoundary>{kitchenBlocked ? <Navigate to="/" replace /> : <Outlet />}</ErrorBoundary></div>
           <footer className="mt-10 border-t border-line pt-4 text-center text-xs text-muted no-print">
             {restaurant?.isSaada ? 'صاحب السعادة – مسرح ومطعم' : restaurant?.name} · نظام التدريب وإدارة الأداء · <span className="font-semibold" dir="ltr">Servio</span>

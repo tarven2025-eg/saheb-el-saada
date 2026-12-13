@@ -62,6 +62,9 @@ const PublicCertificate = lazy(() => import('./pages/PublicCertificate'));
 const Requests = lazy(() => import('./pages/Requests'));
 const OwnerConsole = lazy(() => import('./pages/owner/OwnerConsole'));
 const TryDemo = lazy(() => import('./pages/TryDemo'));
+const Hiring = lazy(() => import('./pages/Hiring'));
+const Apply = lazy(() => import('./pages/Apply'));
+const CertPreview = lazy(() => import('./pages/CertPreview'));
 
 function Guard({ min, children }: { min: AccessRole; children: ReactNode }) {
   const { can } = useAuth();
@@ -80,6 +83,8 @@ function Routed() {
   // Public certificate check: works signed in or out.
   if (loc.pathname.startsWith('/c/')) return <Suspense fallback={<Spinner />}><Routes><Route path="c/:code" element={<PublicCertificate />} /></Routes></Suspense>;
   // Live demo restaurant: /try or /try/<position> signs this browser into the demo as that position.
+  // Job candidate test: public, no account.
+  if (loc.pathname.startsWith('/apply/')) return <Suspense fallback={<Spinner />}><Apply /></Suspense>;
   if (loc.pathname === '/try' || loc.pathname.startsWith('/try/')) return <Suspense fallback={<Spinner />}><TryDemo /></Suspense>;
   if (status === 'loading') return <div className="min-h-dvh grid place-items-center"><Spinner label="جارٍ التحقق من الحساب…" /></div>;
   if (status === 'signed_out') return <Landing />;
@@ -154,7 +159,10 @@ function Routed() {
           <Route path="skills" element={<Learner><Skills /></Learner>} />
           <Route path="certificate" element={<Learner><Certificate /></Learner>} />
           <Route path="certificates" element={<PromotionCertificates />} />
+          <Route path="certificates/preview" element={<Guard min="manager"><CertPreview /></Guard>} />
           <Route path="certificates/:id" element={<PromotionCertificates />} />
+          <Route path="hiring" element={<Guard min="manager"><Hiring /></Guard>} />
+          <Route path="hiring/:id" element={<Guard min="manager"><Hiring /></Guard>} />
           <Route path="team-skills" element={<Guard min="supervisor"><TeamSkills /></Guard>} />
           <Route path="impact" element={<Guard min="manager"><Impact /></Guard>} />
           <Route path="exams" element={<Learner><Exams /></Learner>} />

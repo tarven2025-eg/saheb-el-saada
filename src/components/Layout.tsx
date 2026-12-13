@@ -21,7 +21,7 @@ import { cx } from './ui';
 import { isPlatformAdmin } from '@shared/platform';
 import { trialDaysLeft, planActive } from '@shared/plans';
 import { useNavExtra } from '@/lib/duties';
-import { Crown, Lock , Pencil, UserPlus, Target, MessageCircle, Brain, Grid3x3, LineChart, BellRing, Gavel, HandCoins, CalendarDays, Star } from 'lucide-react';
+import { Crown, Lock , Pencil, ChevronDown, UserPlus, Target, MessageCircle, Brain, Grid3x3, LineChart, BellRing, Gavel, HandCoins, CalendarDays, Star } from 'lucide-react';
 import { DEFAULT_PAY } from '@shared/pay';
 import { ChatWidget, openChat } from './ChatLauncher';
 import { LIVE_DEMO_ACCOUNTS } from '@shared/liveDemo';
@@ -137,6 +137,13 @@ function usePins(): [string[] | null, (v: string[] | null) => void] {
   return [pins, save];
 }
 
+const pinned = (can: (r: AccessRole) => boolean, all: NavItem[], pins: string[] | null) => {
+  const defaults = isManagement(can) ? DEFAULT_PINS.manager : isSupervisorOnly(can) ? DEFAULT_PINS.supervisor : DEFAULT_PINS.staff;
+  return (pins ?? defaults).map((t) => all.find((n) => n.to === t)).filter((n): n is NavItem => !!n);
+};
+const OPEN_KEY = 'navOpenGroups';
+const readOpen = (): string[] => { try { return JSON.parse(localStorage.getItem(OPEN_KEY) ?? '[]') as string[]; } catch { return []; } };
+
 /** One-tap shortcuts row (staff and managers), editable: the same pins feed the phone's bottom bar. */
 function QuickBar() {
   const { can, employee } = useAuth();
@@ -144,8 +151,7 @@ function QuickBar() {
   const [pins, setPins] = usePins();
   const [edit, setEdit] = useState(false);
   const all = navFor(can, employee?.positionId, navX);
-  const defaults = isManagement(can) ? DEFAULT_PINS.manager : isSupervisorOnly(can) ? DEFAULT_PINS.supervisor : DEFAULT_PINS.staff;
-  const chosen = (pins ?? defaults).map((t) => all.find((n) => n.to === t)).filter((n): n is NavItem => !!n);
+  const chosen = pinned(can, all, pins);
   const toggle = (to: string) => { const cur = chosen.map((n) => n.to); setPins(cur.includes(to) ? cur.filter((t) => t !== to) : [...cur, to].slice(0, 10)); };
   return (
     <section className="mb-4 no-print" aria-label="اختصارات">
@@ -164,7 +170,7 @@ function QuickBar() {
         </div>
       ) : (
         <div className="glass rounded-2xl p-3">
-          <p className="mb-2 text-xs text-muted">اختار الصفحات اللي بتفتحها كتير (لحد 10). أول 5 بيظهروا كمان في الشريط اللي تحت على الموبايل.</p>
+          <p className="mb-2 text-xs text-muted">اختار الصفحات اللي بتفتحها كتير (لحد 10). أول 4 بيظهروا كمان في الشريط اللي تحت على الموبايل.</p>
           <div className="flex flex-wrap gap-1.5">
             {all.map((n) => { const on = chosen.some((c) => c.to === n.to); return (
               <button key={n.to} onClick={() => toggle(n.to)} className={cx('flex items-center gap-1 rounded-xl border px-2 py-1 text-xs font-semibold', on ? 'border-teal bg-teal text-white' : 'border-line')}>{n.icon}{SHORT[n.to] ?? n.label}</button>
@@ -180,29 +186,50 @@ function QuickBar() {
 function NavList({ onNavigate }: { onNavigate?: () => void }) {
   const { can, employee, user } = useAuth();
   const navX = useNavExtra();
+  const loc = useLocation();
+  const [pins] = usePins();
+  const [openG, setOpenG] = useState<string[]>(readOpen);
   const promo = employee;
   const owner = isPlatformAdmin(user?.email);
-  const items = navFor(can, employee?.positionId, navX).filter((n) => n.inMenu !== false);
+  const all = navFor(can, employee?.positionId, navX);
+  const items = all.filter((n) => n.inMenu !== false);
+  const mine = pinned(can, all, pins);
   const promoLocked = !promotionTarget(promo) && !promo?.promotionReady;
+  const isHere = (to: string) => (to === '/' ? loc.pathname === '/' : loc.pathname === to || loc.pathname.startsWith(to + '/'));
+  const toggle = (g: string) => setOpenG((o) => { const v = o.includes(g) ? o.filter((x) => x !== g) : [...o, g]; try { localStorage.setItem(OPEN_KEY, JSON.stringify(v)); } catch { /* ignore */ } return v; });
+  const link = (n: NavItem) => (
+    <NavLink key={n.to} to={n.to} end={n.to === '/' || n.to === '/exams' || n.to === '/development' || n.to === '/daily'} onClick={onNavigate}
+      className={({ isActive }) => cx('relative flex items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-semibold transition-all duration-200', isActive ? 'bg-gradient-to-l from-teal-soft to-transparent text-teal before:absolute before:inset-y-1.5 before:start-0 before:w-1 before:rounded-full before:bg-teal' : 'text-ink/80 hover:bg-surface-2 hover:ps-4')}>
+      {n.icon}{n.label}{n.to === '/promotion' && promoLocked && <Lock className="ms-auto size-3.5 text-muted" aria-label="مقفول" />}
+    </NavLink>
+  );
+  const label = (g: keyof typeof GROUPS) => (isManagement(can) ? ({ learn: 'المساعد', more: 'المزيد', team: 'متابعة الفريق', admin: 'الإدارة والإعدادات' } as const)[g] : GROUPS[g]);
   return (
-    <nav className="space-y-4">
+    <nav className="space-y-3">
       {owner && (
         <NavLink to="/admin" onClick={onNavigate} className={({ isActive }) => cx('flex items-center gap-2.5 rounded-xl border border-gold/40 px-3 py-2 text-sm font-bold transition-all', isActive ? 'bg-gold-soft text-gold' : 'text-gold hover:bg-gold-soft')}>
           <Crown className="size-4" />لوحة صاحب المنصة
         </NavLink>
       )}
+      {mine.length > 0 && (
+        <div className="rounded-2xl bg-teal-soft/40 p-1.5">
+          <p className="px-2 pb-1 text-xs font-bold text-teal">⚡ اختصاراتي</p>
+          {mine.map(link)}
+        </div>
+      )}
+      <p className="px-3 pt-1 text-[11px] font-bold text-muted">كل الصفحات</p>
       {(Object.keys(GROUPS) as (keyof typeof GROUPS)[]).map((g) => {
         const list = items.filter((i) => i.group === g);
         if (!list.length) return null;
+        const open = openG.includes(g) || list.some((n) => isHere(n.to));
         return (
           <div key={g}>
-            <p className="px-3 pb-1 text-xs font-bold text-muted">{(g === 'learn' && isManagement(can) ? 'المساعد' : GROUPS[g])}</p>
-            {list.map((n) => (
-              <NavLink key={n.to} to={n.to} end={n.to === '/' || n.to === '/exams' || n.to === '/development' || n.to === '/daily'} onClick={onNavigate}
-                className={({ isActive }) => cx('relative flex items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-semibold transition-all duration-200', isActive ? 'bg-gradient-to-l from-teal-soft to-transparent text-teal before:absolute before:inset-y-1.5 before:start-0 before:w-1 before:rounded-full before:bg-teal' : 'text-ink/80 hover:bg-surface-2 hover:ps-4')}>
-                {n.icon}{n.label}{n.to === '/promotion' && promoLocked && <Lock className="ms-auto size-3.5 text-muted" aria-label="مقفول" />}
-              </NavLink>
-            ))}
+            <button type="button" onClick={() => toggle(g)} aria-expanded={open}
+              className="flex w-full items-center gap-2 rounded-xl px-3 py-1.5 text-sm font-bold text-ink/90 hover:bg-surface-2">
+              <ChevronDown className={cx('size-4 text-muted transition-transform', !open && 'rotate-90')} />
+              {label(g)}<span className="ms-auto rounded-full bg-surface-2 px-2 text-[11px] text-muted num">{list.length}</span>
+            </button>
+            {open && <div className="ms-2 border-s border-line/60 ps-1">{list.map(link)}</div>}
           </div>
         );
       })}
@@ -306,9 +333,9 @@ export function Layout() {
   const [pins] = usePins();
   const bottom = useMemo(() => {
     const all = navFor(can, employee?.positionId, navX);
-    if (pins?.length) { const mine = pins.map((t) => all.find((n) => n.to === t)).filter((n): n is NavItem => !!n).slice(0, 5); if (mine.length >= 3) return mine; }
+    if (pins?.length) { const mine = pins.map((t) => all.find((n) => n.to === t)).filter((n): n is NavItem => !!n).slice(0, 4); if (mine.length >= 3) return mine; }
     const want = isManagement(can) ? ['/manager', '/kpi', '/attendance', '/reports', '/employees'] : isSupervisorOnly(can) ? ['/daily-rating', '/attendance', '/off-schedule', '/advances', '/penalties', '/team-skills', '/requests', '/pay'] : ['/', '/daily-rating', '/menu', '/daily', '/academy', '/pay', '/advances', '/off-schedule', '/attendance', '/penalties'];
-    return want.map((t) => navFor(can, employee?.positionId, navX).find((n) => n.to === t)).filter((n): n is NavItem => !!n).slice(0, 5);
+    return want.map((t) => navFor(can, employee?.positionId, navX).find((n) => n.to === t)).filter((n): n is NavItem => !!n).slice(0, 4);
   }, [can, employee?.positionId, navKey, pins]);
 
   return (
@@ -369,6 +396,10 @@ export function Layout() {
             </>)}
           </NavLink>
         ))}
+        <button type="button" onClick={() => setDrawer(true)} className="press flex flex-col items-center gap-0.5 py-2 text-[11px] font-semibold text-muted">
+          <span className="grid h-7 w-12 place-items-center rounded-full"><MenuIcon className="size-4" /></span>
+          <span>كل الصفحات</span>
+        </button>
       </nav>
 
       {drawer && (

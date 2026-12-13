@@ -312,7 +312,7 @@ html.brand-saada.dark .bg-teal.text-white, html.brand-saada.dark .from-teal.text
 @media print {
   body:has(.promo-cert) * { visibility: hidden; }
   body:has(.promo-cert) .promo-cert, body:has(.promo-cert) .promo-cert * { visibility: visible; }
-  .promo-cert { position: fixed; inset: 0; width: auto; height: auto; aspect-ratio: auto; margin: 0; box-shadow: none !important; border: 10px solid #0b4540 !important; }
+  .promo-cert { position: fixed; inset: 0; zoom: 1 !important; width: auto; height: auto; aspect-ratio: auto; margin: 0; box-shadow: none !important; border: 10px solid #0b4540 !important; }
   .promo-cert-inner { padding: 18px 48px; }
 }
 

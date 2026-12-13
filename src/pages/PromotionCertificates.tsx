@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { Award, Printer, ChevronLeft } from 'lucide-react';
 import { call, errorMessage } from '@/lib/firebase';
@@ -77,9 +77,21 @@ export function PromotionCertSheet({ c }: { c: Pick<PromotionCert, 'restaurantNa
   const name = c.restaurantName || restaurant?.name || '';
   const saada = restaurant?.id === 'saada' || restaurant?.id === 'demo';
   const unit = c.kind === 'level' ? 'مستوى' : 'وظيفة';
+  // The sheet is a fixed 1050px A4 page; on narrow screens shrink it to fit (print ignores this).
+  const box = useRef<HTMLDivElement>(null);
+  const [zoom, setZoom] = useState(1);
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const fit = () => setZoom(Math.min(1, el.clientWidth / 1050));
+    fit();
+    const ro = new ResizeObserver(fit);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
   return (
-    <div className="overflow-x-auto">
-      <section className="promo-cert print-area" dir="rtl">
+    <div ref={box} className="w-full">
+      <section className="promo-cert print-area" dir="rtl" style={{ zoom }}>
         <div className="promo-cert-inner">
           <span className="pc-corner pc-tr">✦</span><span className="pc-corner pc-tl">✦</span><span className="pc-corner pc-br">✦</span><span className="pc-corner pc-bl">✦</span>
           <div className="pc-head">

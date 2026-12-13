@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Layers, Search as SearchIcon, ClipboardCheck, Download, ChevronDown, AlertTriangle, CalendarClock } from 'lucide-react';
+import { Layers, Search as SearchIcon, ClipboardCheck, Download, ChevronDown, AlertTriangle, CalendarClock, Upload } from 'lucide-react';
 import { call, errorMessage } from '@/lib/firebase';
 import { Alert, Badge, Button, Card, Empty, Field, Input, Modal, PageHeader, Select, Spinner, Textarea, cx, useToast } from '@/components/ui';
 import { StarScores } from '@/components/StarScores';
 import { localDate } from '@shared/dates';
 import { addDays } from '@shared/srs';
-import { INSPECTION_CRITERIA, MANAGED_SECTIONS, SECTIONS, scorePercent, type SectionId } from '@shared/sections';
+import { ADVANCES_DAY, INSPECTION_CRITERIA, MANAGED_SECTIONS, SECTIONS, scorePercent, type SectionId } from '@shared/sections';
 import { toCsv } from '@shared/csv';
 import { downloadCsv } from '@/lib/sheetFile';
 import { monthLabel } from '@/lib/format';
@@ -187,6 +187,59 @@ function MoveSection({ id, name, current, onDone }: { id: string; name: string; 
   );
 }
 
+type UpInfo = {
+  on: boolean; weekStart?: string; month?: string; advancesDay?: boolean;
+  sections: { section: SectionId; off: { byName: string; employees: number | null; whole?: boolean } | null; adv: { byName: string; rows: number | null; none?: boolean; whole?: boolean } | null; uploaders: { id: string; name: string; linked: boolean; duty: boolean }[] }[];
+};
+
+/** Who uploads each section's weekly off-days table and the advances sheet on the 15th, and whether it's in. */
+function UploadsCard({ emps }: { emps: Emp[] }) {
+  const toast = useToast();
+  const [info, setInfo] = useState<UpInfo | null>(null);
+  const [pick, setPick] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState('');
+  const load = useCallback(() => { call<UpInfo>('sectionUploadInfo', {}).then(setInfo).catch(() => setInfo(null)); }, []);
+  useEffect(load, [load]);
+  if (!info?.on || !info.sections.length) return null;
+  const setDuty = async (key: string, employeeId: string, section: SectionId | null, ok: string) => {
+    setBusy(key);
+    try { await call('setSectionDuty', { employeeId, section }); toast('ok', ok); setPick((p) => ({ ...p, [section ?? '']: '' })); load(); } catch (e) { toast('error', errorMessage(e)); }
+    setBusy('');
+  };
+  return (
+    <Card title="رفع الإجازات والسلف" subtitle={`كل قسم ليه مسؤول بيرفع جدول إجازاته كل أسبوع، وورقة سلفه يوم ${ADVANCES_DAY}. لو اتأخر بيوصله تذكير كل 3 ساعات.`}>
+      <ul className="divide-y divide-line">
+        {info.sections.map((x) => (
+          <li key={x.section} className="space-y-1.5 py-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <b>{SECTIONS[x.section].icon} {SECTIONS[x.section].ar}</b>
+              <span className="flex flex-wrap gap-1.5">
+                <Link to={`/off-schedule?s=${x.section}`}><Badge tone={x.off ? 'ok' : 'crimson'}>الإجازات: {x.off ? `✓ ${x.off.byName}` : 'لسه مترفعتش'}</Badge></Link>
+                {(info.advancesDay || x.adv) && <Link to={`/advances?s=${x.section}`}><Badge tone={x.adv ? 'ok' : 'gold'}>السلف: {x.adv ? (x.adv.none ? 'مفيش الشهر ده' : `✓ ${x.adv.byName}`) : 'لسه'}</Badge></Link>}
+              </span>
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5 text-xs">
+              <span className="text-muted">المسؤول:</span>
+              {x.uploaders.map((u) => (
+                <span key={u.id} className="inline-flex items-center gap-1 rounded-full bg-surface-2 px-2.5 py-1 font-semibold">
+                  {u.name}{!u.linked && <span className="text-crimson">(لسه مادخلش — مش هيوصله تذكير)</span>}{!u.duty && <span className="text-muted">· مدير القسم</span>}
+                  {u.duty && <button className="ms-1 text-crimson" title="شيله" disabled={!!busy} onClick={() => window.confirm(`تشيل ${u.name} من رفع إجازات وسلف ${SECTIONS[x.section].ar}؟`) && setDuty(`r${u.id}`, u.id, null, 'اتشال')}>×</button>}
+                </span>
+              ))}
+              {!x.uploaders.length && <span className="text-crimson">مفيش حد — عيّن مسؤول</span>}
+              <Select value={pick[x.section] ?? ''} onChange={(e) => setPick((p) => ({ ...p, [x.section]: e.target.value }))} className="h-8 w-auto text-xs">
+                <option value="">+ عيّن مسؤول…</option>
+                {emps.filter((e) => !x.uploaders.some((u) => u.id === e.id)).map((e) => <option key={e.id} value={e.id}>{e.name} — {e.position}</option>)}
+              </Select>
+              {pick[x.section] && <Button size="sm" loading={busy === x.section} onClick={() => setDuty(x.section, pick[x.section], x.section, `بقى مسؤول عن رفع إجازات وسلف ${SECTIONS[x.section].ar}`)}><Upload className="size-4" />تعيين</Button>}
+            </div>
+          </li>
+        ))}
+      </ul>
+    </Card>
+  );
+}
+
 /** Management: every section — its managers, people, ratings done, and the surprise inspections. */
 export default function Sections() {
   const [data, setData] = useState<Overview | null>(null);
@@ -204,6 +257,7 @@ export default function Sections() {
         <>
           {!data.tracksOn && <Alert tone="info">تقييم الأقسام (حضور + مدير القسم + تشييك) مفعّل لمطعم صاحب السعادة بس.</Alert>}
           {dueToday.length > 0 && <Alert tone="warn">🔍 النهارده ميعاد تشييك مفاجئ على: {dueToday.map((s) => s.ar).join('، ')}. ادخل شيّك بنفسك من غير ما تبلّغ حد.</Alert>}
+          <UploadsCard emps={data.employees} />
           {data.unplaced.length > 0 && (
             <Card className="border-crimson/40">
               <p className="flex items-center gap-1 font-bold text-crimson"><AlertTriangle className="size-4" /> {data.unplaced.length} استيورد لسه مالهمش قسم — تقييمهم وحافزهم مستنيين تحددهم</p>

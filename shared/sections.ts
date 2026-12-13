@@ -134,3 +134,35 @@ export function planInspections(cycleDays: string[], fromDate: string, sections:
   }
   return out;
 }
+
+/* ───────── Section uploads: the weekly off-days table and the advances sheet (day 15) ───────── */
+
+/** Sections that upload their own off-days table and advances sheet. */
+export const UPLOAD_SECTIONS: SectionId[] = ['floor', 'bar', 'kitchen', 'feteer', 'shisha'];
+/**
+ * Who uploads for a section: its managers, plus whoever the GM named for it (`employee.sectionDuty`, e.g. the
+ * floor supervisor for the floor, which has no section manager).
+ */
+export function uploadSectionsOf(e: { managesSection?: unknown; sectionDuty?: unknown } | null | undefined): SectionId[] {
+  const out: SectionId[] = [];
+  for (const v of [e?.sectionDuty, e?.managesSection]) if (isSectionId(v) && UPLOAD_SECTIONS.includes(v) && !out.includes(v)) out.push(v);
+  return out;
+}
+export const isSectionUploader = (e: { managesSection?: unknown; sectionDuty?: unknown } | null | undefined, s: SectionId) => uploadSectionsOf(e).includes(s);
+
+/** The day advances are uploaded. */
+export const ADVANCES_DAY = 15;
+
+/** Friendly nudges for a late off-days table (picked by day + hour so they rotate). */
+export const OFF_NUDGES: [title: string, body: (sec: string) => string][] = [
+  ['جدول الإجازات فين؟ 🗓️', (s) => `السبت عدّى وجدول إجازات ${s} لسه مترفعش. الناس مستنية تعرف أجازتها، ارفعه في دقيقة.`],
+  ['الإجازات بتنادي عليك 😅', (s) => `فريق ${s} بيسأل: "هو أنا أجازتي إمتى؟" — إنت بس اللي معاك الإجابة. ارفع الجدول.`],
+  ['محدش هياخد أجازة غير لما ترفع 😂', (s) => `جدول ${s} لسه في جيبك. صوّره أو ارفع الإكسيل وخلّص.`],
+  ['تذكير رقم كام كده؟ 🙈', (s) => `جدول إجازات ${s} لسه متأخر. دقيقة واحدة وكل واحد يوصله يوم أجازته على تليفونه.`],
+  ['الجدول زعلان إنه لسه عندك 📄', (s) => `ارفع جدول إجازات ${s} من صفحة جدول الإجازات — بالصورة أو بالملف.`],
+];
+export const ADV_NUDGES: [title: string, body: (sec: string) => string][] = [
+  ['النهارده يوم السلف 💵', (s) => `ورقة سلف ${s} لسه مترفعتش. صوّرها وارفعها النهارده — بكره مش هينفع.`],
+  ['ورقة السلف فين؟ 😅', (s) => `فاضل كام ساعة على آخر يوم السلف. ارفع ورقة ${s}، ولو مفيش سلف دوس "مفيش سلف الشهر ده".`],
+  ['آخر تذكير للسلف ⏳', (s) => `لو ورقة سلف ${s} مترفعتش النهارده، السلف مش هتتخصم من المرتبات.`],
+];

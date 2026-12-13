@@ -105,3 +105,17 @@ describe('surprise inspection plan', () => {
     expect(planInspections(days, '2099-01-01', ['bar'], Math.random)).toEqual({});
   });
 });
+
+describe('section uploaders', () => {
+  it('uses the named duty first, then the managed section, only for upload sections', async () => {
+    const { uploadSectionsOf, isSectionUploader } = await import('../../shared/sections');
+    expect(uploadSectionsOf({ sectionDuty: 'floor' })).toEqual(['floor']);
+    expect(uploadSectionsOf({ managesSection: 'kitchen', sectionDuty: 'floor' })).toEqual(['floor', 'kitchen']);
+    expect(uploadSectionsOf({ managesSection: 'bar', sectionDuty: 'bar' })).toEqual(['bar']);
+    expect(uploadSectionsOf({ managesSection: 'management' })).toEqual([]);
+    expect(uploadSectionsOf({ sectionDuty: 'nope' })).toEqual([]);
+    expect(uploadSectionsOf(null)).toEqual([]);
+    expect(isSectionUploader({ managesSection: 'shisha' }, 'shisha')).toBe(true);
+    expect(isSectionUploader({ managesSection: 'shisha' }, 'floor')).toBe(false);
+  });
+});

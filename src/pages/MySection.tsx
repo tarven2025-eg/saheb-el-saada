@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Users, CheckCircle2, Gavel, Search } from 'lucide-react';
+import { Users, CheckCircle2, Gavel, Search, CalendarDays, HandCoins } from 'lucide-react';
 import { call, errorMessage } from '@/lib/firebase';
 import { Alert, Badge, Button, Card, Empty, Input, PageHeader, Select, Spinner, useToast } from '@/components/ui';
 import { StarScores, starsOf } from '@/components/StarScores';
 import { localDate } from '@shared/dates';
 import { addDays } from '@shared/srs';
-import { SECTION_RATING_CRITERIA, scorePercent } from '@shared/sections';
+import { SECTION_RATING_CRITERIA, UPLOAD_SECTIONS, scorePercent, type SectionId } from '@shared/sections';
 
 type Rated = { scores: Record<string, number>; percent: number; note: string; byName: string } | null;
 type Member = { id: string; name: string; code: string; position: string; steward: boolean; isManager: boolean; canAct: boolean; current: Rated; count: number; avg: number | null };
@@ -92,6 +92,10 @@ export default function MySection() {
               <Button size="sm" variant={date !== t ? 'primary' : 'secondary'} onClick={() => setDate(addDays(t, -1))}>امبارح (شيفت الليل)</Button>
               <Badge tone="teal">اتقيّم {done} من {ratable.length}</Badge>
               <Link to="/penalties" className="ms-auto"><Button size="sm" variant="secondary"><Gavel className="size-4" /> جزاء / خصم</Button></Link>
+              {UPLOAD_SECTIONS.includes(data.section as SectionId) && <>
+                <Link to={`/off-schedule?s=${data.section}`}><Button size="sm" variant="secondary"><CalendarDays className="size-4" /> جدول الإجازات</Button></Link>
+                <Link to={`/advances?s=${data.section}`}><Button size="sm" variant="secondary"><HandCoins className="size-4" /> السلف</Button></Link>
+              </>}
             </div>
             {data.managers.length > 0 && <p className="mt-2 text-xs text-muted">مديرين القسم: {data.managers.map((m) => m.name).join('، ')}</p>}
             <div className="relative mt-3">

@@ -19,6 +19,8 @@ export interface EmployeeDoc {
   section?: string | null;
   /** This employee manages a section (sees and acts on that section only). */
   managesSection?: string | null;
+  /** The GM named him to upload a section's off-days table and advances sheet (e.g. the floor supervisor). */
+  sectionDuty?: string | null;
   /** Steward only: where he works (picked by himself in his profile). */
   stewardArea?: 'floor' | 'kitchen' | 'bar';
   /** Salary the employee typed himself (positions with no salary set by the restaurant). Counts only once a manager confirms it. */

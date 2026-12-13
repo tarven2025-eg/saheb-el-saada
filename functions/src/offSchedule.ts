@@ -3,7 +3,9 @@
  * upload it. The client reads the Excel; a photo is read by the AI. Names are matched to the staff (short names,
  * saved aliases, job column) and each employee gets his day(s) off for that week plus a notification.
  */
-import { callable, callerOf, callerFor, db, FieldValue, HttpsError, audit, notify, str, isDate, today, type Caller, currentRid } from './common';
+import { callable, callerOf, db, FieldValue, HttpsError, audit, notify, str, isDate, today, currentRid } from './common';
+import { uploadScope, sectionMembers, secAr, sectionsOn } from './sectionUploads';
+import { sectionOf } from '../../shared/sections';
 import { geminiGenerate, GEMINI_SECRET, type GTool } from './gemini';
 import { employeeFinder } from './attendanceSheet';
 import { weekDates, dateOfWeekday, weekdayOf } from '../../shared/offSchedule';
@@ -13,7 +15,6 @@ import { positionById, isTrainingOnly } from '../../shared/roles';
 const DAY_AR = ['الأحد', 'الاتنين', 'التلات', 'الأربع', 'الخميس', 'الجمعة', 'السبت'];
 const dayAr = (date: string) => `${DAY_AR[new Date(`${date}T12:00:00Z`).getUTCDay()]} ${Number(date.slice(8))}/${Number(date.slice(5, 7))}`;
 
-const offCaller = (r: Parameters<typeof callerOf>[0]): Promise<Caller> => callerFor(r, 'off_schedule');
 const staff = async () => (await db.collection('employees').where('status', 'in', ['active', 'invited', 'unlinked']).get()).docs.filter((d) => d.get('accessRole') !== 'gm' && !isTrainingOnly(d.get('positionId'), currentRid()));
 const okWeek = (w: unknown): string => {
   if (!isDate(w)) throw new HttpsError('invalid-argument', 'اختار أول يوم في الأسبوع');
@@ -32,13 +33,13 @@ const READ_TOOL: GTool = {
 };
 
 /** Photo of the table → rows {name, job, dates}. */
-export const readOffSchedulePhoto = callable<{ weekStart: string; image: { mimeType: string; data: string } }, unknown>(async (r) => {
-  const c = await offCaller(r);
+export const readOffSchedulePhoto = callable<{ weekStart: string; image: { mimeType: string; data: string }; section?: string }, unknown>(async (r) => {
+  const { c } = await uploadScope(r, 'off', r.data.section);
   const weekStart = okWeek(r.data.weekStart);
   const img = r.data.image;
-  if (!img || !/^image\/(jpeg|png|webp)$/.test(String(img.mimeType)) || typeof img.data !== 'string' || img.data.length > 8_000_000) throw new HttpsError('invalid-argument', 'ارفع صورة واضحة (JPG أو PNG).');
+  if (!img || !/^(image\/(jpeg|png|webp)|application\/pdf)$/.test(String(img.mimeType)) || typeof img.data !== 'string' || img.data.length > 12_000_000) throw new HttpsError('invalid-argument', 'ارفع صورة واضحة (JPG أو PNG) أو ملف PDF.');
   const res = await geminiGenerate({
-    system: 'You read an Egyptian restaurant weekly off-days table (جدول الإجازات). For every employee copy the name exactly as written in Arabic, the job if written, and the day(s) he is off. Never invent rows.',
+    system: 'You read an Egyptian restaurant weekly off-days table (جدول الإجازات). For every employee copy the name exactly as written in Arabic, the job if written, and the day(s) he is off (cells marked OFF / off / أجازة). Shift cells like "OPEN--6" or "4--CLOSE" are working days, not days off. Include only employees who have at least one day off. Never invent rows.',
     contents: [{ role: 'user', parts: [{ inlineData: { mimeType: img.mimeType, data: img.data } }, { text: 'استخرج كل موظف وأيام أجازته من الجدول ده وسجّلها بأداة save_off_days.' }] }],
     tools: [READ_TOOL], forceTool: READ_TOOL.name, maxOutputTokens: 8000, timeoutMs: 120000,
   });
@@ -53,52 +54,81 @@ export const readOffSchedulePhoto = callable<{ weekStart: string; image: { mimeT
   return { rows };
 }, { secrets: [GEMINI_SECRET], timeoutSeconds: 180, memory: '512MiB' });
 
-/** Preview (dryRun) or save the week's off days. A new upload for the same week replaces the earlier one. */
-export const saveOffSchedule = callable<{ weekStart: string; rows: unknown; dryRun?: boolean; fileName?: string }, unknown>(async (r) => {
-  const c = await offCaller(r);
+/**
+ * Preview (dryRun) or save the week's off days.
+ * Whole restaurant (GM / old duty): a new upload for the same week replaces the earlier one, unknown names are skipped.
+ * One section: every name must be a person of that section — a name that is not on the site, or belongs to another
+ * section, stops the save until the table is fixed. A new upload replaces that section's days only.
+ */
+export const saveOffSchedule = callable<{ weekStart: string; rows: unknown; dryRun?: boolean; fileName?: string; section?: string }, unknown>(async (r) => {
+  const { c, section } = await uploadScope(r, 'off', r.data.section);
   const weekStart = okWeek(r.data.weekStart);
   const week = weekDates(weekStart);
   const inWeek = new Set(week);
   const raw = Array.isArray(r.data.rows) ? r.data.rows.slice(0, 400) : [];
   const emps = await staff();
-  const find = employeeFinder(emps);
+  const members = section ? sectionMembers(emps, section) : emps;
+  const findHere = employeeFinder(members);
+  const findAll = employeeFinder(emps);
   const per = new Map<string, { id: string; name: string; code: string; position: string; dates: Set<string>; uid: string | null; sheetName: string }>();
-  const problems: { name: string; problem: string }[] = [];
+  const problems: { name: string; problem: string; block?: boolean }[] = [];
   for (const x of raw as any[]) {
     const name = str(x?.name, 80), job = str(x?.job, 40) || undefined;
     const dates = (Array.isArray(x?.dates) ? x.dates : []).filter((d: unknown) => isDate(d) && inWeek.has(d as string)) as string[];
     if (!name) continue;
     if (!dates.length) { problems.push({ name, problem: 'مفيش يوم أجازة في الأسبوع ده' }); continue; }
-    const { emp, reason } = find({ name, job });
-    if (!emp) { problems.push({ name, problem: reason ?? 'مش متسجل في الموقع' }); continue; }
+    let { emp, reason } = findHere({ name, job });
+    if (!emp && section) {
+      const other = findAll({ name, job });
+      if (other.emp) {
+        const s = sectionOf(other.emp.data() ?? {});
+        problems.push({ name, problem: `ده «${other.emp.get('fullName')}» وهو في قسم ${s ? secAr(s) : 'تاني'} مش ${secAr(section)}`, block: true });
+        continue;
+      }
+      reason = other.reason ?? reason;
+    }
+    if (!emp) { problems.push({ name, problem: reason ?? 'مش متسجل في الموقع', block: !!section }); continue; }
     const p = per.get(emp.id) ?? { id: emp.id, name: emp.get('fullName'), code: String(emp.get('employeeCode') ?? ''), position: positionById(emp.get('positionId'))?.titleAr ?? '', dates: new Set<string>(), uid: emp.get('uid') ?? null, sheetName: name };
     dates.forEach((d) => p.dates.add(d));
     per.set(emp.id, p);
   }
   const list = [...per.values()].map((p) => ({ ...p, dates: [...p.dates].sort() }));
-  const noOff = emps.filter((e) => !per.has(e.id)).map((e) => ({ id: e.id, name: e.get('fullName') as string, code: String(e.get('employeeCode') ?? '') }));
-  const out = { weekStart, weekEnd: week[6], employees: list.map(({ uid: _u, ...p }) => p), problems, noOff, saved: 0 };
+  const noOff = members.filter((e) => !per.has(e.id)).map((e) => ({ id: e.id, name: e.get('fullName') as string, code: String(e.get('employeeCode') ?? '') }));
+  const blocked = problems.filter((p) => p.block).length;
+  const out = { weekStart, weekEnd: week[6], section, employees: list.map(({ uid: _u, ...p }) => p), problems, blocked, noOff, saved: 0 };
   if (r.data.dryRun) return out;
+  if (blocked) throw new HttpsError('failed-precondition', `فيه ${blocked} اسم مش من قسم ${secAr(section!)} أو مش متسجل — صلّح الجدول وارفعه تاني.`);
   if (!list.length) throw new HttpsError('failed-precondition', 'مفيش ولا موظف في الجدول اتعرف عليه.');
-  const old = await db.collection('offSchedule').where('weekStart', '==', weekStart).get();
-  const docs = list.flatMap((p) => p.dates.map((d) => ({ id: `${p.id}_${d}`, data: { employeeId: p.id, employeeName: p.name, date: d, weekStart, sheetName: p.sheetName, byUid: c.uid, byName: c.name, createdAt: FieldValue.serverTimestamp() } })));
+  const memberIds = new Set(members.map((e) => e.id));
+  const old = (await db.collection('offSchedule').where('weekStart', '==', weekStart).get()).docs.filter((d) => !section || memberIds.has(d.get('employeeId')) || d.get('section') === section);
+  const secOf = new Map(emps.map((e) => [e.id, sectionOf(e.data() ?? {})]));
+  const docs = list.flatMap((p) => p.dates.map((d) => ({ id: `${p.id}_${d}`, data: { employeeId: p.id, employeeName: p.name, date: d, weekStart, section: secOf.get(p.id) ?? null, sheetName: p.sheetName, byUid: c.uid, byName: c.name, createdAt: FieldValue.serverTimestamp() } })));
   const keep = new Set(docs.map((d) => d.id));
-  const ops = [...old.docs.filter((d) => !keep.has(d.id)).map((d) => (b: FirebaseFirestore.WriteBatch) => b.delete(d.ref)), ...docs.map((d) => (b: FirebaseFirestore.WriteBatch) => b.set(db.collection('offSchedule').doc(d.id), d.data))];
+  const ops = [...old.filter((d) => !keep.has(d.id)).map((d) => (b: FirebaseFirestore.WriteBatch) => b.delete(d.ref)), ...docs.map((d) => (b: FirebaseFirestore.WriteBatch) => b.set(db.collection('offSchedule').doc(d.id), d.data))];
   for (let i = 0; i < ops.length; i += 400) { const b = db.batch(); ops.slice(i, i + 400).forEach((f) => f(b)); await b.commit(); }
-  await db.collection('offScheduleUploads').doc(weekStart).set({ weekStart, weekEnd: week[6], fileName: str(r.data.fileName, 200), employees: list.length, days: docs.length, problems: problems.length, byUid: c.uid, byName: c.name, uploadedAt: FieldValue.serverTimestamp() });
-  await audit(c, 'off.save', 'offSchedule', weekStart, { employees: list.length, days: docs.length, problems: problems.length });
+  await db.collection('offScheduleUploads').doc(section ? `${weekStart}_${section}` : weekStart).set({ weekStart, weekEnd: week[6], section, fileName: str(r.data.fileName, 200), employees: list.length, days: docs.length, problems: problems.length, byUid: c.uid, byName: c.name, uploadedAt: FieldValue.serverTimestamp() });
+  await audit(c, 'off.save', 'offSchedule', weekStart, { section, employees: list.length, days: docs.length, problems: problems.length, replaced: old.length });
   await Promise.all(list.map((p) => notify(p.uid, 'جدول الإجازات نزل 🗓️', `أجازتك الأسبوع ده: ${p.dates.map(dayAr).join(' و ')}`, '/attendance', 'info')));
   return { ...out, saved: docs.length };
 }, { timeoutSeconds: 120 });
 
-/** The week as saved (for the uploader / GM). */
-export const listOffSchedule = callable<{ weekStart: string }, unknown>(async (r) => {
-  await offCaller(r);
+/** The week as saved (the whole restaurant, or one section for its uploader). */
+export const listOffSchedule = callable<{ weekStart: string; section?: string }, unknown>(async (r) => {
+  const { section, whole, mine } = await uploadScope(r, 'off', r.data.section);
   const weekStart = okWeek(r.data.weekStart);
-  const [snap, up] = await Promise.all([db.collection('offSchedule').where('weekStart', '==', weekStart).get(), db.collection('offScheduleUploads').doc(weekStart).get()]);
+  const [snap, up, emps] = await Promise.all([
+    db.collection('offSchedule').where('weekStart', '==', weekStart).get(),
+    db.collection('offScheduleUploads').doc(section ? `${weekStart}_${section}` : weekStart).get(),
+    section ? staff() : Promise.resolve(null),
+  ]);
+  const ids = emps && section ? new Set(sectionMembers(emps, section).map((e) => e.id)) : null;
   const by = new Map<string, { employeeId: string; name: string; dates: string[] }>();
-  for (const d of snap.docs) { const k = d.get('employeeId') as string; const o = by.get(k) ?? { employeeId: k, name: d.get('employeeName'), dates: [] as string[] }; o.dates.push(d.get('date')); by.set(k, o); }
-  return { weekStart, upload: up.exists ? { byName: up.get('byName'), employees: up.get('employees'), fileName: up.get('fileName') } : null, rows: [...by.values()].map((o) => ({ ...o, dates: o.dates.sort() })).sort((a, b) => a.dates[0].localeCompare(b.dates[0]) || String(a.name).localeCompare(String(b.name), 'ar')) };
+  for (const d of snap.docs) {
+    const k = d.get('employeeId') as string;
+    if (ids && !ids.has(k)) continue;
+    const o = by.get(k) ?? { employeeId: k, name: d.get('employeeName'), dates: [] as string[] }; o.dates.push(d.get('date')); by.set(k, o);
+  }
+  return { weekStart, section, whole, mine, sectionsOn: sectionsOn(), upload: up.exists ? { byName: up.get('byName'), employees: up.get('employees'), fileName: up.get('fileName') } : null, rows: [...by.values()].map((o) => ({ ...o, dates: o.dates.sort() })).sort((a, b) => a.dates[0].localeCompare(b.dates[0]) || String(a.name).localeCompare(String(b.name), 'ar')) };
 });
 
 /** The employee's own coming days off. */

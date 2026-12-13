@@ -16,6 +16,8 @@ import { isDeductionType, validDiscount, MAX_DEDUCTION, orderBill, deductionReas
 import { tenantMenu } from './menu';
 import { sectionScope, refuseOn, type Scope } from './sections';
 import { sectionOf } from '../../shared/sections';
+import { uploadScope, advancesDay, sectionMembers, secAr, sectionsOn } from './sectionUploads';
+import { isSaadaRules } from '../../shared/roles';
 
 /**
  * Who may give penalties / deductions: management (and whoever holds the penalties duty) on everyone;
@@ -173,16 +175,9 @@ export const listPenalties = callable<{ month?: string }, unknown>(async (r) => 
 
 /* ───────── Advances sheet ───────── */
 
-/** The control desk or the GM. The control desk may upload only on the 15th (advances day). */
-async function advancesCaller(r: Parameters<typeof callerOf>[0]): Promise<Caller & { control: boolean }> {
-  const c = callerOf(r);
-  if (c.role === 'gm') return { ...c, control: false };
-  const me = await db.collection('employees').doc(c.eid).get();
-  if (me.get('positionId') !== 'control' && !dutiesOf(me.data() as never).includes('advances')) throw new HttpsError('permission-denied', 'الصفحة دي للكنترول والمدير العام بس.');
-  return { ...c, control: true };
-}
-const advancesDayOk = (c: { control: boolean }) => !c.control || Number(today().slice(8, 10)) === 15;
 const DAY_MSG = 'رفع ورقة السلف بيبقى يوم 15 في الشهر بس.';
+/** Who can get an advance: everyone with pay at Saheb El Saada; elsewhere the positions that see فلوسي. */
+const advanceStaff = async () => { const cfg = await payCfg(); return (await activeEmps()).filter((e) => isSaadaRules(currentRid()) || seesPay(cfg, e.get('positionId'))); };
 
 const norm = (s: string) => String(s ?? '').replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/ؤ/g, 'و').replace(/[ً-ْـ]/g, '')
   .replace(/عبد\s+/g, 'عبد').replace(/ابو\s+/g, 'ابو').replace(/\s+/g, ' ').trim();
@@ -206,11 +201,12 @@ const READ_TOOL: GTool = {
   },
 };
 
-export const readAdvancesSheet = callable<{ image: { mimeType: string; data: string } }, unknown>(async (r) => {
-  const c = await advancesCaller(r);
-  if (!advancesDayOk(c)) throw new HttpsError('failed-precondition', DAY_MSG);
+export const readAdvancesSheet = callable<{ image: { mimeType: string; data: string }; section?: string }, unknown>(async (r) => {
+  const sc = await uploadScope(r, 'adv', r.data.section);
+  const { c, section } = sc;
+  if (!sc.anyDay && !advancesDay()) throw new HttpsError('failed-precondition', DAY_MSG);
   const img = r.data.image;
-  if (!img || !/^image\/(jpeg|png|webp)$/.test(String(img.mimeType)) || typeof img.data !== 'string' || img.data.length > 8_000_000) throw new HttpsError('invalid-argument', 'ارفع صورة واضحة (JPG أو PNG).');
+  if (!img || !/^(image\/(jpeg|png|webp)|application\/pdf)$/.test(String(img.mimeType)) || typeof img.data !== 'string' || img.data.length > 12_000_000) throw new HttpsError('invalid-argument', 'ارفع صورة واضحة (JPG أو PNG) أو ملف PDF.');
   const res = await geminiGenerate({
     system: 'You read a handwritten or printed Egyptian restaurant advances sheet (كشف السلف). Copy each name exactly as written in Arabic and its amount as a number. Skip totals, headers and signatures. Never invent rows.',
     contents: [{ role: 'user', parts: [{ inlineData: { mimeType: img.mimeType, data: img.data } }, { text: 'استخرج كل الأسامي والمبالغ من ورقة السلف دي، وسجّلها بأداة save_advances.' }] }],
@@ -218,51 +214,72 @@ export const readAdvancesSheet = callable<{ image: { mimeType: string; data: str
   });
   const rows = ((res.calls[0]?.args as { rows?: { name: string; amount: number }[] } | undefined)?.rows ?? [])
     .filter((x) => x && typeof x.name === 'string' && Number(x.amount) > 0).slice(0, 300);
-  if (!rows.length) throw new HttpsError('not-found', 'مقدرناش نقرا أسامي من الصورة. صوّرها تاني في نور كويس ومن غير ميل.');
-  const cfg = await payCfg();
-  const staff = (await activeEmps()).filter((e) => seesPay(cfg, e.get('positionId')));
+  if (!rows.length) throw new HttpsError('not-found', 'مقدرناش نقرا أسامي من الورقة. صوّرها تاني في نور كويس ومن غير ميل.');
+  const all = await advanceStaff();
+  const staff = section ? sectionMembers(all, section) : all;
   const options = staff.map((e) => ({ id: e.id, name: e.get('fullName') as string, position: positionById(e.get('positionId'))?.titleAr ?? '' }));
+  const rank = (name: string, pool: typeof all) => pool.map((e) => ({ e, s: fit(name, e.get('fullName')) })).filter((m) => m.s > 0).sort((a, b) => b.s - a.s);
   const out = rows.map((x) => {
-    const ranked = staff.map((e) => ({ e, s: fit(x.name, e.get('fullName')) })).filter((m) => m.s > 0).sort((a, b) => b.s - a.s);
+    const ranked = rank(x.name, staff);
     const top = ranked[0];
     const sure = !!top && (ranked.length === 1 || top.s > ranked[1].s);
-    return { nameRead: x.name.trim(), amount: Math.round(Number(x.amount)), employeeId: top ? top.e.id : null, sure, candidates: ranked.slice(0, 4).map((m) => m.e.id) };
+    let problem: string | null = null;
+    if (!top) {
+      const elsewhere = section ? rank(x.name, all)[0] : undefined;
+      const s = elsewhere ? sectionOf(elsewhere.e.data() ?? {}) : null;
+      problem = elsewhere ? `ده «${elsewhere.e.get('fullName')}» وهو في قسم ${s ? secAr(s) : 'تاني'} مش ${secAr(section!)}` : 'الاسم ده مش متسجل في الموقع';
+    }
+    return { nameRead: x.name.trim(), amount: Math.round(Number(x.amount)), employeeId: top ? top.e.id : null, sure, candidates: ranked.slice(0, 4).map((m) => m.e.id), problem };
   });
-  await audit(c, 'pay.advances_read', 'payroll', monthKey(today()), { rows: out.length, matched: out.filter((x) => x.employeeId).length });
-  return { month: monthKey(today()), rows: out, options };
+  await audit(c, 'pay.advances_read', 'payroll', monthKey(today()), { section, rows: out.length, matched: out.filter((x) => x.employeeId).length });
+  return { month: monthKey(today()), section, rows: out, options };
 }, { secrets: [GEMINI_SECRET], timeoutSeconds: 180, memory: '512MiB' });
 
-export const saveAdvances = callable<{ rows: { employeeId: string; amount: number; nameRead?: string }[] }, { saved: number; total: number }>(async (r) => {
-  const c = await advancesCaller(r);
-  if (!advancesDayOk(c)) throw new HttpsError('failed-precondition', DAY_MSG);
-  const cfg = await payCfg();
+/**
+ * Saves the reviewed sheet. One sheet per month: the whole restaurant (GM / control desk) replaces every advance of
+ * the month; a section replaces only its own. In a section, every row must be a person of that section.
+ */
+export const saveAdvances = callable<{ rows: { employeeId: string; amount: number; nameRead?: string }[]; section?: string }, { saved: number; total: number }>(async (r) => {
+  const sc = await uploadScope(r, 'adv', r.data.section);
+  const { c, section } = sc;
+  if (!sc.anyDay && !advancesDay()) throw new HttpsError('failed-precondition', DAY_MSG);
   const month = monthKey(today());
-  const staff = new Map((await activeEmps()).filter((e) => seesPay(cfg, e.get('positionId'))).map((e) => [e.id, e]));
-  const rows = (Array.isArray(r.data.rows) ? r.data.rows : []).slice(0, 300)
-    .map((x) => ({ employeeId: String(x?.employeeId ?? ''), amount: Math.round(Number(x?.amount)), nameRead: str(x?.nameRead, 120) }))
-    .filter((x) => staff.has(x.employeeId) && x.amount > 0 && x.amount <= 1_000_000);
-  if (!rows.length) throw new HttpsError('invalid-argument', 'مفيش سلف لويتر أو كابتن تتسجل.');
-  // One sheet per month: a new upload replaces the earlier one.
-  const old = await db.collection('payAdjustments').where('month', '==', month).where('source', '==', 'advancesSheet').get();
+  const all = await advanceStaff();
+  const pool = section ? sectionMembers(all, section) : all;
+  const staff = new Map(pool.map((e) => [e.id, e]));
+  const raw = (Array.isArray(r.data.rows) ? r.data.rows : []).slice(0, 300)
+    .map((x) => ({ employeeId: String(x?.employeeId ?? ''), amount: Math.round(Number(x?.amount)), nameRead: str(x?.nameRead, 120) }));
+  const outside = raw.filter((x) => x.employeeId && !staff.has(x.employeeId));
+  if (section && outside.length) throw new HttpsError('permission-denied', `فيه ${outside.length} اسم مش من قسم ${secAr(section)} — شيله أو اختار الشخص الصح.`);
+  const rows = raw.filter((x) => staff.has(x.employeeId) && x.amount > 0 && x.amount <= 1_000_000);
+  if (!rows.length) throw new HttpsError('invalid-argument', 'مفيش سلف لحد من الموظفين تتسجل.');
+  const ids = new Set(pool.map((e) => e.id));
+  const old = (await db.collection('payAdjustments').where('month', '==', month).where('source', '==', 'advancesSheet').get()).docs
+    .filter((d) => !section || d.get('section') === section || (!d.get('section') && ids.has(d.get('employeeId'))));
   const batch = db.batch();
-  old.docs.forEach((d) => batch.delete(d.ref));
-  for (const x of rows) batch.set(db.collection('payAdjustments').doc(), { employeeId: x.employeeId, month, kind: 'advance', amount: x.amount, reasonAr: `سلفة يوم 15${x.nameRead ? ` (${x.nameRead})` : ''}`, source: 'advancesSheet', byName: c.name, byUid: c.uid, createdAt: FieldValue.serverTimestamp() });
-  await batch.commit();
+  old.forEach((d) => batch.delete(d.ref));
+  for (const x of rows) batch.set(db.collection('payAdjustments').doc(), { employeeId: x.employeeId, month, kind: 'advance', amount: x.amount, reasonAr: `سلفة يوم 15${x.nameRead ? ` (${x.nameRead})` : ''}`, source: 'advancesSheet', section: sectionOf(staff.get(x.employeeId)!.data() ?? {}), byName: c.name, byUid: c.uid, createdAt: FieldValue.serverTimestamp() });
   const total = rows.reduce((s, x) => s + x.amount, 0);
-  await audit(c, 'pay.advances_save', 'payroll', month, { rows: rows.length, total, replaced: old.size });
+  batch.set(db.collection('advancesUploads').doc(section ? `${month}_${section}` : month), { month, section, rows: rows.length, total, none: false, byUid: c.uid, byName: c.name, uploadedAt: FieldValue.serverTimestamp() });
+  await batch.commit();
+  await audit(c, 'pay.advances_save', 'payroll', month, { section, rows: rows.length, total, replaced: old.length });
   const sum = new Map<string, number>();
   rows.forEach((x) => sum.set(x.employeeId, (sum.get(x.employeeId) ?? 0) + x.amount));
   await Promise.all([...sum].map(([id, a]) => notify(staff.get(id)!.get('uid'), 'اتسجلت سلفتك 💵', `${a} جنيه اتخصموا من مرتب الشهر ده.`, '/pay', 'pay')));
   return { saved: rows.length, total };
 });
 
-export const listAdvances = callable<{ month?: string }, unknown>(async (r) => {
-  const c = await advancesCaller(r);
+export const listAdvances = callable<{ month?: string; section?: string }, unknown>(async (r) => {
+  const sc = await uploadScope(r, 'adv', r.data.section);
   const month = isMonth(r.data.month) ? r.data.month! : monthKey(today());
   const snap = await db.collection('payAdjustments').where('month', '==', month).where('source', '==', 'advancesSheet').get();
-  const names = new Map((await activeEmps()).map((e) => [e.id, { name: e.get('fullName') as string, position: positionById(e.get('positionId'))?.titleAr ?? '' }]));
+  const emps = await activeEmps();
+  const ids = sc.section ? new Set(sectionMembers(emps, sc.section).map((e) => e.id)) : null;
+  const names = new Map(emps.map((e) => [e.id, { name: e.get('fullName') as string, position: positionById(e.get('positionId'))?.titleAr ?? '' }]));
+  const up = await db.collection('advancesUploads').doc(sc.section ? `${month}_${sc.section}` : month).get();
   return {
-    month, canUpload: advancesDayOk(c), today: today(),
-    rows: snap.docs.map((d) => ({ id: d.id, employeeId: d.get('employeeId'), ...(names.get(d.get('employeeId')) ?? { name: '—', position: '' }), amount: d.get('amount'), reasonAr: d.get('reasonAr') })),
+    month, canUpload: sc.anyDay || advancesDay(), today: today(), section: sc.section, whole: sc.whole, mine: sc.mine, sectionsOn: sectionsOn(),
+    none: up.exists && !!up.get('none'),
+    rows: snap.docs.filter((d) => !ids || ids.has(d.get('employeeId'))).map((d) => ({ id: d.id, employeeId: d.get('employeeId'), ...(names.get(d.get('employeeId')) ?? { name: '—', position: '' }), amount: d.get('amount'), reasonAr: d.get('reasonAr') })),
   };
 });

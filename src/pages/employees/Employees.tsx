@@ -110,6 +110,11 @@ function ImportEmployees({ onClose }: { onClose: () => void }) {
             <Table head={['الكود', 'الاسم', 'الوظيفة']} empty={!res.toAdd.length}>
               {res.toAdd.slice(0, 200).map((e) => <tr key={e.code}><td className="px-3 py-1.5 num">{e.code}</td><td className="px-3 py-1.5">{e.name}</td><td className="px-3 py-1.5">{positionById(e.positionId)?.titleAr}</td></tr>)}
             </Table>
+            {res.skipped.length > 0 && (
+              <ul className="space-y-1 text-xs text-muted">
+                {res.skipped.slice(0, 50).map((x, i) => <li key={i}>• {x.name || '—'} {x.code && <span className="num">({x.code})</span>}: {x.reason}</li>)}
+              </ul>
+            )}
           </>
         )}
       </div>

@@ -272,17 +272,26 @@ export const importEmployees = callable<{ rows: { code: string; name: string; po
   const codes = new Set(existing.docs.flatMap((e) => [e.get('employeeCode'), e.get('deviceUserId')].filter(Boolean).map(normCode)));
   const skipped: { code: string; name: string; reason: string }[] = [];
   const toAdd: { code: string; name: string; positionId: string; jobTitle?: string }[] = [];
+  const attach: { ref: FirebaseFirestore.DocumentReference; code: string }[] = [];
   for (const row of rows) {
     const code = str(row?.code, 20).trim();
     const name = str(row?.name, 120).trim();
     if (!code || !name) { skipped.push({ code, name, reason: 'ناقص كود أو اسم' }); continue; }
     if (codes.has(normCode(code))) { skipped.push({ code, name, reason: 'الكود متسجل قبل كده' }); continue; }
+    // Already on the site under the same name: never a second record. No fingerprint code yet → this one becomes his.
+    const same = existing.docs.filter((e) => normName(e.get('fullName')) === normName(name));
+    if (same.length) {
+      if (same.length === 1 && !same[0].get('deviceUserId')) { attach.push({ ref: same[0].ref, code: normCode(code) }); codes.add(normCode(code)); skipped.push({ code, name, reason: 'موجود بالفعل — الكود هيتربط بيه' }); }
+      else skipped.push({ code, name, reason: 'الاسم موجود بالفعل' });
+      continue;
+    }
     codes.add(normCode(code));
     const p = normName(row?.position ?? '');
     const pos = positionFromTitle(String(row?.position ?? '')) ?? (p ? POSITIONS.find((x) => normName(x.titleAr) === p || normName(x.titleAr).includes(p) || p.includes(normName(x.titleAr.split('/')[0])))?.id : undefined);
     toAdd.push({ code, name, positionId: pos ?? 'waiter', jobTitle: str(row?.position, 60).trim() || undefined });
   }
   if (r.data.dryRun) return { added: 0, skipped, toAdd };
+  for (const a of attach) await a.ref.update({ deviceUserId: a.code, updatedAt: FieldValue.serverTimestamp() });
   for (let i = 0; i < toAdd.length; i += 400) {
     const b = db.batch();
     for (const e of toAdd.slice(i, i + 400)) {

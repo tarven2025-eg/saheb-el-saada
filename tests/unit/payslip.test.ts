@@ -42,3 +42,11 @@ describe('payroll file', () => {
     expect(parsePayslipSheet([['x', 'y'], [1, 2]]).errors[0]).toMatch(/الاسم/);
   });
 });
+
+describe('payroll file — not money', () => {
+  it('time, date and status columns never become payslip lines', () => {
+    const p = parsePayslipSheet([['الاسم', 'وقت الحضور', 'الحالة', 'الأساسي'], ['علي', '8:55 ص', 'إذن', 4000]]);
+    expect(p.columns.map((c) => c.label)).toEqual(['الأساسي']);
+    expect(parseAmount('8:30')).toBeNull();
+  });
+});

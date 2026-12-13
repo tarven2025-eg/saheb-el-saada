@@ -1,13 +1,31 @@
 import { csvRows } from '@shared/dailySheet';
 
+const BROKEN = 'الملف ده مش Excel سليم. افتحه في Excel واعمل «حفظ باسم» بصيغة .xlsx وارفعه تاني.';
+const OLD_XLS = 'الملف ده بصيغة Excel قديمة (.xls). افتحه واحفظه بصيغة .xlsx وارفعه تاني.';
+const isOle = (h: Uint8Array) => h[0] === 0xd0 && h[1] === 0xcf && h[2] === 0x11 && h[3] === 0xe0;
+/** An OLE file is either a password-locked .xlsx (has an "EncryptionInfo" stream) or an old .xls. */
+function isLockedXlsx(buf: ArrayBuffer) {
+  const u = new Uint8Array(buf);
+  const key = 'EncryptionInfo';
+  outer: for (let i = 0; i + key.length * 2 <= u.length; i++) {
+    for (let k = 0; k < key.length; k++) if (u[i + k * 2] !== key.charCodeAt(k) || u[i + k * 2 + 1] !== 0) continue outer;
+    return true;
+  }
+  return false;
+}
+
 /** Reads an uploaded Excel (.xlsx) or CSV file into rows of cells. */
 export async function readRows(file: File): Promise<unknown[][]> {
   if (/\.xlsx$/i.test(file.name)) {
-    const { readSheet } = await import('read-excel-file/browser');
-    return (await readSheet(file)) as unknown[][];
+    const buf = await file.arrayBuffer();
+    if (isOle(new Uint8Array(buf.slice(0, 4)))) return (await readRowsWithFills(file)).rows; // locked file: asks for the password
+    try {
+      const { readSheet } = await import('read-excel-file/browser');
+      return (await readSheet(new Blob([buf]))) as unknown[][];
+    } catch { throw new Error(BROKEN); }
   }
   if (/\.(csv|txt)$/i.test(file.name)) return csvRows(await file.text());
-  if (/\.xls$/i.test(file.name)) throw new Error('الملف ده بصيغة Excel قديمة (.xls). افتحه واحفظه بصيغة .xlsx وارفعه تاني.');
+  if (/\.xls$/i.test(file.name)) throw new Error(OLD_XLS);
   throw new Error('الملف لازم يكون Excel (.xlsx) أو CSV.');
 }
 
@@ -24,7 +42,8 @@ export async function readRowsWithFills(file: File, opts: { month?: number; shee
   if (/\.xlsx?$/i.test(file.name)) {
     let buf = await file.arrayBuffer();
     const h = new Uint8Array(buf.slice(0, 4));
-    if (h[0] === 0xd0 && h[1] === 0xcf && h[2] === 0x11 && h[3] === 0xe0) {
+    if (isOle(h)) {
+      if (!isLockedXlsx(buf)) throw new Error(OLD_XLS);
       // Locked file (or very old .xls): try the last password, then ask.
       const { call } = await import('./firebase');
       const data = await b64(buf);
@@ -42,6 +61,11 @@ export async function readRowsWithFills(file: File, opts: { month?: number; shee
       const sheet = opts.sheet && sheets.includes(opts.sheet) ? opts.sheet : defaultSheet(sheets, opts.month);
       return { ...readXlsxGrid(buf, sheet), sheets, sheet };
     } catch { /* fall back to the plain reader */ }
+    if (/\.xls$/i.test(file.name)) throw new Error(OLD_XLS);
+    try {
+      const { readSheet } = await import('read-excel-file/browser');
+      return { rows: (await readSheet(new Blob([buf]))) as unknown[][] };
+    } catch { throw new Error(BROKEN); }
   }
   return { rows: await readRows(file) };
 }

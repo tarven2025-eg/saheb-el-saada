@@ -32,7 +32,7 @@ export function classifyColumn(title: unknown): ColKind | 'skip' {
   const t = n(title);
   if (!t) return 'skip';
   // Counts, not money: "أيام الحضور", "أيام الغياب", "عدد الساعات".
-  if (has(t, ['ايام', 'يوم', 'عدد', 'ساعات', 'ساعه', 'days', 'hours'])) return 'skip';
+  if (has(t, ['ايام', 'يوم', 'عدد', 'ساعات', 'ساعه', 'وقت', 'الحاله', 'تاريخ', 'days', 'hours', 'time', 'date', 'status'])) return 'skip';
   if (has(t, NET)) return 'net';
   if (has(t, TOTAL)) return 'total';
   if (has(t, DEDUCT)) return 'deduct';
@@ -45,7 +45,7 @@ export function classifyColumn(title: unknown): ColKind | 'skip' {
 export function parseAmount(v: unknown): number | null {
   if (typeof v === 'number') return Number.isFinite(v) ? Math.round(v * 100) / 100 : null;
   let s = latinDigits(String(v ?? '')).trim();
-  if (!s || s === '-') return null;
+  if (!s || s === '-' || /\d:\d/.test(s)) return null; // a time like 8:30, not money
   const neg = /^\(.*\)$/.test(s) || s.startsWith('-');
   s = s.replace(/[٬,\s]/g, '').replace(/٫/g, '.').replace(/[^\d.]/g, '');
   if (!s || !/\d/.test(s)) return null;

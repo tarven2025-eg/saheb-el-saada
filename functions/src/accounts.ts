@@ -511,7 +511,7 @@ export const unlinkAccount = callable<{ id: string; reason: string }, { ok: true
   return { ok: true };
 });
 
-export const setEmployeeStatus = callable<{ id: string; status: 'active' | 'suspended'; reason: string }, { ok: true }>(async (r) => {
+export const setEmployeeStatus = callable<{ id: string; status: 'active' | 'suspended'; reason: string; leftOn?: string | null }, { ok: true }>(async (r) => {
   const c = callerOf(r, 'manager');
   const emp = await getEmployee(req(r.data.id, 'الموظف مطلوب'));
   const reason = req(str(r.data.reason, 500), 'السبب مطلوب');
@@ -519,7 +519,10 @@ export const setEmployeeStatus = callable<{ id: string; status: 'active' | 'susp
   if (c.role !== 'gm' && ['gm', 'manager'].includes(emp.accessRole)) throw new HttpsError('permission-denied', 'فقط الإدارة العليا يوقف المديرين.');
   if (!['active', 'suspended'].includes(r.data.status)) throw new HttpsError('invalid-argument', 'حالة غير صحيحة');
   const newStatus = r.data.status === 'active' ? (emp.uid ? 'active' : emp.email ? 'invited' : 'unlinked') : 'suspended';
-  await db.collection('employees').doc(emp.id).update({ status: newStatus, updatedAt: FieldValue.serverTimestamp() });
+  // Left the restaurant: keep his last working day so this month's pay is settled up to it (تصفية).
+  const leftOn = r.data.status === 'suspended' && r.data.leftOn ? String(r.data.leftOn) : null;
+  if (leftOn && !/^\d{4}-\d{2}-\d{2}$/.test(leftOn)) throw new HttpsError('invalid-argument', 'آخر يوم شغل غلط');
+  await db.collection('employees').doc(emp.id).update({ status: newStatus, leftOn: leftOn ?? FieldValue.delete(), updatedAt: FieldValue.serverTimestamp() });
   if (emp.uid) {
     if (r.data.status === 'suspended') {
       await setClaims(emp.uid, null, null);
@@ -532,8 +535,8 @@ export const setEmployeeStatus = callable<{ id: string; status: 'active' | 'susp
       await db.collection('users').doc(emp.uid).set({ status: 'active' }, { merge: true });
     }
   }
-  await addHistory(emp.id, c, r.data.status === 'suspended' ? 'suspended' : 'reactivated', `${r.data.status === 'suspended' ? 'إيقاف' : 'إعادة تفعيل'} الحساب: ${reason}`);
-  await audit(c, `employee.${r.data.status}`, 'employee', emp.id, { reason });
+  await addHistory(emp.id, c, r.data.status === 'suspended' ? 'suspended' : 'reactivated', leftOn ? `ساب المطعم — آخر يوم شغل ${leftOn}: ${reason}` : `${r.data.status === 'suspended' ? 'إيقاف' : 'إعادة تفعيل'} الحساب: ${reason}`);
+  await audit(c, `employee.${r.data.status}`, 'employee', emp.id, { reason, leftOn });
   return { ok: true };
 });
 

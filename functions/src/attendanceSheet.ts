@@ -39,6 +39,12 @@ async function uploaderOf(r: Parameters<typeof callerOf>[0]): Promise<Caller> {
 
 type Snap = FirebaseFirestore.QueryDocumentSnapshot;
 /** Code first, then the name (short names, saved aliases, job column to break ties). Remembers each name+job. */
+/** True when the employee had left before this date (suspended with a last working day). */
+function afterLeaving(emp: Snap, date: string) {
+  const left = emp.get('status') === 'suspended' ? emp.get('leftOn') : null;
+  return typeof left === 'string' && date > left;
+}
+
 export function employeeFinder(emps: Snap[]) {
   const byCode = new Map<string, Snap>();
   for (const e of emps) for (const k of [e.get('employeeCode'), e.get('deviceUserId')]) if (k) byCode.set(normCode(k), e);
@@ -84,8 +90,9 @@ export const uploadDailyAttendance = callable<{ date: string; rows: unknown; dry
   if (date < addDays(today(), -62)) throw new HttpsError('invalid-argument', 'مينفعش ترفع حضور أقدم من شهرين');
   const month = monthKey(date);
   const rows = cleanRows(r.data.rows);
-  const [empSnap, shifts] = await Promise.all([db.collection('employees').where('status', 'in', ['active', 'invited', 'unlinked']).get(), loadShifts()]);
-  const emps = empSnap.docs.filter((e) => e.get('accessRole') !== 'gm');
+  const [empSnap, shifts] = await Promise.all([db.collection('employees').where('status', 'in', ['active', 'invited', 'unlinked', 'suspended']).get(), loadShifts()]);
+  // Someone who left is still matched (his days up to the last working day count), but nothing after it.
+  const emps = empSnap.docs.filter((e) => e.get('accessRole') !== 'gm' && (e.get('status') !== 'suspended' || typeof e.get('leftOn') === 'string'));
   const find = employeeFinder(emps);
   const shiftById = new Map(shifts.map((s) => [s.id, s]));
 
@@ -95,6 +102,7 @@ export const uploadDailyAttendance = callable<{ date: string; rows: unknown; dry
   for (const row of rows) {
     const { emp, reason } = find(row);
     if (emp && isTrainingOnly(emp.get('positionId'), currentRid())) continue; // kitchen: training only, attendance not tracked
+    if (emp && afterLeaving(emp, date)) continue; // he had already left that day
     const base = { line: row.line, code: row.code, name: row.name, time: row.time, status: row.status, note: row.note };
     if (!emp) { preview.push({ ...base, employeeId: null, employeeName: null, labelAr: '—', lateMinutes: 0, excused: false, problem: reason ?? 'مش متسجل في الموقع' }); continue; }
     if (seen.has(emp.id)) { preview.push({ ...base, employeeId: emp.id, employeeName: emp.get('fullName'), labelAr: '—', lateMinutes: 0, excused: false, problem: 'متكرر في الملف (اتحسب أول سطر بس)' }); continue; }
@@ -113,7 +121,7 @@ export const uploadDailyAttendance = callable<{ date: string; rows: unknown; dry
       },
     });
   }
-  const missing = emps.filter((e) => !seen.has(e.id)).map((e) => ({ id: e.id, name: e.get('fullName') as string, code: e.get('employeeCode') as string }));
+  const missing = emps.filter((e) => !seen.has(e.id) && !afterLeaving(e, date)).map((e) => ({ id: e.id, name: e.get('fullName') as string, code: e.get('employeeCode') as string }));
   const counts: Record<string, number> = {};
   for (const p of preview) { const k = p.problem ? 'مشكلة' : p.labelAr; counts[k] = (counts[k] ?? 0) + 1; }
 
@@ -148,8 +156,9 @@ export const uploadMonthAttendance = callable<{ rows: unknown; dryRun?: boolean;
 }>(async (r) => {
   const c = await uploaderOf(r);
   const rows = cleanRows(r.data.rows, 6000);
-  const [empSnap, shifts] = await Promise.all([db.collection('employees').where('status', 'in', ['active', 'invited', 'unlinked']).get(), loadShifts()]);
-  const emps = empSnap.docs.filter((e) => e.get('accessRole') !== 'gm');
+  const [empSnap, shifts] = await Promise.all([db.collection('employees').where('status', 'in', ['active', 'invited', 'unlinked', 'suspended']).get(), loadShifts()]);
+  // Someone who left is still matched (his days up to the last working day count), but nothing after it.
+  const emps = empSnap.docs.filter((e) => e.get('accessRole') !== 'gm' && (e.get('status') !== 'suspended' || typeof e.get('leftOn') === 'string'));
   const find = employeeFinder(emps);
   const shiftById = new Map(shifts.map((s) => [s.id, s]));
   const minDate = addDays(today(), -62);
@@ -168,6 +177,7 @@ export const uploadMonthAttendance = callable<{ rows: unknown; dryRun?: boolean;
     if (date < minDate) { bad('أقدم من شهرين'); continue; }
     const { emp, reason } = find(row);
     if (emp && isTrainingOnly(emp.get('positionId'), currentRid())) continue; // kitchen: training only
+    if (emp && afterLeaving(emp, date)) { counts['بعد ما ساب (اتشال)'] = (counts['بعد ما ساب (اتشال)'] ?? 0) + 1; continue; }
     if (!emp) { bad(reason ?? 'مش متسجل في الموقع'); continue; }
     const key = `${emp.id}_${date}`;
     if (seen.has(key)) { bad('نفس الموظف ونفس اليوم متكرر (اتحسب أول سطر بس)'); continue; }
@@ -196,7 +206,7 @@ export const uploadMonthAttendance = callable<{ rows: unknown; dryRun?: boolean;
     });
   }
   const employees = [...per.values()].sort((a, b) => b.absentUnexcused - a.absentUnexcused || b.late - a.late || a.code.localeCompare(b.code, 'en', { numeric: true }));
-  const missing = emps.filter((e) => !per.has(e.id)).map((e) => ({ id: e.id, name: e.get('fullName') as string, code: e.get('employeeCode') as string }));
+  const missing = emps.filter((e) => !per.has(e.id) && e.get('status') !== 'suspended').map((e) => ({ id: e.id, name: e.get('fullName') as string, code: e.get('employeeCode') as string }));
   const out = { from, to, employees, problems: problems.slice(0, 200), missing, saved: 0, skippedLocked: 0, counts };
   if (r.data.dryRun) return out;
   if (!writes.length) throw new HttpsError('failed-precondition', 'مفيش ولا سطر في الملف اتعرف عليه.');

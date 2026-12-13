@@ -435,7 +435,7 @@ const handlers: Record<string, (d: any) => Promise<unknown>> = {
     const c = await claims();
     if (!['gm', 'manager'].includes(c.role)) throw new Error('غير مصرح');
     const e = getDoc(`employees/${d.id}`) as any;
-    setDocData(`employees/${d.id}`, { status: d.status === 'suspended' ? 'suspended' : e?.uid ? 'active' : 'unlinked' }, true);
+    setDocData(`employees/${d.id}`, { status: d.status === 'suspended' ? 'suspended' : e?.uid ? 'active' : 'unlinked', leftOn: d.status === 'suspended' && d.leftOn ? d.leftOn : null }, true);
     return { ok: true };
   },
   async unlinkAccount(d) {

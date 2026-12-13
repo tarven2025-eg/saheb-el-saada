@@ -1,7 +1,7 @@
 /** "فلوسي" (expected monthly pay) + staff requests (day off / shift swap). */
 import { onDocumentUpdated } from 'firebase-functions/v2/firestore';
 import { withTenant, callable, callerOf, callerFor, db, gdb, FieldValue, HttpsError, audit, notify, getSetting, str, req, isMonth, isDate, today, currentRid, setTenantCycleStart, type Caller } from './common';
-import { computePay, rateFor, withPayDefaults, accrue, seesPay, ADJ_KINDS, selfKpiBonus, SELF_PAY_MIN, SELF_PAY_MAX, type PayAdjustment, type PayConfig, type PayRate, type PayResult } from '../../shared/pay';
+import { computePay, leftPart, rateFor, withPayDefaults, accrue, seesPay, ADJ_KINDS, selfKpiBonus, SELF_PAY_MIN, SELF_PAY_MAX, type PayAdjustment, type PayConfig, type PayRate, type PayResult } from '../../shared/pay';
 import { shiftEndMs } from '../../shared/dates';
 import type { ShiftDef } from '../../shared/attendance';
 import { withKpiDefaults, type KpiConfig, type GradeKey } from '../../shared/kpi';
@@ -28,8 +28,11 @@ async function payFor(emp: FirebaseFirestore.DocumentSnapshot, month: string, cf
     db.collection('attendanceDays').where('employeeId', '==', emp.id).where('month', '==', month).get(),
     db.collection('payAdjustments').where('employeeId', '==', emp.id).where('month', '==', month).get(),
   ]);
-  const att = days.docs.map((d) => ({ id: d.id, ...(d.data() as any) }));
-  const s = att.length ? summarizeMonth(att, kcfg.attendance.monthlyOffDays) : null;
+  // Left during this cycle: only the days up to his last working day count (no absences after it).
+  const left = leftPart(monthDays(month), emp.get('leftOn') as string | undefined);
+  const att = days.docs.map((d) => ({ id: d.id, ...(d.data() as any) })).filter((d) => !left || d.date <= left.lastDay);
+  const offAllowance = left ? Math.round((kcfg.attendance.monthlyOffDays * left.worked) / left.total) : kcfg.attendance.monthlyOffDays;
+  const s = att.length ? summarizeMonth(att, offAllowance) : null;
   const adjustments = adj.docs.map((d) => ({ id: d.id, amount: d.get('amount') as number, reasonAr: (d.get('reasonAr') as string) ?? '', kind: d.get('kind') as PayAdjustment['kind'], days: (d.get('days') as number | undefined) ?? undefined, source: (d.get('source') as string | undefined) ?? undefined, atMs: (d.get('createdAt') as FirebaseFirestore.Timestamp | undefined)?.toMillis?.() ?? null }));
   const rate = rateFor(cfg, emp.id, emp.get('positionId')) ?? previewRate ?? null;
   const accrual = rate && cfg.accrueDaily ? accrue(rate.base, monthDays(month), Date.now(), endFor(emp, shifts ?? (await loadShifts()))) : null;
@@ -41,8 +44,9 @@ async function payFor(emp: FirebaseFirestore.DocumentSnapshot, month: string, cf
     attendance: s ? { offUnused: s.offUnused, unexcusedAbsences: s.unexcusedAbsences, noOffMonth: s.offDays === 0 && today() > monthDays(month).at(-1)! } : null,
     challengeWon: !!lbRows.find((r) => r.eid === emp.id)?.won,
     adjustments,
+    left,
   }, cfg, { excellent: kcfg.grades.excellent, very_good: kcfg.grades.veryGood, good: kcfg.grades.good });
-  const dayInfo: PayDays | null = s ? { cycleDays: monthDays(month).length, presentDays: s.presentDays, offDays: s.offDays, offUnused: s.offUnused, excusedAbsences: att.filter((d) => d.status === 'absent' && d.excused).length, unexcusedAbsences: s.unexcusedAbsences, lateArrivals: s.lateArrivals, lateMinutes: s.lateMinutes } : null;
+  const dayInfo: PayDays | null = s ? { cycleDays: left?.worked ?? monthDays(month).length, presentDays: s.presentDays, offDays: s.offDays, offUnused: s.offUnused, excusedAbsences: att.filter((d) => d.status === 'absent' && d.excused).length, unexcusedAbsences: s.unexcusedAbsences, lateArrivals: s.lateArrivals, lateMinutes: s.lateMinutes } : null;
   const comps = (kpi.exists ? (kpi.get('result.components') as { labelAr: string; rawPercent: number | null }[] | undefined) : undefined) ?? [];
   const kpiInfo: PayKpi | null = kpi.exists && typeof kpi.get('result.total') === 'number' ? { total: kpi.get('result.total') as number, grade: kpi.get('result.grade') as GradeKey, components: comps.map((x) => ({ labelAr: x.labelAr, rawPercent: x.rawPercent ?? null })) } : null;
   return { ...res, adjustments, days: dayInfo, kpiInfo };
@@ -137,11 +141,16 @@ export const paySheet = callable<{ month: string }, unknown>(async (r) => {
   const { cfg, kcfg } = await loadCfg();
   const lb = await lbOf(r.data.month);
   const shifts = await loadShifts();
-  const emps = (await db.collection('employees').where('status', 'in', ['active', 'invited', 'unlinked']).get()).docs.filter((d) => d.get('accessRole') !== 'gm' && !isTrainingOnly(d.get('positionId'), currentRid()));
+  // People who left during this cycle stay on its sheet (they're paid up to their last working day).
+  const cycleStart = monthDays(r.data.month)[0];
+  const emps = (await db.collection('employees').where('status', 'in', ['active', 'invited', 'unlinked', 'suspended']).get()).docs
+    .filter((d) => d.get('status') !== 'suspended' || (typeof d.get('leftOn') === 'string' && d.get('leftOn') >= cycleStart))
+    .filter((d) => d.get('accessRole') !== 'gm' && !isTrainingOnly(d.get('positionId'), currentRid()));
   const rows = [];
   for (const e of emps) {
     const p = await payFor(e, r.data.month, cfg, kcfg, lb, shifts);
-    rows.push({ employeeId: e.id, code: e.get('employeeCode') ?? '', name: e.get('fullName'), positionId: e.get('positionId'), position: positionById(e.get('positionId'))?.titleAr ?? '', shift: shifts.find((x) => x.id === e.get('shiftId'))?.nameAr ?? null, ...p });
+    const leftOn = e.get('status') === 'suspended' ? (e.get('leftOn') as string) : null;
+    rows.push({ employeeId: e.id, code: e.get('employeeCode') ?? '', name: leftOn ? `${e.get('fullName')} (ساب — آخر يوم ${leftOn})` : e.get('fullName'), leftOn, positionId: e.get('positionId'), position: positionById(e.get('positionId'))?.titleAr ?? '', shift: shifts.find((x) => x.id === e.get('shiftId'))?.nameAr ?? null, ...p });
   }
   await audit(c, 'pay.sheet_view', 'payroll', r.data.month, { rows: rows.length });
   return { month: r.data.month, rows };

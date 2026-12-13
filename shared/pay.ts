@@ -135,6 +135,14 @@ export interface PayInputs {
   adjustments: PayAdjustment[];
   /** When set, the base line shows only what has been earned so far this month. */
   accrual?: Accrual | null;
+  /** The employee left during this cycle: pay only the days up to his last working day (تصفية). */
+  left?: { worked: number; total: number; lastDay: string } | null;
+}
+
+/** Days of the cycle up to (and including) the last working day; null when he worked the whole cycle. */
+export function leftPart(cycleDays: string[], lastDay: string | null | undefined): { worked: number; total: number; lastDay: string } | null {
+  if (!lastDay || !cycleDays.length || lastDay >= cycleDays[cycleDays.length - 1]) return null;
+  return { worked: cycleDays.filter((d) => d <= lastDay).length, total: cycleDays.length, lastDay };
 }
 
 export interface PayLine { key: string; labelAr: string; amount: number; noteAr?: string }
@@ -160,22 +168,25 @@ export function computePay(i: PayInputs, cfg: PayConfig, gradeMins: Partial<Reco
   const lines: PayLine[] = [];
   const rate = i.rate;
   const base = rate?.base ?? 0, maxBonus = rate?.kpiBonus ?? 0;
-  const acc = rate && i.accrual ? i.accrual : null;
-  if (rate) lines.push(acc
+  const left = rate && i.left ? i.left : null;
+  const part = (n: number) => (left ? Math.round((n * left.worked) / left.total) : n);
+  const acc = rate && i.accrual && !left ? i.accrual : null;
+  if (rate && left) lines.push({ key: 'base', labelAr: 'المرتب (تصفية)', amount: part(base), noteAr: `${left.worked} يوم من ${left.total} — آخر يوم شغل ${left.lastDay} — المرتب كامل ${base}` });
+  else if (rate) lines.push(acc
     ? { key: 'base', labelAr: 'يوميتك اللي اتجمعت', amount: acc.earned, noteAr: `${acc.daysDone} يوم من ${acc.daysTotal} × ${acc.perDay} — المرتب كامل ${base}` }
     : { key: 'base', labelAr: 'المرتب الأساسي', amount: base });
   let earned = 0;
   if (rate && maxBonus) {
     if (i.kpi) {
       const share = cfg.bonusTiers[i.kpi.grade] ?? 0;
-      earned = Math.round((maxBonus * share) / 100);
-      lines.push({ key: 'kpi', labelAr: 'حافز الـ KPI', amount: earned, noteAr: `تقييمك ${i.kpi.total}% (${GRADE_AR[i.kpi.grade]}) ← ${share}% من ${maxBonus}` });
+      earned = part(Math.round((maxBonus * share) / 100));
+      lines.push({ key: 'kpi', labelAr: 'حافز الـ KPI', amount: earned, noteAr: `تقييمك ${i.kpi.total}% (${GRADE_AR[i.kpi.grade]}) ← ${share}% من ${maxBonus}${left ? ` × ${left.worked}/${left.total} يوم` : ''}` });
     } else lines.push({ key: 'kpi', labelAr: 'حافز الـ KPI', amount: 0, noteAr: `لسه بيتحسب — الحافز الكامل ${maxBonus}` });
   }
   if (rate && i.attendance) {
     const w = dayWage(base);
     if (cfg.payUnusedOffDays && i.attendance.offUnused > 0) lines.push({ key: 'off', labelAr: 'أيام أجازة ماخدتهاش', amount: i.attendance.offUnused * w, noteAr: `${i.attendance.offUnused} يوم × ${w}` });
-    if (cfg.noOffBonusDays > 0 && i.attendance.noOffMonth) lines.push({ key: 'nooff', labelAr: 'مكافأة الالتزام 🎁', amount: Math.round(cfg.noOffBonusDays * w), noteAr: `ماخدتش ولا يوم أجازة طول الشهر ← ${cfg.noOffBonusDays} يوم زيادة هدية` });
+    if (cfg.noOffBonusDays > 0 && i.attendance.noOffMonth && !left) lines.push({ key: 'nooff', labelAr: 'مكافأة الالتزام 🎁', amount: Math.round(cfg.noOffBonusDays * w), noteAr: `ماخدتش ولا يوم أجازة طول الشهر ← ${cfg.noOffBonusDays} يوم زيادة هدية` });
     if (cfg.deductUnexcusedAbsence && i.attendance.unexcusedAbsences > 0) lines.push({ key: 'absence', labelAr: 'غياب بدون إذن', amount: -i.attendance.unexcusedAbsences * w, noteAr: `${i.attendance.unexcusedAbsences} يوم × ${w}` });
   }
   if (i.challengeWon && cfg.challengeBonus > 0) lines.push({ key: 'challenge', labelAr: 'مكافأة تحدي الشهر 🏆', amount: cfg.challengeBonus });

@@ -202,7 +202,7 @@ export default function Employees() {
   const [form, setForm] = useState<{ init?: Emp; preset?: { accessRole: AccessRole; positionId?: string } } | null>(null);
   const [importing, setImporting] = useState(false);
   const [action, setAction] = useState<null | { kind: 'suspend' | 'activate' | 'transfer' | 'career' | 'invite' | 'unlink' | 'remove'; emp: Emp }>(null);
-  const [actForm, setActForm] = useState({ reason: '', positionId: '', supervisorId: '', level: 'trainee', email: '' });
+  const [actForm, setActForm] = useState({ reason: '', positionId: '', supervisorId: '', level: 'trainee', email: '', left: false, leftOn: '' });
   const [approve, setApprove] = useState<null | { uid: string; positionId: string; accessRole: AccessRole; supervisorId: string; linkEmployeeId: string; reason: string; conflictWith: string[] }>(null);
   const list = useMemo(() => emps.data.filter((e) => (status === 'all' || e.status === status) && (!q.trim() || normName(e.fullName).includes(normName(q)) || String(e.employeeCode ?? '').includes(q.trim()) || String(e.deviceUserId ?? '').includes(q.trim()) || !!e.email?.includes(q.trim().toLowerCase()))), [emps.data, q, status]);
   const appUrl = typeof window !== 'undefined' ? window.location.origin : '';
@@ -211,7 +211,7 @@ export default function Employees() {
     if (!action) return;
     try {
       const { kind, emp } = action;
-      if (kind === 'suspend' || kind === 'activate') await call('setEmployeeStatus', { id: emp.id, status: kind === 'suspend' ? 'suspended' : 'active', reason: actForm.reason });
+      if (kind === 'suspend' || kind === 'activate') await call('setEmployeeStatus', { id: emp.id, status: kind === 'suspend' ? 'suspended' : 'active', reason: actForm.reason, leftOn: kind === 'suspend' && actForm.left && actForm.leftOn ? actForm.leftOn : null });
       if (kind === 'transfer') await call('transferEmployee', { id: emp.id, positionId: actForm.positionId || emp.positionId, supervisorId: actForm.supervisorId || null, reason: actForm.reason });
       if (kind === 'career') await call('setCareerLevel', { id: emp.id, level: actForm.level, reason: actForm.reason });
       if (kind === 'invite') await call('inviteEmployee', { employeeId: emp.id, email: actForm.email });
@@ -248,7 +248,7 @@ export default function Employees() {
                     <Button size="sm" variant="ghost" title="نقل" onClick={() => { setActForm({ ...actForm, reason: '', positionId: e.positionId, supervisorId: e.supervisorId ?? '' }); setAction({ kind: 'transfer', emp: e }); }}><ArrowLeftRight className="size-4" /></Button>
                     <Button size="sm" variant="ghost" title="المستوى الوظيفي" onClick={() => { setActForm({ ...actForm, reason: '', level: e.careerLevel ?? 'trainee' }); setAction({ kind: 'career', emp: e }); }}>⬆</Button>
                     {e.status === 'suspended' ? <Button size="sm" variant="ghost" title="إعادة تفعيل" onClick={() => { setActForm({ ...actForm, reason: '' }); setAction({ kind: 'activate', emp: e }); }}><RotateCcw className="size-4" /></Button>
-                      : <Button size="sm" variant="ghost" title="إيقاف" onClick={() => { setActForm({ ...actForm, reason: '' }); setAction({ kind: 'suspend', emp: e }); }}><Ban className="size-4 text-crimson" /></Button>}
+                      : <Button size="sm" variant="ghost" title="إيقاف" onClick={() => { setActForm({ ...actForm, reason: '', left: false, leftOn: '' }); setAction({ kind: 'suspend', emp: e }); }}><Ban className="size-4 text-crimson" /></Button>}
                     {e.id !== eid && e.accessRole !== 'gm' && <Button size="sm" variant="ghost" title="حذف الموظف" onClick={() => { setActForm({ ...actForm, reason: '' }); setAction({ kind: 'remove', emp: e }); }}><Trash2 className="size-4 text-crimson" /></Button>}
                   </div>
                 </td>
@@ -294,7 +294,7 @@ export default function Employees() {
 
       {form && <EmployeeForm init={form.init} preset={form.preset} emps={emps.data} onClose={() => setForm(null)} />}
       {action && (
-        <Modal open onClose={() => setAction(null)} title={{ suspend: 'إيقاف الحساب', activate: 'إعادة تفعيل', transfer: 'نقل الموظف', career: 'تحديث المستوى الوظيفي (قرار إداري)', invite: 'إرسال دعوة', unlink: 'فك ربط الحساب', remove: 'حذف الموظف' }[action.kind] + ` — ${action.emp.fullName}`} footer={<Button variant={action.kind === 'suspend' || action.kind === 'unlink' || action.kind === 'remove' ? 'danger' : 'primary'} onClick={runAction} disabled={action.kind === 'invite' ? !actForm.email : !actForm.reason}>تأكيد</Button>}>
+        <Modal open onClose={() => setAction(null)} title={{ suspend: 'إيقاف الحساب', activate: 'إعادة تفعيل', transfer: 'نقل الموظف', career: 'تحديث المستوى الوظيفي (قرار إداري)', invite: 'إرسال دعوة', unlink: 'فك ربط الحساب', remove: 'حذف الموظف' }[action.kind] + ` — ${action.emp.fullName}`} footer={<Button variant={action.kind === 'suspend' || action.kind === 'unlink' || action.kind === 'remove' ? 'danger' : 'primary'} onClick={runAction} disabled={action.kind === 'invite' ? !actForm.email : !actForm.reason || (action.kind === 'suspend' && actForm.left && !actForm.leftOn)}>تأكيد</Button>}>
           <div className="space-y-3">
             {action.kind === 'transfer' && <><Field label="الوظيفة الجديدة"><PositionSelect value={actForm.positionId} onChange={(v) => setActForm({ ...actForm, positionId: v })} /></Field>
               <Field label="المشرف الجديد"><Select value={actForm.supervisorId} onChange={(e) => setActForm({ ...actForm, supervisorId: e.target.value })}><option value="">—</option>{emps.data.filter((e) => ['supervisor', 'manager', 'gm'].includes(e.accessRole) && e.id !== action.emp.id).map((e) => <option key={e.id} value={e.id}>{e.fullName}</option>)}</Select></Field></>}
@@ -303,6 +303,8 @@ export default function Employees() {
             {action.kind === 'unlink' && <Alert tone="warn">حساب Google <b dir="ltr">{action.emp.email}</b> هيتشال من السجل ده ويخرج من الموقع. السجل نفسه (الكود، الحضور، الـKPI، التاريخ) مش هيتمسح، والموظف الصح يقدر يدخل بكوده ويتقبل من جديد.</Alert>}
             {action.kind === 'remove' && <Alert tone="error" title="متأكد؟">الموظف ده هيتشال من الموقع خالص: مش هيظهر في القوائم، وحسابه (لو داخل) هيخرج فورًا، وكوده هيبقى فاضي. لو هو بس موقوف مؤقتًا استخدم <b>إيقاف</b> بدل الحذف.</Alert>}
             {action.kind === 'suspend' && <Alert tone="warn">سيتم تعطيل تسجيل الدخول وإلغاء الجلسات وإزالة الصلاحيات فورًا. تبقى كل السجلات محفوظة.</Alert>}
+            {action.kind === 'suspend' && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={actForm.left} onChange={(e) => setActForm({ ...actForm, left: e.target.checked })} /> ساب الشغل خالص (تصفية)</label>}
+            {action.kind === 'suspend' && actForm.left && <Field label="آخر يوم شغل" hint="مرتب الشهر ده هيتحسب لحد اليوم ده بس، والأيام اللي بعده مش هتتحسب غياب"><Input type="date" dir="ltr" value={actForm.leftOn} onChange={(e) => setActForm({ ...actForm, leftOn: e.target.value })} /></Field>}
             {action.kind !== 'invite' && <Field label="السبب / المبررات (إلزامي)"><Textarea value={actForm.reason} onChange={(e) => setActForm({ ...actForm, reason: e.target.value })} /></Field>}
           </div>
         </Modal>

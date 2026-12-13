@@ -318,35 +318,35 @@ html.brand-saada.dark .bg-teal.text-white, html.brand-saada.dark .from-teal.text
 
 /* ═════════════ Site looks (shared/uiStyle.ts). No class = classic. Placed last so they win over the brand look. ═════════════ */
 
-/* ── لعبة (play): bright, round, chunky buttons ── */
+/* ── حماسي (play): teal + orange accent, round chunky buttons ── */
 html.ui-play {
-  --canvas: #f4f1ff; --surface: #ffffff; --surface-2: #ece7ff; --ink: #1f1a3d; --muted: #6b648f; --line: #ddd5fb;
-  --teal: #6a3df0; --teal-2: #9b6bff; --teal-soft: #ebe3ff; --gold: #f08c00; --gold-2: #ffc247; --gold-soft: #fff0d6;
-  --coral: #ff5d7a; --coral-soft: #ffe1e7; --crimson: #e11d48; --crimson-soft: #ffe0e6; --ok: #16a34a;
-  --glow-teal: rgb(106 61 240 / 0.22); --glow-gold: rgb(255 155 33 / 0.22); --glow-coral: rgb(255 93 122 / 0.16);
-  --glass-bg: #ffffff; --glass-strong: #ffffff; --glass-border: #ddd5fb; --glass-edge: transparent;
-  --glass-shadow: 0 6px 0 -2px #ddd5fb; --font-display: 'Cairo', system-ui, sans-serif;
+  --canvas: #f2f8f8; --surface: #ffffff; --surface-2: #e3f1f1; --ink: #13292b; --muted: #557073; --line: #cfe4e4;
+  --teal: #0e7c7c; --teal-2: #14a3a3; --teal-soft: #dcf1f1; --gold: #c96a12; --gold-2: #f08a24; --gold-soft: #fdebd8;
+  --coral: #e8833a; --coral-soft: #fdebd8; --crimson: #c8312b; --crimson-soft: #fbe3e1; --ok: #1d8a4e;
+  --glow-teal: rgb(14 124 124 / 0.16); --glow-gold: rgb(240 138 36 / 0.14); --glow-coral: rgb(232 131 58 / 0.08);
+  --glass-bg: #ffffff; --glass-strong: #ffffff; --glass-border: #cfe4e4; --glass-edge: transparent;
+  --glass-shadow: 0 6px 0 -2px #cfe4e4; --font-display: 'Cairo', system-ui, sans-serif;
 }
 html.ui-play.dark {
-  --canvas: #15122b; --surface: #1f1a3d; --surface-2: #2a2352; --ink: #f1edff; --muted: #b3abd9; --line: #372e6b;
-  --teal: #a48bff; --teal-2: #c4b2ff; --teal-soft: #2e2560; --gold: #ffb547; --gold-2: #ffd27a; --gold-soft: #3d2f12;
-  --coral: #ff8aa0; --coral-soft: #3d1a24; --crimson: #ff6b88; --crimson-soft: #3d1a24; --ok: #4ade80;
-  --glass-bg: #1f1a3d; --glass-strong: #1f1a3d; --glass-border: #372e6b; --glass-shadow: 0 6px 0 -2px #0d0a1f;
+  --canvas: #0d1c1d; --surface: #13292b; --surface-2: #1a3537; --ink: #e8f4f4; --muted: #9dbcbe; --line: #24474a;
+  --teal: #3cc4c4; --teal-2: #6fd6d6; --teal-soft: #163a3c; --gold: #f4a14d; --gold-2: #f8bd7f; --gold-soft: #3a2812;
+  --coral: #f4a14d; --coral-soft: #3a2812; --crimson: #f07b74; --crimson-soft: #3b1c1a; --ok: #5cc98a;
+  --glass-bg: #13292b; --glass-strong: #13292b; --glass-border: #24474a; --glass-shadow: 0 6px 0 -2px #081314;
 }
 html.ui-play h1, html.ui-play h2, html.ui-play .font-display { font-family: 'Cairo', system-ui, sans-serif; font-weight: 800; }
 html.ui-play .glass-card { border-radius: 1.5rem; border-width: 2px; }
 html.ui-play .glass, html.ui-play .glass-card, html.ui-play .glass-bar { -webkit-backdrop-filter: none; backdrop-filter: none; }
-html.ui-play .btn-primary { background: var(--teal); color: #fff; border-radius: 1rem; box-shadow: 0 4px 0 #4a24c2; font-weight: 800; }
-html.ui-play .btn-primary:active { transform: translateY(3px); box-shadow: 0 1px 0 #4a24c2; }
-html.ui-play.dark .btn-primary { color: #15122b; box-shadow: 0 4px 0 #6a3df0; }
+html.ui-play .btn-primary { background: var(--teal); color: #fff; border-radius: 1rem; box-shadow: 0 4px 0 #095a5a; font-weight: 800; }
+html.ui-play .btn-primary:active { transform: translateY(3px); box-shadow: 0 1px 0 #095a5a; }
+html.ui-play.dark .btn-primary { color: #0d1c1d; box-shadow: 0 4px 0 #0e7c7c; }
 html.ui-play main button.border-line, html.ui-play main a.border-line { border-width: 2px; border-bottom-width: 4px; border-radius: 1rem; }
-html.ui-play header.glass-bar { background: linear-gradient(90deg, #6a3df0, #9b6bff); color: #fff; border-color: transparent; }
+html.ui-play header.glass-bar { background: linear-gradient(90deg, #0b6a6a, #0e8a8a); color: #fff; border-color: transparent; }
 html.ui-play header.glass-bar :is(.text-teal, .text-muted) { color: rgb(255 255 255 / 0.9); }
 html.ui-play header.glass-bar .border-line { border-color: rgb(255 255 255 / 0.25); }
 html.ui-play header.glass-bar .bg-canvas { background: rgb(255 255 255 / 0.14); }
 html.ui-play header.glass-bar :is(button, a):hover { background-color: rgb(255 255 255 / 0.12); }
-html.ui-play .hero-glass, html.ui-play .hero-gradient { background: linear-gradient(130deg, #6a3df0 0%, #9b6bff 55%, #ff9b21 120%); animation: none; }
-html.ui-play .pay-hero { background: linear-gradient(130deg, #f08c00 0%, #ffb547 55%, #6a3df0 140%); animation: none; }
+html.ui-play .hero-glass, html.ui-play .hero-gradient { background: linear-gradient(130deg, #0b6a6a 0%, #0e8a8a 60%, #f08a24 135%); animation: none; }
+html.ui-play .pay-hero { background: linear-gradient(130deg, #c96a12 0%, #f08a24 55%, #0e7c7c 140%); animation: none; }
 html.ui-play .ambient { display: block; }
 html.ui-play .bg-teal.text-white { color: #fff; }
 
@@ -381,33 +381,58 @@ html.ui-minimal.dark .hero-glass, html.ui-minimal.dark .hero-gradient, html.ui-m
 html.ui-minimal.dark .bg-teal.text-white, html.ui-minimal.dark .from-teal.text-white { color: #111; }
 html.ui-minimal .lift:hover { box-shadow: none; transform: none; }
 
-/* ── مصري دافي (warm): terracotta, sand, olive ── */
-html.ui-warm {
-  --canvas: #f7ecdc; --surface: #fffaf2; --surface-2: #f1e2cb; --ink: #2b1d12; --muted: #7a6350; --line: #e6d3b8;
-  --teal: #b5532a; --teal-2: #d27a45; --teal-soft: #f7e0d2; --gold: #6b7a2e; --gold-2: #93a33f; --gold-soft: #eef0d8;
-  --coral: #a14a2a; --coral-soft: #f6e1d6; --crimson: #9f1d1d; --crimson-soft: #f6dcdc; --ok: #4f7a28;
-  --glow-teal: rgb(181 83 42 / 0.18); --glow-gold: rgb(107 122 46 / 0.16); --glow-coral: rgb(210 122 69 / 0.12);
+/* ── تركيز (focus): calm blue base, orange only for what needs attention ── */
+html.ui-focus {
+  --canvas: #f3f6fa; --surface: #ffffff; --surface-2: #e6edf5; --ink: #14233a; --muted: #566579; --line: #d6e0ec;
+  --teal: #1f5fa8; --teal-2: #3a7cc6; --teal-soft: #e1ecf8; --gold: #c4621a; --gold-2: #e8833a; --gold-soft: #fbeadb;
+  --coral: #e8833a; --coral-soft: #fbeadb; --crimson: #b42318; --crimson-soft: #fbe4e1; --ok: #1a7f4b;
+  --glow-teal: rgb(31 95 168 / 0.14); --glow-gold: rgb(232 131 58 / 0.1); --glow-coral: rgb(232 131 58 / 0.06);
+  --glass-bg: #ffffff; --glass-strong: #ffffff; --glass-border: #d6e0ec; --glass-edge: transparent;
+  --glass-shadow: 0 6px 18px -14px rgb(20 35 58 / 0.4); --font-display: 'Cairo', system-ui, sans-serif;
+}
+html.ui-focus.dark {
+  --canvas: #0e1726; --surface: #152236; --surface-2: #1c2d45; --ink: #e8eef7; --muted: #9fb0c6; --line: #263a56;
+  --teal: #6ea8ec; --teal-2: #93c0f2; --teal-soft: #1a2f4d; --gold: #f2a160; --gold-2: #f6bc8a; --gold-soft: #3a2615;
+  --crimson: #f28b82; --crimson-soft: #3a1b18; --ok: #5cc98a;
+  --glass-bg: #152236; --glass-strong: #152236; --glass-border: #263a56;
+}
+html.ui-focus body { background: var(--canvas); }
+html.ui-focus .glass, html.ui-focus .glass-card, html.ui-focus .glass-bar { -webkit-backdrop-filter: none; backdrop-filter: none; }
+html.ui-focus h1, html.ui-focus h2, html.ui-focus .font-display { font-family: 'Cairo', system-ui, sans-serif; font-weight: 800; }
+html.ui-focus .btn-primary { background: linear-gradient(90deg, #c4621a, #e8833a); color: #fff; box-shadow: 0 8px 18px -10px rgb(196 98 26 / 0.7); }
+html.ui-focus header.glass-bar { background: #1f5fa8; color: #fff; border-color: transparent; }
+html.ui-focus header.glass-bar :is(.text-teal, .text-muted) { color: rgb(255 255 255 / 0.9); }
+html.ui-focus header.glass-bar .border-line { border-color: rgb(255 255 255 / 0.22); }
+html.ui-focus header.glass-bar .bg-canvas { background: rgb(255 255 255 / 0.12); }
+html.ui-focus header.glass-bar :is(button, a):hover { background-color: rgb(255 255 255 / 0.12); }
+html.ui-focus .hero-glass, html.ui-focus .hero-gradient { background: linear-gradient(130deg, #163f73 0%, #1f5fa8 60%, #3a7cc6 100%); animation: none; }
+html.ui-focus .pay-hero { background: linear-gradient(130deg, #9a4a12 0%, #c4621a 50%, #1f5fa8 140%); animation: none; }
+html.ui-focus.dark .bg-teal.text-white, html.ui-focus.dark .from-teal.text-white { color: #0e1726; }
+
+/* ── هادي (calm): leaf green on cream, restful for long study ── */
+html.ui-calm {
+  --canvas: #f6f3ea; --surface: #fffdf7; --surface-2: #ece7d8; --ink: #1e2a22; --muted: #5d6b60; --line: #e0dac6;
+  --teal: #2f6f4f; --teal-2: #4a8c69; --teal-soft: #e0eee4; --gold: #a87720; --gold-2: #c9922e; --gold-soft: #f4e8cc;
+  --coral: #b86b3a; --coral-soft: #f6e5d8; --crimson: #a8322a; --crimson-soft: #f6e0dd; --ok: #2f7d4a;
+  --glow-teal: rgb(47 111 79 / 0.12); --glow-gold: rgb(201 146 46 / 0.1); --glow-coral: transparent;
   --glass-bg: var(--surface); --glass-strong: var(--surface); --glass-border: var(--line); --glass-edge: transparent;
-  --glass-shadow: 0 6px 18px -14px rgb(120 60 20 / 0.45); --font-display: 'Reem Kufi', 'Cairo', sans-serif;
+  --glass-shadow: 0 6px 18px -14px rgb(30 42 34 / 0.35); --font-display: 'Cairo', system-ui, sans-serif;
 }
-html.ui-warm.dark {
-  --canvas: #1c140e; --surface: #261b13; --surface-2: #31241a; --ink: #f7ecdc; --muted: #c4ad94; --line: #43321f;
-  --teal: #e08a5c; --teal-2: #eda77f; --teal-soft: #3b2418; --gold: #b5c45a; --gold-2: #cad77a; --gold-soft: #2c3015;
-  --crimson: #f08a7a; --crimson-soft: #3b1c17; --ok: #9cc46a;
+html.ui-calm.dark {
+  --canvas: #111a14; --surface: #18241c; --surface-2: #203026; --ink: #ecf1e8; --muted: #a8b8aa; --line: #2b3f31;
+  --teal: #7cc49b; --teal-2: #9dd4b4; --teal-soft: #1d3326; --gold: #e0b35c; --gold-2: #ebc983; --gold-soft: #352b14;
+  --crimson: #ee8a80; --crimson-soft: #3a1d1a; --ok: #7cc49b;
 }
-html.ui-warm body { background: var(--canvas); }
-html.ui-warm .glass, html.ui-warm .glass-card, html.ui-warm .glass-bar { -webkit-backdrop-filter: none; backdrop-filter: none; }
-html.ui-warm h1, html.ui-warm h2, html.ui-warm .font-display { font-family: var(--font-display); }
-html.ui-warm .btn-primary { background: linear-gradient(90deg, #b5532a, #d27a45); color: #fffaf2; }
-html.ui-warm header.glass-bar {
-  background: #7a3417 repeating-linear-gradient(135deg, rgb(255 255 255 / 0.04) 0 10px, transparent 10px 20px);
-  color: #fbeedd; border-color: rgb(224 168 46 / 0.3);
-}
-html.ui-warm header.glass-bar .text-teal { color: #f3c77d; }
-html.ui-warm header.glass-bar .text-muted { color: rgb(251 238 221 / 0.75); }
-html.ui-warm header.glass-bar .border-line { border-color: rgb(251 238 221 / 0.2); }
-html.ui-warm header.glass-bar .bg-canvas { background: rgb(255 255 255 / 0.08); }
-html.ui-warm header.glass-bar :is(button, a):hover { background-color: rgb(255 255 255 / 0.1); }
-html.ui-warm .hero-glass, html.ui-warm .hero-gradient { background: linear-gradient(130deg, #7a3417 0%, #b5532a 55%, #6b7a2e 120%); animation: none; }
-html.ui-warm .pay-hero { background: linear-gradient(130deg, #5c4a12 0%, #8a6d1d 50%, #b5532a 130%); animation: none; }
-html.ui-warm.dark .bg-teal.text-white, html.ui-warm.dark .from-teal.text-white { color: #1c140e; }
+html.ui-calm body { background: var(--canvas); }
+html.ui-calm .glass, html.ui-calm .glass-card, html.ui-calm .glass-bar { -webkit-backdrop-filter: none; backdrop-filter: none; }
+html.ui-calm h1, html.ui-calm h2, html.ui-calm .font-display { font-family: 'Cairo', system-ui, sans-serif; font-weight: 800; }
+html.ui-calm .btn-primary { background: #2f6f4f; color: #fffdf7; box-shadow: 0 8px 18px -12px rgb(47 111 79 / 0.8); }
+html.ui-calm header.glass-bar { background: #2f6f4f; color: #fffdf7; border-color: transparent; }
+html.ui-calm header.glass-bar .text-teal { color: #f4e8cc; }
+html.ui-calm header.glass-bar .text-muted { color: rgb(255 253 247 / 0.78); }
+html.ui-calm header.glass-bar .border-line { border-color: rgb(255 255 255 / 0.2); }
+html.ui-calm header.glass-bar .bg-canvas { background: rgb(255 255 255 / 0.1); }
+html.ui-calm header.glass-bar :is(button, a):hover { background-color: rgb(255 255 255 / 0.1); }
+html.ui-calm .hero-glass, html.ui-calm .hero-gradient { background: linear-gradient(130deg, #24563d 0%, #2f6f4f 60%, #4a8c69 110%); animation: none; }
+html.ui-calm .pay-hero { background: linear-gradient(130deg, #7a5714 0%, #a87720 55%, #2f6f4f 140%); animation: none; }
+html.ui-calm.dark .bg-teal.text-white, html.ui-calm.dark .from-teal.text-white, html.ui-calm.dark .btn-primary { color: #111a14; }

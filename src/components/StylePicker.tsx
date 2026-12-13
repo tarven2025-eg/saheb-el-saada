@@ -27,7 +27,7 @@ export function StylePicker({ onClose }: { onClose: () => void }) {
   const toast = useToast();
   const [choice, setChoice] = useUiChoice();
   const [busy, setBusy] = useState(false);
-  const rs: RestaurantStyle = restaurant?.uiStyle ?? 'mixed';
+  const rs: RestaurantStyle = restaurant?.uiStyle ?? 'classic';
   const setRs = async (s: RestaurantStyle) => {
     setBusy(true);
     try { await call('setRestaurantStyle', { style: s }); toast('ok', `شكل المطعم بقى: ${STYLE_META[s].ar}`); } catch (e) { toast('error', errorMessage(e)); } finally { setBusy(false); }

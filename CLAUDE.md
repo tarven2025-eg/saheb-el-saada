@@ -10,3 +10,10 @@ The owner wants every piece of work to make the viewer/customer FEEL the gap:
 
 ## Communication
 - Reply to the owner in short Egyptian Arabic, only about what was asked.
+
+## Before building anything new: discuss first, release in stages
+- Before starting ANY new request, discuss it with the owner first: what it does, whether it is worth it, and the best way.
+- Also say plainly when a feature should NOT ship now: the owner releases features one by one (like big companies do)
+  so each release can get its own marketing video. Suggest holding it, or building it hidden, so there is always
+  something new to announce.
+- Fixes to something already delivered (bugs, tweaks the owner asked for) can go ahead after a short note.

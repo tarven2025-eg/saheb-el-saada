@@ -13,6 +13,7 @@ import { summarizeMonth } from '@shared/attendance';
 import { masteryPercent } from '@shared/srs';
 import { MENU_ITEMS } from '@shared/data/menu2026';
 import { allLessons } from '@shared/academy';
+import { RestaurantMark } from '@/components/Layout';
 import type { EmployeeDoc, MonthlyKpiDoc, AttendanceDayDoc, TrainingProgressDoc } from '@shared/types';
 
 type ReportId = 'performance' | 'department' | 'attendance' | 'training' | 'trend';
@@ -113,7 +114,7 @@ export default function Reports() {
         <div className="print-only mb-4">
           <div className="flex items-center justify-between border-b-2 border-black pb-2">
             <div><h1 className="text-2xl font-bold">{brand}</h1><p>{title}</p></div>
-            <img src="/logo.png" alt="" className="h-14" />
+            <RestaurantMark className="h-14" />
           </div>
           <p className="mt-1 text-xs">تاريخ الإنشاء: {generatedAt} · أنشأه: {employee?.fullName}</p>
         </div>

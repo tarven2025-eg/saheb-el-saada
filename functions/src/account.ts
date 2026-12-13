@@ -147,6 +147,22 @@ export const setMyLoginEmail = callable<{ email: string; remove?: boolean }, { o
   return { ok: true, extra: await altFor(c.rid, c.eid) };
 });
 
+/** Restaurant logo (a small image the browser already shrank), shown to everyone in the restaurant. null removes it. */
+export const LOGO_MAX = 150_000;
+export const setRestaurantLogo = callable<{ logo: string | null }, { ok: true }>(async (r) => {
+  const c = callerOf(r, 'manager');
+  const rid = currentRid()!;
+  if (rid === 'saada' || rid === 'demo') throw new HttpsError('failed-precondition', 'صاحب السعادة ليه اللوجو بتاعه.');
+  const logo = r.data.logo;
+  if (logo !== null) {
+    if (typeof logo !== 'string' || !/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(logo)) throw new HttpsError('invalid-argument', 'الصورة دي مش مدعومة، جرّب PNG أو JPG.');
+    if (logo.length > LOGO_MAX) throw new HttpsError('invalid-argument', 'الصورة كبيرة — جرّب صورة أصغر.');
+  }
+  await tenantRoot().set({ logo: logo ?? FieldValue.delete(), updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+  await audit(c, logo ? 'restaurant.logo_set' : 'restaurant.logo_removed', 'restaurant', rid, { size: logo?.length ?? 0 });
+  return { ok: true };
+});
+
 /** The restaurant's default look for everyone (each person can still pick their own). */
 export const setRestaurantStyle = callable<{ style: string }, { ok: true }>(async (r) => {
   const c = callerOf(r, 'manager');

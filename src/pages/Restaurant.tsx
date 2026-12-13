@@ -2,14 +2,15 @@ import { SetupChecklist } from '@/components/SetupChecklist';
 import { prepareMenuFiles } from '@/lib/menuFiles';
 import { useEffect, useState } from 'react';
 import { doc, onSnapshot } from 'firebase/firestore';
-import { Store, Copy, XCircle, Plus, Sparkles, Upload, CreditCard, MessageCircle, RefreshCw, ShieldCheck } from 'lucide-react';
+import { Store, Copy, XCircle, Plus, Sparkles, Upload, CreditCard, MessageCircle, RefreshCw, ShieldCheck, ImagePlus, Trash2 } from 'lucide-react';
+import { shrinkLogo } from '@/lib/image';
 import { useAuth } from '@/lib/auth';
 import { useCollection } from '@/lib/hooks';
 import { call, db, errorMessage } from '@/lib/firebase';
 import { Alert, Badge, Button, Card, Checkbox, Field, Input, PageHeader, Spinner, Textarea, useToast } from '@/components/ui';
 import { PLANS, EXTRA_BRANCH_EGP, fmtEgp, usdOf, trialDaysLeft, planActive, paidExtraBranches, type RestaurantPlan } from '@shared/plans';
 
-type RestaurantDoc = { name: string; joinCode: string; plan: RestaurantPlan; ownerUid: string; joinPolicy?: { autoLink?: boolean }; setup?: { status: string; profile?: { summaryAr?: string }; menuItems?: number } };
+type RestaurantDoc = { name: string; joinCode: string; plan: RestaurantPlan; ownerUid: string; joinPolicy?: { autoLink?: boolean }; setup?: { status: string; profile?: { summaryAr?: string }; menuItems?: number }; logo?: string };
 type Branch = { id: string; nameAr: string; code: string; active: boolean };
 
 const joinLink = (code: string) => `${window.location.origin}/join/${code}`;
@@ -29,6 +30,8 @@ export default function Restaurant() {
       <PageHeader title={r.name} subtitle="بيانات المطعم والفروع والاشتراك" icon={<Store className="size-6" />} />
       <SetupChecklist />
       {!planActive(r.plan) && <Alert tone="error" title="الاشتراك انتهى">الموظفين مش هيقدروا يكملوا تدريب لحد ما تجدد الاشتراك.</Alert>}
+
+      {rid !== 'saada' && rid !== 'demo' && <LogoCard name={r.name} logo={typeof r.logo === 'string' ? r.logo : null} />}
 
       <Card title="انضمام الموظفين" subtitle="ابعت اللينك أو الكود للموظفين — كل واحد يدخل بجوجل ويكتب كوده مرة واحدة">
         <div className="space-y-2">
@@ -151,6 +154,42 @@ function AiSetup({ done, summary, items }: { done: boolean; summary?: string; it
         </Field>
         <Button loading={busy} onClick={run} disabled={!files.length && desc.trim().length < 20}><Sparkles className="size-4" />جهّز الموقع</Button>
         {busy && step && <p className="text-xs text-muted">{step}</p>}
+      </div>
+    </Card>
+  );
+}
+
+/** Restaurant logo: the manager / GM uploads it once and every employee sees it. */
+function LogoCard({ name, logo }: { name: string; logo: string | null }) {
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  const pick = async (file?: File) => {
+    if (!file) return;
+    setBusy(true);
+    try { await call('setRestaurantLogo', { logo: await shrinkLogo(file) }); toast('ok', 'اللوجو اتحفظ — الموظفين هيشوفوه دلوقتي'); }
+    catch (e) { toast('error', errorMessage(e)); }
+    setBusy(false);
+  };
+  const remove = async () => {
+    if (!confirm('تشيل اللوجو؟ هيرجع يظهر أول حرف من اسم المطعم.')) return;
+    setBusy(true);
+    try { await call('setRestaurantLogo', { logo: null }); toast('ok', 'اللوجو اتشال'); } catch (e) { toast('error', errorMessage(e)); }
+    setBusy(false);
+  };
+  return (
+    <Card title="لوجو المطعم" subtitle="بيظهر لكل الموظفين فوق في الموقع، وفي صفحة الانضمام، والشهادات وورق القبض">
+      <div className="flex flex-wrap items-center gap-4">
+        <div className="grid h-24 w-48 place-items-center rounded-xl border border-dashed border-line bg-canvas p-2">
+          {logo ? <img src={logo} alt={name} className="max-h-20 max-w-full object-contain" /> : <span className="grid size-14 place-items-center rounded-xl bg-gradient-to-br from-teal to-teal-2 text-2xl font-black text-white">{name.trim().charAt(0) || 'S'}</span>}
+        </div>
+        <div className="space-y-2">
+          <label className={`inline-flex cursor-pointer items-center gap-2 rounded-xl bg-teal px-4 py-2 text-sm font-bold text-white ${busy ? 'pointer-events-none opacity-60' : ''}`}>
+            <ImagePlus className="size-4" />{busy ? 'بنحفظ…' : logo ? 'غيّر اللوجو' : 'ارفع لوجو المطعم'}
+            <input type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={(e) => { pick(e.target.files?.[0]); e.target.value = ''; }} />
+          </label>
+          {logo && <Button size="sm" variant="ghost" disabled={busy} onClick={remove}><Trash2 className="size-4" />شيل اللوجو</Button>}
+          <p className="text-xs text-muted">PNG أو JPG — الأحسن صورة بخلفية شفافة. الموقع بيصغّرها لوحده.</p>
+        </div>
       </div>
     </Card>
   );

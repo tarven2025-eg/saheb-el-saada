@@ -55,11 +55,12 @@ function ManagerBanners() {
   );
 }
 
-/** Restaurant logo: Saheb El Saada has its own; every other restaurant gets its initial. */
+/** Restaurant logo: Saheb El Saada has its own; others show the logo their manager uploaded, else their initial. */
 export function RestaurantMark({ className }: { className?: string }) {
   const { restaurant } = useAuth();
   if (restaurant?.id === 'saada' || restaurant?.id === 'demo') return <img src="/brand/saada-logo.webp" alt="صاحب السعادة" width={420} height={144} className={cx('w-auto', className)} />;
   if (!restaurant || restaurant.isSaada) return <img src="/logo.png" alt="صاحب السعادة" className={cx('w-auto rounded-md', className)} />;
+  if (restaurant.logo) return <img src={restaurant.logo} alt={restaurant.name} className={cx('w-auto max-w-[160px] rounded-md object-contain', className)} />;
   return <span className={cx('grid aspect-square place-items-center rounded-xl bg-gradient-to-br from-teal to-teal-2 text-lg font-black text-white', className)}>{restaurant.name.trim().charAt(0) || 'S'}</span>;
 }
 

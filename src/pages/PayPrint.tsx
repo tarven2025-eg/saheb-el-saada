@@ -44,6 +44,7 @@ export default function PayPrint() {
         .pp-page { background: #fff; width: 210mm; min-height: 287mm; margin: 0 auto 16px; padding: 12mm 13mm; box-shadow: 0 4px 18px #0002; break-after: page; page-break-after: always; display: flex; flex-direction: column; }
         .pp-page:last-child { break-after: auto; page-break-after: auto; }
         .pp-head { display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 3px solid #7a1f2b; padding-bottom: 8px; }
+        .pp-logo { max-height: 46px; max-width: 170px; object-fit: contain; display: block; margin-bottom: 4px; }
         .pp-brand { font-size: 24px; font-weight: 800; color: #7a1f2b; } .pp-muted { color: #666; font-size: 12px; }
         .pp-title { text-align: left; } .pp-title b { font-size: 20px; display: block; }
         .pp-info { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 12px 0; }
@@ -96,7 +97,7 @@ export default function PayPrint() {
         return (
           <section key={r.employeeId} className="pp-page">
             <div className="pp-head">
-              <div><div className="pp-brand">{name}</div><div className="pp-muted">ورقة قبض — توضع في ظرف الموظف</div></div>
+              <div>{restaurant?.logo && <img src={restaurant.logo} alt="" className="pp-logo" />}<div className="pp-brand">{name}</div><div className="pp-muted">ورقة قبض — توضع في ظرف الموظف</div></div>
               <div className="pp-title"><b>ورقة قبض مرتب</b><span className="pp-muted">شهر {monthLabel(month)}{range ? ` · ${range}` : ''}</span></div>
             </div>
             <div className="pp-info">
@@ -141,7 +142,7 @@ export default function PayPrint() {
       {rows && mode === 'sheet' && (
         <div className="pp-sheet">
           <div className="pp-head" style={{ marginBottom: 8 }}>
-            <div><div className="pp-brand">{name}</div><div className="pp-muted">كشف المرتبات الكامل — {list.length} موظف</div></div>
+            <div>{restaurant?.logo && <img src={restaurant.logo} alt="" className="pp-logo" />}<div className="pp-brand">{name}</div><div className="pp-muted">كشف المرتبات الكامل — {list.length} موظف</div></div>
             <div className="pp-title"><b>شهر {monthLabel(month)}</b><span className="pp-muted">{range} · اتطبع {printedOn}</span></div>
           </div>
           <table className="pp-grid">

@@ -47,10 +47,16 @@ export default function Certificate() {
 }
 
 /** The "ready for the floor" certificate itself (also used by the manager's preview). */
+function CertLogo() {
+  const { restaurant } = useAuth();
+  if (restaurant?.logo) return <img src={restaurant.logo} alt={restaurant.name} className="mx-auto max-h-16 max-w-[200px] object-contain" />;
+  return <Award className="mx-auto size-14 text-gold" />;
+}
+
 export function FloorCertSheet({ restaurantName, name, days, accuracy, strong, date }: { restaurantName: string; name: string; days: string | number; accuracy: number | null; strong: string[]; date: string }) {
   return (
     <section className="print-area mx-auto max-w-2xl rounded-3xl border-4 border-gold/60 bg-surface p-8 text-center shadow-xl">
-      <Award className="mx-auto size-14 text-gold" />
+      <CertLogo />
       <p className="mt-2 text-sm font-bold text-muted">{restaurantName}</p>
       <h1 className="mt-1 text-3xl font-black">شهادة «جاهز للصالة»</h1>
       <p className="mt-4 text-lg">تشهد الإدارة إن</p>

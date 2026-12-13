@@ -35,7 +35,7 @@ interface AuthState {
   /** The signed-in user's restaurant (name shown in the header, reports, assistant). */
   restaurant: RestaurantInfo | null;
 }
-export interface RestaurantInfo { id: string; name: string; isSaada: boolean; setupDone: boolean; plan: RestaurantPlan | null; /** Duty → employee ids the GM gave it to (shared/duties.ts). */ dutyHolders: Record<string, string[]>; /** Default look picked by the manager (shared/uiStyle.ts). */ uiStyle: RestaurantStyle | null }
+export interface RestaurantInfo { id: string; name: string; isSaada: boolean; setupDone: boolean; plan: RestaurantPlan | null; /** Duty → employee ids the GM gave it to (shared/duties.ts). */ dutyHolders: Record<string, string[]>; /** Default look picked by the manager (shared/uiStyle.ts). */ uiStyle: RestaurantStyle | null; /** Logo the manager uploaded (data URL); null = none. */ logo: string | null }
 const Ctx = createContext<AuthState>(null as never);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -96,12 +96,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const fallback = isSaada ? 'صاحب السعادة' : 'مطعمي';
     return onSnapshot(doc(db, 'restaurants', rid),
       (s) => {
-        const d = (s.data?.() ?? {}) as { uiStyle?: string; name?: string; setup?: { status?: string }; plan?: RestaurantPlan; payCycleStartDay?: number; dutyHolders?: Record<string, string[]> };
+        const d = (s.data?.() ?? {}) as { uiStyle?: string; name?: string; setup?: { status?: string }; plan?: RestaurantPlan; payCycleStartDay?: number; dutyHolders?: Record<string, string[]>; logo?: unknown };
         const cs = normalizeCycleStart(d.payCycleStartDay);
         setCycleStartResolver(() => cs);
-        setRestaurant({ id: rid, name: d.name || fallback, isSaada, setupDone: isSaada || d.setup?.status === 'done', plan: d.plan ?? null, dutyHolders: d.dutyHolders && typeof d.dutyHolders === 'object' ? d.dutyHolders : {}, uiStyle: isRestaurantStyle(d.uiStyle) ? d.uiStyle : null });
+        setRestaurant({ id: rid, name: d.name || fallback, isSaada, setupDone: isSaada || d.setup?.status === 'done', plan: d.plan ?? null, dutyHolders: d.dutyHolders && typeof d.dutyHolders === 'object' ? d.dutyHolders : {}, uiStyle: isRestaurantStyle(d.uiStyle) ? d.uiStyle : null, logo: !isSaada && typeof d.logo === 'string' && d.logo.startsWith('data:image/') ? d.logo : null });
       },
-      () => setRestaurant({ id: rid, name: fallback, isSaada, setupDone: true, plan: null, dutyHolders: {}, uiStyle: null }));
+      () => setRestaurant({ id: rid, name: fallback, isSaada, setupDone: true, plan: null, dutyHolders: {}, uiStyle: null, logo: null }));
   }, [rid, status]);
 
   const signIn = useCallback(async () => {

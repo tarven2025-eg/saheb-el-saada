@@ -83,7 +83,7 @@ export function PromotionCertSheet({ c }: { c: Pick<PromotionCert, 'restaurantNa
         <div className="promo-cert-inner">
           <span className="pc-corner pc-tr">✦</span><span className="pc-corner pc-tl">✦</span><span className="pc-corner pc-br">✦</span><span className="pc-corner pc-bl">✦</span>
           <div className="pc-head">
-            {saada ? <img src="/brand/saada-logo.webp" alt={name} className="pc-logo" /> : <p className="pc-rname">{name}</p>}
+            {saada ? <img src="/brand/saada-logo.webp" alt={name} className="pc-logo" /> : restaurant?.logo ? <><img src={restaurant.logo} alt={name} className="pc-logo" style={{ objectFit: 'contain' }} /><p className="pc-rname">{name}</p></> : <p className="pc-rname">{name}</p>}
           </div>
           <h1 className="pc-title">شهادة ترقية</h1>
           <p className="pc-line">يتشرّف {saada ? 'مطعم ومسرح صاحب السعادة' : name} بمنح هذه الشهادة إلى</p>

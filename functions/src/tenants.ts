@@ -103,7 +103,7 @@ export const addBranch = callable<{ nameAr: string }, { branchId: string; joinCo
 /* ───────────── Joining safely ───────────── */
 
 /** Employee typed a restaurant code: show the restaurant + branch name so he confirms it's his. */
-export const lookupJoinCode = callable<{ code: string }, { restaurantName: string; branchName: string | null; shifts: { id: string; nameAr: string; start: string; end: string }[] }>(async (r) => {
+export const lookupJoinCode = callable<{ code: string }, { restaurantName: string; logo: string | null; branchName: string | null; shifts: { id: string; nameAr: string; start: string; end: string }[] }>(async (r) => {
   if (!r.auth) throw new HttpsError('unauthenticated', 'يجب تسجيل الدخول.');
   await assertJoinAllowed(r.auth.uid);
   const code = str(r.data.code, 20).toUpperCase().replace(/[^A-Z0-9]/g, '');
@@ -120,7 +120,8 @@ export const lookupJoinCode = callable<{ code: string }, { restaurantName: strin
   const shifts = (sh.empty ? DEFAULT_SHIFTS : sh.docs.map((d) => ({ id: d.id, ...(d.data() as any) })))
     .filter((x: any) => x.active !== false)
     .map((x: any) => ({ id: x.id as string, nameAr: String(x.nameAr ?? x.id), start: String(x.start ?? ''), end: String(x.end ?? '') }));
-  return { restaurantName: rest.get('name') as string, branchName: b?.exists ? (b.get('nameAr') as string) : null, shifts };
+  const logo = typeof rest.get('logo') === 'string' ? (rest.get('logo') as string) : null;
+  return { restaurantName: rest.get('name') as string, logo, branchName: b?.exists ? (b.get('nameAr') as string) : null, shifts };
 }, { always: true });
 
 /** Manager: new join code (the old one stops working at once) — for a leaked code. */

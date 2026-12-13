@@ -356,6 +356,19 @@ describe('backend end-to-end (emulators)', () => {
     expect((await fresh.call<any>('syncAccount')).status).toBe('active');
   }, 120000);
 
+  it('restaurant logo: managers upload it, employees see it on the join screen; bad files refused', async () => {
+    const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+    expect(await errCode(waiter.call('setRestaurantLogo', { logo: png }))).toContain('permission-denied');
+    expect(await errCode(gm.call('setRestaurantLogo', { logo: 'data:text/html;base64,PHNjcmlwdD4=' }))).toContain('invalid-argument');
+    expect(await errCode(gm.call('setRestaurantLogo', { logo: 'data:image/png;base64,' + 'A'.repeat(200000) }))).toContain('invalid-argument');
+    await gm.call('setRestaurantLogo', { logo: png });
+    expect((await getDoc(doc(waiter.db, 'restaurants', RID))).get('logo')).toBe(png);
+    const someone = await login('logo.viewer@gmail.com', 'حد جديد');
+    expect((await someone.call<any>('lookupJoinCode', { code: JOIN })).logo).toBe(png);
+    await gm.call('setRestaurantLogo', { logo: null });
+    expect((await getDoc(doc(gm.db, 'restaurants', RID))).get('logo')).toBeUndefined();
+  }, 60000);
+
   it('lifetime: the first branch is free, each extra branch needs the paid branches subscription', async () => {
     const owner = await login('tarven2025@gmail.com', 'صاحب المنصة');
     const life = await login('life.owner@gmail.com', 'مطعم مدى الحياة');

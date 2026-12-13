@@ -134,7 +134,7 @@ function JoinRestaurant({ initialCode, onBack, onDone }: { initialCode: string; 
   const { user } = useAuth();
   const toast = useToast();
   const [f, setF] = useState({ restaurantCode: initialCode, employeeCode: '', fullName: user?.displayName ?? '', phone: '', shiftId: '' });
-  const [found, setFound] = useState<{ restaurantName: string; branchName: string | null; shifts: { id: string; nameAr: string; start: string; end: string }[] } | null>(null);
+  const [found, setFound] = useState<{ restaurantName: string; logo?: string | null; branchName: string | null; shifts: { id: string; nameAr: string; start: string; end: string }[] } | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
@@ -170,6 +170,7 @@ function JoinRestaurant({ initialCode, onBack, onDone }: { initialCode: string; 
   return (
     <div className="space-y-3">
       <p className="text-sm font-bold">خطوة 2 من 2 — بياناتك</p>
+      {found.logo && <img src={found.logo} alt={found.restaurantName} className="mx-auto max-h-20 max-w-[220px] object-contain" />}
       <Alert tone="ok" title={found.restaurantName}>{found.branchName ? `فرع: ${found.branchName}. ` : ''}لو ده مش مطعمك <button className="underline" onClick={() => { setFound(null); setErr(null); }}>غيّر الكود</button>.</Alert>
       <Field label="كودك في المطعم" hint="نفس الكود اللي في كشف الموظفين (اسأل المشرف لو مش عارفه)"><Input value={f.employeeCode} onChange={(e) => setF({ ...f, employeeCode: e.target.value })} placeholder="مثال: 105" dir="ltr" /></Field>
       <Field label="اسمك بالكامل" hint="زي ما هو مكتوب في كشف المطعم"><Input value={f.fullName} onChange={(e) => setF({ ...f, fullName: e.target.value })} /></Field>

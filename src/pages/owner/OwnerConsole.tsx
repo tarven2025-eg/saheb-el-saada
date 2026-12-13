@@ -12,7 +12,7 @@ import { useAuth } from '@/lib/auth';
 import { usePrefs } from '@/lib/prefs';
 import { call, errorMessage } from '@/lib/firebase';
 import { Alert, Badge, Button, Card, Checkbox, Input, Spinner, Stat, Textarea, cx, useToast } from '@/components/ui';
-import { PLANS, EXTRA_BRANCH_USD, fmtEgp, trialDaysLeft, type RestaurantPlan } from '@shared/plans';
+import { PLANS, EXTRA_BRANCH_EGP, fmtEgp, trialDaysLeft, type RestaurantPlan } from '@shared/plans';
 import { ServioLogo } from '@/components/ServioLogo';
 
 /* ───────────── data ───────────── */
@@ -515,11 +515,11 @@ function SubscriptionsPage() {
           {(Object.keys(PLANS) as (keyof typeof PLANS)[]).map((k) => (
             <div key={k} className="rounded-xl border border-line p-3">
               <p className="font-bold">{PLANS[k].nameAr}</p>
-              <p className="text-2xl font-black">{fmtEgp(PLANS[k].priceUsd)}<span className="text-sm font-normal text-muted"> / شهر</span></p>
+              <p className="text-2xl font-black">{fmtEgp(PLANS[k].priceEgp)}<span className="text-sm font-normal text-muted"> / شهر</span></p>
               <p className="text-xs text-muted">{rows.filter((r) => r.plan?.tier === k && r.active).length} مطعم</p>
             </div>
           ))}
-          <div className="rounded-xl border border-line p-3"><p className="font-bold">فرع زيادة</p><p className="text-2xl font-black">{fmtEgp(EXTRA_BRANCH_USD)}<span className="text-sm font-normal text-muted"> / شهر</span></p></div>
+          <div className="rounded-xl border border-line p-3"><p className="font-bold">فرع زيادة</p><p className="text-2xl font-black">{fmtEgp(EXTRA_BRANCH_EGP)}<span className="text-sm font-normal text-muted"> / شهر</span></p></div>
         </div>
         <p className="mt-3 text-xs text-muted">الدفع الأونلاين (PayPal) لسه متفعّلش — لحد ما يتفعل، تقدر تدي أي مطعم اشتراك يدوي من صفحته بعد ما يدفعلك.</p>
       </Card>

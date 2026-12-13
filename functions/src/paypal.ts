@@ -5,9 +5,10 @@
 import { onSchedule } from 'firebase-functions/v2/scheduler';
 import { callable, callerOf, gdb, tenantRoot, currentRid, HttpsError, FieldValue, audit } from './common';
 import { platformKeys } from './keys';
-import { PLANS, EXTRA_BRANCH_USD, type RestaurantPlan } from '../../shared/plans';
+import { PLANS, EXTRA_BRANCH_EGP, usdOf, type RestaurantPlan } from '../../shared/plans';
 
-type Tier = 'starter' | 'pro';
+/** 'branches' = extra branches only, for lifetime (free) accounts. */
+type Tier = 'starter' | 'pro' | 'branches';
 const DAY = 86400000;
 
 async function creds() {
@@ -40,7 +41,8 @@ async function pp<T = any>(method: string, path: string, body?: unknown): Promis
   return j as T;
 }
 
-export const priceOf = (tier: Tier, extra: number) => PLANS[tier].priceUsd + extra * EXTRA_BRANCH_USD;
+/** Monthly price in EGP. */
+export const priceOf = (tier: Tier, extra: number) => (tier === 'branches' ? 0 : PLANS[tier].priceEgp) + extra * EXTRA_BRANCH_EGP;
 
 /** One PayPal plan per (tier, extra branches), created once and remembered in servioMeta/paypal. */
 async function planId(tier: Tier, extra: number): Promise<string> {
@@ -49,17 +51,19 @@ async function planId(tier: Tier, extra: number): Promise<string> {
   const scope = `${c.mode}_${c.id.slice(0, 10)}`.replace(/[^A-Za-z0-9_]/g, '');
   const snap = await ref.get();
   const saved = snap.get(scope) as { productId?: string; plans?: Record<string, string> } | undefined;
-  const k = `${tier}_${extra}`;
+  const usd = usdOf(priceOf(tier, extra));
+  // the price is part of the key, so a price change makes new PayPal plans instead of reusing old ones
+  const k = `${tier}_${extra}_${Math.round(usd * 100)}`;
   if (saved?.plans?.[k]) return saved.plans[k];
   let productId = saved?.productId;
   if (!productId) {
     const p = await pp<{ id: string }>('POST', '/v1/catalogs/products', { name: 'Servio', description: 'Restaurant staff training & performance', type: 'SERVICE', category: 'SOFTWARE' });
     productId = p.id;
   }
-  const price = priceOf(tier, extra);
+  const name = tier === 'branches' ? `Servio فروع زيادة × ${extra}` : `Servio ${PLANS[tier].nameAr}${extra ? ` + ${extra} فرع` : ''}`;
   const plan = await pp<{ id: string }>('POST', '/v1/billing/plans', {
-    product_id: productId, name: `Servio ${PLANS[tier].nameAr}${extra ? ` + ${extra} فرع` : ''}`, status: 'ACTIVE',
-    billing_cycles: [{ frequency: { interval_unit: 'MONTH', interval_count: 1 }, tenure_type: 'REGULAR', sequence: 1, total_cycles: 0, pricing_scheme: { fixed_price: { value: price.toFixed(2), currency_code: 'USD' } } }],
+    product_id: productId, name, status: 'ACTIVE',
+    billing_cycles: [{ frequency: { interval_unit: 'MONTH', interval_count: 1 }, tenure_type: 'REGULAR', sequence: 1, total_cycles: 0, pricing_scheme: { fixed_price: { value: usd.toFixed(2), currency_code: 'USD' } } }],
     payment_preferences: { auto_bill_outstanding: true, payment_failure_threshold: 2 },
   });
   await ref.set({ [scope]: { productId, plans: { ...(saved?.plans ?? {}), [k]: plan.id } } }, { merge: true });
@@ -72,8 +76,15 @@ const ALLOWED_ORIGINS = /^https:\/\/(servioapp|saheb-el-saada)\.(web\.app|fireba
 export const paypalSubscribe = callable<{ tier: Tier; extraBranches?: number; origin: string }, { approveUrl: string; subscriptionId: string }>(async (r) => {
   const c = callerOf(r, 'gm');
   const tier = r.data.tier;
-  if (tier !== 'starter' && tier !== 'pro') throw new HttpsError('invalid-argument', 'اختار الباقة.');
+  if (tier !== 'starter' && tier !== 'pro' && tier !== 'branches') throw new HttpsError('invalid-argument', 'اختار الباقة.');
   const extra = Math.max(0, Math.min(20, Math.round(Number(r.data.extraBranches) || 0)));
+  const cur = ((await tenantRoot().get()).get('plan') ?? {}) as RestaurantPlan;
+  const lifetime = cur.status === 'lifetime' || cur.tier === 'lifetime';
+  // a lifetime account never buys a plan (it would lose "lifetime"); it only pays for extra branches
+  if (lifetime && tier !== 'branches') throw new HttpsError('failed-precondition', 'مطعمك مفعّل مدى الحياة — مش محتاج باقة.');
+  if (!lifetime && tier === 'branches') throw new HttpsError('failed-precondition', 'اختار الباقة.');
+  if (tier === 'branches' && extra < 1) throw new HttpsError('invalid-argument', 'اختار عدد الفروع الزيادة.');
+  if (lifetime && cur.paypalSubscriptionId && (cur.branchesPaidThroughMs ?? 0) > Date.now()) throw new HttpsError('failed-precondition', 'عندك اشتراك فروع شغال — الغيه الأول وبعدين اشترك بالعدد الجديد.');
   const origin = ALLOWED_ORIGINS.test(String(r.data.origin)) ? String(r.data.origin) : 'https://servioapp.web.app';
   const rid = currentRid()!;
   const sub = await pp<{ id: string; links: { rel: string; href: string }[] }>('POST', '/v1/billing/subscriptions', {
@@ -95,7 +106,13 @@ async function applySub(rid: string, s: PPSub, tier: Tier, extra: number) {
   const cur = ((await ref.get()).get('plan') ?? {}) as RestaurantPlan;
   const next = s.billing_info?.next_billing_time ? Date.parse(s.billing_info.next_billing_time) : Date.now() + 31 * DAY;
   let plan: RestaurantPlan;
-  if (s.status === 'ACTIVE') plan = { ...cur, tier, status: 'active', paypalSubscriptionId: s.id, paidThroughMs: next + DAY, extraBranches: extra };
+  if (tier === 'branches' || cur.tier === 'lifetime') {
+    // lifetime account: only the extra-branches part changes; it stays lifetime whatever PayPal says
+    if (s.status === 'APPROVAL_PENDING' || s.status === 'APPROVED') return 'pending';
+    plan = s.status === 'ACTIVE'
+      ? { ...cur, tier: 'lifetime', status: 'lifetime', extraBranches: extra, paypalSubscriptionId: s.id, branchesPaidThroughMs: next + DAY }
+      : { ...cur, tier: 'lifetime', status: 'lifetime', paypalSubscriptionId: null }; // ended: extra branches run until branchesPaidThroughMs
+  } else if (s.status === 'ACTIVE') plan = { ...cur, tier, status: 'active', paypalSubscriptionId: s.id, paidThroughMs: next + DAY, extraBranches: extra };
   else if (s.status === 'APPROVAL_PENDING' || s.status === 'APPROVED') return 'pending';
   else plan = { ...cur, status: cur.status === 'lifetime' ? 'lifetime' : 'canceled', paypalSubscriptionId: s.id };
   await ref.set({ plan, paypalPending: FieldValue.delete(), billingUpdatedAt: FieldValue.serverTimestamp() }, { merge: true });
@@ -112,9 +129,10 @@ export const paypalConfirm = callable<{ subscriptionId?: string }, { status: str
   if (!/^I-[A-Z0-9]+$/.test(id)) throw new HttpsError('invalid-argument', 'مفيش اشتراك نأكده.');
   const s = await pp<PPSub>('GET', `/v1/billing/subscriptions/${id}`);
   if (s.custom_id !== rid) throw new HttpsError('permission-denied', 'الاشتراك ده مش لمطعمك.');
-  const tier = pend?.id === id ? pend.tier : ((await tenantRoot().get()).get('plan')?.tier as Tier) ?? 'starter';
-  const extra = pend?.id === id ? pend.extraBranches : 0;
-  const status = await applySub(rid, s, tier === 'pro' ? 'pro' : 'starter', extra);
+  const curPlan = (await tenantRoot().get()).get('plan') as RestaurantPlan | undefined;
+  const tier = pend?.id === id ? pend.tier : curPlan?.tier === 'lifetime' ? 'branches' : (curPlan?.tier as Tier) ?? 'starter';
+  const extra = pend?.id === id ? pend.extraBranches : curPlan?.extraBranches ?? 0;
+  const status = await applySub(rid, s, tier === 'pro' || tier === 'branches' ? tier : 'starter', extra);
   await audit(c, 'billing.confirm', 'restaurant', rid, { subscriptionId: id, status: s.status });
   return { status };
 }, { always: true });
@@ -125,8 +143,8 @@ export const paypalCancel = callable<void, { ok: true }>(async (r) => {
   const plan = ((await tenantRoot().get()).get('plan') ?? {}) as RestaurantPlan;
   if (!plan.paypalSubscriptionId) throw new HttpsError('failed-precondition', 'مفيش اشتراك PayPal شغال.');
   await pp('POST', `/v1/billing/subscriptions/${plan.paypalSubscriptionId}/cancel`, { reason: 'Canceled by the restaurant manager' });
-  // stays usable until the end of what was paid
-  await tenantRoot().set({ plan: { ...plan, status: 'canceled' } }, { merge: true });
+  // stays usable until the end of what was paid (lifetime: the extra branches run until branchesPaidThroughMs)
+  await tenantRoot().set({ plan: plan.status === 'lifetime' ? { ...plan, paypalSubscriptionId: null } : { ...plan, status: 'canceled' } }, { merge: true });
   await audit(c, 'billing.cancel', 'restaurant', rid, { subscriptionId: plan.paypalSubscriptionId });
   return { ok: true };
 }, { always: true });
@@ -139,12 +157,13 @@ export const paypalSync = onSchedule({ schedule: '30 4 * * *', timeZone: 'Africa
   for (const d of snap.docs) {
     const plan = d.get('plan') as RestaurantPlan | undefined;
     const pend = d.get('paypalPending') as { id: string; tier: Tier; extraBranches: number } | undefined;
-    const id = pend?.id ?? (plan?.status === 'active' ? plan.paypalSubscriptionId : null);
+    const id = pend?.id ?? (plan?.status === 'active' || plan?.status === 'lifetime' ? plan.paypalSubscriptionId : null);
     if (!id) continue;
     try {
       const s = await pp<PPSub>('GET', `/v1/billing/subscriptions/${id}`);
       if (s.custom_id !== d.id) continue;
-      const tier = (pend?.id === id ? pend.tier : plan?.tier) === 'pro' ? 'pro' : 'starter';
+      const t = pend?.id === id ? pend.tier : plan?.tier;
+      const tier: Tier = t === 'pro' ? 'pro' : t === 'branches' || t === 'lifetime' ? 'branches' : 'starter';
       await applySub(d.id, s, tier, pend?.id === id ? pend.extraBranches : plan?.extraBranches ?? 0);
     } catch (e) { console.error('paypal sync', d.id, e); }
   }

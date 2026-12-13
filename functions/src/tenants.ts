@@ -9,7 +9,7 @@ import { normPhone } from '../../shared/phone';
 import { assertJoinAllowed, recordJoinFail } from './joinGuard';
 import { DEFAULT_BRANCH } from '../../shared/roles';
 import { DEFAULT_SHIFTS } from '../../shared/attendance';
-import { TRIAL_DAYS, PLANS, type RestaurantPlan } from '../../shared/plans';
+import { TRIAL_DAYS, PLANS, paidExtraBranches, type RestaurantPlan } from '../../shared/plans';
 
 /** Restaurant whose shared content (lessons, exams, general questions) seeds new restaurants. */
 export { TEMPLATE_RID } from './seed';
@@ -83,10 +83,14 @@ export const addBranch = callable<{ nameAr: string }, { branchId: string; joinCo
   if (nameAr.length < 2) throw new HttpsError('invalid-argument', 'اكتب اسم الفرع.');
   const rest = await tenantRoot().get();
   const plan = rest.get('plan') as RestaurantPlan;
-  const count = (await db.collection('branches').where('active', '==', true).count().get()).data().count;
-  if (plan.tier !== 'trial' && plan.tier !== 'lifetime') {
-    const allowed = (PLANS[plan.tier as 'starter' | 'pro']?.branchesIncluded ?? 1) + (plan.extraBranches ?? 0);
-    if (count >= allowed) throw new HttpsError('failed-precondition', 'عدد الفروع وصل للحد في خطتك. زوّد فرع من صفحة الاشتراك.');
+  // the main branch always exists, even for older restaurants that have no branch document for it
+  const count = Math.max(1, (await db.collection('branches').where('active', '==', true).count().get()).data().count);
+  // trial = try freely; paid plans and lifetime (first branch free) pay for each extra branch
+  if (plan.tier !== 'trial') {
+    const allowed = (PLANS[plan.tier as 'starter' | 'pro']?.branchesIncluded ?? 1) + paidExtraBranches(plan);
+    if (count >= allowed) throw new HttpsError('failed-precondition', plan.tier === 'lifetime'
+      ? 'الفرع الأول مجاني — كل فرع زيادة باشتراك شهري. اشترك في الفروع الزيادة من صفحة الاشتراك.'
+      : 'عدد الفروع وصل للحد في خطتك. زوّد فرع من صفحة الاشتراك.');
   }
   const bRef = db.collection('branches').doc();
   const joinCode = await reserveJoinCode(currentRid()!, bRef.id);

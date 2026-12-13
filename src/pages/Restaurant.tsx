@@ -7,7 +7,7 @@ import { useAuth } from '@/lib/auth';
 import { useCollection } from '@/lib/hooks';
 import { call, db, errorMessage } from '@/lib/firebase';
 import { Alert, Badge, Button, Card, Checkbox, Field, Input, PageHeader, Spinner, Textarea, useToast } from '@/components/ui';
-import { PLANS, EXTRA_BRANCH_USD, fmtEgp, trialDaysLeft, planActive, type RestaurantPlan } from '@shared/plans';
+import { PLANS, EXTRA_BRANCH_EGP, fmtEgp, usdOf, trialDaysLeft, planActive, paidExtraBranches, type RestaurantPlan } from '@shared/plans';
 
 type RestaurantDoc = { name: string; joinCode: string; plan: RestaurantPlan; ownerUid: string; joinPolicy?: { autoLink?: boolean }; setup?: { status: string; profile?: { summaryAr?: string }; menuItems?: number } };
 type Branch = { id: string; nameAr: string; code: string; active: boolean };
@@ -58,7 +58,7 @@ export default function Restaurant() {
         {can('gm') && <AddBranch />}
       </Card>
 
-      {can('gm') && <Subscription plan={r.plan} days={days} branches={branches.data?.filter((b) => b.active).length ?? 1} />}
+      {can('gm') && <Subscription plan={r.plan} days={days} branches={Math.max(1, branches.data?.filter((b) => b.active).length ?? 1)} />}
     </div>
   );
 }
@@ -156,6 +156,37 @@ function AiSetup({ done, summary, items }: { done: boolean; summary?: string; it
   );
 }
 
+/** Lifetime (free) account: the first branch is free, each extra branch is a monthly PayPal subscription. */
+function LifetimeBranches({ plan, branches, extra, setExtra, busy, subscribe, cancel }: {
+  plan: RestaurantPlan; branches: number; extra: number; setExtra: (n: number) => void; busy: string | null;
+  subscribe: (t: 'branches') => void; cancel: () => void;
+}) {
+  const paid = paidExtraBranches(plan);
+  const running = !!plan.paypalSubscriptionId && paid > 0;
+  const until = plan.branchesPaidThroughMs ? new Date(plan.branchesPaidThroughMs).toLocaleDateString('ar-EG', { day: 'numeric', month: 'long', year: 'numeric' }) : null;
+  const n = Math.max(1, extra);
+  return (
+    <div className="space-y-3 text-sm">
+      <p className="text-muted">مطعمك مفعّل مدى الحياة — <b className="text-ink">الفرع الأول مجاني</b>. كل فرع زيادة بـ <b className="text-ink">{fmtEgp(EXTRA_BRANCH_EGP)}</b> في الشهر.</p>
+      <p>الفروع دلوقتي: <b>{branches}</b> — المسموح: <b>{1 + paid}</b>{paid > 0 && until && <span className="text-xs text-muted"> ({running ? 'التجديد الجاي' : 'شغال لحد'} {until})</span>}</p>
+      {running ? (
+        <div className="flex flex-wrap items-center gap-2 text-xs text-muted">مشترك في {paid} فرع زيادة. عايز تغير العدد؟ الغي الاشتراك الحالي وبعدين اشترك بالعدد الجديد.
+          <Button size="sm" variant="ghost" loading={busy === 'cancel'} onClick={cancel}><XCircle className="size-4" />إلغاء اشتراك الفروع</Button></div>
+      ) : (
+        <div className="rounded-xl border border-line p-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <span>عدد الفروع الزيادة:</span>
+            <Input type="number" min={1} max={20} value={n} onChange={(e) => setExtra(Math.max(1, Math.min(20, Number(e.target.value) || 1)))} className="w-20" />
+          </div>
+          <p className="mt-2 text-2xl font-black">{fmtEgp(n * EXTRA_BRANCH_EGP)}<span className="text-sm font-normal text-muted"> / شهر</span></p>
+          <p className="text-[11px] text-muted">بيتدفع على PayPal بما يعادلها: <span dir="ltr">${usdOf(n * EXTRA_BRANCH_EGP)}</span></p>
+          <Button className="mt-3 w-full" loading={busy === 'branches'} disabled={!!busy} onClick={() => subscribe('branches')}>اشترك في الفروع بـ PayPal</Button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 /** Plans + PayPal checkout. Only the restaurant's GM sees it. */
 function Subscription({ plan, days, branches }: { plan: RestaurantPlan; days: number | null; branches: number }) {
   const toast = useToast();
@@ -178,7 +209,7 @@ function Subscription({ plan, days, branches }: { plan: RestaurantPlan; days: nu
       .finally(() => setBusy(null));
   }, []);
 
-  const subscribe = async (tier: 'starter' | 'pro') => {
+  const subscribe = async (tier: 'starter' | 'pro' | 'branches') => {
     setBusy(tier);
     try {
       const r = await call<{ approveUrl: string }>('paypalSubscribe', { tier, extraBranches: extra, origin: window.location.origin });
@@ -203,12 +234,12 @@ function Subscription({ plan, days, branches }: { plan: RestaurantPlan; days: nu
       </div>
       {busy === 'confirm' && <Alert tone="info">بنأكد الدفع مع PayPal…</Alert>}
       {note && <div className="mb-3"><Alert tone={note.tone}>{note.text}</Alert></div>}
-      {plan.status === 'lifetime' ? <p className="text-sm text-muted">مطعمك مفعّل دايمًا — مش محتاج تدفع.</p> : (
+      {plan.status === 'lifetime' ? <LifetimeBranches plan={plan} branches={branches} extra={extra} setExtra={setExtra} busy={busy} subscribe={subscribe} cancel={cancel} /> : (
         <>
           <div className="mb-3 flex flex-wrap items-center gap-2 text-sm">
             <span>فروع زيادة عن الأول:</span>
             <Input type="number" min={0} max={20} value={extra} onChange={(e) => setExtra(Math.max(0, Math.min(20, Number(e.target.value) || 0)))} className="w-20" disabled={live} />
-            <span className="text-xs text-muted">({fmtEgp(EXTRA_BRANCH_USD)} لكل فرع في الشهر)</span>
+            <span className="text-xs text-muted">({fmtEgp(EXTRA_BRANCH_EGP)} لكل فرع في الشهر)</span>
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
             {(Object.keys(PLANS) as (keyof typeof PLANS)[]).map((k) => {
@@ -216,7 +247,7 @@ function Subscription({ plan, days, branches }: { plan: RestaurantPlan; days: nu
               return (
                 <div key={k} className={`rounded-xl border p-3 ${current ? 'border-teal bg-teal-soft/40' : 'border-line'}`}>
                   <p className="font-bold">{PLANS[k].nameAr} {current && <Badge tone="teal">باقتك</Badge>}</p>
-                  <p className="text-2xl font-black">{fmtEgp(PLANS[k].priceUsd + extra * EXTRA_BRANCH_USD)}<span className="text-sm font-normal text-muted"> / شهر</span></p><p className="text-[11px] text-muted">بيتدفع على PayPal بما يعادلها: <span dir="ltr">${PLANS[k].priceUsd + extra * EXTRA_BRANCH_USD}</span></p>
+                  <p className="text-2xl font-black">{fmtEgp(PLANS[k].priceEgp + extra * EXTRA_BRANCH_EGP)}<span className="text-sm font-normal text-muted"> / شهر</span></p><p className="text-[11px] text-muted">بيتدفع على PayPal بما يعادلها: <span dir="ltr">${usdOf(PLANS[k].priceEgp + extra * EXTRA_BRANCH_EGP)}</span></p>
                   <ul className="mt-2 list-disc ps-5 text-sm text-muted">{PLANS[k].featuresAr.map((f) => <li key={f}>{f}</li>)}</ul>
                   {!current && <Button className="mt-3 w-full" loading={busy === k} disabled={!!busy || live} onClick={() => subscribe(k)}>اشترك بـ PayPal</Button>}
                 </div>

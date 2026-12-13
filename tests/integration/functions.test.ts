@@ -355,4 +355,27 @@ describe('backend end-to-end (emulators)', () => {
     await owner.call('platformAction', { action: 'restore', rid });
     expect((await fresh.call<any>('syncAccount')).status).toBe('active');
   }, 120000);
+
+  it('lifetime: the first branch is free, each extra branch needs the paid branches subscription', async () => {
+    const owner = await login('tarven2025@gmail.com', 'صاحب المنصة');
+    const life = await login('life.owner@gmail.com', 'مطعم مدى الحياة');
+    const { rid } = await life.call<{ rid: string }>('createRestaurant', { name: 'مطعم مجاني', managerName: 'مطعم مدى الحياة', phone: '01001234567', city: 'القاهرة', address: 'شارع الهرم، الجيزة' });
+    await life.auth.currentUser!.getIdToken(true);
+    await owner.call('platformAction', { action: 'grant', rid, tier: 'lifetime' });
+    expect(await errCode(life.call('addBranch', { nameAr: 'فرع تاني' }))).toContain('failed-precondition');
+    // a lifetime account can't buy a plan (it would lose lifetime), only extra branches
+    expect(await errCode(life.call('paypalSubscribe', { tier: 'pro', origin: 'http://localhost' }))).toContain('failed-precondition');
+    expect(await errCode(life.call('paypalSubscribe', { tier: 'branches', extraBranches: 0, origin: 'http://localhost' }))).toContain('invalid-argument');
+    // paid for 1 extra branch (what PayPal activation writes) → one more branch, then blocked again
+    const plan = (await getDoc(doc(life.db, 'restaurants', rid))).get('plan');
+    const until = Date.now() + 30 * 86400000;
+    const res = await fetch(`http://127.0.0.1:8080/v1/projects/${PROJECT}/databases/(default)/documents/restaurants/${rid}?updateMask.fieldPaths=plan`, {
+      method: 'PATCH', headers: { authorization: 'Bearer owner', 'content-type': 'application/json' },
+      body: JSON.stringify({ fields: { plan: { mapValue: { fields: { tier: { stringValue: plan.tier }, status: { stringValue: plan.status }, extraBranches: { integerValue: '1' }, branchesPaidThroughMs: { integerValue: String(until) }, paypalSubscriptionId: { stringValue: 'I-TEST' } } } } } }),
+    });
+    expect(res.ok).toBe(true);
+    expect(await errCode(life.call('addBranch', { nameAr: 'فرع تاني' }))).toBe('ok');
+    expect(await errCode(life.call('addBranch', { nameAr: 'فرع تالت' }))).toContain('failed-precondition');
+    expect((await owner.call<any>('platformOverview')).mrr).toBeGreaterThanOrEqual(2000);
+  }, 120000);
 });

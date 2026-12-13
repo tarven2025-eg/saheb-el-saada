@@ -5,7 +5,7 @@
 import type { CallableRequest } from 'firebase-functions/v2/https';
 import { callable, gdb, FieldValue, HttpsError, str } from './common';
 import { isPlatformAdmin } from '../../shared/platform';
-import { planActive, PLANS, EXTRA_BRANCH_USD, TRIAL_DAYS, type RestaurantPlan } from '../../shared/plans';
+import { planActive, PLANS, EXTRA_BRANCH_EGP, TRIAL_DAYS, paidExtraBranches, type RestaurantPlan } from '../../shared/plans';
 import { localDate } from '../../shared/dates';
 import { createHash } from 'node:crypto';
 import { addDays } from '../../shared/srs';
@@ -43,12 +43,14 @@ export const platformOverview = callable<void, unknown>(async (r) => {
     };
   }));
   restaurants.sort((a, b) => (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0));
-  // monthly recurring revenue from paid, running plans (lifetime / granted-for-free count as 0)
+  // monthly recurring revenue (EGP) from paid, running PayPal subscriptions; lifetime only pays for its extra branches
   let mrr = 0;
   for (const x of restaurants) {
     const p = x.plan as RestaurantPlan | null;
-    if (!p || !x.active || x.suspended || p.status !== 'active' || !p.paypalSubscriptionId) continue;
-    mrr += (PLANS[p.tier as 'starter' | 'pro']?.priceUsd ?? 0) + (p.extraBranches ?? 0) * EXTRA_BRANCH_USD;
+    if (!p || x.suspended || !p.paypalSubscriptionId) continue;
+    if (p.status === 'lifetime') { mrr += paidExtraBranches(p) * EXTRA_BRANCH_EGP; continue; }
+    if (!x.active || p.status !== 'active') continue;
+    mrr += (PLANS[p.tier as 'starter' | 'pro']?.priceEgp ?? 0) + (p.extraBranches ?? 0) * EXTRA_BRANCH_EGP;
   }
   const byMonth = new Map<string, number>();
   for (let i = 5; i >= 0; i--) { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - i); byMonth.set(d.toISOString().slice(0, 7), 0); }

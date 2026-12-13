@@ -1,73 +1,29 @@
-import { useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { MonthlyChallenge } from '@/components/MonthlyChallenge';
 import { PayTeaser } from '@/components/PayTeaser';
 import { WeekCard } from '@/components/WeekCard';
 import { MyOffDays } from '@/components/MyOffDays';
 import { Link } from 'react-router-dom';
 import { where } from 'firebase/firestore';
-import { BookOpen, GraduationCap, Trophy, Target, Bell, ClipboardList, Zap, Sprout, BarChart3, Sparkles, CheckCircle2, XCircle, Wrench, ListChecks, Swords, Ear, Award, Lock } from 'lucide-react';
+import { BookOpen, GraduationCap, Trophy, Bell, ClipboardList, Zap, Sprout, BarChart3, Sparkles, Wrench, ListChecks, Swords, Ear, Award, Lock } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
 import { useCollection, useProgress } from '@/lib/hooks';
-import { usePrefs } from '@/lib/prefs';
 import { Badge, Button, Card, CountUp, Progress, Stat, cx } from '@/components/ui';
 import { fmtNum, fmtPct, monthLabel } from '@/lib/format';
 import { masteryPercent, isWeak, buildQueue } from '@shared/srs';
 import { focusMenuItems, focusOf, myLessons } from '@shared/positionFocus';
 import { DeptCup } from '@/components/DeptCup';
-import { proDeptsFor, proTrack, proQuestions } from '@shared/proKnowledge';
-import { levelOf, XP_RULES, BADGES } from '@shared/gamification';
+import { proDeptsFor, proTrack } from '@shared/proKnowledge';
+import { levelOf, BADGES } from '@shared/gamification';
 import { localDate, monthKey, isoWeek, prevMonths } from '@shared/dates';
-import { mulberry32, shuffle } from '@shared/exam';
-import { practiceQuestion } from '@shared/menuQuestions';
+import { DailyChallenge } from '@/components/DailyChallenge';
+import { StaffHome } from '@/pages/StaffHome';
 import { careerLabel } from '@shared/career';
 import { KotaCard } from '@/components/Kota';
 import { positionById, roleLabel } from '@shared/roles';
 import { promotionTarget } from '@/lib/promo';
 import { GRADE_LABELS, type GradeKey } from '@shared/kpi';
 import type { MonthlyKpiDoc } from '@shared/types';
-
-/** Today's one question: from his own part of the menu, or from his department's craft if he has no menu (steward, stores). */
-function DailyChallenge({ positionId }: { positionId?: string | null }) {
-  const today = localDate();
-  const { progress, update } = useProgress();
-  const { play } = usePrefs();
-  const seed = Number(today.replace(/-/g, ''));
-  const q = useMemo(() => {
-    const rand = mulberry32(seed);
-    const items = focusMenuItems(positionId);
-    if (items.length) return practiceQuestion(rand, items);
-    const pro = proQuestions().filter((x) => x.type === 'mcq' && x.positions?.includes(positionId ?? ''));
-    if (!pro.length) return practiceQuestion(rand);
-    const p = pro[Math.floor(rand() * pro.length)];
-    const order = shuffle(p.choices!.map((_, i) => i), rand);
-    return { prompt: p.prompt, choices: order.map((i) => p.choices![i]), correctIndex: order.indexOf(p.correct as number) };
-  }, [seed, positionId]);
-  const done = progress.exercisesDone?.[`daily_${today}`];
-  const [picked, setPicked] = useState<number | null>(null);
-  async function answer(i: number) {
-    if (done || picked != null) return;
-    setPicked(i);
-    const ok = i === q.correctIndex;
-    play(ok ? 'ok' : 'bad');
-    await update((p) => ({ exercisesDone: { ...p.exercisesDone, [`daily_${today}`]: { at: today, score: ok ? 1 : 0 } } }), ok ? XP_RULES.challengeCorrect * 2 : 2);
-  }
-  const shown = done ? (done.score ? q.correctIndex : -1) : picked;
-  return (
-    <Card title={<span className="flex items-center gap-2"><Target className="size-4 text-gold" />تحدي الوردية اليومي</span>} subtitle="سؤال واحد يوميًا من المنيو الرسمي — تدريب تحفيزي لا يدخل في التقييم الرسمي">
-      <p className="mb-3 font-semibold">{q.prompt}</p>
-      <div className="grid grid-cols-2 gap-2">
-        {q.choices.map((c, i) => (
-          <button key={i} disabled={!!done || picked != null} onClick={() => answer(i)}
-            className={cx('rounded-lg border px-3 py-2 text-sm font-semibold text-start transition',
-              shown != null && i === q.correctIndex ? 'border-ok bg-teal-soft text-ok' : shown === i ? 'border-crimson bg-crimson-soft text-crimson' : 'border-line hover:border-teal')}>
-            {c}
-          </button>
-        ))}
-      </div>
-      {(done || picked != null) && <p className="mt-3 text-sm text-muted">{(done?.score ?? (picked === q.correctIndex ? 1 : 0)) ? <span className="text-ok flex items-center gap-1"><CheckCircle2 className="size-4" />إجابة صحيحة! عد غدًا لتحدٍ جديد.</span> : <span className="text-crimson flex items-center gap-1"><XCircle className="size-4" />الإجابة الصحيحة: {q.choices[q.correctIndex]}</span>}</p>}
-    </Card>
-  );
-}
 
 const TILE_COLORS = ['bg-gradient-to-br from-coral to-gold-2', 'bg-gradient-to-br from-teal to-teal-2', 'bg-gradient-to-br from-gold to-gold-2', 'bg-gradient-to-br from-[#23855a] to-teal-2', 'bg-gradient-to-br from-teal-2 to-[#3b82f6]', 'bg-gradient-to-br from-crimson to-coral', 'bg-gradient-to-br from-[#7c5cc4] to-teal-2', 'bg-gradient-to-br from-gold-2 to-coral'];
 
@@ -90,6 +46,12 @@ function moodLine({ streak, due, studiedToday, firstName }: { streak: number; du
 }
 
 export default function Home() {
+  const { can } = useAuth();
+  return can('supervisor') ? <FullHome /> : <StaffHome />;
+}
+
+/** Supervisors keep the full dashboard. */
+function FullHome() {
   const { employee, eid, role, can } = useAuth();
   const { progress } = useProgress();
   const today = localDate();

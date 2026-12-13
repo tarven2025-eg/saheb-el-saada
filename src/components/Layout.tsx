@@ -21,7 +21,7 @@ import { cx } from './ui';
 import { isPlatformAdmin } from '@shared/platform';
 import { trialDaysLeft, planActive } from '@shared/plans';
 import { useNavExtra } from '@/lib/duties';
-import { Crown, Lock , Palette, Pencil, ChevronDown, UserPlus, Target, MessageCircle, Brain, Grid3x3, LineChart, BellRing, Gavel, HandCoins, CalendarDays, Star } from 'lucide-react';
+import { Crown, Lock, Palette, Pencil, ChevronDown, UserPlus, Target, MessageCircle, Brain, Grid3x3, LineChart, BellRing, Gavel, HandCoins, CalendarDays, Star } from 'lucide-react';
 import { DEFAULT_PAY } from '@shared/pay';
 import { ChatWidget, openChat } from './ChatLauncher';
 import { LIVE_DEMO_ACCOUNTS } from '@shared/liveDemo';
@@ -66,6 +66,8 @@ export function RestaurantMark({ className }: { className?: string }) {
 export const NAV: NavItem[] = [
   { to: '/', label: 'الرئيسية', icon: <Home className="size-4" />, min: 'staff', group: 'learn', learnerOnly: true },
   { to: '/menu', label: 'المنيو', icon: <BookOpen className="size-4" />, min: 'staff', group: 'learn', learnerOnly: true },
+  { to: '/section/training', label: 'التدريبات', icon: <Zap className="size-4" />, min: 'staff', group: 'learn', learnerOnly: true, only: (_p, can) => !can('supervisor') },
+  { to: '/section/tests', label: 'الاختبارات', icon: <FileCheck2 className="size-4" />, min: 'staff', group: 'learn', learnerOnly: true, only: (_p, can) => !can('supervisor') },
   { to: '/academy', label: 'الأكاديمية', icon: <GraduationCap className="size-4" />, min: 'staff', group: 'learn', learnerOnly: true },
   { to: '/development', label: 'تطويري المستمر', icon: <Sprout className="size-4" />, min: 'staff', group: 'learn', learnerOnly: true, inMenu: false },
   { to: '/daily', label: 'تدريب النهارده', icon: <Zap className="size-4" />, min: 'staff', group: 'learn', learnerOnly: true },
@@ -120,7 +122,7 @@ export const navFor = (can: (r: AccessRole) => boolean, pos?: string, x: NavExtr
     .filter((n) => !n.only || n.only(pos, can, x))
     // Kitchen: training only (no attendance, pay, KPI, requests…).
     .filter((n) => can('supervisor') || !isTrainingOnly(pos, x.rid) || TRAINING_ONLY_PAGES.includes(n.to));
-const TRAINING_ONLY_PAGES = ['/', '/menu', '/academy', '/development', '/daily', '/skills', '/mission', '/daily/history', '/exams'];
+export const TRAINING_ONLY_PAGES = ['/', '/menu', '/academy', '/development', '/daily', '/skills', '/mission', '/daily/history', '/exams', '/section', '/section/training', '/section/tests'];
 
 /** Pages that show the shortcuts row at the top. */
 const QUICK_ON = ['/', '/manager', '/daily-rating'];
@@ -340,6 +342,8 @@ export function Layout() {
   const [pins] = usePins();
   const bottom = useMemo(() => {
     const all = navFor(can, employee?.positionId, navX);
+    // Staff: the bottom bar mirrors the home sections, so it's always the same few places.
+    if (!can('supervisor')) return ['/', '/menu', '/section/training', '/section/tests'].map((t) => all.find((n) => n.to === t)).filter((n): n is NavItem => !!n);
     if (pins?.length) { const mine = pins.map((t) => all.find((n) => n.to === t)).filter((n): n is NavItem => !!n).slice(0, 4); if (mine.length >= 3) return mine; }
     const want = isManagement(can) ? ['/manager', '/kpi', '/attendance', '/reports', '/employees'] : isSupervisorOnly(can) ? ['/daily-rating', '/attendance', '/off-schedule', '/advances', '/penalties', '/team-skills', '/requests', '/pay'] : ['/', '/daily-rating', '/menu', '/daily', '/academy', '/pay', '/advances', '/off-schedule', '/attendance', '/penalties'];
     return want.map((t) => navFor(can, employee?.positionId, navX).find((n) => n.to === t)).filter((n): n is NavItem => !!n).slice(0, 4);
@@ -387,7 +391,7 @@ export function Layout() {
         <main className="min-w-0 flex-1 px-3 py-5 pb-24 sm:px-6 lg:pb-8">
           <ManagerBanners />
           <PushPrompt />
-          {QUICK_ON.includes(loc.pathname) && !kitchenBlocked && <QuickBar />}
+          {QUICK_ON.includes(loc.pathname) && !kitchenBlocked && !(loc.pathname === '/' && !can('supervisor')) && <QuickBar />}
           <div key={loc.pathname} className="page-enter"><ErrorBoundary>{kitchenBlocked ? <Navigate to="/" replace /> : <Outlet />}</ErrorBoundary></div>
           <footer className="mt-10 border-t border-line pt-4 text-center text-xs text-muted no-print">
             {restaurant?.isSaada ? 'صاحب السعادة – مسرح ومطعم' : restaurant?.name} · نظام التدريب وإدارة الأداء · <span className="font-semibold" dir="ltr">Servio</span>

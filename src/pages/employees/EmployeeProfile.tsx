@@ -2,9 +2,10 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { where, orderBy, limit } from 'firebase/firestore';
 import { shrinkImage } from '@/lib/image';
-import { UserRound, Camera, Trophy, CheckCircle2, Circle, Sprout, ChevronLeft, Pencil, Brain } from 'lucide-react';
+import { UserRound, Camera, Trophy, CheckCircle2, Circle, Sprout, ChevronLeft, Pencil, Brain, Gift } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
 import { DutiesCard } from '@/components/DutiesCard';
+import { AdjustModal } from '@/components/PayAdjustModal';
 import { PromotionCertsCard } from '@/pages/PromotionCertificates';
 import { dutiesOf, dutyAr } from '@shared/duties';
 import { useCollection, useDocData } from '@/lib/hooks';
@@ -29,6 +30,7 @@ export default function EmployeeProfile({ self }: { self?: boolean }) {
   const { id: paramId } = useParams();
   const { eid, can, user } = useAuth();
   const toast = useToast();
+  const [bonus, setBonus] = useState(false);
   const id = self ? eid : paramId;
   const { data: emp, loading } = useDocData<EmployeeDoc>(id ? `employees/${id}` : null);
   const sup = useDocData<EmployeeDoc>(emp?.supervisorId && can('supervisor') ? `employees/${emp.supervisorId}` : null);
@@ -91,7 +93,8 @@ export default function EmployeeProfile({ self }: { self?: boolean }) {
 
   return (
     <div className="space-y-4">
-      <PageHeader title={self ? 'ملفي الشخصي' : 'ملف الموظف'} icon={<UserRound className="size-6" />} actions={!self && can('manager') ? <Link to="/employees"><Button variant="secondary" size="sm">الموظفون</Button></Link> : undefined} />
+      <PageHeader title={self ? 'ملفي الشخصي' : 'ملف الموظف'} icon={<UserRound className="size-6" />} actions={!self && can('manager') ? <div className="flex gap-2">{emp && <Button size="sm" onClick={() => setBonus(true)}><Gift className="size-4" />مكافأة / خصم</Button>}<Link to="/employees"><Button variant="secondary" size="sm">الموظفون</Button></Link></div> : undefined} />
+      {!self && can('manager') && emp && id && <AdjustModal row={bonus ? { employeeId: id, name: emp.fullName, adjustments: [] } : null} month={monthKey(localDate())} onClose={() => setBonus(false)} onDone={() => setBonus(false)} />}
       {self && (
         <div className="grid grid-cols-2 gap-3">
           {[

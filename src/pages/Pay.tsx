@@ -1,18 +1,19 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Wallet, TrendingUp, Plus, Trash2, Download, Printer, FileText, FileSpreadsheet } from 'lucide-react';
+import { Wallet, TrendingUp, Plus, Download, Printer, FileText, FileSpreadsheet } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
 import { call, errorMessage } from '@/lib/firebase';
 import { PayHero } from '@/components/PayTeaser';
-import { Alert, Badge, Button, Card, Empty, Field, Input, Modal, PageHeader, Select, Spinner, Table, Tabs, cx, useToast } from '@/components/ui';
+import { Alert, Badge, Button, Card, Empty, Field, Input, PageHeader, Spinner, Table, Tabs, cx, useToast } from '@/components/ui';
 import { fmtNum, monthLabel } from '@/lib/format';
 import { localDate, monthDays, monthKey, cycleRangeAr } from '@shared/dates';
-import { ADJ_KINDS, selfKpiBonus, SELF_PAY_KPI_PCT, SELF_PAY_MIN, SELF_PAY_MAX, type PayAdjustment, type PayLine, type PayResult } from '@shared/pay';
+import { selfKpiBonus, SELF_PAY_KPI_PCT, SELF_PAY_MIN, SELF_PAY_MAX, type PayAdjustment, type PayLine, type PayResult } from '@shared/pay';
 import { downloadCsv } from '@/lib/sheetFile';
 import { toCsv } from '@shared/csv';
 import { isSaadaRules } from '@shared/roles';
 import type { PayslipLine } from '@shared/payslip';
 import { PayslipUpload } from '@/components/PayslipUpload';
+import { AdjustModal } from '@/components/PayAdjustModal';
 import { SHEET_HEAD, sheetRow, type PayRow } from '@shared/payReport';
 import { downloadXlsx } from '@/lib/xlsxWrite';
 
@@ -152,35 +153,6 @@ function SelfSalaryCard({ s, onSaved }: { s: NonNullable<SelfPay>; onSaved: () =
   );
 }
 
-function AdjustModal({ row, month, onClose, onDone }: { row: SheetRow | null; month: string; onClose: () => void; onDone: () => void }) {
-  const toast = useToast();
-  const [kind, setKind] = useState<PayAdjustment['kind']>('tip');
-  const [amount, setAmount] = useState('');
-  const [reason, setReason] = useState('');
-  const [busy, setBusy] = useState(false);
-  const save = async () => {
-    setBusy(true);
-    try { await call('addPayAdjustment', { employeeId: row!.employeeId, month, kind, amount: Number(amount), reasonAr: reason }); toast('ok', 'اتسجل ✅'); setAmount(''); setReason(''); onDone(); }
-    catch (e) { toast('error', errorMessage(e)); } finally { setBusy(false); }
-  };
-  const del = async (id: string) => { try { await call('deletePayAdjustment', { id }); onDone(); } catch (e) { toast('error', errorMessage(e)); } };
-  return (
-    <Modal open={!!row} onClose={onClose} title={`إضافة / خصم — ${row?.name ?? ''}`} footer={<Button onClick={save} loading={busy} disabled={!Number(amount)}>سجّل</Button>}>
-      <div className="space-y-3">
-        <div className="grid grid-cols-2 gap-3">
-          <Field label="النوع"><Select value={kind} onChange={(e) => setKind(e.target.value as PayAdjustment['kind'])}>{Object.entries(ADJ_KINDS).map(([k, v]) => <option key={k} value={k}>{v.ar} ({v.sign > 0 ? '+' : '−'})</option>)}</Select></Field>
-          <Field label="المبلغ (جنيه)"><Input type="number" inputMode="numeric" value={amount} onChange={(e) => setAmount(e.target.value)} /></Field>
-        </div>
-        <Field label="السبب" hint="الموظف هيشوفه"><Input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="مثلًا: تيبس الأسبوع / سلفة" /></Field>
-        {!!row?.adjustments.length && (
-          <div><p className="mb-1 text-sm font-semibold">المسجل الشهر ده</p>
-            <ul className="space-y-1">{row.adjustments.map((a) => <li key={a.id} className="flex items-center justify-between rounded-lg bg-surface-2 px-3 py-1.5 text-sm"><span>{ADJ_KINDS[a.kind]?.ar} · <span className="num">{fmtNum(Math.abs(a.amount))}</span>{a.reasonAr ? ` — ${a.reasonAr}` : ''}</span><button onClick={() => del(a.id)} className="text-crimson" aria-label="حذف"><Trash2 className="size-4" /></button></li>)}</ul>
-          </div>
-        )}
-      </div>
-    </Modal>
-  );
-}
 
 function PaySheet() {
   const [month, setMonth] = useState(monthKey(localDate()));
@@ -229,7 +201,7 @@ function PaySheet() {
                   <td className="num">{fmtNum(amt(r, 'adj') + amt(r, 'challenge'))}</td>
                   <td className="num font-bold">{fmtNum(r.total)} {r.final ? '' : <Badge tone="gold">تقديري</Badge>}</td>
                 </>) : <td colSpan={5} className="text-sm text-muted">مفيش مرتب متسجل لوظيفته</td>}
-                <td className="whitespace-nowrap"><Button size="sm" variant="ghost" onClick={() => setEdit(r)}><Plus className="size-4" />تيبس/سلفة</Button>{r.hasRate && <Link to={printUrl('slips', r.employeeId)} className="ms-1 inline-flex items-center gap-1 text-xs font-semibold text-teal underline"><Printer className="size-3.5" />ورقة قبض</Link>}</td>
+                <td className="whitespace-nowrap"><Button size="sm" variant="ghost" onClick={() => setEdit(r)}><Plus className="size-4" />مكافأة / خصم</Button>{r.hasRate && <Link to={printUrl('slips', r.employeeId)} className="ms-1 inline-flex items-center gap-1 text-xs font-semibold text-teal underline"><Printer className="size-3.5" />ورقة قبض</Link>}</td>
               </tr>
             ))}
           </Table>

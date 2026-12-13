@@ -51,6 +51,7 @@ const Restaurant = lazy(() => import('./pages/Restaurant'));
 const Account = lazy(() => import('./pages/Account'));
 const Pay = lazy(() => import('./pages/Pay'));
 const PayPrint = lazy(() => import('./pages/PayPrint'));
+const Section = lazy(() => import('./pages/Section'));
 const Mission = lazy(() => import('./pages/Mission'));
 const Skills = lazy(() => import('./pages/Skills'));
 const Certificate = lazy(() => import('./pages/Certificate'));
@@ -167,6 +168,7 @@ function Routed() {
           <Route path="daily" element={<Learner><Daily /></Learner>} />
           <Route path="daily/history" element={<Learner><DailyHistory /></Learner>} />
           <Route path="mission" element={<Learner><Mission /></Learner>} />
+          <Route path="section/:id" element={<Learner><Section /></Learner>} />
           <Route path="skills" element={<Learner><Skills /></Learner>} />
           <Route path="certificate" element={<Learner><Certificate /></Learner>} />
           <Route path="certificates" element={<PromotionCertificates />} />

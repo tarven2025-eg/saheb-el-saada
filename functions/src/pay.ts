@@ -18,7 +18,11 @@ function endFor(emp: FirebaseFirestore.DocumentSnapshot, shifts: ShiftDef[]) {
   return (date: string) => (s ? shiftEndMs(date, s.start, s.end) : shiftEndMs(date, '00:00', '23:59'));
 }
 
-async function payFor(emp: FirebaseFirestore.DocumentSnapshot, month: string, cfg: PayConfig, kcfg: KpiConfig, lbRows: { eid: string; won?: boolean }[], shifts?: ShiftDef[], previewRate?: PayRate | null): Promise<PayResult & { adjustments: (PayAdjustment & { id: string })[] }> {
+/** What the printed payslip shows besides the money: the month's days and the KPI breakdown. */
+export type PayDays = { cycleDays: number; presentDays: number; offDays: number; offUnused: number; excusedAbsences: number; unexcusedAbsences: number; lateArrivals: number; lateMinutes: number };
+export type PayKpi = { total: number; grade: GradeKey; components: { labelAr: string; rawPercent: number | null }[] };
+
+async function payFor(emp: FirebaseFirestore.DocumentSnapshot, month: string, cfg: PayConfig, kcfg: KpiConfig, lbRows: { eid: string; won?: boolean }[], shifts?: ShiftDef[], previewRate?: PayRate | null): Promise<PayResult & { adjustments: (PayAdjustment & { id: string; atMs: number | null })[]; days: PayDays | null; kpiInfo: PayKpi | null }> {
   const [kpi, days, adj] = await Promise.all([
     db.collection('monthlyKPI').doc(`${emp.id}_${month}`).get(),
     db.collection('attendanceDays').where('employeeId', '==', emp.id).where('month', '==', month).get(),
@@ -26,7 +30,7 @@ async function payFor(emp: FirebaseFirestore.DocumentSnapshot, month: string, cf
   ]);
   const att = days.docs.map((d) => ({ id: d.id, ...(d.data() as any) }));
   const s = att.length ? summarizeMonth(att, kcfg.attendance.monthlyOffDays) : null;
-  const adjustments = adj.docs.map((d) => ({ id: d.id, amount: d.get('amount') as number, reasonAr: (d.get('reasonAr') as string) ?? '', kind: d.get('kind') as PayAdjustment['kind'], days: (d.get('days') as number | undefined) ?? undefined, source: (d.get('source') as string | undefined) ?? undefined }));
+  const adjustments = adj.docs.map((d) => ({ id: d.id, amount: d.get('amount') as number, reasonAr: (d.get('reasonAr') as string) ?? '', kind: d.get('kind') as PayAdjustment['kind'], days: (d.get('days') as number | undefined) ?? undefined, source: (d.get('source') as string | undefined) ?? undefined, atMs: (d.get('createdAt') as FirebaseFirestore.Timestamp | undefined)?.toMillis?.() ?? null }));
   const rate = rateFor(cfg, emp.id, emp.get('positionId')) ?? previewRate ?? null;
   const accrual = rate && cfg.accrueDaily ? accrue(rate.base, monthDays(month), Date.now(), endFor(emp, shifts ?? (await loadShifts()))) : null;
   const res = computePay({
@@ -38,7 +42,10 @@ async function payFor(emp: FirebaseFirestore.DocumentSnapshot, month: string, cf
     challengeWon: !!lbRows.find((r) => r.eid === emp.id)?.won,
     adjustments,
   }, cfg, { excellent: kcfg.grades.excellent, very_good: kcfg.grades.veryGood, good: kcfg.grades.good });
-  return { ...res, adjustments };
+  const dayInfo: PayDays | null = s ? { cycleDays: monthDays(month).length, presentDays: s.presentDays, offDays: s.offDays, offUnused: s.offUnused, excusedAbsences: att.filter((d) => d.status === 'absent' && d.excused).length, unexcusedAbsences: s.unexcusedAbsences, lateArrivals: s.lateArrivals, lateMinutes: s.lateMinutes } : null;
+  const comps = (kpi.exists ? (kpi.get('result.components') as { labelAr: string; rawPercent: number | null }[] | undefined) : undefined) ?? [];
+  const kpiInfo: PayKpi | null = kpi.exists && typeof kpi.get('result.total') === 'number' ? { total: kpi.get('result.total') as number, grade: kpi.get('result.grade') as GradeKey, components: comps.map((x) => ({ labelAr: x.labelAr, rawPercent: x.rawPercent ?? null })) } : null;
+  return { ...res, adjustments, days: dayInfo, kpiInfo };
 }
 
 async function loadCfg() {
@@ -134,7 +141,7 @@ export const paySheet = callable<{ month: string }, unknown>(async (r) => {
   const rows = [];
   for (const e of emps) {
     const p = await payFor(e, r.data.month, cfg, kcfg, lb, shifts);
-    rows.push({ employeeId: e.id, code: e.get('employeeCode') ?? '', name: e.get('fullName'), positionId: e.get('positionId'), position: positionById(e.get('positionId'))?.titleAr ?? '', ...p });
+    rows.push({ employeeId: e.id, code: e.get('employeeCode') ?? '', name: e.get('fullName'), positionId: e.get('positionId'), position: positionById(e.get('positionId'))?.titleAr ?? '', shift: shifts.find((x) => x.id === e.get('shiftId'))?.nameAr ?? null, ...p });
   }
   await audit(c, 'pay.sheet_view', 'payroll', r.data.month, { rows: rows.length });
   return { month: r.data.month, rows };

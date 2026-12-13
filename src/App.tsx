@@ -50,6 +50,7 @@ const WeeklyReport = lazy(() => import('./pages/WeeklyReport'));
 const Restaurant = lazy(() => import('./pages/Restaurant'));
 const Account = lazy(() => import('./pages/Account'));
 const Pay = lazy(() => import('./pages/Pay'));
+const PayPrint = lazy(() => import('./pages/PayPrint'));
 const Mission = lazy(() => import('./pages/Mission'));
 const Skills = lazy(() => import('./pages/Skills'));
 const Certificate = lazy(() => import('./pages/Certificate'));
@@ -141,6 +142,7 @@ function Routed() {
   return (
     <Suspense fallback={<Spinner />}>
       <Routes>
+        <Route path="payroll/print" element={<Guard min="manager"><PayPrint /></Guard>} />
         <Route element={<Layout />}>
           <Route index element={<Learner><Home /></Learner>} />
           <Route path="menu" element={<Learner><MenuHub /></Learner>} />

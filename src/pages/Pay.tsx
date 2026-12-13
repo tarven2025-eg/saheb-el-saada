@@ -1,18 +1,20 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Wallet, TrendingUp, Plus, Trash2, Download } from 'lucide-react';
+import { Wallet, TrendingUp, Plus, Trash2, Download, Printer, FileText, FileSpreadsheet } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
 import { call, errorMessage } from '@/lib/firebase';
 import { PayHero } from '@/components/PayTeaser';
 import { Alert, Badge, Button, Card, Empty, Field, Input, Modal, PageHeader, Select, Spinner, Table, Tabs, cx, useToast } from '@/components/ui';
 import { fmtNum, monthLabel } from '@/lib/format';
-import { localDate, monthKey, cycleRangeAr } from '@shared/dates';
+import { localDate, monthDays, monthKey, cycleRangeAr } from '@shared/dates';
 import { ADJ_KINDS, selfKpiBonus, SELF_PAY_KPI_PCT, SELF_PAY_MIN, SELF_PAY_MAX, type PayAdjustment, type PayLine, type PayResult } from '@shared/pay';
 import { downloadCsv } from '@/lib/sheetFile';
 import { toCsv } from '@shared/csv';
 import { isSaadaRules } from '@shared/roles';
 import type { PayslipLine } from '@shared/payslip';
 import { PayslipUpload } from '@/components/PayslipUpload';
+import { SHEET_HEAD, sheetRow, type PayRow } from '@shared/payReport';
+import { downloadXlsx } from '@/lib/xlsxWrite';
 
 type SelfPay = { canSet: true; base: number | null; kpiBonus: number | null; status: 'pending' | 'confirmed' | 'rejected' | null; note: string | null } | null;
 type Payslip = { month: string; lines: PayslipLine[]; net: number; atMs: number };
@@ -191,13 +193,22 @@ function PaySheet() {
   const total = rows?.filter((r) => r.hasRate).reduce((s, r) => s + r.total, 0) ?? 0;
   const missing = rows?.filter((r) => !r.hasRate).length ?? 0;
   const amt = (r: SheetRow, k: string) => r.lines.filter((l) => l.key === k || (k === 'adj' && l.key.startsWith('adj_'))).reduce((s, l) => s + l.amount, 0);
-  const csv = () => downloadCsv(`مرتبات-${month}.csv`, toCsv([['الكود', 'الاسم', 'الوظيفة', 'الأساسي', 'حافز KPI', 'أجازات', 'غياب', 'تحدي', 'إضافات/خصومات', 'الإجمالي', 'الحالة'], ...(rows ?? []).map((r) => [r.code, r.name, r.position, amt(r, 'base'), amt(r, 'kpi'), amt(r, 'off'), amt(r, 'absence'), amt(r, 'challenge'), amt(r, 'adj'), r.hasRate ? r.total : '', r.hasRate ? (r.final ? 'نهائي' : 'تقديري') : 'مفيش مرتب متسجل'])]));
+  const csv = () => downloadCsv(`مرتبات-${month}.csv`, toCsv([SHEET_HEAD, ...(rows ?? []).map((r) => sheetRow(r as unknown as PayRow, monthDays(month).length))]));
+  const printUrl = (mode: 'slips' | 'sheet', id?: string) => `/payroll/print?month=${month}&mode=${mode}${id ? `&id=${id}` : ''}`;
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-2">
         {[cur, prevMonth(cur), prevMonth(prevMonth(cur))].map((m) => <button key={m} onClick={() => setMonth(m)} className={cx('rounded-full border px-3 py-1 text-sm font-semibold', m === month ? 'border-teal bg-teal-soft text-teal' : 'border-line')}>{monthLabel(m)}</button>)}
-        <Button variant="secondary" size="sm" onClick={csv} disabled={!rows?.length} className="ms-auto"><Download className="size-4" />تصدير Excel</Button>
       </div>
+      {rows && rows.length > 0 && (
+        <Card className="flex flex-wrap items-center gap-2">
+          <p className="me-auto text-sm font-semibold">طباعة وتحميل مرتبات {monthLabel(month)}</p>
+          <Link to={printUrl('slips')}><Button size="sm"><Printer className="size-4" />ورق القبض (كل الموظفين)</Button></Link>
+          <Link to={printUrl('sheet')}><Button size="sm" variant="secondary"><FileText className="size-4" />الكشف الكامل / PDF</Button></Link>
+          <Button size="sm" variant="secondary" onClick={() => downloadXlsx(`كشف-مرتبات-${month}.xlsx`, `مرتبات ${month}`, [SHEET_HEAD, ...rows.map((r) => sheetRow(r as unknown as PayRow, monthDays(month).length))])}><FileSpreadsheet className="size-4" />Excel</Button>
+          <Button size="sm" variant="ghost" onClick={csv}><Download className="size-4" />CSV</Button>
+        </Card>
+      )}
       {err && <Alert tone="error">{err}</Alert>}
       {!rows && !err && <Spinner />}
       {rows && (
@@ -218,7 +229,7 @@ function PaySheet() {
                   <td className="num">{fmtNum(amt(r, 'adj') + amt(r, 'challenge'))}</td>
                   <td className="num font-bold">{fmtNum(r.total)} {r.final ? '' : <Badge tone="gold">تقديري</Badge>}</td>
                 </>) : <td colSpan={5} className="text-sm text-muted">مفيش مرتب متسجل لوظيفته</td>}
-                <td><Button size="sm" variant="ghost" onClick={() => setEdit(r)}><Plus className="size-4" />تيبس/سلفة</Button></td>
+                <td className="whitespace-nowrap"><Button size="sm" variant="ghost" onClick={() => setEdit(r)}><Plus className="size-4" />تيبس/سلفة</Button>{r.hasRate && <Link to={printUrl('slips', r.employeeId)} className="ms-1 inline-flex items-center gap-1 text-xs font-semibold text-teal underline"><Printer className="size-3.5" />ورقة قبض</Link>}</td>
               </tr>
             ))}
           </Table>

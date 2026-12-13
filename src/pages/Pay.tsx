@@ -10,9 +10,14 @@ import { localDate, monthKey, cycleRangeAr } from '@shared/dates';
 import { ADJ_KINDS, selfKpiBonus, SELF_PAY_KPI_PCT, SELF_PAY_MIN, SELF_PAY_MAX, type PayAdjustment, type PayLine, type PayResult } from '@shared/pay';
 import { downloadCsv } from '@/lib/sheetFile';
 import { toCsv } from '@shared/csv';
+import { isSaadaRules } from '@shared/roles';
+import type { PayslipLine } from '@shared/payslip';
+import { PayslipUpload } from '@/components/PayslipUpload';
 
 type SelfPay = { canSet: true; base: number | null; kpiBonus: number | null; status: 'pending' | 'confirmed' | 'rejected' | null; note: string | null } | null;
-type MyPay = ({ enabled: true; name: string; position: string; month: string; selfPay?: SelfPay } & PayResult & { adjustments: (PayAdjustment & { id: string })[] }) | { enabled: false; hidden?: boolean; month: string };
+type Payslip = { month: string; lines: PayslipLine[]; net: number; atMs: number };
+type Slip = { payslip?: Payslip | null; lastPayslipMonth?: string | null };
+type MyPay = (({ enabled: true; name: string; position: string; month: string; selfPay?: SelfPay } & PayResult & { adjustments: (PayAdjustment & { id: string })[] }) | { enabled: false; hidden?: boolean; month: string }) & Slip;
 type SheetRow = PayResult & { employeeId: string; code: string; name: string; position: string; adjustments: (PayAdjustment & { id: string })[] };
 
 const egp = (n: number) => `${fmtNum(n)} ج`;
@@ -28,6 +33,25 @@ function Lines({ lines }: { lines: PayLine[] }) {
         </li>
       ))}
     </ul>
+  );
+}
+
+/** The payslip the GM uploaded from the salary file. */
+function PayslipCard({ p }: { p: Payslip }) {
+  const shown = p.lines.filter((l) => l.kind !== 'net');
+  return (
+    <Card className="border-gold/50" title={`قسيمة مرتب ${monthLabel(p.month)}`} subtitle="من ملف المرتبات اللي الإدارة رفعته — ده اللي هتقبضه">
+      <ul className="divide-y divide-line">
+        {shown.map((l, i) => (
+          <li key={i} className="flex items-center justify-between gap-3 py-2">
+            <span className={cx('font-semibold', l.kind === 'total' && 'text-muted')}>{l.label}</span>
+            <span className={cx('num shrink-0 font-bold', l.kind === 'deduct' ? 'text-crimson' : l.kind === 'add' ? 'text-teal' : '')}>{l.kind === 'add' ? '+' : ''}{egp(l.amount)}</span>
+          </li>
+        ))}
+      </ul>
+      <div className="mt-2 flex items-center justify-between rounded-2xl bg-gold/15 px-3 py-3 text-lg font-extrabold"><span>الصافي</span><span className="num">{egp(p.net)}</span></div>
+      <p className="mt-2 text-xs text-muted">لو في رقم مش مظبوط كلم الإدارة.</p>
+    </Card>
   );
 }
 
@@ -52,10 +76,14 @@ function MyPayView({ employeeId }: { employeeId?: string }) {
       </div>
       {err && <Alert tone="error">{err}</Alert>}
       {!d && !err && <Spinner />}
-      {d && !d.enabled && <Empty title={d.hidden ? 'فلوسي مش متاحة لوظيفتك' : 'حساب المرتب مش مفعّل في المطعم ده'} />}
+      {d?.payslip && <PayslipCard p={d.payslip} />}
+      {d && !d.payslip && d.lastPayslipMonth && d.lastPayslipMonth !== month && (
+        <button onClick={() => setMonth(d.lastPayslipMonth!)} className="w-full rounded-2xl border border-gold/50 p-3 text-start text-sm font-bold">💰 قسيمة مرتب {monthLabel(d.lastPayslipMonth)} موجودة — افتحها</button>
+      )}
+      {d && !d.enabled && !d.payslip && <Empty title={d.hidden ? 'فلوسي مش متاحة لوظيفتك' : 'حساب المرتب مش مفعّل في المطعم ده'} />}
       {d && d.enabled && d.selfPay && !employeeId && <SelfSalaryCard s={d.selfPay} onSaved={() => loadRef.current()} />}
-      {d && d.enabled && !d.hasRate && !d.selfPay && <Empty title="مرتبك لسه متسجلش" icon={<Wallet className="size-8" />}>المدير لسه محددش المرتب لوظيفتك. أول ما يسجله هتلاقي حسابك هنا.</Empty>}
-      {d && d.enabled && d.hasRate && (
+      {d && d.enabled && !d.hasRate && !d.selfPay && !d.payslip && <Empty title="مرتبك لسه متسجلش" icon={<Wallet className="size-8" />}>المدير لسه محددش المرتب لوظيفتك. أول ما يسجله هتلاقي حسابك هنا.</Empty>}
+      {d && d.enabled && d.hasRate && !d.payslip && (
         <>
           <PayHero d={d} plan={!employeeId && !d.final} title={<>{d.final ? 'مرتبك عن' : 'المتوقع لحد دلوقتي عن'} {monthLabel(d.month)}{cycleRangeAr(d.month) ? ` (${cycleRangeAr(d.month)})` : ''}</>}>
             <span className="mt-3 inline-block rounded-full bg-white/20 px-3 py-1 text-xs font-bold">{d.final ? 'نهائي — الشهر اتقفل' : d.accrual ? 'يوميتك بتتضاف أول ما الشيفت يخلص' : 'تقديري — بيتحدث كل يوم'}</span>
@@ -202,14 +230,16 @@ function PaySheet() {
 }
 
 export default function Pay() {
-  const { can, employee } = useAuth();
+  const { can, employee, restaurant } = useAuth();
   const mgr = can('manager');
-  const [tab, setTab] = useState<'mine' | 'team'>(mgr ? 'team' : 'mine');
+  const gm = employee?.accessRole === 'gm';
+  const upload = gm && isSaadaRules(restaurant?.id);
+  const [tab, setTab] = useState<'mine' | 'team' | 'upload'>(mgr ? 'team' : 'mine');
   return (
     <div className="space-y-5">
       <PageHeader title={mgr ? 'المرتبات' : 'فلوسي'} icon={<Wallet className="size-6" />} subtitle={mgr ? 'المرتب + حافز الـ KPI + الأجازات + التيبس والسلف — بيتحسب لوحده' : 'مرتبك المتوقع الشهر ده وإزاي تزوده'} />
-      {mgr && employee?.accessRole !== 'gm' && <Tabs tabs={[{ id: 'team', label: 'الفريق' }, { id: 'mine', label: 'مرتبي' }]} value={tab} onChange={setTab} />}
-      {mgr && tab === 'team' ? <PaySheet /> : <MyPayView />}
+      {mgr && (!gm || upload) && <Tabs tabs={[{ id: 'team' as const, label: 'الفريق' }, ...(upload ? [{ id: 'upload' as const, label: 'رفع ملف المرتبات' }] : []), ...(gm ? [] : [{ id: 'mine' as const, label: 'مرتبي' }])]} value={tab} onChange={setTab} />}
+      {mgr && tab === 'upload' && upload ? <PayslipUpload /> : mgr && tab === 'team' ? <PaySheet /> : <MyPayView />}
     </div>
   );
 }

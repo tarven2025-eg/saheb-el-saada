@@ -10,6 +10,7 @@ import { monthKey, monthDays, normalizeCycleStart } from '../../shared/dates';
 import { positionById, atLeast, isTrainingOnly, isSaadaRules } from '../../shared/roles';
 import { nextStatus, type RequestAction, type StaffRequest, type StaffRequestType } from '../../shared/requests';
 import { loadShifts } from './attendanceSheet';
+import { payslipFor } from './payslips';
 
 /** End of the employee's shift on `date` (no shift set → the restaurant's first shift, else midnight). */
 function endFor(emp: FirebaseFirestore.DocumentSnapshot, shifts: ShiftDef[]) {
@@ -57,20 +58,24 @@ export const myPay = callable<{ month?: string; employeeId?: string }, unknown>(
   if (!emp.exists) throw new HttpsError('not-found', 'الموظف غير موجود');
   if (!canSee(c, emp)) throw new HttpsError('permission-denied', 'مرتبات الزملاء مش متاحة.');
   const { cfg, kcfg } = await loadCfg();
-  if (!cfg.enabled) return { enabled: false, month };
   const pos = emp.get('positionId') as string;
   const rid = currentRid();
   if (isTrainingOnly(pos, rid)) return { enabled: false, hidden: true, month };
+  // The payslip the GM uploaded from the salary file (Saheb El Saada); shown even when the pay calculator is off.
+  const last = String(emp.get('lastPayslipMonth') ?? '') || null;
+  const payslip = isSaadaRules(rid) ? await payslipFor(emp.id, month) : null;
+  const slip = { payslip, lastPayslipMonth: isSaadaRules(rid) ? last : null };
+  if (!cfg.enabled) return { enabled: false, month, ...slip };
   // Saheb El Saada: everyone sees his money; a position the restaurant hasn't priced types his own salary.
   const selfMode = isSaadaRules(rid) && !cfg.rates[pos];
   // Only the positions chosen by the restaurant see their money panel (a manager can still open anyone's).
-  if (emp.id === c.eid && !selfMode && !seesPay(cfg, pos)) return { enabled: false, hidden: true, month };
+  if (emp.id === c.eid && !selfMode && !seesPay(cfg, pos)) return { enabled: false, hidden: !payslip, month, ...slip };
   const self = emp.get('selfPay') as { base: number; kpiBonus: number; status: string; note?: string } | undefined;
   const confirmed = !!cfg.employeeRates[emp.id];
   // Until a manager confirms it, his own number is shown to him as a preview only.
   const preview = selfMode && !confirmed && self && self.status !== 'rejected' ? { base: self.base, kpiBonus: self.kpiBonus } : null;
   const res = await payFor(emp, month, cfg, kcfg, await lbOf(month), undefined, preview);
-  return { enabled: true, month, name: emp.get('fullName'), position: positionById(pos)?.titleAr ?? '', ...res,
+  return { enabled: true, month, name: emp.get('fullName'), position: positionById(pos)?.titleAr ?? '', ...res, ...slip,
     selfPay: selfMode ? { canSet: true, base: self?.base ?? null, kpiBonus: self?.kpiBonus ?? null, status: confirmed ? 'confirmed' : self?.status ?? null, note: self?.note ?? null } : null };
 });
 

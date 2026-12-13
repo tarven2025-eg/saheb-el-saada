@@ -31,3 +31,4 @@ export { dailyRatingBoard, saveDailyRating } from './dailyRating';
 export { listPromotionCerts, getPromotionCert, issueCurrentPromotionCert } from './promotionCert';
 export { managerToDo } from './todo';
 export { createCandidate, renewCandidateLink, listCandidates, getCandidate, saveInterview, decideCandidate, candidateTest } from './hiring';
+export { uploadPayslips } from './payslips';

@@ -16,7 +16,7 @@ export function useDuties() {
 /** What the menu needs to know about the signed-in employee's duties. */
 export function useNavExtra() {
   const d = useDuties();
-  const { rid } = useAuth();
+  const { rid, employee } = useAuth();
   const { data: pay } = useDocData<{ visiblePositions?: string[] }>('systemSettings/payPublic');
-  return { duties: d.mine as string[], uploadAttendance: d.canUploadAttendance, viewAttendance: d.canViewAttendance, rid, payVisible: pay?.visiblePositions };
+  return { duties: d.mine as string[], uploadAttendance: d.canUploadAttendance, viewAttendance: d.canViewAttendance, rid, payVisible: pay?.visiblePositions, managesSection: employee?.managesSection ?? null };
 }

@@ -21,7 +21,7 @@ import { cx } from './ui';
 import { isPlatformAdmin } from '@shared/platform';
 import { trialDaysLeft, planActive } from '@shared/plans';
 import { useNavExtra } from '@/lib/duties';
-import { Crown, Lock, Palette, Pencil, ChevronDown, UserPlus, Target, MessageCircle, Brain, Grid3x3, LineChart, BellRing, Gavel, HandCoins, CalendarDays, Star } from 'lucide-react';
+import { Crown, Lock, Palette, Pencil, ChevronDown, UserPlus, Target, MessageCircle, Brain, Grid3x3, LineChart, BellRing, Gavel, HandCoins, CalendarDays, Star, Layers } from 'lucide-react';
 import { DEFAULT_PAY } from '@shared/pay';
 import { ChatWidget, openChat } from './ChatLauncher';
 import { LIVE_DEMO_ACCOUNTS } from '@shared/liveDemo';
@@ -36,7 +36,7 @@ const SearchPalette = lazy(() => import('./SearchPalette').then((m) => ({ defaul
  * inMenu false: reachable (home tiles, profile, search) but kept out of the side menu so staff only see the basics.
  */
 interface NavItem { to: string; label: string; icon: ReactNode; min: AccessRole; group: 'learn' | 'more' | 'team' | 'admin'; learnerOnly?: true; inMenu?: false; /** Extra rule on the employee's position. */ only?: (pos: string | undefined, can: (r: AccessRole) => boolean, x: NavExtra) => boolean }
-export interface NavExtra { duties?: string[]; uploadAttendance?: boolean; viewAttendance?: boolean; rid?: string | null; payVisible?: string[] }
+export interface NavExtra { duties?: string[]; uploadAttendance?: boolean; viewAttendance?: boolean; rid?: string | null; payVisible?: string[]; managesSection?: string | null }
 const hasD = (x: NavExtra, d: string) => !!x.duties?.includes(d);
 /** Managers only: finish the AI setup, trial days left, subscription ended. */
 function ManagerBanners() {
@@ -80,6 +80,7 @@ export const NAV: NavItem[] = [
   { to: '/promotion', label: 'امتحان الترقية', icon: <Award className="size-4" />, min: 'staff', group: 'more', learnerOnly: true },
   { to: '/exams', label: 'الاختبارات', icon: <FileCheck2 className="size-4" />, min: 'staff', group: 'learn', learnerOnly: true, inMenu: false },
   { to: '/pay', label: 'فلوسي', icon: <Wallet className="size-4" />, min: 'staff', group: 'learn', learnerOnly: true, only: (pos, can, x) => { const v = x.payVisible ?? DEFAULT_PAY.visiblePositions; return can('supervisor') || !v.length || (!!pos && v.includes(pos)) || (isSaadaRules(x.rid) && !isTrainingOnly(pos, x.rid)); } },
+  { to: '/my-section', label: 'قسمي', icon: <Users className="size-4" />, min: 'staff', group: 'team', only: (_p, can, x) => !can('manager') && !!x.managesSection },
   { to: '/daily-rating', label: 'التقييم اليومي', icon: <Star className="size-4" />, min: 'staff', group: 'team', only: (pos, can) => can('supervisor') || pos === 'supervisor' },
   { to: '/off-schedule', label: 'جدول الإجازات', icon: <CalendarDays className="size-4" />, min: 'staff', group: 'more', only: (_p, can, x) => hasD(x, 'off_schedule') || can('gm') },
   { to: '/advances', label: 'ورقة السلف', icon: <HandCoins className="size-4" />, min: 'staff', group: 'more', only: (pos, can, x) => pos === 'control' || hasD(x, 'advances') || can('gm') },
@@ -95,6 +96,7 @@ export const NAV: NavItem[] = [
   { to: '/evaluate', label: 'تقييم عملي', icon: <ClipboardCheck className="size-4" />, min: 'supervisor', group: 'team' },
   { to: '/development/manage', label: 'إدارة التطوير', icon: <Workflow className="size-4" />, min: 'supervisor', group: 'team' },
   { to: '/exams/review', label: 'مراجعة الاختبارات', icon: <ListChecks className="size-4" />, min: 'supervisor', group: 'team', inMenu: false },
+  { to: '/sections', label: 'الأقسام والتشييك', icon: <Layers className="size-4" />, min: 'manager', group: 'admin' },
   { to: '/employees', label: 'الموظفون', icon: <Users className="size-4" />, min: 'manager', group: 'admin' },
   { to: '/hiring', label: 'التوظيف (امتحان + إنترفيو)', icon: <UserPlus className="size-4" />, min: 'manager', group: 'admin' },
   { to: '/certificates/preview', label: 'شكل الشهادات', icon: <Award className="size-4" />, min: 'manager', group: 'admin' },
@@ -105,14 +107,14 @@ export const NAV: NavItem[] = [
   { to: '/kpi', label: 'مؤشرات الأداء KPI', icon: <BarChart3 className="size-4" />, min: 'manager', group: 'admin' },
 
   { to: '/payroll', label: 'المرتبات', icon: <Wallet className="size-4" />, min: 'manager', group: 'admin' },
-  { to: '/penalties', label: 'الجزاءات والخصومات', icon: <Gavel className="size-4" />, min: 'staff', group: 'admin', only: (_p, can, x) => can('manager') || hasD(x, 'penalties') },
+  { to: '/penalties', label: 'الجزاءات والخصومات', icon: <Gavel className="size-4" />, min: 'staff', group: 'admin', only: (_p, can, x) => can('manager') || hasD(x, 'penalties') || !!x.managesSection },
   { to: '/reports', label: 'التقارير والتصدير', icon: <FileSpreadsheet className="size-4" />, min: 'manager', group: 'admin' },
   { to: '/audit', label: 'سجل التدقيق', icon: <ScrollText className="size-4" />, min: 'manager', group: 'admin' },
   { to: '/account', label: 'حسابي والأمان', icon: <ShieldCheck className="size-4" />, min: 'manager', group: 'admin' },
   { to: '/setup', label: 'مطعمي والاشتراك', icon: <Store className="size-4" />, min: 'manager', group: 'admin' },
   { to: '/settings', label: 'الإعدادات', icon: <Settings2 className="size-4" />, min: 'manager', group: 'admin' },
 ];
-const SHORT: Record<string, string> = { '/daily': 'تدريب اليوم', '/kpi': 'KPI', '/attendance': 'الحضور', '/reports': 'التقارير', '/manager': 'لوحة الأداء', '/hiring': 'التوظيف', '/certificates/preview': 'الشهادات', '/daily-rating': 'التقييم', '/off-schedule': 'الإجازات', '/advances': 'السلف', '/penalties': 'الجزاءات', '/team-skills': 'المهارات', '/requests': 'الطلبات', '/requests/manage': 'طلبات الفريق', '/daily/history': 'سجلي', '/menu/reference': 'المنيو', '/payroll': 'المرتبات' };
+const SHORT: Record<string, string> = { '/daily': 'تدريب اليوم', '/kpi': 'KPI', '/attendance': 'الحضور', '/reports': 'التقارير', '/manager': 'لوحة الأداء', '/hiring': 'التوظيف', '/certificates/preview': 'الشهادات', '/daily-rating': 'التقييم', '/my-section': 'قسمي', '/sections': 'الأقسام', '/off-schedule': 'الإجازات', '/advances': 'السلف', '/penalties': 'الجزاءات', '/team-skills': 'المهارات', '/requests': 'الطلبات', '/requests/manage': 'طلبات الفريق', '/daily/history': 'سجلي', '/menu/reference': 'المنيو', '/payroll': 'المرتبات' };
 const GROUPS = { learn: 'التعلم', more: 'المزيد', team: 'الفريق', admin: 'الإدارة' };
 const isManagement = (can: (r: AccessRole) => boolean) => can('manager');
 /** Supervisors only upload the daily attendance file — nothing else. */

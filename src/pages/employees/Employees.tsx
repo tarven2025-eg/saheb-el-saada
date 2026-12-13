@@ -10,6 +10,7 @@ import { call, errorMessage } from '@/lib/firebase';
 import { Alert, Badge, Button, Card, Field, Input, Modal, PageHeader, Select, Table, Tabs, Textarea, useToast } from '@/components/ui';
 import { fmtDateTime } from '@/lib/format';
 import { ACCESS_ROLES, DEPARTMENTS, positionsFor, positionById, type AccessRole } from '@shared/roles';
+import { SECTIONS, SECTION_IDS, sectionOf, isSectionId } from '@shared/sections';
 import type { EmployeeDoc } from '@shared/types';
 import { parseEmployeeSheet } from '@shared/dailySheet';
 import { readRows } from '@/lib/sheetFile';
@@ -199,12 +200,13 @@ export default function Employees() {
   const invites = useCollection<{ email: string; employeeId: string; status: string; createdAt: unknown; expiresAtMs: number; createdByName: string }>('invites', [where('status', '==', 'pending')], 'iv');
   const [q, setQ] = useState('');
   const [status, setStatus] = useState('all');
+  const [sec, setSec] = useState('all');
   const [form, setForm] = useState<{ init?: Emp; preset?: { accessRole: AccessRole; positionId?: string } } | null>(null);
   const [importing, setImporting] = useState(false);
   const [action, setAction] = useState<null | { kind: 'suspend' | 'activate' | 'transfer' | 'career' | 'invite' | 'unlink' | 'remove'; emp: Emp }>(null);
   const [actForm, setActForm] = useState({ reason: '', positionId: '', supervisorId: '', level: 'trainee', email: '', left: false, leftOn: '' });
   const [approve, setApprove] = useState<null | { uid: string; positionId: string; accessRole: AccessRole; supervisorId: string; linkEmployeeId: string; reason: string; conflictWith: string[] }>(null);
-  const list = useMemo(() => emps.data.filter((e) => (status === 'all' || e.status === status) && (!q.trim() || normName(e.fullName).includes(normName(q)) || String(e.employeeCode ?? '').includes(q.trim()) || String(e.deviceUserId ?? '').includes(q.trim()) || !!e.email?.includes(q.trim().toLowerCase()))), [emps.data, q, status]);
+  const list = useMemo(() => emps.data.filter((e) => (status === 'all' || e.status === status) && (sec === 'all' || (sec === 'none' ? !sectionOf(e) : sectionOf(e) === sec)) && (!q.trim() || normName(e.fullName).includes(normName(q)) || String(e.employeeCode ?? '').includes(q.trim()) || String(e.deviceUserId ?? '').includes(q.trim()) || !!e.email?.includes(q.trim().toLowerCase()))), [emps.data, q, status, sec]);
   const appUrl = typeof window !== 'undefined' ? window.location.origin : '';
 
   async function runAction() {
@@ -230,13 +232,21 @@ export default function Employees() {
       {tab === 'team' && <TeamAdmins emps={emps.data} onAdd={(preset) => setForm({ preset })} />}
       {tab === 'list' && (
         <Card>
-          <div className="mb-3 grid gap-2 sm:grid-cols-[1fr_200px]"><Input placeholder="بحث بالاسم أو الكود أو البريد" value={q} onChange={(e) => setQ(e.target.value)} /><Select value={status} onChange={(e) => setStatus(e.target.value)}><option value="all">كل الحالات</option>{Object.entries(STATUS).map(([k, v]) => <option key={k} value={k}>{v[0]}</option>)}</Select></div>
-          <Table head={['الكود', 'الاسم', 'الوظيفة', 'الصلاحية', 'المشرف', 'الحالة', 'إجراءات']} empty={!list.length}>
+          <div className="mb-3 grid gap-2 sm:grid-cols-[1fr_180px_180px]"><Input placeholder="بحث بالاسم أو الكود أو البريد" value={q} onChange={(e) => setQ(e.target.value)} /><Select aria-label="القسم" value={sec} onChange={(e) => setSec(e.target.value)}><option value="all">كل الأقسام</option>{SECTION_IDS.map((k) => <option key={k} value={k}>{SECTIONS[k].ar} ({emps.data.filter((e) => e.status !== 'suspended' && sectionOf(e) === k).length})</option>)}<option value="none">من غير قسم</option></Select><Select value={status} onChange={(e) => setStatus(e.target.value)}><option value="all">كل الحالات</option>{Object.entries(STATUS).map(([k, v]) => <option key={k} value={k}>{v[0]}</option>)}</Select></div>
+          {isSectionId(sec) && (
+            <div className="mb-3 flex flex-wrap items-center gap-2 rounded-xl bg-surface-2 px-3 py-2 text-sm">
+              <b>{SECTIONS[sec].icon} قسم {SECTIONS[sec].ar}</b>
+              <span className="text-muted">· {list.length} موظف · المديرين: {emps.data.filter((e) => e.managesSection === sec && e.status !== 'suspended').map((e) => e.fullName).join('، ') || 'لسه مفيش'}</span>
+              <Link to="/sections" className="ms-auto text-xs font-bold text-teal hover:underline">إدارة الأقسام والتشييك ←</Link>
+            </div>
+          )}
+          <Table head={['الكود', 'الاسم', 'الوظيفة', 'القسم', 'الصلاحية', 'المشرف', 'الحالة', 'إجراءات']} empty={!list.length}>
             {list.map((e) => (
               <tr key={e.id}>
                 <td className="px-3 py-2 num">{e.employeeCode}</td>
                 <td className="px-3 py-2 font-semibold"><Link className="hover:text-teal" to={`/employees/${e.id}`}>{e.fullName}</Link>{e.isDemo && <Badge tone="gold" className="ms-1">تجريبي</Badge>}<span className="block text-xs text-muted" dir="ltr">{(e.id === eid && user?.email) || e.email}</span></td>
                 <td className="px-3 py-2">{positionById(e.positionId)?.titleAr}{dutiesOf(e as never).map((d) => <span key={d} className="mt-0.5 block text-xs font-semibold text-gold">✨ {dutyAr(d)}</span>)}</td>
+                <td className="px-3 py-2">{(() => { const sx = sectionOf(e); return sx ? SECTIONS[sx].ar : <span className="text-crimson">حدده</span>; })()}{isSectionId(e.managesSection) && <span className="mt-0.5 block text-xs font-semibold text-gold">🎖️ مدير القسم</span>}</td>
                 <td className="px-3 py-2">{ACCESS_ROLES[e.accessRole]?.ar}</td>
                 <td className="px-3 py-2">{emps.data.find((x) => x.id === e.supervisorId)?.fullName ?? '—'}</td>
                 <td className="px-3 py-2"><Badge tone={STATUS[e.status]?.[1]}>{STATUS[e.status]?.[0]}</Badge></td>

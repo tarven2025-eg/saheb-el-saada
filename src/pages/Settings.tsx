@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Settings2 } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
+import { isSaadaRules } from '@shared/roles';
 import { useBillingPolicy, useCollection, useDocData, useKpiConfig } from '@/lib/hooks';
 import { call, errorMessage } from '@/lib/firebase';
 import { Alert, Badge, Button, Card, Checkbox, Field, Input, PageHeader, Select, Tabs, Textarea, useToast } from '@/components/ui';
@@ -53,6 +54,8 @@ function Billing() {
 
 function KpiSettings() {
   const cur = useKpiConfig();
+  const { rid } = useAuth();
+  const tracksOn = isSaadaRules(rid);
   const [c, setC] = useState<KpiConfig>(cur);
   useEffect(() => setC(cur), [JSON.stringify(cur)]); // eslint-disable-line react-hooks/exhaustive-deps
   const { busy, save } = useSave();
@@ -90,6 +93,21 @@ function KpiSettings() {
         <Field label="جيد جدًا من"><Input type="number" value={c.grades.veryGood} onChange={(e) => setC({ ...c, grades: { ...c.grades, veryGood: Number(e.target.value) } })} /></Field>
         <Field label="جيد من"><Input type="number" value={c.grades.good} onChange={(e) => setC({ ...c, grades: { ...c.grades, good: Number(e.target.value) } })} /></Field>
       </div>
+      {tracksOn && (
+        <>
+          <p className="mt-4 mb-2 font-bold text-sm">أوزان الأقسام (المطبخ والبار والفطير) — المجموع 100</p>
+          <div className="grid gap-3 sm:grid-cols-3">
+            <Field label="الحضور والمواعيد والغياب"><Input type="number" value={c.tracks.section.attendance} onChange={(e) => setC({ ...c, tracks: { ...c.tracks, section: { ...c.tracks.section, attendance: Number(e.target.value) } } })} /></Field>
+            <Field label="تقييم مدير القسم"><Input type="number" value={c.tracks.section.manager} onChange={(e) => setC({ ...c, tracks: { ...c.tracks, section: { ...c.tracks.section, manager: Number(e.target.value) } } })} /></Field>
+            <Field label="التشييك المفاجئ (على القسم كله)"><Input type="number" value={c.tracks.section.inspection} onChange={(e) => setC({ ...c, tracks: { ...c.tracks, section: { ...c.tracks.section, inspection: Number(e.target.value) } } })} /></Field>
+          </div>
+          <p className="mt-4 mb-2 font-bold text-sm">أوزان الشيشة — المجموع 100</p>
+          <div className="grid gap-3 sm:grid-cols-3">
+            <Field label="الحضور والمواعيد والغياب"><Input type="number" value={c.tracks.shisha.attendance} onChange={(e) => setC({ ...c, tracks: { ...c.tracks, shisha: { ...c.tracks.shisha, attendance: Number(e.target.value) } } })} /></Field>
+            <Field label="تقييم مدير الشيشة"><Input type="number" value={c.tracks.shisha.manager} onChange={(e) => setC({ ...c, tracks: { ...c.tracks, shisha: { ...c.tracks.shisha, manager: Number(e.target.value) } } })} /></Field>
+          </div>
+        </>
+      )}
       {errs.length > 0 && <div className="mt-3"><Alert tone="error">{errs.join(' · ')}</Alert></div>}
       <Button className="mt-3" loading={busy} disabled={errs.length > 0} onClick={() => save('kpi', c)}>حفظ</Button>
     </Card>

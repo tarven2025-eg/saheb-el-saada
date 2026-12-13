@@ -7,6 +7,7 @@ import { PayHero } from '@/components/PayTeaser';
 import { Alert, Badge, Button, Card, Empty, Field, Input, PageHeader, Spinner, Table, Tabs, cx, useToast } from '@/components/ui';
 import { fmtNum, monthLabel } from '@/lib/format';
 import { localDate, monthDays, monthKey, cycleRangeAr } from '@shared/dates';
+import { kpiTrackFor, TRACK_NOTE } from '@shared/sections';
 import { selfKpiBonus, SELF_PAY_KPI_PCT, SELF_PAY_MIN, SELF_PAY_MAX, type PayAdjustment, type PayLine, type PayResult } from '@shared/pay';
 import { downloadCsv } from '@/lib/sheetFile';
 import { toCsv } from '@shared/csv';
@@ -113,6 +114,8 @@ function MyPayView({ employeeId }: { employeeId?: string }) {
 /** Positions the restaurant hasn't priced: the employee types his salary; KPI = 12% of it; a manager confirms it. */
 function SelfSalaryCard({ s, onSaved }: { s: NonNullable<SelfPay>; onSaved: () => void }) {
   const toast = useToast();
+  const { employee, rid } = useAuth();
+  const track = kpiTrackFor(employee, rid);
   const [edit, setEdit] = useState(!s.base || s.status === 'rejected');
   const [val, setVal] = useState(s.base ? String(s.base) : '');
   const [busy, setBusy] = useState(false);
@@ -138,7 +141,7 @@ function SelfSalaryCard({ s, onSaved }: { s: NonNullable<SelfPay>; onSaved: () =
             {s.note && <span className="text-xs text-muted">ملاحظة المدير: {s.note}</span>}
             <Button size="sm" variant="secondary" onClick={() => setEdit(true)}>عدّل</Button>
           </div>
-          <p className="text-xs text-muted">الـ KPI بتاعك بيتحسب من تدريبك ومهمتك وتقييمك العملي وحضورك — كل ما تقييمك يعلى، تاخد نسبة أكبر من الـ {egp(s.kpiBonus ?? selfKpiBonus(s.base))}.</p>
+          <p className="text-xs text-muted">{track === 'standard' ? 'الـ KPI بتاعك بيتحسب من تدريبك ومهمتك وتقييمك العملي وحضورك' : TRACK_NOTE[track]} — كل ما تقييمك يعلى، تاخد نسبة أكبر من الـ {egp(s.kpiBonus ?? selfKpiBonus(s.base))}.</p>
         </div>
       ) : (
         <div className="space-y-3">

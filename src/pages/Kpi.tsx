@@ -4,19 +4,22 @@ import { BarChart3, Calculator, Lock, Unlock, Sparkles } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
 import { useCollection, useKpiConfig } from '@/lib/hooks';
 import { call, errorMessage } from '@/lib/firebase';
-import { Alert, Badge, Button, Card, Field, Input, PageHeader, SidePanel, Table, Textarea, useToast } from '@/components/ui';
+import { Alert, Badge, Button, Card, Field, Input, PageHeader, Select, SidePanel, Table, Textarea, useToast } from '@/components/ui';
 import { fmtDateTime, fmtNum, monthLabel } from '@/lib/format';
 import { localDate, monthKey, prevMonths } from '@shared/dates';
-import { positionById } from '@shared/roles';
+import { positionById, isSaadaRules } from '@shared/roles';
+import { SECTIONS, SECTION_IDS, sectionOf, trackOf, isSectionId } from '@shared/sections';
 import type { MonthlyKpiDoc, EmployeeDoc } from '@shared/types';
 
 function PracticalEntry({ month, max }: { month: string; max: number }) {
   const toast = useToast();
+  const { rid } = useAuth();
   const emps = useCollection<EmployeeDoc>('employees', [], 'pe');
   const scores = useCollection<{ employeeId: string; score: number; note: string; enteredByName: string }>('practicalScores', [where('month', '==', month)], `ps${month}`);
   const [draft, setDraft] = useState<Record<string, { score: string; note: string }>>({});
   const [busy, setBusy] = useState<string | null>(null);
-  const list = emps.data.filter((e) => e.accessRole !== 'gm' && e.status !== 'suspended');
+  // Bar / kitchen / feteer / shisha are rated by their section manager (صفحة الأقسام), not here.
+  const list = emps.data.filter((e) => e.accessRole !== 'gm' && e.status !== 'suspended' && !(isSaadaRules(rid) && trackOf(sectionOf(e)) !== 'standard'));
   async function save(id: string) {
     const d = draft[id]; if (!d) return;
     setBusy(id);
@@ -49,7 +52,7 @@ function PracticalEntry({ month, max }: { month: string; max: number }) {
 type K = MonthlyKpiDoc & { id: string; employeeName: string; reopenHistory?: { by: string; at: string; reason: string }[]; lockedByName?: string; computedByName?: string };
 
 export default function Kpi() {
-  const { role } = useAuth();
+  const { role, rid } = useAuth();
   const toast = useToast();
   const cfg = useKpiConfig();
   const [month, setMonth] = useState(monthKey(localDate()));
@@ -57,7 +60,9 @@ export default function Kpi() {
   const [busy, setBusy] = useState(false);
   const [open, setOpen] = useState<K | null>(null);
   const [reason, setReason] = useState('');
-  const cur = list.data.filter((k) => k.month === month).sort((a, b) => b.result.total - a.result.total);
+  const [sec, setSec] = useState('all');
+  const secOfK = (k: K) => (isSectionId((k as { section?: string }).section) ? (k as { section?: string }).section : sectionOf({ positionId: k.positionId, department: (k as { department?: string }).department }));
+  const cur = list.data.filter((k) => k.month === month && k.result && (sec === 'all' || secOfK(k) === sec)).sort((a, b) => b.result.total - a.result.total);
   const run = async (fn: string, data: object, msg: string) => {
     setBusy(true);
     try { const r = await call<Record<string, number>>(fn, data); const L: Record<string, string> = { computed: 'محسوب', skippedLocked: 'مقفل (لم يتغير)', locked: 'تم قفله', ok: '' }; toast('ok', `${msg} ${Object.entries(r).filter(([k]) => L[k]).map(([k, v]) => `${L[k]}: ${v}`).join(' · ')}`); } catch (e) { toast('error', errorMessage(e)); }
@@ -80,14 +85,14 @@ export default function Kpi() {
       <PageHeader title="مؤشرات الأداء الشهرية (KPI)" subtitle={`نظري ${cfg.theoreticalSource === 'daily' ? `${cfg.daily.accuracy + cfg.daily.commitment + cfg.daily.mission} (التدريب اليومي ومهمة الأسبوع)` : `${Object.values(cfg.theoretical).reduce((a, b) => a + b, 0)} (الاختبارات)`} + عملي ${cfg.practicalPoints} ${cfg.practicalSource === 'manual' ? '(يُدخل يدويًا)' : '(من التقييمات)'} نقطة · سياسة البيانات الناقصة: ${cfg.missingDataPolicy === 'renormalize' ? 'استبعاد وإعادة تحجيم' : 'صفر'}`} icon={<BarChart3 className="size-6" />}
         actions={<><Input type="month" value={month} onChange={(e) => setMonth(e.target.value)} className="w-44" /><Button loading={busy} onClick={() => run('computeMonthlyKpi', { month }, 'تم الحساب.')}><Calculator className="size-4" />حساب الكل</Button><Button variant="secondary" loading={busy} onClick={() => run('lockMonthlyKpi', { month }, 'تم القفل.')}><Lock className="size-4" />قفل الشهر</Button><Button variant="secondary" loading={sumBusy} onClick={summarize}><Sparkles className="size-4" />ملخص بالذكاء الاصطناعي</Button></>} />
       {summary && <Card className="mb-4" title={`ملخص الذكاء الاصطناعي — ${monthLabel(month)}`} actions={<Button size="sm" variant="ghost" onClick={() => setSummary(null)}>إخفاء</Button>}><div className="whitespace-pre-wrap text-sm leading-7">{summary}</div></Card>}
-      <Alert tone="info">الـKPI بيتحسب لوحده كل يوم الصبح: النظري من التدريب اليومي (الدقة + الالتزام)، والعملي من الدرجة اللي بتدخلها الإدارة + الحضور من ملف الحضور اليومي. نقاط XP والتدريب الحر لا تدخل. التقييمات المتكررة تُحسب بالمتوسط. التقدير توصية لمراجعة الإدارة.</Alert>
+      <Alert tone="info">الـKPI بيتحسب لوحده كل يوم الصبح: النظري من التدريب اليومي (الدقة + الالتزام)، والعملي من الدرجة اللي بتدخلها الإدارة + الحضور من ملف الحضور اليومي. نقاط XP والتدريب الحر لا تدخل. التقييمات المتكررة تُحسب بالمتوسط. التقدير توصية لمراجعة الإدارة.{isSaadaRules(rid) && <> أقسام البار والمطبخ والفطير: 50% حضور والتزام + 20% مدير القسم + 30% تشييك مفاجئ على القسم كله. الشيشة: 40% حضور + 60% مدير الشيشة (من صفحة الأقسام).</>}</Alert>
       {cur.some((k) => k.result.incomplete && !k.locked) && <div className="mt-3"><Alert tone="warn">{cur.filter((k) => k.result.incomplete).length} سجل ببيانات ناقصة — راجع "كيف حُسب؟" قبل القفل؛ قد يكون الموظف لم يؤدِ اختبارًا متاحًا.</Alert></div>}
       {cfg.practicalSource === 'manual' && <PracticalEntry month={month} max={cfg.practicalPoints} />}
-      <Card className="mt-4" title={monthLabel(month)} subtitle={`${cur.length} موظف · ${cur.filter((k) => k.locked).length} مقفل`}>
+      <Card className="mt-4" title={monthLabel(month)} subtitle={`${cur.length} موظف · ${cur.filter((k) => k.locked).length} مقفل`} actions={<Select aria-label="القسم" value={sec} onChange={(e) => setSec(e.target.value)} className="w-auto"><option value="all">كل الأقسام</option>{SECTION_IDS.map((x) => <option key={x} value={x}>{SECTIONS[x].ar}</option>)}</Select>}>
         <Table head={['الموظف', 'الوظيفة', 'الإجمالي', 'نظري', 'عملي', 'التقدير', 'بيانات', '3 أشهر', 'الحالة', '']} empty={!cur.length}>
           {cur.map((k) => (
             <tr key={k.id}>
-              <td className="px-3 py-2 font-semibold">{k.employeeName}</td><td className="px-3 py-2">{positionById(k.positionId)?.titleAr}</td>
+              <td className="px-3 py-2 font-semibold">{k.employeeName}{(k as { track?: string }).track === 'no_section' && <span className="block text-xs text-crimson">حدد قسمه من صفحة الأقسام</span>}</td><td className="px-3 py-2">{positionById(k.positionId)?.titleAr}{(() => { const x = secOfK(k); return x ? <span className="block text-xs text-muted">{SECTIONS[x as keyof typeof SECTIONS]?.ar}</span> : null; })()}</td>
               <td className="px-3 py-2 num font-extrabold">{fmtNum(k.result.total, 1)}</td><td className="px-3 py-2 num">{fmtNum(k.result.theoretical, 1)}</td><td className="px-3 py-2 num">{fmtNum(k.result.practical, 1)}</td>
               <td className="px-3 py-2"><Badge tone={k.result.total >= 80 ? 'ok' : k.result.total >= 70 ? 'gold' : 'crimson'}>{k.result.gradeAr}</Badge></td>
               <td className="px-3 py-2">{k.result.incomplete ? <Badge tone="gold">ناقصة</Badge> : <Badge tone="ok">مكتملة</Badge>}</td>

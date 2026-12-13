@@ -36,7 +36,7 @@ export const ROLE_FAMILIES: Record<RoleFamily, { ar: string; en: string }> = {
   support: { ar: 'الدعم', en: 'Support' },
 };
 
-export type DepartmentId = 'management' | 'floor' | 'bar' | 'barista' | 'kitchen' | 'steward' | 'support';
+export type DepartmentId = 'management' | 'floor' | 'bar' | 'barista' | 'kitchen' | 'steward' | 'shisha' | 'support';
 export const DEPARTMENTS: Record<DepartmentId, { ar: string; en: string }> = {
   management: { ar: 'الإدارة', en: 'Management' },
   floor: { ar: 'الصالة', en: 'Floor' },
@@ -44,6 +44,7 @@ export const DEPARTMENTS: Record<DepartmentId, { ar: string; en: string }> = {
   barista: { ar: 'الباريستا والكافيه', en: 'Barista & Café' },
   kitchen: { ar: 'المطبخ', en: 'Kitchen' },
   steward: { ar: 'الستيورد والهاوس', en: 'Steward & Housekeeping' },
+  shisha: { ar: 'الشيشة', en: 'Shisha' },
   support: { ar: 'الدعم', en: 'Support' },
 };
 
@@ -144,6 +145,10 @@ export const POSITIONS: Position[] = [
   {
     id: 'kitchen', titleAr: 'مطبخ', titleEn: 'Kitchen', department: 'kitchen',
     family: 'kitchen', defaultAccess: 'staff', hasJobDescription: false,
+  },
+  {
+    id: 'shisha', titleAr: 'شيشة', titleEn: 'Shisha', department: 'shisha',
+    family: 'hospitality', defaultAccess: 'staff', hasJobDescription: false,
   },
 ];
 

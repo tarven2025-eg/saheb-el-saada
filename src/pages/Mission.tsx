@@ -3,6 +3,8 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { Target, Timer, CheckCircle2, XCircle, BookOpen, Trophy, Lock, Wallet } from 'lucide-react';
 import { call, errorMessage } from '@/lib/firebase';
 import { usePrefs } from '@/lib/prefs';
+import { useAuth } from '@/lib/auth';
+import { kpiTrackFor } from '@shared/sections';
 import { Alert, Button, Card, PageHeader, Progress, Spinner, cx } from '@/components/ui';
 import { missionLessons } from '@shared/mission';
 import { topicById } from '@shared/data/knowledgeBank';
@@ -51,6 +53,8 @@ export default function Mission() {
   const [params] = useSearchParams();
   const study = params.get('study');
   const { play } = usePrefs();
+  const { employee, rid } = useAuth();
+  const inKpi = kpiTrackFor(employee, rid) === 'standard';
   const [v, setV] = useState<MissionView | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -120,7 +124,7 @@ export default function Mission() {
 
   return (
     <div className="space-y-4">
-      <PageHeader title="🎯 مهمة الأسبوع" subtitle="ذاكر الموضوع، وبعدين اختبار قصير. أحسن درجة من محاولتين بتتحسب في الـ KPI." />
+      <PageHeader title="🎯 مهمة الأسبوع" subtitle={inKpi ? "ذاكر الموضوع، وبعدين اختبار قصير. أحسن درجة من محاولتين بتتحسب في الـ KPI." : "ذاكر الموضوع، وبعدين اختبار قصير — عشان تتعلم وتطور نفسك."} />
 
       <div className="hero-glass rounded-2xl p-5 text-white">
         <p className="text-sm opacity-90">موضوع الأسبوع للفريق كله</p>
@@ -131,7 +135,7 @@ export default function Mission() {
           <span className="rounded-full bg-white/20 px-3 py-1">محاولات فاضلة: {attemptsLeft}</span>
           {best != null && <span className="rounded-full bg-gold px-3 py-1 text-ink">أحسن درجة: {best}%</span>}
         </div>
-        <p className="mt-3 flex items-center gap-1 text-sm"><Wallet className="size-4" />المهمة جزء من الـ KPI يعني جزء من حافز آخر الشهر. {best == null ? 'لو مدخلتهاش بتتحسب صفر.' : best >= 90 ? 'ممتاز، حافظت على نقطها 👏' : 'تقدر تعلّي درجتك في المحاولة التانية.'}</p>
+        <p className="mt-3 flex items-center gap-1 text-sm"><Wallet className="size-4" />{inKpi ? <>المهمة جزء من الـ KPI يعني جزء من حافز آخر الشهر. {best == null ? 'لو مدخلتهاش بتتحسب صفر.' : best >= 90 ? 'ممتاز، حافظت على نقطها 👏' : 'تقدر تعلّي درجتك في المحاولة التانية.'}</> : 'المهمة للتعلم — مش داخلة في الـ KPI بتاع قسمك.'}</p>
       </div>
 
       {err && <Alert tone="error">{err}</Alert>}

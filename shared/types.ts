@@ -15,6 +15,10 @@ export interface UserDoc {
 }
 
 export interface EmployeeDoc {
+  /** Section set by management (otherwise it comes from the position — see shared/sections.ts). */
+  section?: string | null;
+  /** This employee manages a section (sees and acts on that section only). */
+  managesSection?: string | null;
   /** Steward only: where he works (picked by himself in his profile). */
   stewardArea?: 'floor' | 'kitchen' | 'bar';
   /** Salary the employee typed himself (positions with no salary set by the restaurant). Counts only once a manager confirms it. */

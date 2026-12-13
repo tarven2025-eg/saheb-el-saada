@@ -1,7 +1,8 @@
 /** Monthly KPI computation, locking and audited reopening. */
 import { callable, callerOf, db, FieldValue, HttpsError, audit, notify, getSetting, str, req, isMonth, type Caller, scheduled, currentRid } from './common';
-import { computeKpi, withKpiDefaults, validateKpiConfig, type KpiConfig, type KpiInputs, type OfficialExamResult } from '../../shared/kpi';
-import { isTrainingOnly } from '../../shared/roles';
+import { computeKpi, computeTrackKpi, withKpiDefaults, validateKpiConfig, type KpiConfig, type KpiInputs, type OfficialExamResult, type TrackInputs } from '../../shared/kpi';
+import { isTrainingOnly, isSaadaRules } from '../../shared/roles';
+import { sectionOf, trackOf, needsSection, type SectionId } from '../../shared/sections';
 import { summarizeMonth } from '../../shared/attendance';
 import { localDate, monthKey, monthDays, dayInMonth, prevMonthKey } from '../../shared/dates';
 import { expectedTrainingDays } from '../../shared/daily';
@@ -56,17 +57,54 @@ export async function gatherInputs(employeeId: string, month: string, cfg: KpiCo
   return { exams: exams.filter((e) => e.kind !== 'academy'), academy, practical, attendance, manualPractical, dailyPractical, daily: dailyIn, missions };
 }
 
+/** Section tracks (bar / kitchen / feteer, shisha) run for Saada's rules (Saada + the demo restaurant). */
+export const tracksOn = () => isSaadaRules(currentRid());
+
+/** Inputs of the section tracks: attendance, the section manager's ratings, the section's surprise inspections. */
+export async function gatherTrackInputs(employeeId: string, month: string, section: SectionId, cfg: KpiConfig): Promise<TrackInputs> {
+  const [days, ratings, inspections] = await Promise.all([
+    db.collection('attendanceDays').where('employeeId', '==', employeeId).where('month', '==', month).get(),
+    db.collection('sectionRatings').where('employeeId', '==', employeeId).where('month', '==', month).get(),
+    db.collection('sectionInspections').where('section', '==', section).where('month', '==', month).get(),
+  ]);
+  const att = days.docs.map((d) => ({ id: d.id, ...(d.data() as any) }));
+  return {
+    attendance: att.length ? summarizeMonth(att, cfg.attendance.monthlyOffDays) : null,
+    // Only ratings given while he was in this section count.
+    ratings: ratings.docs.filter((d) => d.get('section') === section).map((d) => ({ id: d.id, percent: Number(d.get('percent')), kind: d.get('kind') === 'daily' ? 'daily' as const : 'monthly' as const })),
+    inspections: inspections.docs.filter((d) => !d.get('voided')).map((d) => ({ id: d.id, percent: Number(d.get('percent')), date: String(d.get('date')) })),
+  };
+}
+
 export async function computeOne(c: Caller, employeeId: string, month: string, cfg: KpiConfig) {
   const ref = db.collection('monthlyKPI').doc(`${employeeId}_${month}`);
   const prev = await ref.get();
   if (prev.exists && prev.get('locked')) return { employeeId, skipped: 'locked' as const };
   const emp = await db.collection('employees').doc(employeeId).get();
   if (isTrainingOnly(emp.get('positionId'), currentRid())) return { employeeId, skipped: 'training_only' as const };
-  const inputs = await gatherInputs(employeeId, month, cfg);
-  const result = computeKpi(inputs, cfg);
+  const data = emp.data() ?? {};
+  const on = tracksOn();
+  const section = on ? sectionOf(data) : null;
+  const track = on ? trackOf(section) : 'standard';
+  if (on && needsSection(data)) {
+    // A steward nobody placed in a section yet: no score until management places him (never a silent wrong score).
+    // An older score stays visible but is marked, and pay treats it as "not computed yet".
+    if (prev.exists) await ref.set({ track: 'no_section', section: null, computedAt: FieldValue.serverTimestamp(), computedBy: c.uid, computedByName: c.name }, { merge: true });
+    return { employeeId, skipped: 'no_section' as const };
+  }
+  let result, inputsSummary;
+  if (track !== 'standard') {
+    const ti = await gatherTrackInputs(employeeId, month, section!, cfg);
+    result = computeTrackKpi(track, ti, cfg);
+    inputsSummary = { exams: 0, practical: ti.ratings.length, inspections: ti.inspections.length, attendanceDays: ti.attendance?.scheduledDays ?? 0 };
+  } else {
+    const inputs = await gatherInputs(employeeId, month, cfg);
+    result = computeKpi(inputs, cfg);
+    inputsSummary = { exams: inputs.exams.length, practical: inputs.practical.length, attendanceDays: inputs.attendance?.scheduledDays ?? 0 };
+  }
   await ref.set({
-    employeeId, month, result, employeeName: emp.get('fullName'), positionId: emp.get('positionId'), department: emp.get('department'),
-    supervisorId: emp.get('supervisorId') ?? null, inputsSummary: { exams: inputs.exams.length, practical: inputs.practical.length, attendanceDays: inputs.attendance?.scheduledDays ?? 0 },
+    employeeId, month, result, track, section, employeeName: emp.get('fullName'), positionId: emp.get('positionId'), department: emp.get('department'),
+    supervisorId: emp.get('supervisorId') ?? null, inputsSummary,
     configSnapshot: cfg, computedAt: FieldValue.serverTimestamp(), computedBy: c.uid, computedByName: c.name, locked: false,
   }, { merge: true });
   return { employeeId, total: result.total };

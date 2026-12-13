@@ -14,6 +14,24 @@ import { dutiesOf } from '../../shared/duties';
 import { positionById, isTrainingOnly } from '../../shared/roles';
 import { isDeductionType, validDiscount, MAX_DEDUCTION, orderBill, deductionReason, type DeductionLine } from '../../shared/deductions';
 import { tenantMenu } from './menu';
+import { sectionScope, refuseOn, type Scope } from './sections';
+import { sectionOf } from '../../shared/sections';
+
+/**
+ * Who may give penalties / deductions: management (and whoever holds the penalties duty) on everyone;
+ * a section manager only on the people of his own section.
+ */
+async function payActor(r: Parameters<typeof callerOf>[0], kind: 'penalty' | 'deduction'): Promise<{ c: Caller; scope: Scope | null }> {
+  try {
+    const c = kind === 'penalty' ? await callerFor(r, 'penalties', 'manager') : callerOf(r, 'manager');
+    return { c, scope: null };
+  } catch (e) {
+    let s: Scope;
+    try { s = await sectionScope(r); } catch { throw e; }
+    return { c: s.c, scope: s };
+  }
+}
+const inScope = (scope: Scope | null, d: FirebaseFirestore.DocumentSnapshot) => !scope || (sectionOf(d.data() ?? {}) === scope.section && !refuseOn(scope, d));
 
 const payCfg = async () => withPayDefaults(await getSetting<Partial<PayConfig>>('pay', {}));
 const activeEmps = async () => (await db.collection('employees').where('status', 'in', ['active', 'invited', 'unlinked']).get()).docs.filter((d) => d.get('accessRole') !== 'gm' && !isTrainingOnly(d.get('positionId'), currentRid()));
@@ -21,11 +39,12 @@ const activeEmps = async () => (await db.collection('employees').where('status',
 /* ───────── Penalties ───────── */
 
 export const penaltyTargets = callable<Record<string, never>, unknown>(async (r) => {
-  await callerFor(r, 'penalties', 'manager');
+  const { scope } = await payActor(r, 'penalty');
   const cfg = await payCfg();
   return {
     month: monthKey(today()),
-    employees: (await activeEmps()).map((e) => {
+    section: scope?.section ?? null,
+    employees: (await activeEmps()).filter((e) => inScope(scope, e)).map((e) => {
       const rate = rateFor(cfg, e.id, e.get('positionId'));
       return { id: e.id, name: e.get('fullName'), code: e.get('employeeCode') ?? '', position: positionById(e.get('positionId'))?.titleAr ?? '', base: rate?.base ?? 0 };
     }).sort((a, b) => String(a.name).localeCompare(String(b.name), 'ar')),
@@ -33,7 +52,7 @@ export const penaltyTargets = callable<Record<string, never>, unknown>(async (r)
 });
 
 export const addPenalty = callable<{ employeeId: string; days: number; reasonAr: string }, { id: string; amount: number }>(async (r) => {
-  const c = await callerFor(r, 'penalties', 'manager');
+  const { c, scope } = await payActor(r, 'penalty');
   const days = Math.round(Number(r.data.days) * 4) / 4;
   if (!Number.isFinite(days) || days < 0.25 || days > 30) throw new HttpsError('invalid-argument', 'عدد الأيام من ربع يوم لحد 30 يوم.');
   const reasonAr = req(str(r.data.reasonAr, 300), 'اكتب سبب الجزاء');
@@ -41,21 +60,23 @@ export const addPenalty = callable<{ employeeId: string; days: number; reasonAr:
   if (!emp.exists) throw new HttpsError('not-found', 'الموظف غير موجود');
   if (emp.id === c.eid) throw new HttpsError('permission-denied', 'متقدرش تدي جزاء لنفسك.');
   if (emp.get('accessRole') === 'gm' || (emp.get('accessRole') === 'manager' && c.role !== 'gm')) throw new HttpsError('permission-denied', 'الجزاء على المديرين من الإدارة العليا بس.');
+  if (scope) { const why = refuseOn(scope, emp); if (why) throw new HttpsError('permission-denied', why); }
   const rate = rateFor(await payCfg(), emp.id, emp.get('positionId'));
   if (!rate?.base) throw new HttpsError('failed-precondition', 'الموظف ده مفيش له مرتب متسجل — سجّل المرتب من الإعدادات الأول.');
   const amount = penaltyAmount(rate.base, days);
   const month = monthKey(today());
   const ref = await db.collection('payAdjustments').add({ employeeId: emp.id, month, kind: 'penalty', amount, days, reasonAr, byName: c.name, byUid: c.uid, createdAt: FieldValue.serverTimestamp() });
-  await audit(c, 'pay.penalty', 'payAdjustment', ref.id, { employeeId: emp.id, month, days, amount, reasonAr });
+  await audit(c, 'pay.penalty', 'payAdjustment', ref.id, { employeeId: emp.id, month, days, amount, reasonAr, bySection: scope?.section ?? null });
   await notify(emp.get('uid'), `نازل عليك جزاء ${daysAr(days)} ⚠️`, `اتخصم ${amount} جنيه من مرتبك — السبب: ${reasonAr}`, '/pay', 'manager');
   return { id: ref.id, amount };
 });
 
 /* ───────── Deductions (خصومات): a menu item or a fixed amount the employee bears ───────── */
 
-async function targetFor(c: Caller, employeeId: string) {
+async function targetFor(c: Caller, employeeId: string, scope: Scope | null = null) {
   const emp = await db.collection('employees').doc(req(employeeId, 'اختار الموظف')).get();
   if (!emp.exists) throw new HttpsError('not-found', 'الموظف غير موجود');
+  if (scope) { const why = refuseOn(scope, emp); if (why) throw new HttpsError('permission-denied', why); }
   if (emp.id === c.eid) throw new HttpsError('permission-denied', 'متقدرش تسجل خصم على نفسك.');
   if (emp.get('accessRole') === 'gm' || (emp.get('accessRole') === 'manager' && c.role !== 'gm')) throw new HttpsError('permission-denied', 'الخصم على المديرين من الإدارة العليا بس.');
   if (isTrainingOnly(emp.get('positionId'), currentRid())) throw new HttpsError('failed-precondition', 'الموظف ده مطبخ — تدريب بس، ملوش مرتبات في الموقع.');
@@ -63,12 +84,12 @@ async function targetFor(c: Caller, employeeId: string) {
 }
 
 export const addDeduction = callable<{ employeeId: string; type: string; items?: { itemId: string; qty: number }[]; discount?: number; amount?: number; note?: string }, { id: string; amount: number }>(async (r) => {
-  // Deductions: the restaurant manager and the GM only.
-  const c = callerOf(r, 'manager');
+  // Deductions: the restaurant manager and the GM on everyone; a section manager on his section.
+  const { c, scope } = await payActor(r, 'deduction');
   const type = r.data.type;
   if (!isDeductionType(type)) throw new HttpsError('invalid-argument', 'اختار نوع الخصم.');
   const note = str(r.data.note, 300);
-  const emp = await targetFor(c, r.data.employeeId);
+  const emp = await targetFor(c, r.data.employeeId, scope);
   let lines: DeductionLine[] = [];
   let discount = 0;
   let bill: ReturnType<typeof orderBill> | null = null;
@@ -102,19 +123,20 @@ export const addDeduction = callable<{ employeeId: string; type: string; items?:
   const reasonAr = deductionReason(type, lines, discount, note);
   const month = monthKey(today());
   const ref = await db.collection('payAdjustments').add({ employeeId: emp.id, month, kind: 'deduction', dtype: type, items: lines, discount, bill, note, amount, reasonAr, byName: c.name, byUid: c.uid, createdAt: FieldValue.serverTimestamp() });
-  await audit(c, 'pay.deduction', 'payAdjustment', ref.id, { employeeId: emp.id, month, type, amount, reasonAr });
+  await audit(c, 'pay.deduction', 'payAdjustment', ref.id, { employeeId: emp.id, month, type, amount, reasonAr, bySection: scope?.section ?? null });
   await notify(emp.get('uid'), 'اتسجل عليك خصم', `اتخصم ${amount} جنيه من مرتبك — ${reasonAr}`, '/pay', 'manager');
   return { id: ref.id, amount };
 });
 
 export const listDeductions = callable<{ month?: string }, unknown>(async (r) => {
-  callerOf(r, 'manager');
+  const { scope } = await payActor(r, 'deduction');
   const month = isMonth(r.data.month) ? r.data.month! : monthKey(today());
   const snap = await db.collection('payAdjustments').where('month', '==', month).where('kind', '==', 'deduction').get();
-  const names = new Map((await activeEmps()).map((e) => [e.id, e.get('fullName') as string]));
+  const emps = (await activeEmps()).filter((e) => inScope(scope, e));
+  const names = new Map(emps.map((e) => [e.id, e.get('fullName') as string]));
   return {
     month,
-    rows: snap.docs.map((d) => ({ id: d.id, employeeId: d.get('employeeId'), name: names.get(d.get('employeeId')) ?? '—', type: d.get('dtype') ?? 'other', amount: Math.abs(Number(d.get('amount') ?? 0)), reasonAr: d.get('reasonAr'), byName: d.get('byName'), at: d.get('createdAt')?.toMillis?.() ?? 0 }))
+    rows: snap.docs.filter((d) => !scope || names.has(d.get('employeeId'))).map((d) => ({ id: d.id, employeeId: d.get('employeeId'), name: names.get(d.get('employeeId')) ?? '—', type: d.get('dtype') ?? 'other', amount: Math.abs(Number(d.get('amount') ?? 0)), reasonAr: d.get('reasonAr'), byName: d.get('byName'), at: d.get('createdAt')?.toMillis?.() ?? 0 }))
       .sort((a, b) => b.at - a.at),
   };
 });
@@ -124,7 +146,10 @@ export const employeePenalties = callable<{ employeeId?: string; month?: string 
   const c = callerOf(r);
   const id = r.data.employeeId || c.eid;
   if (!id) return { rows: [] };
-  if (id !== c.eid) await callerFor(r, 'penalties', 'manager');
+  if (id !== c.eid) {
+    const { scope } = await payActor(r, 'penalty');
+    if (scope && !inScope(scope, await db.collection('employees').doc(String(id)).get())) throw new HttpsError('permission-denied', 'الموظف ده مش من قسمك.');
+  }
   const month = isMonth(r.data.month) ? r.data.month! : monthKey(today());
   const snap = await db.collection('payAdjustments').where('employeeId', '==', id).where('month', '==', month).get();
   return {
@@ -135,13 +160,13 @@ export const employeePenalties = callable<{ employeeId?: string; month?: string 
 });
 
 export const listPenalties = callable<{ month?: string }, unknown>(async (r) => {
-  await callerFor(r, 'penalties', 'manager');
+  const { scope } = await payActor(r, 'penalty');
   const month = isMonth(r.data.month) ? r.data.month! : monthKey(today());
   const snap = await db.collection('payAdjustments').where('month', '==', month).where('kind', '==', 'penalty').get();
-  const names = new Map((await activeEmps()).map((e) => [e.id, e.get('fullName') as string]));
+  const names = new Map((await activeEmps()).filter((e) => inScope(scope, e)).map((e) => [e.id, e.get('fullName') as string]));
   return {
     month,
-    rows: snap.docs.map((d) => ({ id: d.id, employeeId: d.get('employeeId'), name: names.get(d.get('employeeId')) ?? '—', days: d.get('days'), amount: d.get('amount'), reasonAr: d.get('reasonAr'), byName: d.get('byName'), at: d.get('createdAt')?.toMillis?.() ?? 0 }))
+    rows: snap.docs.filter((d) => !scope || names.has(d.get('employeeId'))).map((d) => ({ id: d.id, employeeId: d.get('employeeId'), name: names.get(d.get('employeeId')) ?? '—', days: d.get('days'), amount: d.get('amount'), reasonAr: d.get('reasonAr'), byName: d.get('byName'), at: d.get('createdAt')?.toMillis?.() ?? 0 }))
       .sort((a, b) => b.at - a.at),
   };
 });

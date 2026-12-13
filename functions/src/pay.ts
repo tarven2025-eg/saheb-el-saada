@@ -28,6 +28,7 @@ async function payFor(emp: FirebaseFirestore.DocumentSnapshot, month: string, cf
     db.collection('attendanceDays').where('employeeId', '==', emp.id).where('month', '==', month).get(),
     db.collection('payAdjustments').where('employeeId', '==', emp.id).where('month', '==', month).get(),
   ]);
+  const kpiOk = kpi.exists && typeof kpi.get('result.total') === 'number' && kpi.get('track') !== 'no_section';
   // Left during this cycle: only the days up to his last working day count (no absences after it).
   const left = leftPart(monthDays(month), emp.get('leftOn') as string | undefined);
   const att = days.docs.map((d) => ({ id: d.id, ...(d.data() as any) })).filter((d) => !left || d.date <= left.lastDay);
@@ -39,7 +40,8 @@ async function payFor(emp: FirebaseFirestore.DocumentSnapshot, month: string, cf
   const res = computePay({
     accrual,
     rate,
-    kpi: kpi.exists ? { total: kpi.get('result.total') as number, grade: kpi.get('result.grade') as GradeKey, locked: !!kpi.get('locked') } : null,
+    // A KPI counts only when it was really computed (not a steward still waiting to be placed in a section).
+    kpi: kpiOk ? { total: kpi.get('result.total') as number, grade: kpi.get('result.grade') as GradeKey, locked: !!kpi.get('locked') } : null,
     // The "no day off" gift is decided only once the cycle is over.
     attendance: s ? { offUnused: s.offUnused, unexcusedAbsences: s.unexcusedAbsences, noOffMonth: s.offDays === 0 && today() > monthDays(month).at(-1)! } : null,
     challengeWon: !!lbRows.find((r) => r.eid === emp.id)?.won,
@@ -48,7 +50,7 @@ async function payFor(emp: FirebaseFirestore.DocumentSnapshot, month: string, cf
   }, cfg, { excellent: kcfg.grades.excellent, very_good: kcfg.grades.veryGood, good: kcfg.grades.good });
   const dayInfo: PayDays | null = s ? { cycleDays: left?.worked ?? monthDays(month).length, presentDays: s.presentDays, offDays: s.offDays, offUnused: s.offUnused, excusedAbsences: att.filter((d) => d.status === 'absent' && d.excused).length, unexcusedAbsences: s.unexcusedAbsences, lateArrivals: s.lateArrivals, lateMinutes: s.lateMinutes } : null;
   const comps = (kpi.exists ? (kpi.get('result.components') as { labelAr: string; rawPercent: number | null }[] | undefined) : undefined) ?? [];
-  const kpiInfo: PayKpi | null = kpi.exists && typeof kpi.get('result.total') === 'number' ? { total: kpi.get('result.total') as number, grade: kpi.get('result.grade') as GradeKey, components: comps.map((x) => ({ labelAr: x.labelAr, rawPercent: x.rawPercent ?? null })) } : null;
+  const kpiInfo: PayKpi | null = kpiOk ? { total: kpi.get('result.total') as number, grade: kpi.get('result.grade') as GradeKey, components: comps.map((x) => ({ labelAr: x.labelAr, rawPercent: x.rawPercent ?? null })) } : null;
   return { ...res, adjustments, days: dayInfo, kpiInfo };
 }
 
@@ -174,12 +176,19 @@ export const addPayAdjustment = callable<{ employeeId: string; month: string; ki
 });
 
 export const deletePayAdjustment = callable<{ id: string }, { ok: true }>(async (r) => {
-  const c = await callerFor(r, 'penalties', 'manager');
+  let c: Caller;
+  let sectionOnly = false;
+  try { c = await callerFor(r, 'penalties', 'manager'); } catch (e) {
+    // A section manager may lift only the penalties / deductions he gave himself.
+    const { sectionScope } = await import('./sections');
+    try { c = (await sectionScope(r)).c; sectionOnly = true; } catch { throw e; }
+  }
   const ref = db.collection('payAdjustments').doc(req(r.data.id, 'المعرف مطلوب'));
   const s = await ref.get();
   if (!s.exists) throw new HttpsError('not-found', 'غير موجود');
-  // Someone given only the penalties duty may lift penalties, nothing else.
-  if (!atLeast(c.role, 'manager') && s.get('kind') !== 'penalty') throw new HttpsError('permission-denied', 'تقدر تشيل الجزاءات بس.');
+  if (sectionOnly) {
+    if (s.get('byUid') !== c.uid || !['penalty', 'deduction'].includes(s.get('kind'))) throw new HttpsError('permission-denied', 'تقدر تشيل الجزا أو الخصم اللي إنت اديته بس.');
+  } else if (!atLeast(c.role, 'manager') && s.get('kind') !== 'penalty') throw new HttpsError('permission-denied', 'تقدر تشيل الجزاءات بس.');
   await ref.delete();
   await audit(c, 'pay.adjust_delete', 'payAdjustment', ref.id, { before: s.data() });
   if (s.get('kind') === 'penalty' || s.get('kind') === 'deduction') {

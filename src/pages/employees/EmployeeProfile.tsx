@@ -12,6 +12,7 @@ import { useCollection, useDocData } from '@/lib/hooks';
 import { call, errorMessage } from '@/lib/firebase';
 import { Badge, BarList, Button, Card, Empty, PageHeader, Progress, Select, Spinner, Table, cx, useToast } from '@/components/ui';
 import { fmtDate, fmtDateTime, fmtNum, fmtPct, monthLabel } from '@/lib/format';
+import { SECTIONS, sectionOf, isSectionId } from '@shared/sections';
 import { ACCESS_ROLES, DEPARTMENTS, positionsFor, positionById, isStewardSection, STEWARD_AREAS, posKey, type StewardArea } from '@shared/roles';
 import { growthPositions } from '@shared/positionFocus';
 import { CAREER_LEVELS, careerLabel, readinessIndicators } from '@shared/career';
@@ -117,7 +118,7 @@ export default function EmployeeProfile({ self }: { self?: boolean }) {
           </div>
           <div className="flex-1 min-w-60">
             <h2 className="text-2xl font-bold">{emp.fullName}</h2>
-            <div className="mt-1 flex flex-wrap gap-2"><Badge tone="teal">{positionById(emp.positionId)?.titleAr}</Badge>{dutiesOf(emp as never).map((d) => <Badge key={d} tone="gold">✨ {dutyAr(d)}</Badge>)}<Badge>{DEPARTMENTS[emp.department]?.ar}</Badge><Badge>{ACCESS_ROLES[emp.accessRole]?.ar}</Badge><Badge tone="gold">{careerLabel(emp.careerLevel)}</Badge>{emp.isDemo && <Badge tone="crimson">بيانات تجريبية</Badge>}</div>
+            <div className="mt-1 flex flex-wrap gap-2"><Badge tone="teal">{positionById(emp.positionId)?.titleAr}</Badge>{dutiesOf(emp as never).map((d) => <Badge key={d} tone="gold">✨ {dutyAr(d)}</Badge>)}<Badge>{DEPARTMENTS[emp.department]?.ar}</Badge>{sectionOf(emp) && <Badge tone="teal">قسم {SECTIONS[sectionOf(emp)!].ar}</Badge>}{isSectionId(emp.managesSection) && <Badge tone="gold">🎖️ مدير قسم {SECTIONS[emp.managesSection].ar}</Badge>}<Badge>{ACCESS_ROLES[emp.accessRole]?.ar}</Badge><Badge tone="gold">{careerLabel(emp.careerLevel)}</Badge>{emp.isDemo && <Badge tone="crimson">بيانات تجريبية</Badge>}</div>
           </div>
         </div>
         <div className="mt-4 grid gap-2 text-sm sm:grid-cols-2 lg:grid-cols-4">

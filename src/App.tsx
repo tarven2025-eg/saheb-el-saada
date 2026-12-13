@@ -36,6 +36,8 @@ const Daily = lazy(() => import('./pages/Daily'));
 const DailyHistory = lazy(() => import('./pages/DailyHistory'));
 const EmployeeProfile = lazy(() => import('./pages/employees/EmployeeProfile'));
 const Kpi = lazy(() => import('./pages/Kpi'));
+const MySection = lazy(() => import('./pages/MySection'));
+const Sections = lazy(() => import('./pages/Sections'));
 const Attendance = lazy(() => import('./pages/Attendance'));
 const Reports = lazy(() => import('./pages/Reports'));
 const Settings = lazy(() => import('./pages/Settings'));
@@ -190,6 +192,8 @@ function Routed() {
           <Route path="employees/:id" element={<Guard min="supervisor"><EmployeeProfile /></Guard>} />
           <Route path="profile" element={<Learner><EmployeeProfile self /></Learner>} />
           <Route path="kpi" element={<Guard min="manager"><Kpi /></Guard>} />
+          <Route path="my-section" element={<MySection />} />
+          <Route path="sections" element={<Guard min="manager"><Sections /></Guard>} />
           <Route path="attendance" element={<Attendance />} />
           <Route path="reports" element={<Guard min="manager"><Reports /></Guard>} />
           <Route path="settings" element={<Guard min="manager"><Settings /></Guard>} />

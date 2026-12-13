@@ -1,0 +1,136 @@
+/**
+ * Restaurant sections (أقسام) and how each one is evaluated.
+ *
+ * - Every employee belongs to one section. It comes from his position/department, and management can
+ *   set it by hand (`employee.section`) — stewards must be placed in the section they work in.
+ * - A section can have its own managers (`employee.managesSection`). A section manager sees and acts on
+ *   the people of HIS section only (ratings, penalties, deductions) — never on another section,
+ *   never on himself, never on a fellow manager.
+ * - KPI track per section:
+ *     floor / management / others → the standard KPI (training + floor practical + attendance).
+ *     bar, kitchen, feteer        → 50% attendance, 20% section manager's rating, 30% surprise inspection
+ *                                   by the GM / branch manager (one score for the whole section).
+ *     shisha                      → 40% attendance, 60% shisha manager's rating.
+ *   Training stays open for everyone, but in these tracks it never counts in the KPI.
+ */
+import { STEWARD_POSITIONS, isSaadaRules } from './roles';
+
+export type SectionId = 'floor' | 'bar' | 'kitchen' | 'feteer' | 'shisha' | 'management';
+export const SECTIONS: Record<SectionId, { ar: string; icon: string }> = {
+  floor: { ar: 'الصالة', icon: '🍽️' },
+  bar: { ar: 'البار', icon: '🍹' },
+  kitchen: { ar: 'المطبخ', icon: '👨‍🍳' },
+  feteer: { ar: 'الفطير', icon: '🥞' },
+  shisha: { ar: 'الشيشة', icon: '💨' },
+  management: { ar: 'الإدارة', icon: '🗂️' },
+};
+export const SECTION_IDS = Object.keys(SECTIONS) as SectionId[];
+export const isSectionId = (v: unknown): v is SectionId => typeof v === 'string' && v in SECTIONS;
+/** Sections that can have their own manager (and where stewards can be placed). */
+export const MANAGED_SECTIONS: SectionId[] = ['bar', 'kitchen', 'feteer', 'shisha'];
+
+const BAR_POS = ['bar_manager', 'head_bartender', 'bartender', 'bar_back', 'head_barista', 'barista'];
+const KITCHEN_POS = ['executive_chef', 'kitchen_manager', 'sous_chef', 'chef_de_partie', 'pastry_chef', 'commis_chef', 'kitchen'];
+
+/** Steward work (dishes, cleaning): rated by the section manager every day; everyone else once a month. */
+export const isStewardWork = (e: { positionId?: string | null; department?: string | null }) =>
+  STEWARD_POSITIONS.includes(e.positionId ?? '') || e.department === 'steward';
+
+/** The section an employee belongs to when nobody set it by hand. null = must be placed by management (stewards). */
+export function defaultSection(e: { positionId?: string | null; department?: string | null }): SectionId | null {
+  const p = e.positionId ?? '', d = e.department ?? '';
+  if (p === 'shisha' || d === 'shisha') return 'shisha';
+  if (p === 'feteer_maker') return 'feteer';
+  if (BAR_POS.includes(p) || d === 'bar' || d === 'barista') return 'bar';
+  if (d === 'steward' || STEWARD_POSITIONS.includes(p)) return null;
+  if (KITCHEN_POS.includes(p) || d === 'kitchen') return 'kitchen';
+  if (d === 'management') return 'management';
+  if (d === 'floor') return 'floor';
+  return null;
+}
+
+export function sectionOf(e: { section?: unknown; positionId?: string | null; department?: string | null }): SectionId | null {
+  return isSectionId(e.section) ? e.section : defaultSection(e);
+}
+
+export type KpiTrack = 'standard' | 'section' | 'shisha';
+export const INSPECTED_SECTIONS: SectionId[] = ['bar', 'kitchen', 'feteer'];
+export function trackOf(section: SectionId | null): KpiTrack {
+  if (section && INSPECTED_SECTIONS.includes(section)) return 'section';
+  if (section === 'shisha') return 'shisha';
+  return 'standard';
+}
+/** The KPI track of this employee in this restaurant (section tracks run for Saada's rules only). */
+export const kpiTrackFor = (e: { section?: unknown; positionId?: string | null; department?: string | null } | null | undefined, rid: string | null | undefined): KpiTrack =>
+  e && isSaadaRules(rid) ? trackOf(sectionOf(e)) : 'standard';
+export const TRACK_NOTE: Record<Exclude<KpiTrack, 'standard'>, string> = {
+  section: 'الـ KPI بتاعك: 50% مواعيد والتزام وغياب (من البصمة) + 20% تقييم مدير القسم + 30% تشييك مفاجئ على القسم كله. التدريبات بتعلّمك بس مش داخلة في الحساب.',
+  shisha: 'الـ KPI بتاعك: 40% مواعيد والتزام وغياب (من البصمة) + 60% تقييم مدير الشيشة. التدريبات بتعلّمك بس مش داخلة في الحساب.',
+};
+
+/** Stewards outside a section can't be evaluated until management places them. */
+export const needsSection = (e: { section?: unknown; positionId?: string | null; department?: string | null }) =>
+  sectionOf(e) === null && isStewardWork(e);
+
+/** The section manager's rating (1–5 on each point). */
+export const SECTION_RATING_CRITERIA = [
+  { id: 'clean', ar: 'نضافة المكان والأدوات' },
+  { id: 'self', ar: 'النضافة الشخصية واليونيفورم' },
+  { id: 'rules', ar: 'الالتزام باللوايح والقوانين' },
+  { id: 'work', ar: 'جودة الشغل وسرعته' },
+  { id: 'team', ar: 'الانضباط والتعاون مع الفريق' },
+] as const;
+export type SectionRatingKey = (typeof SECTION_RATING_CRITERIA)[number]['id'];
+
+/** The surprise inspection of a whole section (1–5 on each point). */
+export const INSPECTION_CRITERIA = [
+  { id: 'clean', ar: 'نضافة القسم والأسطح والأرضيات' },
+  { id: 'storage', ar: 'ترتيب ونضافة التخزين والتلاجات' },
+  { id: 'safety', ar: 'سلامة الأكل والتواريخ والأدوات' },
+  { id: 'rules', ar: 'التزام الموظفين باللوايح واليونيفورم' },
+  { id: 'ready', ar: 'جاهزية القسم ونظام الشغل' },
+] as const;
+export type InspectionKey = (typeof INSPECTION_CRITERIA)[number]['id'];
+
+/** 1–5 on every point → percent (1 = 0%, 5 = 100%). null when a point is missing or out of range. */
+export function scorePercent(criteria: readonly { id: string }[], scores: Record<string, unknown> | null | undefined): number | null {
+  const v = criteria.map((c) => Number(scores?.[c.id])).filter((x) => Number.isInteger(x) && x >= 1 && x <= 5);
+  if (v.length !== criteria.length) return null;
+  return Math.round(((v.reduce((s, x) => s + x, 0) / v.length - 1) / 4) * 1000) / 10;
+}
+/** Keeps only valid 1–5 integer scores for these criteria. */
+export function cleanScores(criteria: readonly { id: string }[], raw: unknown): Record<string, number> {
+  const out: Record<string, number> = {};
+  const r = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+  for (const c of criteria) { const v = Number(r[c.id]); if (Number.isInteger(v) && v >= 1 && v <= 5) out[c.id] = v; }
+  return out;
+}
+
+/** Surprise inspections per section each pay month. */
+export const INSPECTIONS_PER_MONTH = 2;
+
+/**
+ * Picks the surprise inspection days of a pay month for each inspected section: one in each half of the
+ * month, different every month and between sections. Only days from `fromDate` on are used.
+ * `rand` returns [0, 1).
+ */
+export function planInspections(cycleDays: string[], fromDate: string, sections: SectionId[], rand: () => number): Record<string, string[]> {
+  const left = cycleDays.filter((d) => d >= fromDate);
+  const out: Record<string, string[]> = {};
+  if (!left.length) return out;
+  const mid = Math.ceil(cycleDays.length / 2);
+  const firstHalf = left.filter((d) => cycleDays.indexOf(d) < mid);
+  const secondHalf = left.filter((d) => cycleDays.indexOf(d) >= mid);
+  const pick = (xs: string[]) => xs[Math.min(xs.length - 1, Math.floor(rand() * xs.length))];
+  for (const s of sections) {
+    let days: string[];
+    if (firstHalf.length && secondHalf.length) days = [pick(firstHalf), pick(secondHalf)];
+    else {
+      const pool = [...left];
+      days = [];
+      while (days.length < INSPECTIONS_PER_MONTH && pool.length) days.push(pool.splice(Math.floor(rand() * pool.length) % pool.length, 1)[0]);
+    }
+    out[s] = [...new Set(days)].sort();
+  }
+  return out;
+}

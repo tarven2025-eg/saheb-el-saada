@@ -34,7 +34,17 @@ export interface KpiConfig {
   /** 'manual' = the practical score is evaluated outside the system and typed in by a manager; 'assessments' = averaged from in-app practical assessments. Attendance is added in both modes. */
   practicalSource: 'manual' | 'assessments';
   grades: { excellent: number; veryGood: number; good: number };
+  /** Weights (out of 100) of the section tracks (bar / kitchen / feteer, and shisha). */
+  tracks: {
+    section: { attendance: number; manager: number; inspection: number };
+    shisha: { attendance: number; manager: number };
+  };
 }
+
+export const DEFAULT_TRACKS: KpiConfig['tracks'] = {
+  section: { attendance: 50, manager: 20, inspection: 30 },
+  shisha: { attendance: 40, manager: 60 },
+};
 
 export const DEFAULT_KPI_CONFIG: KpiConfig = {
   theoreticalSource: 'daily',
@@ -53,6 +63,7 @@ export const DEFAULT_KPI_CONFIG: KpiConfig = {
   missingDataPolicy: 'renormalize',
   practicalSource: 'manual',
   grades: { excellent: 90, veryGood: 80, good: 70 },
+  tracks: DEFAULT_TRACKS,
 };
 
 export interface OfficialExamResult {
@@ -314,6 +325,10 @@ export function validateKpiConfig(cfg: KpiConfig): string[] {
   if (cfg.attendance.shareOfPractical < 0 || cfg.attendance.shareOfPractical > 1) errs.push('نسبة الحضور من الجزء العملي يجب أن تكون بين 0 و 1.');
   if (!(cfg.grades.excellent > cfg.grades.veryGood && cfg.grades.veryGood > cfg.grades.good)) errs.push('حدود التقديرات غير متسلسلة.');
   for (const [k, v] of Object.entries(cfg.attendance)) if (typeof v === 'number' && v < 0) errs.push(`قيمة سالبة غير مسموحة: ${k}`);
+  const ts = cfg.tracks.section, tsh = cfg.tracks.shisha;
+  if ([ts.attendance, ts.manager, ts.inspection, tsh.attendance, tsh.manager].some((v) => !(v >= 0))) errs.push('أوزان تقييم الأقسام لازم تكون أرقام موجبة.');
+  if (Math.abs(ts.attendance + ts.manager + ts.inspection - 100) > 0.001) errs.push('أوزان تقييم البار والمطبخ والفطير لازم مجموعها 100.');
+  if (Math.abs(tsh.attendance + tsh.manager - 100) > 0.001) errs.push('أوزان تقييم الشيشة لازم مجموعها 100.');
   return errs;
 }
 
@@ -330,5 +345,67 @@ export function withKpiDefaults(stored?: Partial<KpiConfig> | null): KpiConfig {
     theoretical: { ...d.theoretical, ...(s.theoretical ?? {}) },
     attendance: { ...d.attendance, ...(s.attendance ?? {}) },
     grades: { ...d.grades, ...(s.grades ?? {}) },
+    tracks: {
+      section: { ...d.tracks.section, ...(s.tracks?.section ?? {}) },
+      shisha: { ...d.tracks.shisha, ...(s.tracks?.shisha ?? {}) },
+    },
+  };
+}
+
+/* ───────── Section tracks (bar / kitchen / feteer, shisha) ───────── */
+
+export interface TrackInputs {
+  attendance: AttendanceSummary | null;
+  /** The section manager's ratings this month (daily for stewards, one monthly rating for the others). */
+  ratings: { id: string; percent: number; kind: 'daily' | 'monthly' }[];
+  /** Surprise inspections of his section this month (the same score for everyone in the section). */
+  inspections: { id: string; percent: number; date: string }[];
+}
+
+/**
+ * KPI of the section tracks. Attendance uses the same deductions as the standard KPI.
+ * Missing parts are left out and the rest scaled to 100 — except that attendance alone is never scaled up.
+ */
+export function computeTrackKpi(track: 'section' | 'shisha', i: TrackInputs, cfg: KpiConfig = DEFAULT_KPI_CONFIG): KpiResult {
+  const w = track === 'section' ? cfg.tracks.section : { ...cfg.tracks.shisha, inspection: 0 };
+  const comps: KpiComponent[] = [];
+  const notesAr: string[] = [];
+  const att = i.attendance && i.attendance.scheduledDays > 0 ? i.attendance : null;
+  if (att) {
+    const a = attendanceScore(att, cfg.attendance);
+    comps.push(mk('attendance', 'practical', 'المواعيد والالتزام والغياب (من البصمة)', w.attendance, a.percent, `${a.formulaAr} × ${w.attendance}`, att.dayIds ?? []));
+  } else comps.push(mk('attendance', 'practical', 'المواعيد والالتزام والغياب (من البصمة)', w.attendance, null, 'لسه مفيش شيت حضور الشهر ده', []));
+  const rs = i.ratings.filter((x) => Number.isFinite(x.percent));
+  const rAvg = avg(rs.map((x) => x.percent));
+  const daily = rs.some((x) => x.kind === 'daily');
+  comps.push(mk('sectionManager', 'practical', track === 'shisha' ? 'التقييم العملي (من مدير الشيشة)' : 'التقييم العملي (من مدير القسم)', w.manager, rAvg,
+    rs.length ? (daily ? `متوسط ${rs.length} تقييم يومي = ${r1(rAvg!)}% × ${w.manager}` : `تقييم الشهر ${r1(rAvg!)}% × ${w.manager}`) : 'مدير القسم لسه ماقيّمش الشهر ده',
+    rs.map((x) => x.id).slice(-40)));
+  if (track === 'section') {
+    const ins = [...i.inspections].sort((a, b) => a.date.localeCompare(b.date));
+    const iAvg = avg(ins.map((x) => x.percent));
+    comps.push(mk('inspection', 'practical', 'التشييك المفاجئ على القسم (المدير العام / مدير الفرع)', w.inspection, iAvg,
+      ins.length ? `متوسط ${ins.length} تشييك (${ins.map((x) => `${x.date}: ${r1(x.percent)}%`).join('، ')}) × ${w.inspection} — بينزل على القسم كله` : 'لسه مفيش تشييك على القسم الشهر ده',
+      ins.map((x) => x.id)));
+  }
+  const missing = comps.filter((x) => x.status === 'missing').map((x) => x.labelAr);
+  const maxAll = comps.reduce((s2, x) => s2 + x.maxPoints, 0);
+  const maxAvailable = comps.filter((x) => x.status === 'ok').reduce((s2, x) => s2 + x.maxPoints, 0);
+  const onlyAttendance = comps.every((x) => x.status === 'missing' || x.key === 'attendance');
+  let scaleFactor = 1;
+  if (onlyAttendance && maxAvailable > 0) notesAr.push('لسه مفيش تقييم من مدير القسم ولا تشييك؛ المحسوب هو الحضور بس.');
+  else if (maxAvailable > 0 && maxAvailable < maxAll) {
+    scaleFactor = maxAll / maxAvailable;
+    notesAr.push(`اتشال اللي مالوش بيانات (${missing.join('، ')}) والباقي اتحسب من 100 (× ${r1(scaleFactor * 100) / 100}).`);
+  }
+  const practical = r1(comps.reduce((s2, x) => s2 + (x.earnedPoints ?? 0), 0) * scaleFactor);
+  const total = maxAvailable === 0 ? 0 : r1(Math.min(100, practical));
+  const grade = gradeOf(total, cfg);
+  notesAr.push(track === 'shisha' ? `تقييم الشيشة: ${w.attendance}% حضور والتزام + ${w.manager}% تقييم عملي. التدريبات مش داخلة في التقييم.` : `تقييم القسم: ${w.attendance}% حضور والتزام + ${w.manager}% مدير القسم + ${w.inspection}% تشييك مفاجئ. التدريبات مش داخلة في التقييم.`);
+  notesAr.push('التقدير توصية لمراجعة الإدارة وليس قرارًا وظيفيًا تلقائيًا.');
+  return {
+    total, theoretical: 0, practical: total, components: comps,
+    practicalByCategory: (Object.keys(PRACTICAL_CATEGORIES) as PracticalCategory[]).map((category) => ({ category, labelAr: PRACTICAL_CATEGORIES[category], percent: null })),
+    grade, gradeAr: GRADE_LABELS[grade], incomplete: missing.length > 0, missing, scaleFactor, notesAr,
   };
 }

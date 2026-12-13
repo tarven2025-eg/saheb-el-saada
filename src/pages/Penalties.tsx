@@ -8,6 +8,7 @@ import { DEDUCTION_TYPES, DISCOUNT_CHOICES, SERVICE_PCT, TAX_PCT, orderBill, typ
 import { useAuth } from '@/lib/auth';
 import { fmtNum, monthLabel } from '@/lib/format';
 import { PENALTY_DAYS, daysAr, penaltyAmount } from '@shared/pay';
+import { SECTIONS, isSectionId, type SectionId } from '@shared/sections';
 
 type Target = { id: string; name: string; code: string; position: string; base: number };
 type Row = { id: string; employeeId: string; name: string; days: number; amount: number; reasonAr: string; byName: string; at: number };
@@ -16,12 +17,15 @@ type Tab = 'penalties' | 'deductions';
 /** Penalties (in days) and deductions (a menu item or a fixed amount) — both come off فلوسي. */
 export default function Penalties() {
   const [sp, setSp] = useSearchParams();
-  const { can } = useAuth();
-  const mgr = can('manager'); // deductions: restaurant manager + GM only
+  const { can, employee } = useAuth();
+  const ms = employee?.managesSection;
+  const sectionMgr = !can('manager') && isSectionId(ms);
+  const mgr = can('manager') || sectionMgr; // deductions: restaurant manager + GM, and a section manager on his section
   const tab: Tab = mgr && sp.get('tab') === 'deductions' ? 'deductions' : 'penalties';
   return (
     <div className="space-y-5">
       <PageHeader title={mgr ? 'الجزاءات والخصومات' : 'الجزاءات'} icon={<Gavel className="size-6" />} subtitle="اللي بتسجله بيتخصم من مرتب الموظف على طول، وبيوصله إشعار بالسبب" />
+      {sectionMgr && <Alert tone="info">إنت مدير قسم {SECTIONS[ms as SectionId].ar}: بتشوف وتدي جزاء أو خصم لموظفين قسمك بس.</Alert>}
       {mgr && <Tabs<Tab> tabs={[{ id: 'penalties', label: 'جزاءات (بالأيام)' }, { id: 'deductions', label: 'خصومات (مبلغ / صنف من المنيو)' }]} value={tab} onChange={(t) => setSp(t === 'deductions' ? { tab: t } : {}, { replace: true })} />}
       {tab === 'penalties' ? <PenaltiesPanel /> : <DeductionsPanel />}
     </div>

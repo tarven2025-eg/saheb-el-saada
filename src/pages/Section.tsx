@@ -16,13 +16,15 @@ import { focusMenuItems, myLessons } from '@shared/positionFocus';
 import { proDeptsFor, proTrack } from '@shared/proKnowledge';
 import { localDate, monthKey, isoWeek } from '@shared/dates';
 import { positionById } from '@shared/roles';
+import { kpiTrackFor, TRACK_NOTE } from '@shared/sections';
 import { promotionTarget } from '@/lib/promo';
 import type { MonthlyKpiDoc } from '@shared/types';
 
 /** A staff section: its pages as big tiles, then the cards that belong to it. */
 export default function Section() {
   const { id } = useParams();
-  const { employee, eid } = useAuth();
+  const { employee, eid, rid } = useAuth();
+  const kpiTrack = kpiTrackFor(employee, rid);
   const { progress } = useProgress();
   const allowed = useAllowed();
   const today = localDate();
@@ -87,7 +89,7 @@ export default function Section() {
             <p className="text-3xl font-extrabold num">{fmtNum(current.result.total, 1)}%</p>
             <Badge tone={current.result.total >= 80 ? 'ok' : current.result.total >= 70 ? 'gold' : 'crimson'}>{current.result.gradeAr}</Badge>
           </div>
-        ) : <p className="text-sm text-muted">التقييم بيتحسب آخر الشهر. كل تدريب بتعمله بيرفعه.</p>}
+        ) : <p className="text-sm text-muted">{kpiTrack === 'standard' ? 'التقييم بيتحسب آخر الشهر. كل تدريب بتعمله بيرفعه.' : TRACK_NOTE[kpiTrack]}</p>}
       </Card>
     </div>
   );

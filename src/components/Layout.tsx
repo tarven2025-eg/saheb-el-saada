@@ -147,8 +147,30 @@ const pinned = (can: (r: AccessRole) => boolean, all: NavItem[], pins: string[] 
   const defaults = isManagement(can) ? DEFAULT_PINS.manager : isSupervisorOnly(can) ? DEFAULT_PINS.supervisor : DEFAULT_PINS.staff;
   return (pins ?? defaults).map((t) => all.find((n) => n.to === t)).filter((n): n is NavItem => !!n);
 };
-const OPEN_KEY = 'navOpenGroups';
-const readOpen = (): string[] => { try { return JSON.parse(localStorage.getItem(OPEN_KEY) ?? '[]') as string[]; } catch { return []; } };
+/**
+ * Management menu, grouped by what the manager is doing (not by page type), so the list stays short.
+ * Every page stays reachable: anything not listed here falls into the last section.
+ */
+const MGMT_TOP = ['/manager', '/ai'];
+const MGMT_SECTIONS: { id: string; label: string; pages: string[] }[] = [
+  { id: 'people', label: 'الموظفين والتوظيف', pages: ['/employees', '/hiring', '/requests/manage', '/off-schedule'] },
+  { id: 'money', label: 'الحضور والمرتبات', pages: ['/attendance', '/payroll', '/penalties', '/advances'] },
+  { id: 'perf', label: 'التقييم والأداء', pages: ['/daily-rating', '/evaluate', '/kpi', '/weekly', '/leaderboard', '/team-skills', '/development/manage', '/impact'] },
+  { id: 'content', label: 'المنيو والتدريب', pages: ['/menu/reference', '/questions', '/certificates/preview'] },
+  { id: 'settings', label: 'التقارير والإعدادات', pages: ['/reports', '/setup', '/settings', '/account', '/audit'] },
+];
+type Section = { id: string; label: string; list: NavItem[] };
+function sectionsFor(items: NavItem[], mgmt: boolean, label: (g: keyof typeof GROUPS) => string): { top: NavItem[]; sections: Section[] } {
+  if (!mgmt) return { top: [], sections: (Object.keys(GROUPS) as (keyof typeof GROUPS)[]).map((g) => ({ id: g, label: label(g), list: items.filter((i) => i.group === g) })) };
+  const by = new Map(items.map((n) => [n.to, n]));
+  const top = MGMT_TOP.map((t) => by.get(t)).filter((n): n is NavItem => !!n);
+  const used = new Set([...MGMT_TOP, ...MGMT_SECTIONS.flatMap((x) => x.pages)]);
+  const sections = MGMT_SECTIONS.map((x) => ({ id: x.id, label: x.label, list: x.pages.map((t) => by.get(t)).filter((n): n is NavItem => !!n) }));
+  sections[sections.length - 1].list.push(...items.filter((n) => !used.has(n.to)));
+  return { top, sections };
+}
+const OPEN_KEY = 'navOpenSection';
+const readOpen = (): string | null => { try { return localStorage.getItem(OPEN_KEY); } catch { return null; } };
 
 /** One-tap shortcuts row (staff and managers), editable: the same pins feed the phone's bottom bar. */
 function QuickBar() {
@@ -194,7 +216,7 @@ function NavList({ onNavigate }: { onNavigate?: () => void }) {
   const navX = useNavExtra();
   const loc = useLocation();
   const [pins] = usePins();
-  const [openG, setOpenG] = useState<string[]>(readOpen);
+  const [openG, setOpenG] = useState<string | null>(readOpen);
   const promo = employee;
   const owner = isPlatformAdmin(user?.email);
   const all = navFor(can, employee?.positionId, navX);
@@ -202,14 +224,21 @@ function NavList({ onNavigate }: { onNavigate?: () => void }) {
   const mine = pinned(can, all, pins);
   const promoLocked = !promotionTarget(promo) && !promo?.promotionReady;
   const isHere = (to: string) => (to === '/' ? loc.pathname === '/' : loc.pathname === to || loc.pathname.startsWith(to + '/'));
-  const toggle = (g: string) => setOpenG((o) => { const v = o.includes(g) ? o.filter((x) => x !== g) : [...o, g]; try { localStorage.setItem(OPEN_KEY, JSON.stringify(v)); } catch { /* ignore */ } return v; });
+  // one section open at a time, so the menu never turns into a long wall of links
+  const toggle = (g: string, open: boolean) => { const v = open ? '' : g; setOpenG(v); try { localStorage.setItem(OPEN_KEY, v); } catch { /* ignore */ } };
   const link = (n: NavItem) => (
     <NavLink key={n.to} to={n.to} end={n.to === '/' || n.to === '/exams' || n.to === '/development' || n.to === '/daily'} onClick={onNavigate}
       className={({ isActive }) => cx('relative flex items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-semibold transition-all duration-200', isActive ? 'bg-gradient-to-l from-teal-soft to-transparent text-teal before:absolute before:inset-y-1.5 before:start-0 before:w-1 before:rounded-full before:bg-teal' : 'text-ink/80 hover:bg-surface-2 hover:ps-4')}>
       {n.icon}{n.label}{n.to === '/promotion' && promoLocked && <Lock className="ms-auto size-3.5 text-muted" aria-label="مقفول" />}
     </NavLink>
   );
-  const label = (g: keyof typeof GROUPS) => (isManagement(can) ? ({ learn: 'المساعد', more: 'المزيد', team: 'متابعة الفريق', admin: 'الإدارة والإعدادات' } as const)[g] : GROUPS[g]);
+  const label = (g: keyof typeof GROUPS) => GROUPS[g];
+  const { top, sections } = sectionsFor(items, isManagement(can), label);
+  const all2: Section[] = [...(mine.length ? [{ id: 'pins', label: '⚡ اختصاراتي', list: mine }] : []), ...sections.filter((x) => x.list.length)];
+  // the section holding the current page opens by itself; otherwise the last one he opened
+  const here = sections.find((x) => x.list.some((n) => isHere(n.to)))?.id ?? null;
+  useEffect(() => { if (here) setOpenG(here); }, [here, loc.pathname]);
+  const openId = openG || null;
   return (
     <nav className="space-y-3">
       {owner && (
@@ -217,28 +246,22 @@ function NavList({ onNavigate }: { onNavigate?: () => void }) {
           <Crown className="size-4" />لوحة صاحب المنصة
         </NavLink>
       )}
-      {mine.length > 0 && (
-        <div className="rounded-2xl bg-teal-soft/40 p-1.5">
-          <p className="px-2 pb-1 text-xs font-bold text-teal">⚡ اختصاراتي</p>
-          {mine.map(link)}
-        </div>
-      )}
-      <p className="px-3 pt-1 text-[11px] font-bold text-muted">كل الصفحات</p>
-      {(Object.keys(GROUPS) as (keyof typeof GROUPS)[]).map((g) => {
-        const list = items.filter((i) => i.group === g);
-        if (!list.length) return null;
-        const open = openG.includes(g) || list.some((n) => isHere(n.to));
-        return (
-          <div key={g}>
-            <button type="button" onClick={() => toggle(g)} aria-expanded={open}
-              className="flex w-full items-center gap-2 rounded-xl px-3 py-1.5 text-sm font-bold text-ink/90 hover:bg-surface-2">
-              <ChevronDown className={cx('size-4 text-muted transition-transform', !open && 'rotate-90')} />
-              {label(g)}<span className="ms-auto rounded-full bg-surface-2 px-2 text-[11px] text-muted num">{list.length}</span>
-            </button>
-            {open && <div className="ms-2 border-s border-line/60 ps-1">{list.map(link)}</div>}
-          </div>
-        );
-      })}
+      {top.length > 0 && <div className="space-y-0.5">{top.map(link)}</div>}
+      <div className="space-y-1">
+        {all2.map((x) => {
+          const open = openId === x.id;
+          return (
+            <div key={x.id} className={cx('rounded-2xl', open && 'bg-surface-2/50 pb-1')}>
+              <button type="button" onClick={() => toggle(x.id, open)} aria-expanded={open}
+                className={cx('flex w-full items-center gap-2 rounded-xl px-3 py-2 text-sm font-bold hover:bg-surface-2', x.id === 'pins' ? 'text-teal' : 'text-ink/90')}>
+                <ChevronDown className={cx('size-4 text-muted transition-transform', !open && 'rotate-90')} />
+                {x.label}<span className="ms-auto rounded-full bg-surface-2 px-2 text-[11px] text-muted num">{x.list.length}</span>
+              </button>
+              {open && <div className="ms-2 border-s border-line/60 ps-1">{x.list.map(link)}</div>}
+            </div>
+          );
+        })}
+      </div>
     </nav>
   );
 }

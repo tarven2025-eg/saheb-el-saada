@@ -145,11 +145,11 @@ export default function EmployeeProfile({ self }: { self?: boolean }) {
         )}
       </Card>
       {isStewardSection(emp.positionId) && <StewardAreaCard area={emp.stewardArea ?? null} editable={!!self} />}
-      {can('gm') && <DutiesCard key={emp.id} emp={emp as never} />}
+      {can('gm') && <DutiesCard key={'duties-' + emp.id} emp={emp as never} />}
 
       {!self && can('manager') && emp?.selfPay && <SelfPayReview emp={emp} id={id!} />}
       {!self && can('manager') && emp && <PromotionGate emp={emp} id={id!} />}
-      {(self || can('manager')) && id && <PromotionCertsCard key={id} employeeId={self ? undefined : id} manage={!self && can('manager')} />}
+      {(self || can('manager')) && id && <PromotionCertsCard key={'certs-' + id} employeeId={self ? undefined : id} manage={!self && can('manager')} />}
 
       <Card title="المسار الوظيفي" subtitle="مؤشرات استرشادية — الترقية قرار إداري ولا تتم تلقائيًا">
         <ol className="flex flex-wrap gap-2">

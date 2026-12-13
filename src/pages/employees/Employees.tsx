@@ -248,7 +248,7 @@ export default function Employees() {
                     <Button size="sm" variant="ghost" title="نقل" onClick={() => { setActForm({ ...actForm, reason: '', positionId: e.positionId, supervisorId: e.supervisorId ?? '' }); setAction({ kind: 'transfer', emp: e }); }}><ArrowLeftRight className="size-4" /></Button>
                     <Button size="sm" variant="ghost" title="المستوى الوظيفي" onClick={() => { setActForm({ ...actForm, reason: '', level: e.careerLevel ?? 'trainee' }); setAction({ kind: 'career', emp: e }); }}>⬆</Button>
                     {e.status === 'suspended' ? <Button size="sm" variant="ghost" title="إعادة تفعيل" onClick={() => { setActForm({ ...actForm, reason: '' }); setAction({ kind: 'activate', emp: e }); }}><RotateCcw className="size-4" /></Button>
-                      : <Button size="sm" variant="ghost" title="إيقاف" onClick={() => { setActForm({ ...actForm, reason: '', left: false, leftOn: '' }); setAction({ kind: 'suspend', emp: e }); }}><Ban className="size-4 text-crimson" /></Button>}
+                      : e.id !== eid && e.accessRole !== 'gm' && <Button size="sm" variant="ghost" title="إيقاف" onClick={() => { setActForm({ ...actForm, reason: '', left: false, leftOn: '' }); setAction({ kind: 'suspend', emp: e }); }}><Ban className="size-4 text-crimson" /></Button>}
                     {e.id !== eid && e.accessRole !== 'gm' && <Button size="sm" variant="ghost" title="حذف الموظف" onClick={() => { setActForm({ ...actForm, reason: '' }); setAction({ kind: 'remove', emp: e }); }}><Trash2 className="size-4 text-crimson" /></Button>}
                   </div>
                 </td>

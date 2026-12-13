@@ -5,7 +5,7 @@ import { call, errorMessage } from '@/lib/firebase';
 import { useAuth } from '@/lib/auth';
 import { Alert, Badge, Button, Card, Empty, Field, Input, PageHeader, Select, Spinner, Textarea, cx, useToast } from '@/components/ui';
 import { positionsFor, positionById } from '@shared/roles';
-import { CANDIDATE_PASS_PCT, CANDIDATE_QUESTIONS, CANDIDATE_SECONDS, CANDIDATE_STATUS_AR, SCORE_AR, interviewFor, interviewPercent, type CandidateStatus, type Decision } from '@shared/hiring';
+import { CANDIDATE_PASS_PCT, CANDIDATE_QUESTIONS, CANDIDATE_SECONDS, CANDIDATE_STATUS_AR, SCORE_AR, INTERVIEW_PROBES, candidateTestTopics, interviewFor, interviewPercent, positionInterview, type CandidateStatus, type Decision } from '@shared/hiring';
 
 type Row = { id: string; fullName: string; phone: string | null; positionId: string; status: CandidateStatus; decision: Decision | null; testPercent: number | null; interviewPercent: number | null; overall: number | null; createdAtMs: number | null };
 type Detail = {
@@ -60,6 +60,7 @@ function CandidateList() {
           </Field>
           <Field label="ملاحظة (اختياري)"><Input value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} placeholder="مثلاً: جاي من ترشيح فلان" /></Field>
         </div>
+        <PositionPreview positionId={f.positionId} />
         <Button className="mt-3" onClick={add} loading={busy} disabled={f.fullName.trim().length < 3}><UserPlus className="size-4" /> سجّل وطلّع لينك الامتحان</Button>
       </Card>
       {!rows ? <Spinner /> : !rows.length ? <Empty title="لسه مفيش متقدمين">أول ما تسجّل متقدم هيظهر هنا بنتيجته.</Empty> : (
@@ -161,12 +162,15 @@ function CandidatePage({ id }: { id: string }) {
       )}
 
       {/* 3) Interview */}
-      <Card title={`2) الإنترفيو${livePct != null ? ` — ${livePct}%` : ''}`} subtitle="اسأل السؤال زي ما هو، واسمع الإجابة، وادّي درجة من 1 لـ 5. تحت كل سؤال مكتوب «الإجابة الكويسة بتبقى إزاي».">
-        <ol className="space-y-3">
+      <Card title={`2) الإنترفيو${livePct != null ? ` — ${livePct}%` : ''}`} subtitle="اسأل السؤال زي ما هو لكل المتقدمين، واسمع الإجابة، وادّي درجة من 1 لـ 5. تحت كل سؤال مكتوب الإجابة اللي تاخد 5 واللي تاخد 1.">
+        <Alert tone="info">لو الإجابة عامة («أنا دايمًا بعمل كذا»)، اسأله: {INTERVIEW_PROBES.join(' · ')} — القصة الحقيقية بتفرق عن الكلام المحفوظ.</Alert>
+        <ol className="mt-3 space-y-3">
           {qs.map((q, i) => (
             <li key={q.id} className="rounded-2xl border border-line p-3">
               <p className="font-bold"><span className="num text-muted">{i + 1}. </span>{q.q}</p>
-              <p className="mt-1 text-xs text-muted">👂 {q.listen}</p>
+              <p className="mt-1 text-xs text-muted"><span className="font-bold text-teal">5 =</span> {q.listen}</p>
+              {q.low && <p className="mt-0.5 text-xs text-muted"><span className="font-bold text-crimson">1 =</span> {q.low}</p>}
+              {q.flag && <p className="mt-0.5 text-xs font-semibold text-crimson">🚩 {q.flag}</p>}
               <div className="mt-2 flex flex-wrap gap-1.5">
                 {[1, 2, 3, 4, 5].map((n) => (
                   <button key={n} type="button" onClick={() => setScores({ ...scores, [q.id]: n })}
@@ -196,6 +200,27 @@ function CandidatePage({ id }: { id: string }) {
         </div>
         {d.decision === 'accepted' && <Alert tone="ok">اتقبل ✔ — ضيفه من صفحة <Link className="font-bold underline" to="/employees">الموظفين</Link> عشان يبدأ مسار أول 14 يوم.</Alert>}
       </Card>
+    </div>
+  );
+}
+
+/** Shows HR, as soon as a job is picked, what the test covers and the questions written for that job. */
+function PositionPreview({ positionId }: { positionId: string }) {
+  const mine = positionInterview(positionId);
+  const all = interviewFor(positionId);
+  const topics = candidateTestTopics(positionId);
+  const t0 = positionById(positionId)?.titleAr ?? '';
+  const title = t0.startsWith('ال') ? t0 : `الـ${t0}`;
+  return (
+    <div className="mt-3 rounded-2xl border border-line bg-surface-2/40 p-3 text-sm">
+      <p className="font-bold">اللي هيتسأله {title}</p>
+      <p className="mt-1 text-xs text-muted">الامتحان ({CANDIDATE_QUESTIONS} سؤال): {topics.join(' · ')}</p>
+      <p className="mt-1 text-xs text-muted">الإنترفيو: {all.length} سؤال — منهم {mine.length} مخصوصين لشغل {title}:</p>
+      {mine.length > 0 && (
+        <ul className="mt-2 space-y-1.5">
+          {mine.map((q) => <li key={q.id} className="rounded-xl bg-surface p-2 text-xs"><span className="font-semibold">{q.q}</span>{q.flag && <span className="block text-crimson">🚩 {q.flag}</span>}</li>)}
+        </ul>
+      )}
     </div>
   );
 }

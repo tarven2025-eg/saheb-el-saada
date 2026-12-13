@@ -41,3 +41,29 @@ describe('interview', () => {
     expect(overallPercent(null, 50)).toBe(50);
   });
 });
+
+describe('interview per position', () => {
+  it('every position in the add form gets its own questions, with unique ids', async () => {
+    const { POSITIONS } = await import('../../shared/roles');
+    const { interviewFor, positionInterview } = await import('../../shared/hiring');
+    for (const p of POSITIONS.filter((x) => x.department !== 'management' || x.id === 'supervisor' || x.id === 'captain')) {
+      const all = interviewFor(p.id);
+      expect(new Set(all.map((q) => q.id)).size, p.id).toBe(all.length);
+      expect(positionInterview(p.id).length, p.id).toBeGreaterThan(0);
+    }
+  });
+  it('keeps the old question ids so saved interviews stay valid', async () => {
+    const { interviewFor } = await import('../../shared/hiring');
+    const ids = interviewFor('waiter').map((q) => q.id);
+    for (const id of ['g1', 'g10', 'f1', 'f5', 'wt1']) expect(ids).toContain(id);
+    expect(interviewFor('cashier').map((q) => q.id)).toEqual(expect.arrayContaining(['c1', 'cs1']));
+  });
+  it('test topics never include the menu or the job description', async () => {
+    const { candidateTestTopics } = await import('../../shared/hiring');
+    for (const p of ['waiter', 'barista', 'steward', 'cashier']) {
+      const t = candidateTestTopics(p);
+      expect(t.length).toBeGreaterThan(0);
+      expect(t).not.toContain('معرفة المنيو');
+    }
+  });
+});

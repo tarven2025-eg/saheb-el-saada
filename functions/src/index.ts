@@ -16,7 +16,7 @@ export { getMission, answerMissionQuestion } from './mission';
 export { startPromotionExam, openPromotionExam, submitChecklist, getWeeklyReport, weeklyManagerDigest } from './growth';
 export { logClientError, platformOverview, platformAction, platformRestaurant, platformKeysGet, platformKeysSet, platformKeysTest } from './platform';
 export { paypalSubscribe, paypalConfirm, paypalCancel, paypalSync } from './paypal';
-export { updateMyAccount, updateRestaurantInfo, revokeMySessions, noteSecurityEvent, getMyLoginEmails, setMyLoginEmail } from './account';
+export { updateMyAccount, updateRestaurantInfo, setRestaurantStyle, revokeMySessions, noteSecurityEvent, getMyLoginEmails, setMyLoginEmail } from './account';
 export { staffImport } from './staffImport';
 export { voiceStatus, speakText, transcribeSpeech } from './voice';
 export { myPay, setMySalary, reviewSelfPay, paySheet, addPayAdjustment, deletePayAdjustment, listStaffRequests, createStaffRequest, respondStaffRequest } from './pay';

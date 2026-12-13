@@ -16,7 +16,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=Cairo:wght@400;500;600;700;800&family=Reem+Kufi:wght@600;700&display=swap" rel="stylesheet" />
     <title>Servio – نظام تدريب وأداء فريق المطعم</title>
     <script>
-      try { if (localStorage.getItem('saada.brand') === 'saada') document.documentElement.classList.add('brand-saada'); var t = localStorage.getItem('saada.theme'); if (t === 'dark' || (!t && matchMedia('(prefers-color-scheme: dark)').matches)) document.documentElement.classList.add('dark'); } catch (e) {}
+      try { var u = localStorage.getItem('saada.ui.last'); if (u === 'play' || u === 'minimal' || u === 'warm') document.documentElement.classList.add('ui-' + u); if (localStorage.getItem('saada.brand') === 'saada') document.documentElement.classList.add('brand-saada'); var t = localStorage.getItem('saada.theme'); if (t === 'dark' || (!t && matchMedia('(prefers-color-scheme: dark)').matches)) document.documentElement.classList.add('dark'); } catch (e) {}
     </script>
   </head>
   <body>

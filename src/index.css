@@ -315,3 +315,99 @@ html.brand-saada.dark .bg-teal.text-white, html.brand-saada.dark .from-teal.text
   .promo-cert { position: fixed; inset: 0; width: auto; height: auto; aspect-ratio: auto; margin: 0; box-shadow: none !important; border: 10px solid #0b4540 !important; }
   .promo-cert-inner { padding: 18px 48px; }
 }
+
+/* ═════════════ Site looks (shared/uiStyle.ts). No class = classic. Placed last so they win over the brand look. ═════════════ */
+
+/* ── لعبة (play): bright, round, chunky buttons ── */
+html.ui-play {
+  --canvas: #f4f1ff; --surface: #ffffff; --surface-2: #ece7ff; --ink: #1f1a3d; --muted: #6b648f; --line: #ddd5fb;
+  --teal: #6a3df0; --teal-2: #9b6bff; --teal-soft: #ebe3ff; --gold: #f08c00; --gold-2: #ffc247; --gold-soft: #fff0d6;
+  --coral: #ff5d7a; --coral-soft: #ffe1e7; --crimson: #e11d48; --crimson-soft: #ffe0e6; --ok: #16a34a;
+  --glow-teal: rgb(106 61 240 / 0.22); --glow-gold: rgb(255 155 33 / 0.22); --glow-coral: rgb(255 93 122 / 0.16);
+  --glass-bg: #ffffff; --glass-strong: #ffffff; --glass-border: #ddd5fb; --glass-edge: transparent;
+  --glass-shadow: 0 6px 0 -2px #ddd5fb; --font-display: 'Cairo', system-ui, sans-serif;
+}
+html.ui-play.dark {
+  --canvas: #15122b; --surface: #1f1a3d; --surface-2: #2a2352; --ink: #f1edff; --muted: #b3abd9; --line: #372e6b;
+  --teal: #a48bff; --teal-2: #c4b2ff; --teal-soft: #2e2560; --gold: #ffb547; --gold-2: #ffd27a; --gold-soft: #3d2f12;
+  --coral: #ff8aa0; --coral-soft: #3d1a24; --crimson: #ff6b88; --crimson-soft: #3d1a24; --ok: #4ade80;
+  --glass-bg: #1f1a3d; --glass-strong: #1f1a3d; --glass-border: #372e6b; --glass-shadow: 0 6px 0 -2px #0d0a1f;
+}
+html.ui-play h1, html.ui-play h2, html.ui-play .font-display { font-family: 'Cairo', system-ui, sans-serif; font-weight: 800; }
+html.ui-play .glass-card { border-radius: 1.5rem; border-width: 2px; }
+html.ui-play .glass, html.ui-play .glass-card, html.ui-play .glass-bar { -webkit-backdrop-filter: none; backdrop-filter: none; }
+html.ui-play .btn-primary { background: var(--teal); color: #fff; border-radius: 1rem; box-shadow: 0 4px 0 #4a24c2; font-weight: 800; }
+html.ui-play .btn-primary:active { transform: translateY(3px); box-shadow: 0 1px 0 #4a24c2; }
+html.ui-play.dark .btn-primary { color: #15122b; box-shadow: 0 4px 0 #6a3df0; }
+html.ui-play main button.border-line, html.ui-play main a.border-line { border-width: 2px; border-bottom-width: 4px; border-radius: 1rem; }
+html.ui-play header.glass-bar { background: linear-gradient(90deg, #6a3df0, #9b6bff); color: #fff; border-color: transparent; }
+html.ui-play header.glass-bar :is(.text-teal, .text-muted) { color: rgb(255 255 255 / 0.9); }
+html.ui-play header.glass-bar .border-line { border-color: rgb(255 255 255 / 0.25); }
+html.ui-play header.glass-bar .bg-canvas { background: rgb(255 255 255 / 0.14); }
+html.ui-play header.glass-bar :is(button, a):hover { background-color: rgb(255 255 255 / 0.12); }
+html.ui-play .hero-glass, html.ui-play .hero-gradient { background: linear-gradient(130deg, #6a3df0 0%, #9b6bff 55%, #ff9b21 120%); animation: none; }
+html.ui-play .pay-hero { background: linear-gradient(130deg, #f08c00 0%, #ffb547 55%, #6a3df0 140%); animation: none; }
+html.ui-play .ambient { display: block; }
+html.ui-play .bg-teal.text-white { color: #fff; }
+
+/* ── بسيط (minimal): white, flat, quiet ── */
+html.ui-minimal {
+  --canvas: #fafafa; --surface: #ffffff; --surface-2: #f2f2f2; --ink: #111111; --muted: #666666; --line: #e5e5e5;
+  --teal: #111111; --teal-2: #333333; --teal-soft: #f0f0f0; --gold: #a16207; --gold-2: #ca8a04; --gold-soft: #fbf3e4;
+  --coral: #c2410c; --coral-soft: #fdeee6; --crimson: #b91c1c; --crimson-soft: #fdeaea; --ok: #15803d;
+  --glass-bg: #ffffff; --glass-strong: #ffffff; --glass-border: #e5e5e5; --glass-edge: transparent; --glass-shadow: none;
+  --font-display: 'Cairo', system-ui, sans-serif;
+}
+html.ui-minimal.dark {
+  --canvas: #0c0c0c; --surface: #151515; --surface-2: #1e1e1e; --ink: #f2f2f2; --muted: #a3a3a3; --line: #2a2a2a;
+  --teal: #f2f2f2; --teal-2: #d4d4d4; --teal-soft: #242424; --gold: #eab308; --gold-2: #facc15; --gold-soft: #2a2410;
+  --crimson: #f87171; --crimson-soft: #2a1515; --ok: #4ade80;
+  --glass-bg: #151515; --glass-strong: #151515; --glass-border: #2a2a2a;
+}
+html.ui-minimal body { background: var(--canvas); }
+html.ui-minimal .ambient { display: none; }
+html.ui-minimal .glass, html.ui-minimal .glass-card, html.ui-minimal .glass-bar { -webkit-backdrop-filter: none; backdrop-filter: none; box-shadow: none; }
+html.ui-minimal h1, html.ui-minimal h2, html.ui-minimal .font-display { font-family: 'Cairo', system-ui, sans-serif; font-weight: 800; }
+html.ui-minimal .btn-primary { background: var(--teal); color: var(--surface); box-shadow: none; }
+html.ui-minimal header.glass-bar { background: var(--surface); color: var(--ink); border-color: var(--line); }
+html.ui-minimal header.glass-bar :is(.text-teal) { color: var(--ink); }
+html.ui-minimal header.glass-bar .text-muted { color: var(--muted); }
+html.ui-minimal header.glass-bar .border-line { border-color: var(--line); }
+html.ui-minimal header.glass-bar .bg-canvas { background: var(--canvas); }
+html.ui-minimal .hero-glass, html.ui-minimal .hero-gradient { background: #111; animation: none; box-shadow: none; }
+html.ui-minimal .pay-hero { background: #1c1917; animation: none; box-shadow: none; }
+html.ui-minimal .pay-hero::after, html.ui-minimal .hero-glass::before { display: none; }
+html.ui-minimal.dark .hero-glass, html.ui-minimal.dark .hero-gradient, html.ui-minimal.dark .pay-hero { background: #1e1e1e; }
+html.ui-minimal.dark .bg-teal.text-white, html.ui-minimal.dark .from-teal.text-white { color: #111; }
+html.ui-minimal .lift:hover { box-shadow: none; transform: none; }
+
+/* ── مصري دافي (warm): terracotta, sand, olive ── */
+html.ui-warm {
+  --canvas: #f7ecdc; --surface: #fffaf2; --surface-2: #f1e2cb; --ink: #2b1d12; --muted: #7a6350; --line: #e6d3b8;
+  --teal: #b5532a; --teal-2: #d27a45; --teal-soft: #f7e0d2; --gold: #6b7a2e; --gold-2: #93a33f; --gold-soft: #eef0d8;
+  --coral: #a14a2a; --coral-soft: #f6e1d6; --crimson: #9f1d1d; --crimson-soft: #f6dcdc; --ok: #4f7a28;
+  --glow-teal: rgb(181 83 42 / 0.18); --glow-gold: rgb(107 122 46 / 0.16); --glow-coral: rgb(210 122 69 / 0.12);
+  --glass-bg: var(--surface); --glass-strong: var(--surface); --glass-border: var(--line); --glass-edge: transparent;
+  --glass-shadow: 0 6px 18px -14px rgb(120 60 20 / 0.45); --font-display: 'Reem Kufi', 'Cairo', sans-serif;
+}
+html.ui-warm.dark {
+  --canvas: #1c140e; --surface: #261b13; --surface-2: #31241a; --ink: #f7ecdc; --muted: #c4ad94; --line: #43321f;
+  --teal: #e08a5c; --teal-2: #eda77f; --teal-soft: #3b2418; --gold: #b5c45a; --gold-2: #cad77a; --gold-soft: #2c3015;
+  --crimson: #f08a7a; --crimson-soft: #3b1c17; --ok: #9cc46a;
+}
+html.ui-warm body { background: var(--canvas); }
+html.ui-warm .glass, html.ui-warm .glass-card, html.ui-warm .glass-bar { -webkit-backdrop-filter: none; backdrop-filter: none; }
+html.ui-warm h1, html.ui-warm h2, html.ui-warm .font-display { font-family: var(--font-display); }
+html.ui-warm .btn-primary { background: linear-gradient(90deg, #b5532a, #d27a45); color: #fffaf2; }
+html.ui-warm header.glass-bar {
+  background: #7a3417 repeating-linear-gradient(135deg, rgb(255 255 255 / 0.04) 0 10px, transparent 10px 20px);
+  color: #fbeedd; border-color: rgb(224 168 46 / 0.3);
+}
+html.ui-warm header.glass-bar .text-teal { color: #f3c77d; }
+html.ui-warm header.glass-bar .text-muted { color: rgb(251 238 221 / 0.75); }
+html.ui-warm header.glass-bar .border-line { border-color: rgb(251 238 221 / 0.2); }
+html.ui-warm header.glass-bar .bg-canvas { background: rgb(255 255 255 / 0.08); }
+html.ui-warm header.glass-bar :is(button, a):hover { background-color: rgb(255 255 255 / 0.1); }
+html.ui-warm .hero-glass, html.ui-warm .hero-gradient { background: linear-gradient(130deg, #7a3417 0%, #b5532a 55%, #6b7a2e 120%); animation: none; }
+html.ui-warm .pay-hero { background: linear-gradient(130deg, #5c4a12 0%, #8a6d1d 50%, #b5532a 130%); animation: none; }
+html.ui-warm.dark .bg-teal.text-white, html.ui-warm.dark .from-teal.text-white { color: #1c140e; }

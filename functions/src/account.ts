@@ -1,3 +1,4 @@
+import { isRestaurantStyle } from '../../shared/uiStyle';
 /**
  * "My account": a signed-in person changes their own details. Email and password changes happen in Firebase Auth on the
  * device after re-entering the password (or re-confirming Google); the server only mirrors the verified email.
@@ -144,4 +145,13 @@ export const setMyLoginEmail = callable<{ email: string; remove?: boolean }, { o
     await audit(c, 'account.alt_email_added', 'employee', c.eid, { email });
   }
   return { ok: true, extra: await altFor(c.rid, c.eid) };
+});
+
+/** The restaurant's default look for everyone (each person can still pick their own). */
+export const setRestaurantStyle = callable<{ style: string }, { ok: true }>(async (r) => {
+  const c = callerOf(r, 'manager');
+  if (!isRestaurantStyle(r.data.style)) throw new HttpsError('invalid-argument', 'الشكل غير معروف.');
+  await tenantRoot().set({ uiStyle: r.data.style, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+  await audit(c, 'restaurant.style', 'restaurant', currentRid()!, { style: r.data.style });
+  return { ok: true };
 });

@@ -21,11 +21,14 @@ import { cx } from './ui';
 import { isPlatformAdmin } from '@shared/platform';
 import { trialDaysLeft, planActive } from '@shared/plans';
 import { useNavExtra } from '@/lib/duties';
-import { Crown, Lock , Pencil, ChevronDown, UserPlus, Target, MessageCircle, Brain, Grid3x3, LineChart, BellRing, Gavel, HandCoins, CalendarDays, Star } from 'lucide-react';
+import { Crown, Lock , Palette, Pencil, ChevronDown, UserPlus, Target, MessageCircle, Brain, Grid3x3, LineChart, BellRing, Gavel, HandCoins, CalendarDays, Star } from 'lucide-react';
 import { DEFAULT_PAY } from '@shared/pay';
 import { ChatWidget, openChat } from './ChatLauncher';
 import { LIVE_DEMO_ACCOUNTS } from '@shared/liveDemo';
 import { saveLastLogin } from '@/lib/lastLogin';
+import { applyStyle, useUiChoice } from '@/lib/uiStyle';
+import { effectiveStyle } from '@shared/uiStyle';
+import { StylePicker } from './StylePicker';
 const SearchPalette = lazy(() => import('./SearchPalette').then((m) => ({ default: m.SearchPalette })));
 
 /**
@@ -316,9 +319,13 @@ export function Layout() {
   const { dark, toggleDark, sound, toggleSound } = usePrefs();
   const [drawer, setDrawer] = useState(false);
   const [search, setSearch] = useState(false);
+  const [styles, setStyles] = useState(false);
+  const [uiChoice] = useUiChoice();
   const loc = useLocation();
   const kitchenBlocked = !can('supervisor') && isTrainingOnly(employee?.positionId, navX.rid) && !TRAINING_ONLY_PAGES.some((p) => p === '/' ? loc.pathname === '/' : loc.pathname === p || loc.pathname.startsWith(p + '/'));
   useEffect(() => setDrawer(false), [loc.pathname]);
+  // The look: my own pick, else the restaurant's (mixed = playful for staff, classic for management).
+  useEffect(() => { applyStyle(effectiveStyle(uiChoice, restaurant?.uiStyle, can('supervisor'))); }, [uiChoice, restaurant?.uiStyle, can]);
   // Remember this account on this device → one-tap sign-in next time (never for the shared live demo).
   useEffect(() => {
     if (!user?.email || restaurant?.id === 'demo') return;
@@ -360,6 +367,7 @@ export function Layout() {
           <div className="flex items-center gap-1 sm:ms-auto">
             {loc.pathname !== '/ai' && !isSupervisorOnly(can) && <button onClick={openChat} className="lg:hidden rounded-lg p-2 text-teal hover:bg-surface-2" aria-label="اسأل المساعد"><MessageCircle className="size-5" /></button>}
             <button onClick={toggleSound} className="rounded-lg p-2 hover:bg-surface-2" aria-label={sound ? 'كتم الأصوات' : 'تشغيل الأصوات'}>{sound ? <Volume2 className="size-5" /> : <VolumeX className="size-5" />}</button>
+            <button onClick={() => setStyles(true)} className="rounded-lg p-2 hover:bg-surface-2" aria-label="شكل الموقع" title="شكل الموقع"><Palette className="size-5" /></button>
             <button onClick={toggleDark} className="rounded-lg p-2 hover:bg-surface-2" aria-label="تبديل المظهر">{dark ? <Sun className="size-5" /> : <Moon className="size-5" />}</button>
             <Notifications />
             <Link to="/account" title="حسابي" className="hidden md:flex items-center gap-2 border-s border-line ps-3 ms-1 rounded-lg hover:bg-surface-2">
@@ -414,6 +422,7 @@ export function Layout() {
           </aside>
         </div>
       )}
+      {styles && <StylePicker onClose={() => setStyles(false)} />}
       {search && <Suspense fallback={null}><SearchPalette onClose={() => setSearch(false)} /></Suspense>}
       {loc.pathname !== '/ai' && !isSupervisorOnly(can) && <ChatWidget />}
     </div>

@@ -1,3 +1,4 @@
+import { PlatformConfigProvider, ThemeApplier } from './lib/platformConfig';
 import { lazy, Suspense, type ReactNode } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { AuthProvider, useAuth } from './lib/auth';
@@ -222,5 +223,5 @@ function Routed() {
 }
 
 export function App() {
-  return <AuthProvider><Routed /></AuthProvider>;
+  return <AuthProvider><PlatformConfigProvider><ThemeApplier /><Routed /></PlatformConfigProvider></AuthProvider>;
 }

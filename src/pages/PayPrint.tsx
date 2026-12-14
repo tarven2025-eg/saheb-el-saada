@@ -8,11 +8,14 @@ import { fmtNum, monthLabel } from '@/lib/format';
 import { cycleRangeAr, localDate, monthDays, monthKey } from '@shared/dates';
 import { slipOf, sheetRow, SHEET_HEAD, amountInWords, GRADE_AR, type PayRow } from '@shared/payReport';
 import { downloadXlsx } from '@/lib/xlsxWrite';
+import { useFeaturesOff } from '@/lib/platformConfig';
+import { FeatureOff } from '@/components/PlatformAnnouncement';
 
 const egp = (n: number) => `${fmtNum(n)} ج`;
 
 /** Printable payroll: one payslip per employee (each on its own page) or the full sheet. Print → "Save as PDF" for a PDF. */
 export default function PayPrint() {
+  const payrollOff = useFeaturesOff().includes('payroll');
   const [sp, setSp] = useSearchParams();
   const month = /^\d{4}-\d{2}$/.test(sp.get('month') ?? '') ? sp.get('month')! : monthKey(localDate());
   const mode = sp.get('mode') === 'sheet' ? 'sheet' : 'slips';
@@ -35,6 +38,7 @@ export default function PayPrint() {
   }, [list]);
   const excel = () => downloadXlsx(`كشف-مرتبات-${month}.xlsx`, `مرتبات ${month}`, [SHEET_HEAD, ...sheet.body, sheet.totals], { boldLast: true });
 
+  if (payrollOff) return <FeatureOff />;
   return (
     <div className="payprint" dir="rtl">
       <style>{`

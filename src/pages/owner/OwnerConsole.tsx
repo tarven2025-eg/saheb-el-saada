@@ -8,7 +8,9 @@ import { NavLink, Navigate, Route, Routes, useNavigate, useParams } from 'react-
 import {
   LayoutDashboard, Store, Clock, CreditCard, ScrollText, Settings2, ArrowRightLeft, LogOut, RefreshCw, Search, Ban, CheckCircle2,
   Users, Gift, CalendarPlus, Menu as MenuIcon, TrendingUp, GraduationCap, Building2, ChevronLeft, Moon, Sun, Trash2, RotateCcw,
+  Palette, ToggleRight, Megaphone, FileText,
 } from 'lucide-react';
+import { AnnouncementsPage, ContentPage, FeaturesPage, RestaurantControls, ThemePage } from './OwnerControls';
 import { useAuth } from '@/lib/auth';
 import { usePrefs } from '@/lib/prefs';
 import { call, errorMessage } from '@/lib/firebase';
@@ -22,6 +24,7 @@ export type Row = {
   id: string; name: string; city: string; phone: string; ownerEmail: string | null; createdAtMs: number | null;
   plan: RestaurantPlan | null; active: boolean; branchCount: number; employees: number; trainedToday?: number;
   suspended: boolean; approval: 'approved' | 'pending' | 'rejected'; joinCode: string; setupDone: boolean; note: string;
+  featureOverrides?: Record<string, boolean>; hasTheme?: boolean;
 };
 type LogRow = { id: string; rid: string | null; name: string | null; action: string; details: Record<string, unknown>; byEmail: string; atMs: number | null };
 type Overview = {
@@ -51,6 +54,7 @@ function planLabel(r: Pick<Row, 'plan' | 'active'>) {
 const ACTION_AR: Record<string, string> = {
   approve: 'وافق على المطعم', reject: 'رفض المطعم', suspend: 'أوقف المطعم', activate: 'فعّل المطعم', extendTrial: 'مد التجربة',
   auto_archive: 'اتوقف لوحده (مفيش موظفين 14 يوم)', grant: 'ادّى اشتراك', note: 'كتب ملاحظة', delete: 'حذف المطعم', restore: 'استرجع المطعم', setRequireApproval: 'غيّر شرط الموافقة', settings: 'غيّر إعدادات المنصة',
+  config: 'غيّر إعدادات الموقع', restaurantConfig: 'غيّر شكل/مميزات المطعم', peek: 'اتفرج على المطعم من جوه', keys: 'غيّر المفاتيح',
 };
 
 /* ───────────── shell ───────────── */
@@ -60,6 +64,10 @@ const NAV = [
   { to: '/admin/restaurants', label: 'المطاعم', icon: <Store className="size-4" /> },
   { to: '/admin/requests', label: 'طلبات جديدة', icon: <Clock className="size-4" />, badge: 'review' as const },
   { to: '/admin/subscriptions', label: 'الاشتراكات والإيرادات', icon: <CreditCard className="size-4" /> },
+  { to: '/admin/theme', label: 'الثيم والشكل', icon: <Palette className="size-4" /> },
+  { to: '/admin/features', label: 'المميزات', icon: <ToggleRight className="size-4" /> },
+  { to: '/admin/announcements', label: 'الإعلانات', icon: <Megaphone className="size-4" /> },
+  { to: '/admin/content', label: 'الأسعار والنصوص', icon: <FileText className="size-4" /> },
   { to: '/admin/log', label: 'سجل العمليات', icon: <ScrollText className="size-4" /> },
   { to: '/admin/settings', label: 'إعدادات المنصة', icon: <Settings2 className="size-4" /> },
 ];
@@ -87,6 +95,10 @@ export default function OwnerConsole() {
             <Route path="restaurants/:rid" element={<RestaurantPage />} />
             <Route path="requests" element={<RestaurantsPage only="review" />} />
             <Route path="subscriptions" element={<SubscriptionsPage />} />
+            <Route path="theme" element={<ThemePage />} />
+            <Route path="features" element={<FeaturesPage restaurants={data.restaurants} />} />
+            <Route path="announcements" element={<AnnouncementsPage restaurants={data.restaurants} />} />
+            <Route path="content" element={<ContentPage />} />
             <Route path="log" element={<LogPage />} />
             <Route path="settings" element={<SettingsPage />} />
             <Route path="*" element={<Navigate to="/admin" replace />} />
@@ -367,6 +379,7 @@ type Detail = {
   team: { total: number; linked: number; roles: Record<string, number> };
   training: { perDay: { date: string; count: number }[]; activeTrainees: number };
   pendingRequests: number;
+  platformTheme: unknown; platformFeatures: Record<string, boolean>;
 };
 
 function RestaurantPage() {
@@ -415,7 +428,9 @@ function RestaurantPage() {
         ) : <p className="text-sm text-muted">المطعم ده اتسجل قبل ما نضيف بيانات التسجيل الزيادة.</p>}
       </Card>
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <RestaurantControls rid={rid} name={d.name} isSaada={rid === 'saada' || rid === 'demo'} theme={d.platformTheme} features={d.platformFeatures ?? {}} onChanged={() => { void load(); }} />
+
+      <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat label="الموظفين" value={d.team.total} hint={`${d.team.linked} داخلين بحساباتهم`} icon={<Users className="size-5" />} />
         <Stat label="اتدربوا آخر 7 أيام" value={d.training.activeTrainees} icon={<GraduationCap className="size-5" />} />
         <Stat label="الفروع" value={d.branches.filter((b) => b.active).length} icon={<Building2 className="size-5" />} />

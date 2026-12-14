@@ -53,6 +53,11 @@ describe('authentication & identity', () => {
     await assertFails(getDoc(doc(ctx(PENDING), 'restaurants/r1/employees/e_w1')));
     await assertFails(getDoc(doc(ctx(PENDING), 'restaurants/r1/systemSettings/billing')));
   });
+  it('the owner\'s public settings are readable by anyone and writable by nobody', async () => {
+    await assertSucceeds(getDoc(doc(env.unauthenticatedContext().firestore(), 'servioMeta/public')));
+    await assertFails(setDoc(doc(ctx(GM), 'servioMeta/public'), { theme: null }));
+    await assertFails(getDoc(doc(ctx(GM), 'servioMeta/keys')));
+  });
   it('nobody can grant themselves a role by writing Firestore', async () => {
     await assertFails(setDoc(doc(ctx(W1), 'restaurants/r1/users/u_w1'), { role: 'gm' }));
     await assertFails(updateDoc(doc(ctx(W1), 'restaurants/r1/employees/e_w1'), { accessRole: 'gm' }));

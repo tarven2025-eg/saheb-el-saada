@@ -2,13 +2,15 @@ import { Link } from 'react-router-dom';
 import { ChevronRight } from 'lucide-react';
 import { ServioLogo } from '@/components/ServioLogo';
 import { SupportCard } from '@/components/SupportCard';
+import { usePlatformConfig } from '@/lib/platformConfig';
 import { SUPPORT } from '@shared/support';
 import { TRIAL_DAYS, PLANS, EXTRA_BRANCH_EGP } from '@shared/plans';
 
 const UPDATED = '14 ديسمبر 2026';
 
 type Sec = { id: string; title: string; items: string[] };
-const SECTIONS: Sec[] = [
+/** The built-in policies (with today's prices and support contact). The owner can replace them from the owner console. */
+export const defaultPolicies = (): Sec[] => [
   {
     id: 'terms', title: 'شروط الاستخدام', items: [
       'Servio نظام لتدريب فريق المطعم ومتابعة أداؤه: تدريب يومي، امتحانات، حضور، تقييمات، KPI، طلبات أجازة، ومرتبات.',
@@ -56,6 +58,10 @@ const SECTIONS: Sec[] = [
 
 /** Public page: support contact + terms, privacy, billing and account policies. */
 export function Policies() {
+  const { cfg } = usePlatformConfig();
+  const custom = cfg.policies?.length ? cfg.policies : null;
+  const SECTIONS: Sec[] = custom ? custom.map((x, i) => ({ id: `p${i}`, title: x.title, items: x.items })) : defaultPolicies();
+  const updated = custom && cfg.policiesAtMs ? new Date(cfg.policiesAtMs).toLocaleDateString('ar-EG', { year: 'numeric', month: 'long', day: 'numeric' }) : UPDATED;
   return (
     <div className="min-h-dvh bg-canvas px-4 py-8">
       <div className="mx-auto max-w-2xl">
@@ -64,7 +70,7 @@ export function Policies() {
           <Link to="/" className="inline-flex items-center gap-1 text-sm font-semibold text-teal"><ChevronRight className="size-4" />رجوع للموقع</Link>
         </div>
         <h1 className="text-3xl font-black">الدعم والسياسات</h1>
-        <p className="mt-1 text-sm text-muted">آخر تحديث: {UPDATED}</p>
+        <p className="mt-1 text-sm text-muted">آخر تحديث: {updated}</p>
         <SupportCard className="mt-5" />
         <nav className="mt-5 flex flex-wrap gap-2 text-sm">
           {SECTIONS.map((s) => <a key={s.id} href={`#${s.id}`} className="rounded-full border border-line px-3 py-1 hover:border-teal">{s.title}</a>)}

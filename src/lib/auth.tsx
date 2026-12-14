@@ -11,6 +11,7 @@ import { atLeast, familyOfPosition, type AccessRole, type RoleFamily } from '@sh
 import type { EmployeeDoc } from '@shared/types';
 import { loadTenantMenu } from './tenantMenu';
 import type { RestaurantPlan } from '@shared/plans';
+import { cleanTheme, type PlatformTheme } from '@shared/platformConfig';
 
 type Status = 'loading' | 'signed_out' | 'verify' | 'onboarding' | 'pending' | 'active' | 'suspended' | 'review' | 'blocked' | 'error';
 interface AuthState {
@@ -35,8 +36,9 @@ interface AuthState {
   /** The signed-in user's restaurant (name shown in the header, reports, assistant). */
   restaurant: RestaurantInfo | null;
 }
-export interface RestaurantInfo { id: string; name: string; isSaada: boolean; setupDone: boolean; plan: RestaurantPlan | null; /** Duty → employee ids the GM gave it to (shared/duties.ts). */ dutyHolders: Record<string, string[]>; /** Default look picked by the manager (shared/uiStyle.ts). */ uiStyle: RestaurantStyle | null; /** Logo the manager uploaded (data URL); null = none. */ logo: string | null }
+export interface RestaurantInfo { id: string; name: string; isSaada: boolean; setupDone: boolean; plan: RestaurantPlan | null; /** Duty → employee ids the GM gave it to (shared/duties.ts). */ dutyHolders: Record<string, string[]>; /** Default look picked by the manager (shared/uiStyle.ts). */ uiStyle: RestaurantStyle | null; /** Logo the manager uploaded (data URL); null = none. */ logo: string | null; /** Set by the platform owner: this restaurant's own theme / feature switches. */ platformTheme: PlatformTheme | null; platformFeatures: Record<string, boolean> }
 const Ctx = createContext<AuthState>(null as never);
+const features = (v: unknown): Record<string, boolean> => (v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).filter(([, x]) => typeof x === 'boolean')) as Record<string, boolean> : {});
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<Status>('loading');
@@ -82,13 +84,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return onSnapshot(doc(db, tp('employees'), eid), (s) => { const e = s.exists() ? ({ id: s.id, ...(s.data() as EmployeeDoc) }) : null; document.documentElement.classList.toggle('easy-read', (e as { easyRead?: boolean } | null)?.easyRead === true); setEmployee(e); }, () => setEmployee(null));
   }, [eid, status]);
 
-  // Saheb El Saada gets its own brand look (src/index.css html.brand-saada); every other restaurant keeps Servio's.
-  useEffect(() => {
-    if (status === 'loading') return;
-    const on = rid === 'saada' || rid === 'demo';
-    document.documentElement.classList.toggle('brand-saada', on);
-    try { if (on) localStorage.setItem('saada.brand', 'saada'); else if (rid) localStorage.removeItem('saada.brand'); } catch { /* storage blocked */ }
-  }, [rid, status]);
+  // The brand look (Saada's own, the owner's theme) is applied by <ThemeApplier/> (src/lib/platformConfig.tsx).
 
   useEffect(() => {
     if (!rid || status !== 'active') { setRestaurant(null); setCycleStartResolver(() => 1); return; }
@@ -99,9 +95,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         const d = (s.data?.() ?? {}) as { uiStyle?: string; name?: string; setup?: { status?: string }; plan?: RestaurantPlan; payCycleStartDay?: number; dutyHolders?: Record<string, string[]>; logo?: unknown };
         const cs = normalizeCycleStart(d.payCycleStartDay);
         setCycleStartResolver(() => cs);
-        setRestaurant({ id: rid, name: d.name || fallback, isSaada, setupDone: isSaada || d.setup?.status === 'done', plan: d.plan ?? null, dutyHolders: d.dutyHolders && typeof d.dutyHolders === 'object' ? d.dutyHolders : {}, uiStyle: isRestaurantStyle(d.uiStyle) ? d.uiStyle : null, logo: !isSaada && typeof d.logo === 'string' && d.logo.startsWith('data:image/') ? d.logo : null });
+        setRestaurant({ id: rid, name: d.name || fallback, isSaada, setupDone: isSaada || d.setup?.status === 'done', plan: d.plan ?? null, dutyHolders: d.dutyHolders && typeof d.dutyHolders === 'object' ? d.dutyHolders : {}, uiStyle: isRestaurantStyle(d.uiStyle) ? d.uiStyle : null, logo: !isSaada && typeof d.logo === 'string' && d.logo.startsWith('data:image/') ? d.logo : null, platformTheme: cleanTheme((d as { platformTheme?: unknown }).platformTheme), platformFeatures: features((d as { platformFeatures?: unknown }).platformFeatures) });
       },
-      () => setRestaurant({ id: rid, name: fallback, isSaada, setupDone: true, plan: null, dutyHolders: {}, uiStyle: null, logo: null }));
+      () => setRestaurant({ id: rid, name: fallback, isSaada, setupDone: true, plan: null, dutyHolders: {}, uiStyle: null, logo: null, platformTheme: null, platformFeatures: {} }));
   }, [rid, status]);
 
   const signIn = useCallback(async () => {

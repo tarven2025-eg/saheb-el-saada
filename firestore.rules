@@ -13,6 +13,8 @@ service cloud.firestore {
     match /memberships/{uid} { allow read: if signedIn() && request.auth.uid == uid; allow write: if false; }
     match /joinCodes/{code} { allow read, write: if false; }
     match /billingEvents/{id} { allow read, write: if false; }
+    // The platform owner's public settings (theme, feature switches, announcement, prices, texts). Written only by the server.
+    match /servioMeta/public { allow read: if true; allow write: if false; }
 
     // Everything a restaurant owns lives under restaurants/{rid}; claims must match that restaurant.
     match /restaurants/{rid} {

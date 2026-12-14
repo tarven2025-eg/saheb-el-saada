@@ -26,6 +26,8 @@ import { Crown, Lock, Palette, Pencil, ChevronDown, UserPlus, Target, MessageCir
 import { DEFAULT_PAY } from '@shared/pay';
 import { ChatWidget, openChat } from './ChatLauncher';
 import { SupportCard } from './SupportCard';
+import { FeatureOff, PlatformAnnouncement } from './PlatformAnnouncement';
+import { featureOfPath } from '@shared/platformConfig';
 import { LIVE_DEMO_ACCOUNTS } from '@shared/liveDemo';
 import { saveLastLogin } from '@/lib/lastLogin';
 import { applyStyle, useUiChoice } from '@/lib/uiStyle';
@@ -38,7 +40,7 @@ const SearchPalette = lazy(() => import('./SearchPalette').then((m) => ({ defaul
  * inMenu false: reachable (home tiles, profile, search) but kept out of the side menu so staff only see the basics.
  */
 interface NavItem { to: string; label: string; icon: ReactNode; min: AccessRole; group: 'learn' | 'more' | 'team' | 'admin'; learnerOnly?: true; inMenu?: false; /** Extra rule on the employee's position. */ only?: (pos: string | undefined, can: (r: AccessRole) => boolean, x: NavExtra) => boolean }
-export interface NavExtra { duties?: string[]; uploadAttendance?: boolean; viewAttendance?: boolean; rid?: string | null; payVisible?: string[]; managesSection?: string | null; uploadsSection?: boolean }
+export interface NavExtra { /** Features the platform owner switched off. */ off?: string[]; duties?: string[]; uploadAttendance?: boolean; viewAttendance?: boolean; rid?: string | null; payVisible?: string[]; managesSection?: string | null; uploadsSection?: boolean }
 const hasD = (x: NavExtra, d: string) => !!x.duties?.includes(d);
 /** Managers only: finish the AI setup, trial days left, subscription ended. */
 function ManagerBanners() {
@@ -126,7 +128,8 @@ export const navFor = (can: (r: AccessRole) => boolean, pos?: string, x: NavExtr
   (isSupervisorOnly(can) ? NAV.filter((n) => ['/daily-rating', '/my-section', '/attendance', '/off-schedule', '/advances', '/penalties', '/team-skills', '/requests', '/pay', '/profile'].includes(n.to)) : NAV.filter((n) => can(n.min) && !(n.learnerOnly && isManagement(can))))
     .filter((n) => !n.only || n.only(pos, can, x))
     // Kitchen: training only (no attendance, pay, KPI, requests…).
-    .filter((n) => can('supervisor') || !isTrainingOnly(pos, x.rid) || TRAINING_ONLY_PAGES.includes(n.to) || (!!x.uploadsSection && n.to === '/off-schedule'));
+    .filter((n) => can('supervisor') || !isTrainingOnly(pos, x.rid) || TRAINING_ONLY_PAGES.includes(n.to) || (!!x.uploadsSection && n.to === '/off-schedule'))
+    .filter((n) => { const f = featureOfPath(n.to); return !f || !x.off?.includes(f); });
 export const TRAINING_ONLY_PAGES = ['/', '/menu', '/academy', '/development', '/daily', '/skills', '/mission', '/daily/history', '/exams', '/section', '/section/training', '/section/tests', '/profile'];
 
 /** Pages that show the shortcuts row at the top. */
@@ -374,6 +377,10 @@ export function Layout() {
   const [uiChoice] = useUiChoice();
   const loc = useLocation();
   const kitchenBlocked = !can('supervisor') && isTrainingOnly(employee?.positionId, navX.rid) && !TRAINING_ONLY_PAGES.some((p) => p === '/' ? loc.pathname === '/' : loc.pathname === p || loc.pathname.startsWith(p + '/'));
+  const pageFeature = featureOfPath(loc.pathname);
+  const pageOff = !!pageFeature && !!navX.off?.includes(pageFeature);
+  // the AI assistant switch hides the AI chat for management; staff keep their free built-in helper
+  const aiOff = !!navX.off?.includes('ai') && can('supervisor');
   useEffect(() => setDrawer(false), [loc.pathname]);
   // The look: my own pick, else the restaurant's (mixed = playful for staff, classic for management).
   useEffect(() => { applyStyle(effectiveStyle(uiChoice, restaurant?.uiStyle, can('supervisor'))); }, [uiChoice, restaurant?.uiStyle, can]);
@@ -418,7 +425,7 @@ export function Layout() {
             <kbd className="ms-auto hidden sm:inline rounded border border-line px-1.5 text-[11px] num">Ctrl K</kbd>
           </button>
           <div className="flex items-center gap-1 sm:ms-auto">
-            {loc.pathname !== '/ai' && !isSupervisorOnly(can) && <button onClick={openChat} className="lg:hidden rounded-lg p-2 text-teal hover:bg-surface-2" aria-label="اسأل المساعد"><MessageCircle className="size-5" /></button>}
+            {loc.pathname !== '/ai' && !isSupervisorOnly(can) && !aiOff && <button onClick={openChat} className="lg:hidden rounded-lg p-2 text-teal hover:bg-surface-2" aria-label="اسأل المساعد"><MessageCircle className="size-5" /></button>}
             <button onClick={toggleSound} className="rounded-lg p-2 hover:bg-surface-2" aria-label={sound ? 'كتم الأصوات' : 'تشغيل الأصوات'}>{sound ? <Volume2 className="size-5" /> : <VolumeX className="size-5" />}</button>
             <button onClick={() => setStyles(true)} className="rounded-lg p-2 hover:bg-surface-2" aria-label="شكل الموقع" title="شكل الموقع"><Palette className="size-5" /></button>
             <button onClick={toggleDark} className="rounded-lg p-2 hover:bg-surface-2" aria-label="تبديل المظهر">{dark ? <Sun className="size-5" /> : <Moon className="size-5" />}</button>
@@ -438,10 +445,11 @@ export function Layout() {
       <div className="mx-auto flex max-w-[1500px]">
         <aside className="sticky top-16 hidden h-[calc(100dvh-4rem)] w-60 shrink-0 overflow-y-auto border-e border-line/50 p-3 lg:block no-print"><NavList /></aside>
         <main className="min-w-0 flex-1 px-3 py-5 pb-24 sm:px-6 lg:pb-8">
+          <PlatformAnnouncement />
           <ManagerBanners />
           <PushPrompt />
           {QUICK_ON.includes(loc.pathname) && !kitchenBlocked && !(loc.pathname === '/' && !can('supervisor')) && <QuickBar />}
-          <div key={loc.pathname} className="page-enter"><ErrorBoundary>{kitchenBlocked ? <Navigate to="/" replace /> : <Outlet />}</ErrorBoundary></div>
+          <div key={loc.pathname} className="page-enter"><ErrorBoundary>{kitchenBlocked ? <Navigate to="/" replace /> : pageOff ? <FeatureOff /> : <Outlet />}</ErrorBoundary></div>
           <footer className="mt-10 border-t border-line pt-4 text-center text-xs text-muted no-print">
             {restaurant?.isSaada ? 'صاحب السعادة – مسرح ومطعم' : restaurant?.name} · نظام التدريب وإدارة الأداء · <span className="font-semibold" dir="ltr">Servio</span>
             <SupportCard compact className="mt-2" />
@@ -478,7 +486,7 @@ export function Layout() {
       )}
       {styles && <StylePicker onClose={() => setStyles(false)} />}
       {search && <Suspense fallback={null}><SearchPalette onClose={() => setSearch(false)} /></Suspense>}
-      {loc.pathname !== '/ai' && !isSupervisorOnly(can) && <ChatWidget />}
+      {loc.pathname !== '/ai' && !isSupervisorOnly(can) && !aiOff && <ChatWidget />}
     </div>
   );
 }

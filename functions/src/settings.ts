@@ -1,10 +1,11 @@
 /** System settings, menu verification overrides, learning-module approval, AI assistant. */
 import { SUPPORT } from '../../shared/support';
+import { assertFeature } from './publicConfig';
 import { geminiKey } from './keys';
 import { withChallengeDefaults, type ChallengeConfig } from '../../shared/challenge';
 import { withPayDefaults, type PayConfig } from '../../shared/pay';
 import { geminiGenerate, GEMINI_SECRET, type GContent, type GPart } from './gemini';
-import { callable, callerOf, db, FieldValue, HttpsError, audit, str, req, isMonth, isDate, type Caller } from './common';
+import { callable, callerOf, db, FieldValue, HttpsError, audit, str, req, isMonth, isDate, type Caller, currentRid } from './common';
 import { DEFAULT_BILLING_POLICY, type BillingPolicy } from '../../shared/billing';
 import { withKpiDefaults, validateKpiConfig, type KpiConfig } from '../../shared/kpi';
 import { summarizeMonth } from '../../shared/attendance';
@@ -255,8 +256,9 @@ const PERSONA = [
   '- لو الأداة رجعت خطأ، صلّحه وجرّب تاني أو اشرح للمستخدم المشكلة.',
   '- الإجراءات اللي اتنفذت أو اتلغت أو اترجعت بتظهر في المحادثة بين [ ]، متجهزهاش تاني إلا لو المستخدم طلب.',
   '',
-  `الدعم الفني: لو حد سأل عن الدعم أو التواصل مع Servio أو الاشتراك أو مشكلة في الموقع، اديله ده بالظبط: موبايل/واتساب ${SUPPORT.phone}، إيميل ${SUPPORT.email}. السياسات وشروط الاستخدام في صفحة «الدعم والسياسات» (/policies).`,
 ].join('\n');
+/** The support line is built per call: the owner can change the contact from the owner console. */
+const supportPersona = () => `الدعم الفني: لو حد سأل عن الدعم أو التواصل مع Servio أو الاشتراك أو مشكلة في الموقع، اديله ده بالظبط: موبايل/واتساب ${SUPPORT.phone}، إيميل ${SUPPORT.email}. السياسات وشروط الاستخدام في صفحة «الدعم والسياسات» (/policies).`;
 
 /** Messages a day per manager/supervisor. */
 const AI_DAILY_LIMIT = 80;
@@ -265,6 +267,7 @@ export const aiAssistant = callable<{ messages?: ChatTurn[]; prompt?: string; mo
   const c = callerOf(r, 'staff');
   // Employees use the free helper in the browser; only managers and supervisors use (and pay for) Claude.
   if (!atLeast(c.role, 'supervisor')) throw new HttpsError('permission-denied', 'مساعد الموظفين بيشتغل من بيانات الموقع من غير ذكاء اصطناعي.');
+  await assertFeature(currentRid(), 'ai', 'المساعد الذكي');
   const general = await db.collection('systemSettings').doc('general').get();
   if (general.exists && general.get('aiEnabled') === false) throw new HttpsError('failed-precondition', 'المساعد الذكي مقفول من الإعدادات.');
   if (!(await geminiKey())) throw new HttpsError('failed-precondition', 'الذكاء الاصطناعي لسه متفعلش: صاحب المنصة لازم يحط مفتاح Gemini.');
@@ -288,7 +291,7 @@ export const aiAssistant = callable<{ messages?: ChatTurn[]; prompt?: string; mo
   const { text: ctx, scope } = await contextFor(c, month, isDate(r.data.date) ? r.data.date : undefined);
   scope.hasFile = !!r.data.hasFile;
   const emp = await db.collection('employees').doc(c.eid).get();
-  const persona = `${PERSONA}\n${c.role === 'supervisor' ? 'المستخدم الحالي مشرف: البيانات المرفقة هي فريقه بس.' : 'المستخدم الحالي مدير: معاه كل الموظفين.'}`;
+  const persona = `${PERSONA}\n${supportPersona()}\n${c.role === 'supervisor' ? 'المستخدم الحالي مشرف: البيانات المرفقة هي فريقه بس.' : 'المستخدم الحالي مدير: معاه كل الموظفين.'}`;
   const tools = toolsFor(c.role);
   const system = [persona, ctx, `المستخدم الحالي: ${emp.get('fullName') ?? ''} — الصلاحية: ${c.role} — النهارده: ${localDate()} — الشهر: ${month}${scope.hasFile ? ' — فيه ملف مرفق في المحادثة' : ''}`].join('\n\n');
   const contents: GContent[] = turns.map((t) => ({ role: t.role === 'assistant' ? 'model' : 'user', parts: [{ text: t.content }] }));

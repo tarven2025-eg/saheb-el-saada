@@ -364,6 +364,43 @@ describe('backend end-to-end (emulators)', () => {
     expect((await fresh.call<any>('syncAccount')).status).toBe('active');
   }, 120000);
 
+  it('owner controls: theme, feature switches, announcement, prices, per-restaurant switches, read-only peek', async () => {
+    const owner = await login('tarven2025@gmail.com', 'صاحب المنصة');
+    // only the owner
+    expect(await errCode(gm.call('platformAction', { action: 'config', part: 'theme', value: null }))).toContain('permission-denied');
+    expect(await errCode(gm.call('platformPeek', { rid: RID }))).toContain('permission-denied');
+    // bad input is refused
+    expect(await errCode(owner.call('platformAction', { action: 'config', part: 'theme', value: { primary: 'red' } }))).toContain('invalid-argument');
+    expect(await errCode(owner.call('platformAction', { action: 'config', part: 'nope', value: 1 }))).toContain('invalid-argument');
+    // theme + announcement + features + prices are saved to the public doc everyone can read
+    const theme = { primary: '#1f3f78', accent: '#e8833a', canvas: '#f3f6fa', surface: '#ffffff', ink: '#16202e', headFont: 'cairo', bodyFont: 'cairo', radius: 'normal', solidHeader: true };
+    await owner.call('platformAction', { action: 'config', part: 'theme', value: theme });
+    await owner.call('platformAction', { action: 'config', part: 'announcement', value: { text: 'ميزة جديدة نزلت', audience: 'managers' } });
+    await owner.call('platformAction', { action: 'config', part: 'features', value: { hiring: false, ai: false } });
+    await owner.call('platformAction', { action: 'config', part: 'plans', value: { starter: { priceEgp: 2500 } } });
+    const pub = (await getDoc(doc(waiter.db, 'servioMeta', 'public'))).data()!;
+    expect(pub.theme.primary).toBe('#1f3f78');
+    expect(pub.announcement.text).toBe('ميزة جديدة نزلت');
+    expect(pub.features).toEqual({ hiring: false, ai: false });
+    expect(pub.plans.starter.priceEgp).toBe(2500);
+    // the AI switch is enforced on the server
+    expect(await errCode(gm.call('aiAssistant', { messages: [{ role: 'user', content: 'مين متأخر' }] }))).toContain('failed-precondition');
+    // per restaurant: open a feature just for this restaurant + its own theme
+    await owner.call('platformAction', { action: 'restaurantConfig', rid: RID, features: { hiring: true, bogus: true }, theme });
+    const d = await owner.call<any>('platformRestaurant', { rid: RID });
+    expect(d.platformFeatures).toEqual({ hiring: true });
+    expect(d.platformTheme.primary).toBe('#1f3f78');
+    await owner.call('platformAction', { action: 'restaurantConfig', rid: RID, theme: null, features: {} });
+    expect((await owner.call<any>('platformRestaurant', { rid: RID })).platformTheme).toBeNull();
+    // read-only look inside
+    const peek = await owner.call<any>('platformPeek', { rid: RID });
+    expect(peek.employees.length).toBeGreaterThan(0);
+    expect(Array.isArray(peek.activity)).toBe(true);
+    // clean up so other tests see the defaults
+    for (const part of ['theme', 'announcement', 'plans']) await owner.call('platformAction', { action: 'config', part, value: null });
+    await owner.call('platformAction', { action: 'config', part: 'features', value: {} });
+  }, 120000);
+
   it('restaurant logo: managers upload it, employees see it on the join screen; bad files refused', async () => {
     const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
     expect(await errCode(waiter.call('setRestaurantLogo', { logo: png }))).toContain('permission-denied');

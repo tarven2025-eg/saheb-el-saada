@@ -14,7 +14,7 @@ export { setupRestaurantAI } from './setupAi';
 export { getDailyDrill, answerDailyQuestion } from './daily';
 export { getMission, answerMissionQuestion } from './mission';
 export { startPromotionExam, openPromotionExam, submitChecklist, getWeeklyReport, weeklyManagerDigest } from './growth';
-export { logClientError, platformOverview, platformAction, platformRestaurant, platformKeysGet, platformKeysSet, platformKeysTest , archiveIdleTrials } from './platform';
+export { logClientError, platformOverview, platformAction, platformRestaurant, platformKeysGet, platformKeysSet, platformKeysTest, archiveIdleTrials, platformPeek } from './platform';
 export { paypalSubscribe, paypalConfirm, paypalCancel, paypalSync } from './paypal';
 export { updateMyAccount, updateRestaurantInfo, setRestaurantStyle, setRestaurantLogo, revokeMySessions, noteSecurityEvent, getMyLoginEmails, setMyLoginEmail } from './account';
 export { staffImport } from './staffImport';

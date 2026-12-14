@@ -2,9 +2,11 @@ import { Link } from 'react-router-dom';
 import { Mail, MessageCircle, Phone, ScrollText } from 'lucide-react';
 import { SUPPORT } from '@shared/support';
 import { cx } from './ui';
+import { usePlatformConfig } from '@/lib/platformConfig';
 
 /** Servio support contact (sign-in, onboarding, inside the site). `compact` = one line of links. */
 export function SupportCard({ compact, className }: { compact?: boolean; className?: string }) {
+  usePlatformConfig(); // re-render when the owner changes the support contact
   if (compact) {
     return (
       <div className={cx('flex flex-wrap items-center justify-center gap-x-3 gap-y-1 text-xs text-muted', className)}>

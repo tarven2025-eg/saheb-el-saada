@@ -6,6 +6,7 @@ import { onSchedule } from 'firebase-functions/v2/scheduler';
 import { callable, callerOf, gdb, tenantRoot, currentRid, HttpsError, FieldValue, audit } from './common';
 import { platformKeys } from './keys';
 import { PLANS, EXTRA_BRANCH_EGP, usdOf, type RestaurantPlan } from '../../shared/plans';
+import { publicConfig } from './publicConfig';
 
 /** 'branches' = extra branches only, for lifetime (free) accounts. */
 type Tier = 'starter' | 'pro' | 'branches';
@@ -46,6 +47,7 @@ export const priceOf = (tier: Tier, extra: number) => (tier === 'branches' ? 0 :
 
 /** One PayPal plan per (tier, extra branches), created once and remembered in servioMeta/paypal. */
 async function planId(tier: Tier, extra: number): Promise<string> {
+  await publicConfig(true); // the owner may have changed the prices
   const c = await creds();
   const ref = gdb.collection('servioMeta').doc('paypal');
   const scope = `${c.mode}_${c.id.slice(0, 10)}`.replace(/[^A-Za-z0-9_]/g, '');

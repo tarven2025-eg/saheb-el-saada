@@ -13,7 +13,9 @@ export interface RestaurantPlan {
   branchesPaidThroughMs?: number | null;
 }
 
-export const TRIAL_DAYS = 14;
+export let TRIAL_DAYS = 14;
+/** The trial length the owner set (owner console → إعدادات المنصة), shown on the public pages. */
+export function applyTrialDays(n: number | null | undefined) { TRIAL_DAYS = typeof n === 'number' && n >= 1 && n <= 90 ? Math.round(n) : 14; }
 export const GRACE_DAYS = 3;
 
 /** Prices are fixed round Egyptian-pound amounts. PayPal can't bill EGP, so it charges the USD equivalent (usdOf). */
@@ -21,7 +23,26 @@ export const PLANS: Record<'starter' | 'pro', { nameAr: string; priceEgp: number
   starter: { nameAr: 'الأساسية', priceEgp: 3000, maxEmployees: 40, branchesIncluded: 1, ai: false, featuresAr: ['تدريب يومي وامتحانات', 'حضور وانصراف وKPI', 'لحد 40 موظف'] },
   pro: { nameAr: 'الاحترافية', priceEgp: 7500, maxEmployees: 200, branchesIncluded: 1, ai: true, featuresAr: ['كل مميزات الأساسية', 'مساعد ذكاء اصطناعي للمدير', 'لحد 200 موظف', 'تقارير شهرية متقدمة'] },
 };
-export const EXTRA_BRANCH_EGP = 2000;
+export let EXTRA_BRANCH_EGP = 2000;
+
+/** Built-in plans, kept so the owner's edits (servioMeta/public.plans) can be undone. */
+const BASE_PLANS = JSON.parse(JSON.stringify(PLANS)) as typeof PLANS;
+const BASE_EXTRA = EXTRA_BRANCH_EGP;
+type PlanEdit = { nameAr?: string; priceEgp?: number; maxEmployees?: number; featuresAr?: string[] };
+/** Applies the owner's plan edits on top of the built-in plans (called on the client and the server when the config loads). */
+export function applyPlanOverrides(o: { starter?: PlanEdit; pro?: PlanEdit; extraBranchEgp?: number } | null | undefined) {
+  for (const k of ['starter', 'pro'] as const) {
+    const e = o?.[k] ?? {};
+    Object.assign(PLANS[k], JSON.parse(JSON.stringify(BASE_PLANS[k])));
+    if (e.nameAr) PLANS[k].nameAr = e.nameAr;
+    if (typeof e.priceEgp === 'number') PLANS[k].priceEgp = e.priceEgp;
+    if (typeof e.maxEmployees === 'number') PLANS[k].maxEmployees = e.maxEmployees;
+    if (e.featuresAr?.length) PLANS[k].featuresAr = [...e.featuresAr];
+  }
+  EXTRA_BRANCH_EGP = typeof o?.extraBranchEgp === 'number' ? o.extraBranchEgp : BASE_EXTRA;
+}
+/** The built-in values (shown next to the owner's edits). */
+export const basePlans = () => ({ plans: BASE_PLANS, extraBranchEgp: BASE_EXTRA });
 export const EGP_PER_USD = 56;
 /** USD amount PayPal charges for an EGP price (2 decimals). */
 export const usdOf = (egp: number) => Math.round((egp / EGP_PER_USD) * 100) / 100;

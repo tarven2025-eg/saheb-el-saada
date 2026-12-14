@@ -10,6 +10,7 @@ import { IS_DEMO } from '@/lib/firebase';
 import { Alert, Button } from '@/components/ui';
 import { PLANS, EXTRA_BRANCH_EGP, TRIAL_DAYS, fmtEgp } from '@shared/plans';
 import { ServioLogo } from '@/components/ServioLogo';
+import { usePlatformConfig } from '@/lib/platformConfig';
 
 const JOIN_KEY = 'servio_join';
 const savedJoin = () => { try { return sessionStorage.getItem(JOIN_KEY) ?? ''; } catch { return ''; } };
@@ -38,7 +39,7 @@ const FEATURES: { icon: ReactNode; title: string; body: string }[] = [
 ];
 
 const STEPS: { icon: ReactNode; title: string; body: string }[] = [
-  { icon: <Building2 className="size-6" />, title: 'اعمل مطعمك', body: `اعمل حساب (بالإيميل أو Google) واعمل مطعمك في دقيقة — ${TRIAL_DAYS} يوم تجربة مجانية من غير فيزا.` },
+  { icon: <Building2 className="size-6" />, title: 'اعمل مطعمك', body: 'اعمل حساب (بالإيميل أو Google) واعمل مطعمك في دقيقة — فترة تجربة مجانية من غير فيزا.' },
   { icon: <FileUp className="size-6" />, title: 'ارفع المنيو', body: 'الذكاء الاصطناعي يقرا المنيو بالأسعار والمكونات ويجهز التدريب على مطعمك إنت.' },
   { icon: <Users className="size-6" />, title: 'ابعت اللينك للفريق', body: 'كل موظف يدخل بكود المطعم وكوده، ويبدأ يتدرب من موبايله علطول.' },
 ];
@@ -54,6 +55,7 @@ const FAQ: [string, string][] = [
 
 export function Landing() {
   const { error } = useAuth();
+  const L = usePlatformConfig().cfg.landing ?? {};
   const [menu, setMenu] = useState(false);
   const join = savedJoin();
   if (join) return <JoinLanding code={join} />;
@@ -84,12 +86,12 @@ export function Landing() {
         {/* Hero */}
         <section className="mx-auto grid max-w-6xl items-center gap-10 px-4 py-14 md:grid-cols-2 md:py-20">
           <div>
-            <h1 className="mt-4 text-4xl font-black leading-tight md:text-5xl">فريق مطعمك متدرب<br /><span className="text-teal">كل يوم، من غير مجهود منك</span></h1>
-            <p className="mt-4 text-lg text-muted">Servio بيدرّب الويترز والكباتن والمطبخ على منيو مطعمك إنت، ويتابع الحضور والأداء والترقيات — كله من الموبايل.</p>
+            <h1 className="mt-4 text-4xl font-black leading-tight md:text-5xl">{L.heroTitle ? <span className="text-teal">{L.heroTitle}</span> : <>فريق مطعمك متدرب<br /><span className="text-teal">كل يوم، من غير مجهود منك</span></>}</h1>
+            <p className="mt-4 text-lg text-muted">{L.heroSub || 'Servio بيدرّب الويترز والكباتن والمطبخ على منيو مطعمك إنت، ويتابع الحضور والأداء والترقيات — كله من الموبايل.'}</p>
             {IS_DEMO && <div className="mt-4"><Alert tone="info" title="نسخة تجريبية">دوس دخول وهتتفرج على الموقع من غير حساب.</Alert></div>}
             {error && <div className="mt-4"><Alert tone="error">{error}</Alert></div>}
             <div className="mt-6 flex flex-wrap gap-3">
-              <GoogleButton label={`ابدأ تجربة ${TRIAL_DAYS} يوم مجانًا`} />
+              <GoogleButton label={L.cta || `ابدأ تجربة ${TRIAL_DAYS} يوم مجانًا`} />
               <a href="/login" className="inline-flex h-12 items-center gap-2 rounded-xl border border-line bg-surface px-5 font-semibold hover:bg-surface-2"><UserRound className="size-5" />أنا موظف — ادخل</a>
             </div>
             <p className="mt-3 text-xs text-muted">من غير فيزا • تلغي في أي وقت • بيانات كل مطعم منفصلة ومحمية</p>

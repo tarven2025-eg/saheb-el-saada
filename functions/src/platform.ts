@@ -15,6 +15,8 @@ import { testPaypal } from './paypal';
 import { tts, DEFAULT_VOICE, DEFAULT_TTS_MODEL } from './voice';
 import { geminiGenerate, GEMINI_SECRET } from './gemini';
 import { claudeGenerate } from './claude';
+import { CONFIG_PARTS, cleanConfigPart, cleanTheme, isFeatureKey } from '../../shared/platformConfig';
+import { clearPublicConfigCache, publicConfig } from './publicConfig';
 
 const DAY = 86400000;
 
@@ -29,6 +31,7 @@ const ms = (v: unknown): number | null => (v && typeof (v as { toMillis?: () => 
 
 export const platformOverview = callable<void, unknown>(async (r) => {
   assertPlatformAdmin(r);
+  await publicConfig(true); // plan prices the owner set
   const [snap, meta] = await Promise.all([gdb.collection('restaurants').get(), gdb.collection('servioMeta').doc('platform').get()]);
   const deleted = snap.docs.filter((d) => d.get('deleted') === true).map((d) => ({ id: d.id, name: (d.get('name') as string) ?? d.id, deletedAtMs: (d.get('deletedAtMs') as number) ?? null }));
   const restaurants = await Promise.all(snap.docs.filter((d) => d.get('deleted') !== true).map(async (d) => {
@@ -42,6 +45,7 @@ export const platformOverview = callable<void, unknown>(async (r) => {
       createdAtMs: ms(v.createdAt), plan: v.plan ?? null, active: planActive(v.plan), branchCount: v.branchCount ?? 1,
       employees, trainedToday, suspended: v.suspended === true, approval: v.approval ?? 'approved', joinCode: v.joinCode ?? '',
       setupDone: v.setup?.status === 'done', note: v.platformNote ?? '', autoArchived: v.autoArchived === true,
+      featureOverrides: v.platformFeatures ?? {}, hasTheme: !!v.platformTheme,
     };
   }));
   restaurants.sort((a, b) => (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0));
@@ -77,7 +81,9 @@ type Action =
   | { action: 'delete'; rid: string; confirmName: string }
   | { action: 'restore'; rid: string }
   | { action: 'setRequireApproval'; value: boolean }
-  | { action: 'settings'; signupsOpen?: boolean; trialDays?: number; requireApproval?: boolean };
+  | { action: 'settings'; signupsOpen?: boolean; trialDays?: number; requireApproval?: boolean }
+  | { action: 'config'; part: string; value: unknown }
+  | { action: 'restaurantConfig'; rid: string; theme?: unknown; features?: Record<string, boolean | null> };
 
 export const platformAction = callable<Action, { ok: true }>(async (r) => {
   const admin = assertPlatformAdmin(r);
@@ -99,9 +105,26 @@ export const platformAction = callable<Action, { ok: true }>(async (r) => {
       const d = Math.round(Number(a.trialDays));
       if (!(d >= 1 && d <= 90)) throw new HttpsError('invalid-argument', 'أيام التجربة من 1 لـ 90.');
       patch.trialDays = d;
+      await gdb.collection('servioMeta').doc('public').set({ trialDays: d }, { merge: true });
     }
     await gdb.collection('servioMeta').doc('platform').set(patch, { merge: true });
     await log(null, patch);
+    return { ok: true };
+  }
+
+  // Owner console → theme / features / announcement / prices / support / policies / landing texts (servioMeta/public).
+  if (a.action === 'config') {
+    const part = String(a.part);
+    if (!(CONFIG_PARTS as readonly string[]).includes(part)) throw new HttpsError('invalid-argument', 'جزء غير معروف.');
+    let value: unknown;
+    try { value = cleanConfigPart(part, a.value); } catch (e) { throw new HttpsError('invalid-argument', (e as Error).message); }
+    const extra = part === 'policies' ? { policiesAtMs: Date.now() } : {};
+    await gdb.collection('servioMeta').doc('public').set({ [part]: value ?? null, updatedAtMs: Date.now(), ...extra }, { mergeFields: [part, 'updatedAtMs', ...Object.keys(extra)] });
+    clearPublicConfigCache();
+    const info: Record<string, unknown> = { part, cleared: value == null };
+    if (part === 'announcement' && value) info.text = (value as { text: string }).text.slice(0, 120);
+    if (part === 'features' && value) info.off = Object.entries(value as Record<string, boolean>).filter(([, v]) => !v).map(([k]) => k);
+    await log(null, info);
     return { ok: true };
   }
 
@@ -109,6 +132,26 @@ export const platformAction = callable<Action, { ok: true }>(async (r) => {
   const ref = gdb.collection('restaurants').doc(rid);
   const cur = await ref.get();
   if (!cur.exists) throw new HttpsError('not-found', 'المطعم مش موجود.');
+
+  // This restaurant only: its own theme and feature switches (they win over the platform's).
+  if (a.action === 'restaurantConfig') {
+    const fields: string[] = [];
+    const data: Record<string, unknown> = {};
+    if (a.theme !== undefined) {
+      const t = a.theme === null ? null : cleanTheme(a.theme);
+      if (a.theme !== null && !t) throw new HttpsError('invalid-argument', 'ألوان الثيم لازم تكون بصيغة #RRGGBB.');
+      data.platformTheme = t ?? FieldValue.delete(); fields.push('platformTheme');
+    }
+    if (a.features !== undefined) {
+      const f: Record<string, boolean> = {};
+      for (const [k, v] of Object.entries(a.features ?? {})) if (isFeatureKey(k) && typeof v === 'boolean') f[k] = v;
+      data.platformFeatures = f; fields.push('platformFeatures');
+    }
+    if (!fields.length) throw new HttpsError('invalid-argument', 'مفيش تغيير.');
+    await ref.set(data, { mergeFields: fields });
+    await log(rid, { theme: a.theme === undefined ? undefined : a.theme === null ? 'reset' : 'custom', features: data.platformFeatures });
+    return { ok: true };
+  }
   const plan = (cur.get('plan') ?? { tier: 'trial', status: 'trial' }) as RestaurantPlan;
   const now = Date.now();
   let patch: Record<string, unknown>;
@@ -194,8 +237,50 @@ export const platformRestaurant = callable<{ rid: string }, unknown>(async (r) =
     team: { total: Object.values(roles).reduce((a, b) => a + b, 0), linked, roles },
     training: { perDay: [...perDay.entries()].map(([date, count]) => ({ date, count })), activeTrainees: trainers.size },
     pendingRequests: pending.size,
+    platformTheme: v.platformTheme ?? null, platformFeatures: v.platformFeatures ?? {},
   };
 }, { always: true });
+
+/**
+ * Owner console → "شوف المطعم من جوه": a read-only look inside one restaurant (team, recent activity, attendance,
+ * requests, pay items) without signing in as anybody. Nothing here can change the restaurant's data.
+ */
+export const platformPeek = callable<{ rid: string }, unknown>(async (r) => {
+  const admin = assertPlatformAdmin(r);
+  const rid = str(r.data.rid, 60);
+  const ref = gdb.collection('restaurants').doc(rid);
+  if (!(await ref.get()).exists) throw new HttpsError('not-found', 'المطعم مش موجود.');
+  const month = localDate().slice(0, 7);
+  const safe = <T,>(p: Promise<T>, fb: T) => p.catch(() => fb);
+  const empty = { docs: [] as FirebaseFirestore.QueryDocumentSnapshot[] } as unknown as FirebaseFirestore.QuerySnapshot;
+  const [emps, audits, att, reqs, adj, kpi, ratings] = await Promise.all([
+    ref.collection('employees').get(),
+    safe(ref.collection('auditLogs').orderBy('at', 'desc').limit(40).get(), empty),
+    safe(ref.collection('attendanceUploads').orderBy('uploadedAt', 'desc').limit(14).get(), empty),
+    safe(ref.collection('staffRequests').orderBy('createdAtMs', 'desc').limit(20).get(), empty),
+    safe(ref.collection('payAdjustments').where('month', '==', month).limit(200).get(), empty),
+    safe(ref.collection('monthlyKPI').where('month', '==', month).limit(400).get(), empty),
+    safe(ref.collection('dailyRatings').orderBy('date', 'desc').limit(1).get(), empty),
+  ]);
+  const name = new Map(emps.docs.map((e) => [e.id, String(e.get('fullName') ?? '')]));
+  const kpiBy = new Map(kpi.docs.map((k) => [String(k.get('employeeId') ?? ''), Number(k.get('result.total') ?? NaN)]));
+  const employees = emps.docs.filter((e) => e.get('status') !== 'archived').map((e) => ({
+    id: e.id, name: String(e.get('fullName') ?? ''), code: String(e.get('employeeCode') ?? e.get('code') ?? ''), position: String(e.get('positionId') ?? ''),
+    role: String(e.get('accessRole') ?? 'staff'), status: String(e.get('status') ?? ''), hasAccount: !!e.get('uid'), shift: e.get('shift') ?? null,
+    section: e.get('managesSection') ?? null, kpi: Number.isFinite(kpiBy.get(e.id)) ? Math.round(kpiBy.get(e.id)!) : null,
+  })).sort((a, b) => a.name.localeCompare(b.name, 'ar'));
+  const adjSum: Record<string, { count: number; amount: number }> = {};
+  for (const d of adj.docs) { const k = String(d.get('kind') ?? 'other'); const x = (adjSum[k] ??= { count: 0, amount: 0 }); x.count++; x.amount += Math.abs(Number(d.get('amount')) || 0); }
+  await gdb.collection('servioMeta').doc('platform').collection('log').add({ rid, action: 'peek', details: {}, byEmail: admin.email, at: FieldValue.serverTimestamp() });
+  return {
+    month, employees,
+    activity: audits.docs.map((d) => ({ action: String(d.get('action') ?? ''), by: d.get('actorEmail') ?? (d.get('actorUid') === 'system' ? 'النظام' : null), role: d.get('actorRole') ?? null, target: d.get('targetType') ?? null, targetName: name.get(String(d.get('targetId') ?? '')) ?? null, atMs: ms(d.get('at')) })),
+    attendance: att.docs.map((d) => { const c = (d.get('counts') ?? {}) as Record<string, number>; return { date: String(d.get('date') ?? d.id), rows: Number(d.get('rows') ?? 0), counts: c, uploadedBy: d.get('uploadedByName') ?? null, atMs: ms(d.get('uploadedAt')) }; }),
+    requests: reqs.docs.map((d) => ({ type: String(d.get('type') ?? ''), status: String(d.get('status') ?? ''), from: name.get(String(d.get('employeeId') ?? '')) ?? '', date: d.get('date') ?? d.get('fromDate') ?? null, atMs: Number(d.get('createdAtMs')) || null })),
+    payItems: adjSum,
+    lastRatingDate: ratings.docs[0]?.get('date') ?? null,
+  };
+}, { always: true, timeoutSeconds: 60 });
 
 /** Owner console → "الربط والمفاتيح": Gemini + PayPal keys (only masked values ever leave the server). */
 export const platformKeysGet = callable<void, unknown>(async (r) => {

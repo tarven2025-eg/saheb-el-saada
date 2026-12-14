@@ -4,6 +4,7 @@
  */
 import type { CallableRequest } from 'firebase-functions/v2/https';
 import { callable, gdb, FieldValue, HttpsError, str } from './common';
+import { onSchedule } from 'firebase-functions/v2/scheduler';
 import { isPlatformAdmin } from '../../shared/platform';
 import { planActive, PLANS, EXTRA_BRANCH_EGP, TRIAL_DAYS, paidExtraBranches, type RestaurantPlan } from '../../shared/plans';
 import { localDate } from '../../shared/dates';
@@ -40,7 +41,7 @@ export const platformOverview = callable<void, unknown>(async (r) => {
       id: d.id, name: v.name ?? d.id, city: v.city ?? '', phone: v.phone ?? '', ownerEmail: v.ownerEmail ?? null,
       createdAtMs: ms(v.createdAt), plan: v.plan ?? null, active: planActive(v.plan), branchCount: v.branchCount ?? 1,
       employees, trainedToday, suspended: v.suspended === true, approval: v.approval ?? 'approved', joinCode: v.joinCode ?? '',
-      setupDone: v.setup?.status === 'done', note: v.platformNote ?? '',
+      setupDone: v.setup?.status === 'done', note: v.platformNote ?? '', autoArchived: v.autoArchived === true,
     };
   }));
   restaurants.sort((a, b) => (b.createdAtMs ?? 0) - (a.createdAtMs ?? 0));
@@ -130,7 +131,7 @@ export const platformAction = callable<Action, { ok: true }>(async (r) => {
     case 'approve': patch = { approval: 'approved', suspended: false }; break;
     case 'reject': patch = { approval: 'rejected', platformReason: str(a.reason, 300) }; break;
     case 'suspend': patch = { suspended: true, platformReason: str(a.reason, 300) }; break;
-    case 'activate': patch = { suspended: false, approval: 'approved', platformReason: FieldValue.delete() }; break;
+    case 'activate': patch = { suspended: false, approval: 'approved', platformReason: FieldValue.delete(), autoArchived: FieldValue.delete() }; break;
     case 'extendTrial': {
       const days = Math.round(Number(a.days));
       if (!(days >= 1 && days <= 365)) throw new HttpsError('invalid-argument', 'عدد الأيام من 1 لـ 365.');
@@ -186,6 +187,7 @@ export const platformRestaurant = callable<{ rid: string }, unknown>(async (r) =
     id: rid, name: v.name, city: v.city ?? '', phone: v.phone ?? '', ownerEmail: v.ownerEmail ?? null, createdAtMs: ms(v.createdAt),
     plan: v.plan ?? null, active: planActive(v.plan), suspended: v.suspended === true, approval: v.approval ?? 'approved', joinCode: v.joinCode ?? '',
     note: v.platformNote ?? '', reason: v.platformReason ?? '', joinAutoLink: v.joinPolicy?.autoLink !== false,
+    ownerName: v.ownerName ?? '', address: v.address ?? '', signup: v.signup ?? null, autoArchived: v.autoArchived === true,
     setup: { done: v.setup?.status === 'done', summaryAr: v.setup?.profile?.summaryAr ?? '', cuisineAr: v.setup?.profile?.cuisineAr ?? '', serviceStyleAr: v.setup?.profile?.serviceStyleAr ?? '', rulesAr: v.setup?.profile?.rulesAr ?? [], menuItems: ((menu.get('items') as unknown[] | undefined) ?? []).length },
     managers: emps.docs.filter((e) => ['gm', 'manager'].includes(e.get('accessRole')) && e.get('status') !== 'suspended').map((e) => ({ name: e.get('fullName'), email: e.get('email') ?? null, role: e.get('accessRole'), linked: !!e.get('uid') })),
     branches: branches.docs.map((b) => ({ id: b.id, nameAr: b.get('nameAr'), code: b.get('code'), active: b.get('active') !== false })),
@@ -271,3 +273,24 @@ export const logClientError = callable<{ kind?: string; message?: string; stack?
   }, { merge: true });
   return { ok: true };
 }, { always: true });
+
+/* ───────── Idle trial accounts ───────── */
+
+/** A trial restaurant nobody added staff to in 14 days is paused (nothing is deleted; the owner can turn it back on). */
+export const IDLE_TRIAL_DAYS = 14;
+const KEEP = new Set(['saada', 'demo']);
+export const archiveIdleTrials = onSchedule({ schedule: '15 5 * * *', timeZone: 'Africa/Cairo', region: 'europe-west1' }, async () => {
+  const snap = await gdb.collection('restaurants').get();
+  const cutoff = Date.now() - IDLE_TRIAL_DAYS * 86400000;
+  for (const d of snap.docs) {
+    const v = d.data();
+    if (KEEP.has(d.id) || v.isDemo === true || v.deleted === true || v.suspended === true || v.approval === 'rejected') continue;
+    if ((v.plan as RestaurantPlan | undefined)?.tier !== 'trial') continue;
+    const created = ms(v.createdAt);
+    if (!created || created > cutoff) continue;
+    const staff = (await d.ref.collection('employees').count().get()).data().count;
+    if (staff > 1) continue; // more than the owner himself = somebody is really using it
+    await d.ref.set({ suspended: true, autoArchived: true, autoArchivedAtMs: Date.now(), platformReason: `الحساب اتوقف لوحده: مفيش موظفين اتضافوا خلال ${IDLE_TRIAL_DAYS} يوم. كلّم الدعم لو عاوز ترجّعه.` }, { merge: true });
+    await gdb.collection('servioMeta').doc('platform').collection('log').add({ rid: d.id, action: 'auto_archive', details: { name: v.name ?? d.id, staff }, byEmail: 'system', at: FieldValue.serverTimestamp() });
+  }
+});

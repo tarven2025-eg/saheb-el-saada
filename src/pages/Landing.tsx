@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react';
+import { SupportCard } from '@/components/SupportCard';
 import {
   LogIn, GraduationCap, CalendarCheck, BarChart3, Trophy, ShieldCheck, Bot, Building2, UserRound, Check,
   FileUp, Users, Zap, ChevronDown, Smartphone, Lock, Award, Menu as MenuIcon, X,
@@ -179,6 +180,7 @@ export function Landing() {
 
       <footer className="border-t border-line py-6 text-center text-xs text-muted">
         <span dir="ltr" className="font-bold text-teal">Servio</span> · نظام تدريب وأداء فرق المطاعم · <span className="inline-flex items-center gap-1"><Smartphone className="size-3" />يشتغل من أي موبايل</span>
+        <SupportCard compact className="mt-3" />
       </footer>
     </div>
   );

@@ -2,6 +2,7 @@
  * Servio tenants: a Google account creates a restaurant (14-day trial), managers add branches.
  * Every new restaurant starts with the shared training content from the first restaurant.
  */
+import { SIGNUP_CHOICES, cleanLink } from '../../shared/signup';
 import { callable, callerOf, gdb, db, withTenant, currentRid, tenantRoot, FieldValue, HttpsError, audit, str } from './common';
 import { setClaims } from './accounts';
 import { seedSharedContent, SEED_VERSION } from './seed';
@@ -25,7 +26,7 @@ async function reserveJoinCode(rid: string, branchId: string): Promise<string> {
 }
 
 /** Copy general (not menu-specific) content from the template restaurant. */
-export const createRestaurant = callable<{ name: string; city?: string; address?: string; phone?: string; branchName?: string; managerName: string }, { rid: string; joinCode: string }>(async (r) => {
+export const createRestaurant = callable<{ name: string; city?: string; address?: string; phone?: string; branchName?: string; managerName: string; ownerRole?: string; venueType?: string; staffCount?: string; branches?: string; whatsapp?: boolean; link?: string; agreedToPolicies?: boolean }, { rid: string; joinCode: string; approval: string }>(async (r) => {
   if (!r.auth) throw new HttpsError('unauthenticated', 'يجب تسجيل الدخول.');
   if (r.auth.token.email_verified !== true) throw new HttpsError('permission-denied', 'البريد غير موثّق.');
   const uid = r.auth.uid;
@@ -37,6 +38,21 @@ export const createRestaurant = callable<{ name: string; city?: string; address?
   const city = str(r.data.city, 60); const address = str(r.data.address, 200);
   if (city.length < 2) throw new HttpsError('invalid-argument', 'اكتب المدينة.');
   if (address.length < 5) throw new HttpsError('invalid-argument', 'اكتب عنوان المطعم.');
+  // Who is signing up and how big the place is: tells real restaurants from curious visitors.
+  const pick = <K extends keyof typeof SIGNUP_CHOICES>(k: K, v: unknown, msg: string) => {
+    if (!(SIGNUP_CHOICES[k] as readonly (readonly [string, string])[]).some(([id]) => id === v)) throw new HttpsError('invalid-argument', msg);
+    return v as string;
+  };
+  const signup = {
+    ownerRole: pick('ownerRole', r.data.ownerRole, 'اختار إنت مين في المطعم.'),
+    venueType: pick('venueType', r.data.venueType, 'اختار نوع المكان.'),
+    staffCount: pick('staffCount', r.data.staffCount, 'اختار عدد الموظفين.'),
+    branches: pick('branches', r.data.branches, 'اختار عدد الفروع.'),
+    whatsapp: r.data.whatsapp !== false,
+    link: cleanLink(r.data.link) || null,
+    agreedToPoliciesAtMs: Date.now(),
+  };
+  if (r.data.agreedToPolicies !== true) throw new HttpsError('invalid-argument', 'لازم توافق على شروط الاستخدام وسياسة الخصوصية.');
   const m = await gdb.collection('memberships').doc(uid).get();
   if (m.exists && m.get('status') === 'active') throw new HttpsError('already-exists', 'الحساب ده مربوط بمطعم بالفعل.');
   const owned = await gdb.collection('restaurants').where('ownerUid', '==', uid).limit(1).get();
@@ -52,7 +68,7 @@ export const createRestaurant = callable<{ name: string; city?: string; address?
   if (meta.get('signupsOpen') === false) throw new HttpsError('failed-precondition', 'التسجيل مقفول مؤقتًا. جرب تاني بعدين.');
   const plan: RestaurantPlan = { tier: 'trial', status: 'trial', trialEndsAtMs: Date.now() + trialDays * 86400000, paidThroughMs: null, extraBranches: 0 };
   await ref.set({
-    name, city, address, phone, ownerUid: uid, ownerEmail: r.auth.token.email ?? null,
+    name, city, address, phone, signup, ownerName: managerName, ownerUid: uid, ownerEmail: r.auth.token.email ?? null,
     joinCode, codePrefix: 'E', plan, branchCount: 1, setup: { status: 'pending' }, approval: requireApproval ? 'pending' : 'approved', suspended: false, createdAt: FieldValue.serverTimestamp(),
   });
 
@@ -73,7 +89,7 @@ export const createRestaurant = callable<{ name: string; city?: string; address?
     const seeded = await seedSharedContent(rid);
     await ref.update({ seededItems: seeded, seedVersion: SEED_VERSION });
     await audit({ uid, email: String(r.auth!.token.email ?? ''), role: 'gm', eid: eRef.id, name: managerName, rid }, 'restaurant.create', 'restaurant', rid, { name, seeded });
-    return { rid, joinCode };
+    return { rid, joinCode, approval: requireApproval ? 'pending' : 'approved' };
   });
 }, { always: true, timeoutSeconds: 300, memory: '512MiB' });
 

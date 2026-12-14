@@ -25,6 +25,7 @@ import { useNavExtra } from '@/lib/duties';
 import { Crown, Lock, Palette, Pencil, ChevronDown, UserPlus, Target, MessageCircle, Brain, Grid3x3, LineChart, BellRing, Gavel, HandCoins, CalendarDays, Star, Layers } from 'lucide-react';
 import { DEFAULT_PAY } from '@shared/pay';
 import { ChatWidget, openChat } from './ChatLauncher';
+import { SupportCard } from './SupportCard';
 import { LIVE_DEMO_ACCOUNTS } from '@shared/liveDemo';
 import { saveLastLogin } from '@/lib/lastLogin';
 import { applyStyle, useUiChoice } from '@/lib/uiStyle';
@@ -443,6 +444,7 @@ export function Layout() {
           <div key={loc.pathname} className="page-enter"><ErrorBoundary>{kitchenBlocked ? <Navigate to="/" replace /> : <Outlet />}</ErrorBoundary></div>
           <footer className="mt-10 border-t border-line pt-4 text-center text-xs text-muted no-print">
             {restaurant?.isSaada ? 'صاحب السعادة – مسرح ومطعم' : restaurant?.name} · نظام التدريب وإدارة الأداء · <span className="font-semibold" dir="ltr">Servio</span>
+            <SupportCard compact className="mt-2" />
           </footer>
         </main>
       </div>

@@ -42,6 +42,9 @@ let gm: Client, cap: Client, waiter: Client, outsider: Client;
 let capId = '', waiterId = '';
 let RID = '', JOIN = '';
 
+/** The sign-up details every new restaurant has to give. */
+const SIGNUP = { ownerRole: 'owner', venueType: 'restaurant', staffCount: '10_30', branches: '1', whatsapp: true, agreedToPolicies: true };
+
 describe('backend end-to-end (emulators)', () => {
   beforeAll(async () => {
     gm = await login('owner.test@gmail.com', 'المدير العام');
@@ -49,7 +52,10 @@ describe('backend end-to-end (emulators)', () => {
 
   it('a new Google account starts in onboarding and creates its restaurant (14-day trial)', async () => {
     expect((await gm.call<any>('syncAccount')).status).toBe('onboarding');
-    const r = await gm.call<{ rid: string; joinCode: string }>('createRestaurant', { name: 'مطعم تجربة', managerName: 'المدير العام', phone: '01001234567', city: 'القاهرة', address: 'شارع التحرير، الدقي' });
+    // Name and phone alone are not enough: who he is, the place, its size, and agreeing to the policies.
+    expect(await errCode(gm.call('createRestaurant', { name: 'مطعم تجربة', managerName: 'المدير العام', phone: '01001234567', city: 'القاهرة', address: 'شارع التحرير، الدقي' }))).toContain('invalid-argument');
+    expect(await errCode(gm.call('createRestaurant', { name: 'مطعم تجربة', managerName: 'المدير العام', phone: '01001234567', city: 'القاهرة', address: 'شارع التحرير، الدقي', ...SIGNUP, agreedToPolicies: false }))).toContain('invalid-argument');
+    const r = await gm.call<{ rid: string; joinCode: string }>('createRestaurant', { name: 'مطعم تجربة', managerName: 'المدير العام', phone: '01001234567', city: 'القاهرة', address: 'شارع التحرير، الدقي' , ...SIGNUP });
     RID = r.rid; JOIN = r.joinCode;
     expect(JOIN).toMatch(/^[A-Z0-9]{6}$/);
     await gm.auth.currentUser!.getIdToken(true);
@@ -58,8 +64,10 @@ describe('backend end-to-end (emulators)', () => {
     expect(tok.claims.rid).toBe(RID);
     const rest = await getDoc(doc(gm.db, 'restaurants', RID));
     expect(rest.get('plan.status')).toBe('trial');
+    expect(rest.get('signup.ownerRole')).toBe('owner');
+    expect(rest.get('signup.staffCount')).toBe('10_30');
     expect((await gm.call<any>('syncAccount')).status).toBe('active');
-    expect(await errCode(gm.call('createRestaurant', { name: 'تاني', managerName: 'مدير', phone: '01001234567', city: 'القاهرة', address: 'شارع التحرير، الدقي' }))).toContain('already-exists');
+    expect(await errCode(gm.call('createRestaurant', { name: 'تاني', managerName: 'مدير', phone: '01001234567', city: 'القاهرة', address: 'شارع التحرير، الدقي' , ...SIGNUP }))).toContain('already-exists');
   }, 60000);
 
   it('keeps unknown users pending; joining needs a real employee code; code + name link at once', async () => {
@@ -283,7 +291,7 @@ describe('backend end-to-end (emulators)', () => {
 
   it('another restaurant cannot see this one', async () => {
     const other = await login('other.owner@gmail.com', 'مدير تاني');
-    await other.call('createRestaurant', { name: 'مطعم تاني', managerName: 'مدير تاني', phone: '01001234567', city: 'الجيزة', address: 'شارع الهرم، الجيزة' });
+    await other.call('createRestaurant', { name: 'مطعم تاني', managerName: 'مدير تاني', phone: '01001234567', city: 'الجيزة', address: 'شارع الهرم، الجيزة' , ...SIGNUP });
     await other.auth.currentUser!.getIdToken(true);
     expect(await errCode(getDoc(doc(other.db, `restaurants/${RID}/employees`, waiterId)))).toContain('permission-denied');
     const list = await other.call<any>('syncAccount');
@@ -333,7 +341,7 @@ describe('backend end-to-end (emulators)', () => {
     expect(d.active).toBe(true);
     await owner.call('platformAction', { action: 'settings', requireApproval: true, trialDays: 21 });
     const fresh = await login('fresh.owner@gmail.com', 'مطعم جديد');
-    const { rid } = await fresh.call<{ rid: string }>('createRestaurant', { name: 'مطعم مستني', managerName: 'مطعم جديد', phone: '01001234567', city: 'الإسكندرية', address: 'كورنيش البحر، سيدي جابر' });
+    const { rid } = await fresh.call<{ rid: string }>('createRestaurant', { name: 'مطعم مستني', managerName: 'مطعم جديد', phone: '01001234567', city: 'الإسكندرية', address: 'كورنيش البحر، سيدي جابر' , ...SIGNUP });
     await fresh.auth.currentUser!.getIdToken(true);
     expect((await fresh.call<any>('syncAccount')).status).toBe('review');
     await owner.call('platformAction', { action: 'approve', rid });
@@ -372,7 +380,7 @@ describe('backend end-to-end (emulators)', () => {
   it('lifetime: the first branch is free, each extra branch needs the paid branches subscription', async () => {
     const owner = await login('tarven2025@gmail.com', 'صاحب المنصة');
     const life = await login('life.owner@gmail.com', 'مطعم مدى الحياة');
-    const { rid } = await life.call<{ rid: string }>('createRestaurant', { name: 'مطعم مجاني', managerName: 'مطعم مدى الحياة', phone: '01001234567', city: 'القاهرة', address: 'شارع الهرم، الجيزة' });
+    const { rid } = await life.call<{ rid: string }>('createRestaurant', { name: 'مطعم مجاني', managerName: 'مطعم مدى الحياة', phone: '01001234567', city: 'القاهرة', address: 'شارع الهرم، الجيزة' , ...SIGNUP });
     await life.auth.currentUser!.getIdToken(true);
     await owner.call('platformAction', { action: 'grant', rid, tier: 'lifetime' });
     expect(await errCode(life.call('addBranch', { nameAr: 'فرع تاني' }))).toContain('failed-precondition');

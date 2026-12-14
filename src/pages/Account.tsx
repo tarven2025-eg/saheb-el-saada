@@ -1,4 +1,5 @@
 import { PushSettings } from '@/components/PushSettings';
+import { SupportCard } from '@/components/SupportCard';
 import { useEffect, useState } from 'react';
 import { doc, onSnapshot } from 'firebase/firestore';
 import {
@@ -196,6 +197,7 @@ export default function Account() {
           }}><LogOut className="size-4" />خروج من كل الأجهزة</Button>
         </div>
       </Card>
+      <SupportCard />
     </div>
   );
 }

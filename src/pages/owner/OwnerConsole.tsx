@@ -2,6 +2,7 @@
  * Servio owner console — a separate place for the platform owner only (like a store-platform admin):
  * every restaurant, new sign-ups, subscriptions, activity log and platform settings.
  */
+import { choiceLabel } from '@shared/signup';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { NavLink, Navigate, Route, Routes, useNavigate, useParams } from 'react-router-dom';
 import {
@@ -49,7 +50,7 @@ function planLabel(r: Pick<Row, 'plan' | 'active'>) {
 
 const ACTION_AR: Record<string, string> = {
   approve: 'وافق على المطعم', reject: 'رفض المطعم', suspend: 'أوقف المطعم', activate: 'فعّل المطعم', extendTrial: 'مد التجربة',
-  grant: 'ادّى اشتراك', note: 'كتب ملاحظة', delete: 'حذف المطعم', restore: 'استرجع المطعم', setRequireApproval: 'غيّر شرط الموافقة', settings: 'غيّر إعدادات المنصة',
+  auto_archive: 'اتوقف لوحده (مفيش موظفين 14 يوم)', grant: 'ادّى اشتراك', note: 'كتب ملاحظة', delete: 'حذف المطعم', restore: 'استرجع المطعم', setRequireApproval: 'غيّر شرط الموافقة', settings: 'غيّر إعدادات المنصة',
 };
 
 /* ───────────── shell ───────────── */
@@ -358,6 +359,8 @@ function ReviewCard({ r }: { r: Row }) {
 type Detail = {
   id: string; name: string; city: string; phone: string; ownerEmail: string | null; createdAtMs: number | null; plan: RestaurantPlan | null; active: boolean;
   suspended: boolean; approval: 'approved' | 'pending' | 'rejected'; joinCode: string; note: string; reason: string; joinAutoLink: boolean;
+  ownerName: string; address: string; autoArchived: boolean;
+  signup: { ownerRole: string; venueType: string; staffCount: string; branches: string; whatsapp: boolean; link: string | null } | null;
   setup: { done: boolean; summaryAr: string; cuisineAr: string; serviceStyleAr: string; rulesAr: string[]; menuItems: number };
   managers: { name: string; email: string | null; role: string; linked: boolean }[];
   branches: { id: string; nameAr: string; code: string; active: boolean }[];
@@ -395,10 +398,22 @@ function RestaurantPage() {
       <Title title={d.name} sub={`${d.ownerEmail ?? ''}${d.city ? ` · ${d.city}` : ''}${d.phone ? ` · ${d.phone}` : ''}`} actions={
         <div className="flex flex-wrap gap-1">
           {d.approval === 'pending' && <Badge tone="gold">مستني موافقة</Badge>}
-          {stopped && <Badge tone="crimson">موقوف</Badge>}
+          {stopped && <Badge tone="crimson">{d.autoArchived ? 'اتوقف لوحده (مفيش نشاط)' : 'موقوف'}</Badge>}
           <Badge tone={pl.tone}>{pl.text}</Badge>
         </div>
       } />
+      <Card title="بيانات التسجيل" className="mb-4">
+        {d.signup ? (
+          <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2">
+            <div><dt className="text-muted">صاحب الحساب</dt><dd className="font-semibold">{d.ownerName || '—'} · {choiceLabel('ownerRole', d.signup.ownerRole)}</dd></div>
+            <div><dt className="text-muted">الموبايل</dt><dd className="font-semibold"><a href={`tel:${d.phone}`} dir="ltr">{d.phone}</a>{d.signup.whatsapp && <> · <a className="text-teal underline" target="_blank" rel="noreferrer" href={`https://wa.me/${d.phone.replace(/^\+/, '').replace(/^0/, '20')}`}>واتساب</a></>}</dd></div>
+            <div><dt className="text-muted">نوع المكان</dt><dd className="font-semibold">{choiceLabel('venueType', d.signup.venueType)}</dd></div>
+            <div><dt className="text-muted">الحجم</dt><dd className="font-semibold">{choiceLabel('staffCount', d.signup.staffCount)} موظف · {choiceLabel('branches', d.signup.branches)}</dd></div>
+            <div className="sm:col-span-2"><dt className="text-muted">العنوان</dt><dd className="font-semibold">{d.city}{d.address ? ` — ${d.address}` : ''}</dd></div>
+            <div className="sm:col-span-2"><dt className="text-muted">صفحة المطعم</dt><dd className="font-semibold">{d.signup.link ? <a className="text-teal underline break-all" href={d.signup.link} target="_blank" rel="noreferrer" dir="ltr">{d.signup.link}</a> : 'مكتبش لينك'}</dd></div>
+          </dl>
+        ) : <p className="text-sm text-muted">المطعم ده اتسجل قبل ما نضيف بيانات التسجيل الزيادة.</p>}
+      </Card>
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat label="الموظفين" value={d.team.total} hint={`${d.team.linked} داخلين بحساباتهم`} icon={<Users className="size-5" />} />

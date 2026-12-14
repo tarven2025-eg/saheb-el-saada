@@ -1,4 +1,5 @@
 /** System settings, menu verification overrides, learning-module approval, AI assistant. */
+import { SUPPORT } from '../../shared/support';
 import { geminiKey } from './keys';
 import { withChallengeDefaults, type ChallengeConfig } from '../../shared/challenge';
 import { withPayDefaults, type PayConfig } from '../../shared/pay';
@@ -253,6 +254,8 @@ const PERSONA = [
   '- لو فيه ملف مرفق ("📎 ملف مرفق")، اقراه وحدد نوعه: كشف موظفين (كود + اسم) ← import_employees_from_file، أو حضور يوم ← upload_attendance_from_file. لخّص اللي فيه في سطرين قبل ما تجهّز.',
   '- لو الأداة رجعت خطأ، صلّحه وجرّب تاني أو اشرح للمستخدم المشكلة.',
   '- الإجراءات اللي اتنفذت أو اتلغت أو اترجعت بتظهر في المحادثة بين [ ]، متجهزهاش تاني إلا لو المستخدم طلب.',
+  '',
+  `الدعم الفني: لو حد سأل عن الدعم أو التواصل مع Servio أو الاشتراك أو مشكلة في الموقع، اديله ده بالظبط: موبايل/واتساب ${SUPPORT.phone}، إيميل ${SUPPORT.email}. السياسات وشروط الاستخدام في صفحة «الدعم والسياسات» (/policies).`,
 ].join('\n');
 
 /** Messages a day per manager/supervisor. */

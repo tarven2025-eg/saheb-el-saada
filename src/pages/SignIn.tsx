@@ -5,6 +5,7 @@ import { readLastLogin, forgetLastLogin } from '@/lib/lastLogin';
 import { AuthDialog, GoogleG, type AuthMode } from '@/components/AuthDialog';
 import { Alert, Button, Input } from '@/components/ui';
 import { ServioLogo } from '@/components/ServioLogo';
+import { SupportCard } from '@/components/SupportCard';
 
 const isSaadaHost = () => /saheb-el-saada|sahebelsaada/i.test(location.hostname);
 
@@ -92,6 +93,7 @@ export function SignIn({ onAbout }: { onAbout?: () => void }) {
         {onAbout && !saada && (
           <button type="button" onClick={onAbout} className="mx-auto mt-3 flex items-center gap-1 text-xs font-semibold text-muted hover:text-teal">صاحب مطعم؟ اعرف Servio بيعمل إيه <ChevronLeft className="size-3" /></button>
         )}
+        <SupportCard compact className="mt-5" />
       </div>
       {dialog && <AuthDialog open initial={dialog === 'reset' ? 'signin' : dialog} startReset={dialog === 'reset'} defaultEmail={email} onClose={() => setDialog(null)} />}
     </div>

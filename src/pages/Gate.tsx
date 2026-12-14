@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react';
 import { doc, onSnapshot } from 'firebase/firestore';
-import { LogIn, Clock, ShieldOff, RefreshCw, Building2, UserRound, MailCheck } from 'lucide-react';
+import { LogIn, Clock, ShieldOff, RefreshCw, Building2, UserRound, MailCheck, Eye } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
 import { normPhone } from '@shared/phone';
 import { call, db, errorMessage, IS_DEMO } from '@/lib/firebase';
 import { Alert, Button, Card, Field, Input, useToast } from '@/components/ui';
 import { ServioLogo } from '@/components/ServioLogo';
+import { SupportCard } from '@/components/SupportCard';
+import { SIGNUP_CHOICES, type SignupInfo } from '@shared/signup';
 
 const JOIN_KEY = 'servio_join';
 /** A join link (/join/CODE or ?join=CODE) is remembered across the Google sign-in. */
@@ -27,6 +29,7 @@ function Shell({ children }: { children: React.ReactNode }) {
           <p className="mt-1 text-sm text-muted">تدريب يومي • امتحانات • حضور • KPI — لكل فروعك</p>
         </div>
         {children}
+        <SupportCard compact className="mt-5" />
       </div>
     </div>
   );
@@ -86,9 +89,13 @@ export function Onboarding() {
               <p className="mt-1 text-sm text-muted">اعمل مطعمك وجرّب 14 يوم مجانًا.</p>
             </button>
             <button className="rounded-xl border border-line p-4 text-start hover:border-teal" onClick={() => setWho('staff')}>
-              <div className="flex items-center gap-2 font-bold"><UserRound className="size-5 text-gold" />أنا موظف</div>
-              <p className="mt-1 text-sm text-muted">هتكتب كود المطعم وكودك.</p>
+              <div className="flex items-center gap-2 font-bold"><UserRound className="size-5 text-gold" />أنا موظف في مطعم</div>
+              <p className="mt-1 text-sm text-muted">مش هتعمل مطعم: هتكتب كود المطعم وكودك اللي من الإدارة.</p>
             </button>
+            <a href="/try" className="rounded-xl border border-dashed border-line p-4 text-start hover:border-teal">
+              <div className="flex items-center gap-2 font-bold"><Eye className="size-5 text-muted" />بتفرج بس / عاوز أشوف الموقع</div>
+              <p className="mt-1 text-sm text-muted">ادخل النسخة التجريبية وجرّب كل الوظايف من غير ما تعمل حساب مطعم.</p>
+            </a>
           </div>
         )}
         {who === 'manager' && <CreateRestaurant onBack={() => setWho(null)} onDone={refresh} />}
@@ -99,18 +106,32 @@ export function Onboarding() {
   );
 }
 
+function Chips<T extends string>({ value, options, onChange }: { value: T | ''; options: readonly (readonly [T, string])[]; onChange: (v: T) => void }) {
+  return (
+    <div className="flex flex-wrap gap-2">
+      {options.map(([k, label]) => (
+        <button key={k} type="button" onClick={() => onChange(k)}
+          className={`rounded-full border px-3 py-1.5 text-sm font-semibold ${value === k ? 'border-teal bg-teal-soft text-teal' : 'border-line hover:border-teal'}`}>{label}</button>
+      ))}
+    </div>
+  );
+}
+
 function CreateRestaurant({ onBack, onDone }: { onBack: () => void; onDone: () => Promise<void> }) {
   const { user } = useAuth();
   const toast = useToast();
   const savedPhone = (() => { try { return localStorage.getItem('servio_signup_phone') ?? ''; } catch { return ''; } })();
   const [f, setF] = useState({ name: '', managerName: user?.displayName ?? '', city: '', address: '', phone: savedPhone });
-  const ready = f.name.trim().length >= 2 && f.managerName.trim().length >= 2 && f.city.trim().length >= 2 && f.address.trim().length >= 5 && !!normPhone(f.phone);
+  const [info, setInfo] = useState<{ [K in keyof SignupInfo]: SignupInfo[K] | '' } & { whatsapp: boolean; link: string }>({ ownerRole: '', venueType: '', staffCount: '', branches: '', whatsapp: true, link: '' });
+  const [agree, setAgree] = useState(false);
+  const chosen = !!(info.ownerRole && info.venueType && info.staffCount && info.branches);
+  const ready = f.name.trim().length >= 2 && f.managerName.trim().length >= 2 && f.city.trim().length >= 2 && f.address.trim().length >= 5 && !!normPhone(f.phone) && chosen && agree;
   const [busy, setBusy] = useState(false);
   async function submit() {
     setBusy(true);
     try {
-      await call('createRestaurant', f);
-      toast('ok', 'مطعمك جاهز 🎉 عندك 14 يوم تجربة مجانية');
+      const r = await call<{ approval?: string }>('createRestaurant', { ...f, ...info, agreedToPolicies: agree });
+      toast('ok', r?.approval === 'pending' ? 'اتسجل مطعمك ✔ — هنراجعه ونفعّلهولك قريب' : 'مطعمك جاهز 🎉 عندك 14 يوم تجربة مجانية');
       await onDone();
       window.location.assign('/setup');
     } catch (e) { toast('error', errorMessage(e)); setBusy(false); }
@@ -118,12 +139,20 @@ function CreateRestaurant({ onBack, onDone }: { onBack: () => void; onDone: () =
   return (
     <div className="space-y-3">
       <Alert tone="info">لو صاحب المطعم ضافك كمدير بإيميلك ده، مش محتاج تعمل مطعم — دوس «تحديث الحالة» وهتدخل علطول.</Alert>
+      <Field label="إنت مين في المطعم؟"><Chips value={info.ownerRole} options={SIGNUP_CHOICES.ownerRole} onChange={(v) => setInfo({ ...info, ownerRole: v })} /></Field>
       <Field label="اسم المطعم"><Input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
+      <Field label="نوع المكان"><Chips value={info.venueType} options={SIGNUP_CHOICES.venueType} onChange={(v) => setInfo({ ...info, venueType: v })} /></Field>
+      <Field label="عدد الموظفين تقريبًا"><Chips value={info.staffCount} options={SIGNUP_CHOICES.staffCount} onChange={(v) => setInfo({ ...info, staffCount: v })} /></Field>
+      <Field label="عدد الفروع"><Chips value={info.branches} options={SIGNUP_CHOICES.branches} onChange={(v) => setInfo({ ...info, branches: v })} /></Field>
       <Field label="اسمك"><Input value={f.managerName} onChange={(e) => setF({ ...f, managerName: e.target.value })} /></Field>
       <Field label="رقم الموبايل"><Input value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} dir="ltr" inputMode="tel" placeholder="01xxxxxxxxx" /></Field>
+      <label className="flex items-center gap-2 text-sm"><input type="checkbox" className="size-4 accent-[var(--teal)]" checked={info.whatsapp} onChange={(e) => setInfo({ ...info, whatsapp: e.target.checked })} />الرقم ده عليه واتساب</label>
       <Field label="المدينة"><Input value={f.city} onChange={(e) => setF({ ...f, city: e.target.value })} placeholder="مثلاً: القاهرة" /></Field>
       <Field label="عنوان المطعم"><Input value={f.address} onChange={(e) => setF({ ...f, address: e.target.value })} placeholder="الشارع، المنطقة" /></Field>
-      <p className="text-xs text-muted">كل الخانات مطلوبة.</p>
+      <Field label="لينك صفحة المطعم (اختياري — بيخلّينا نفعّلك أسرع)"><Input value={info.link} onChange={(e) => setInfo({ ...info, link: e.target.value })} dir="ltr" inputMode="url" placeholder="فيسبوك أو إنستجرام أو جوجل ماب" /></Field>
+      <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-1 size-4 accent-[var(--teal)]" checked={agree} onChange={(e) => setAgree(e.target.checked)} />
+        <span>موافق على <a href="/policies" target="_blank" rel="noreferrer" className="font-semibold text-teal underline">شروط الاستخدام وسياسة الخصوصية</a>، والبيانات اللي كتبتها صحيحة.</span></label>
+      <p className="text-xs text-muted">كل الخانات مطلوبة ماعدا اللينك. فريق Servio بيراجع المطعم قبل ما يتفعل، وممكن نكلمك على رقمك.</p>
       <Button className="w-full" loading={busy} onClick={submit} disabled={!ready}>اعمل المطعم وابدأ التجربة</Button>
       <Button variant="ghost" size="sm" onClick={onBack}>رجوع</Button>
     </div>
@@ -230,7 +259,8 @@ export function RestaurantClosed({ review }: { review: boolean }) {
     <Shell>
       <Card>
         <div className={`mb-2 flex items-center gap-2 ${review ? 'text-gold' : 'text-crimson'}`}>{review ? <Clock className="size-5" /> : <ShieldOff className="size-5" />}<p className="font-bold">{review ? 'مطعمك تحت المراجعة' : 'المطعم موقوف'}</p></div>
-        <p className="text-sm text-muted">{review ? 'سجلنا مطعمك ✔ — فريق Servio بيراجعه وهيتفعل قريب. ادخل تاني بعد شوية.' : 'الخدمة متوقفة للمطعم ده حاليًا. تواصل مع فريق Servio.'}</p>
+        <p className="text-sm text-muted">{review ? 'سجلنا مطعمك ✔ — فريق Servio بيراجعه وهيتفعل قريب. عاوز نفعّلك أسرع؟ كلّمنا واتساب.' : 'الخدمة متوقفة للمطعم ده حاليًا. تواصل مع فريق Servio.'}</p>
+        <SupportCard className="mt-4" />
         <div className="mt-4 grid grid-cols-2 gap-2">
           <Button variant="secondary" onClick={refresh}>تحديث الحالة</Button>
           <Button variant="ghost" onClick={signOut}>تسجيل الخروج</Button>

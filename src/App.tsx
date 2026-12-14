@@ -7,6 +7,7 @@ import { Onboarding, Pending, Suspended, AuthError, RestaurantClosed, VerifyEmai
 import { isPlatformAdmin } from '@shared/platform';
 import { Landing } from './pages/Landing';
 import { SignIn } from './pages/SignIn';
+import { Policies } from './pages/Policies';
 import { readLastLogin } from './lib/lastLogin';
 import type { AccessRole } from '@shared/roles';
 
@@ -90,6 +91,8 @@ function Routed() {
   if (loc.pathname.startsWith('/c/')) return <Suspense fallback={<Spinner />}><Routes><Route path="c/:code" element={<PublicCertificate />} /></Routes></Suspense>;
   // Live demo restaurant: /try or /try/<position> signs this browser into the demo as that position.
   // Job candidate test: public, no account.
+  // Support + terms/privacy: public, same page signed in or out.
+  if (loc.pathname === '/policies') return <Policies />;
   if (loc.pathname.startsWith('/apply/')) return <Suspense fallback={<Spinner />}><Apply /></Suspense>;
   if (loc.pathname === '/try' || loc.pathname.startsWith('/try/')) return <Suspense fallback={<Spinner />}><TryDemo /></Suspense>;
   if (status === 'loading') return <div className="min-h-dvh grid place-items-center"><Spinner label="جارٍ التحقق من الحساب…" /></div>;

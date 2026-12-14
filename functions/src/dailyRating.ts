@@ -2,7 +2,7 @@
  * Daily floor rating: the supervisor on the floor rates each waiter / captain he watched today.
  * The month's average becomes the practical part of the KPI (unless a manager typed a manual score).
  */
-import { callable, callerOf, db, FieldValue, HttpsError, audit, notify, str, isDate, today, getSetting, type Caller } from './common';
+import { callable, callerOf, db, FieldValue, HttpsError, audit, tellEmployee, str, isDate, today, getSetting, type Caller } from './common';
 import { RATING_CRITERIA, RATED_POSITIONS, ratingPercent, type RatingKey } from '../../shared/dailyRating';
 import { monthKey } from '../../shared/dates';
 import { addDays } from '../../shared/srs';
@@ -60,7 +60,7 @@ export const saveDailyRating = callable<{ employeeId: string; date?: string; sco
   await db.collection('dailyRatings').doc(id).set({ employeeId: emp.id, employeeName: emp.get('fullName'), positionId: emp.get('positionId'), date, month, scores, percent, note, byUid: c.uid, byEid: c.eid, byName: c.name, updatedAt: FieldValue.serverTimestamp() });
   await audit(c, 'kpi.daily_rating', 'dailyRating', id, { percent });
   const stars = Math.round((1 + (percent / 100) * 4) * 10) / 10;
-  await notify(emp.get('uid'), `تقييمك النهارده ⭐ ${stars} من 5`, note ? `ملاحظة المشرف: ${note}` : 'التقييم ده بيدخل في الـKPI بتاعك.', '/kpi', 'info').catch(() => 0);
+  await tellEmployee(emp, c, 'daily_rating', `تقييمك يوم ${date} ⭐ ${stars} من 5`, note ? `ملاحظة: ${note}` : 'التقييم ده بيدخل في الـKPI بتاعك.', '/kpi', 'info');
   const cfg = withKpiDefaults(await getSetting<Partial<KpiConfig>>('kpi', {}));
   if (!validateKpiConfig(cfg).length) await computeOne(c, emp.id, month, cfg).catch(() => null);
   return { percent };

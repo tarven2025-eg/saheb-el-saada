@@ -12,8 +12,8 @@ type Opt = { id: string; name: string; position: string };
 type State = { month: string; canUpload: boolean; rows: Saved[]; section: SectionId | null; whole: boolean; mine: SectionId[]; sectionsOn: boolean; none: boolean };
 
 /**
- * The advances sheet, on the 15th. Each section's uploader uploads that section's sheet (the GM / control desk can
- * still upload the whole restaurant). A name from another section, or not on the site, has to be fixed before saving.
+ * The advances sheet, on the 15th: one restaurant-wide sheet from the control desk (or the GM).
+ * A name that isn't on the site has to be fixed before saving.
  */
 export default function Advances() {
   const toast = useToast();
@@ -60,7 +60,7 @@ export default function Advances() {
       {err && <Alert tone={state ? 'error' : 'warn'}>{err}</Alert>}
       {!state ? (err ? null : <Spinner />) : (
         <>
-          {state.sectionsOn && <SectionChips whole={state.whole} mine={state.mine} value={want || (state.whole ? '' : state.mine[0])} onChange={(v) => { setSection(v); setRead(null); }} />}
+          {state.sectionsOn && state.whole && <SectionChips whole={state.whole} mine={state.mine} value={want || ''} onChange={(v) => { setSection(v); setRead(null); }} />}
           {!state.canUpload && <Alert tone="warn">رفع ورقة السلف بيبقى يوم 15 في الشهر بس.</Alert>}
           {state.none && <Alert tone="ok">اتسجل إن {secName ?? 'المطعم'} مفيهوش سلف الشهر ده.</Alert>}
           {state.canUpload && !read && (
@@ -78,7 +78,7 @@ export default function Advances() {
               </div>
               <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
                 {!!state.rows.length ? <p className="text-xs text-muted">رفع ورقة جديدة بيبدّل ورقة {secName ?? 'المطعم'} اللي اترفعت الشهر ده.</p> : <span />}
-                {state.section && !state.rows.length && !state.none && <Button variant="ghost" loading={saving} onClick={none}><Ban className="size-4" />مفيش سلف الشهر ده</Button>}
+                {!state.rows.length && !state.none && <Button variant="ghost" loading={saving} onClick={none}><Ban className="size-4" />مفيش سلف الشهر ده</Button>}
               </div>
             </Card>
           )}

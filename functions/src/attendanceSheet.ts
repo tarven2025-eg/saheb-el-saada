@@ -3,8 +3,8 @@
  * A supervisor uploads one file per day: code, name, check-in time, status (إذن / أجازة / غياب), note.
  * The client only parses the file; matching, late/absence decisions and saving happen here.
  */
-import { callable, callerOf, callerFor, dutiesOfCaller, dutyAssigned, db, FieldValue, HttpsError, audit, notify, isDate, str, today, type Caller, currentRid } from './common';
-import { evaluateRow, pickShift, normCode, normName, matchSheetEmployee, type SheetRow, type SheetStatus } from '../../shared/dailySheet';
+import { callable, callerOf, callerFor, dutiesOfCaller, dutyAssigned, db, FieldValue, HttpsError, audit, notify, tellEmployee, isDate, str, today, type Caller, currentRid } from './common';
+import { evaluateRow, pickShift, normCode, normName, matchSheetEmployee, SHEET_STATUS_AR, type SheetRow, type SheetStatus } from '../../shared/dailySheet';
 import { DEFAULT_SHIFTS, type ShiftDef } from '../../shared/attendance';
 import { monthKey } from '../../shared/dates';
 import { addDays } from '../../shared/srs';
@@ -244,6 +244,7 @@ export const editAttendanceDay = callable<{ employeeId: string; date: string; ti
   // The supervisor (المشرف) handles attendance for the whole restaurant.
   const res = await uploadOne(c, emp, r.data);
   await audit(c, 'attendance.day_edit', 'attendanceDay', res, { status: r.data.status, time: r.data.time ?? null });
+  await tellEmployee(emp, c, 'attendance_edit', 'حضورك اتعدّل 📋', `يوم ${r.data.date}: ${SHEET_STATUS_AR[r.data.status] ?? r.data.status}${r.data.time ? ` (${r.data.time})` : ''}${r.data.note ? ` — ${str(r.data.note, 200)}` : ''}`, '/attendance', 'info');
   return { ok: true };
 });
 

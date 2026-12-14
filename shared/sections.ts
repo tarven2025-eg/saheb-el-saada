@@ -42,7 +42,6 @@ export function managerDuties(s: SectionId): string[] {
     rate[s] ?? '',
     'يدّي جزاء أو خصم لموظفين قسمه بس، والإدارة بتشوف كل حاجة.',
     'يرفع جدول إجازات القسم كل أسبوع — لو السبت عدى من غير رفع بيوصله تذكير كل 3 ساعات.',
-    `يرفع ورقة سلف القسم يوم ${ADVANCES_DAY} (أو يقول «مفيش سلف الشهر ده»).`,
     'يتابع حضور فريقه والتزامهم، ويبلّغ الإدارة بأي مشكلة.',
   ];
   if (s === 'floor') out.push('يتابع تدريب فريق الصالة اليومي ومهاراتهم، ويتأكد إن الخدمة ماشية صح في الرش.');
@@ -158,7 +157,7 @@ export function planInspections(cycleDays: string[], fromDate: string, sections:
 
 /* ───────── Section uploads: the weekly off-days table and the advances sheet (day 15) ───────── */
 
-/** Sections that upload their own off-days table and advances sheet. */
+/** Sections that upload their own weekly off-days table (the advances sheet is the control desk's, restaurant-wide). */
 export const UPLOAD_SECTIONS: SectionId[] = ['floor', 'bar', 'kitchen', 'feteer', 'shisha'];
 /**
  * Who uploads for a section: its managers, plus whoever the GM named for it (`employee.sectionDuty`, e.g. the
@@ -182,8 +181,8 @@ export const OFF_NUDGES: [title: string, body: (sec: string) => string][] = [
   ['تذكير رقم كام كده؟ 🙈', (s) => `جدول إجازات ${s} لسه متأخر. دقيقة واحدة وكل واحد يوصله يوم أجازته على تليفونه.`],
   ['الجدول زعلان إنه لسه عندك 📄', (s) => `ارفع جدول إجازات ${s} من صفحة جدول الإجازات — بالصورة أو بالملف.`],
 ];
-export const ADV_NUDGES: [title: string, body: (sec: string) => string][] = [
-  ['النهارده يوم السلف 💵', (s) => `ورقة سلف ${s} لسه مترفعتش. صوّرها وارفعها النهارده — بكره مش هينفع.`],
-  ['ورقة السلف فين؟ 😅', (s) => `فاضل كام ساعة على آخر يوم السلف. ارفع ورقة ${s}، ولو مفيش سلف دوس "مفيش سلف الشهر ده".`],
-  ['آخر تذكير للسلف ⏳', (s) => `لو ورقة سلف ${s} مترفعتش النهارده، السلف مش هتتخصم من المرتبات.`],
+export const ADV_NUDGES: [title: string, body: string][] = [
+  ['النهارده يوم السلف 💵', 'ورقة السلف لسه مترفعتش. صوّرها وارفعها النهارده — بكره مش هينفع.'],
+  ['ورقة السلف فين؟ 😅', 'فاضل كام ساعة على آخر يوم السلف. ارفع الورقة، ولو مفيش سلف دوس "مفيش سلف الشهر ده".'],
+  ['آخر تذكير للسلف ⏳', 'لو ورقة السلف مترفعتش النهارده، السلف مش هتتخصم من المرتبات.'],
 ];

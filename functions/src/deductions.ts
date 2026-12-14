@@ -6,7 +6,7 @@
  *   The AI reads names + amounts; they are matched to the waiters/captains (the positions that see فلوسي)
  *   and, after a review, saved as advances that come off their pay.
  */
-import { callable, callerOf, callerFor, db, FieldValue, HttpsError, audit, notify, getSetting, str, req, isMonth, today, type Caller, currentRid } from './common';
+import { callable, callerOf, callerFor, db, FieldValue, HttpsError, audit, notify, tellEmployee, getSetting, str, req, isMonth, today, type Caller, currentRid } from './common';
 import { geminiGenerate, GEMINI_SECRET, type GTool } from './gemini';
 import { rateFor, withPayDefaults, penaltyAmount, daysAr, seesPay, type PayConfig } from '../../shared/pay';
 import { monthKey } from '../../shared/dates';
@@ -69,7 +69,7 @@ export const addPenalty = callable<{ employeeId: string; days: number; reasonAr:
   const month = monthKey(today());
   const ref = await db.collection('payAdjustments').add({ employeeId: emp.id, month, kind: 'penalty', amount, days, reasonAr, byName: c.name, byUid: c.uid, createdAt: FieldValue.serverTimestamp() });
   await audit(c, 'pay.penalty', 'payAdjustment', ref.id, { employeeId: emp.id, month, days, amount, reasonAr, bySection: scope?.section ?? null });
-  await notify(emp.get('uid'), `نازل عليك جزاء ${daysAr(days)} ⚠️`, `اتخصم ${amount} جنيه من مرتبك — السبب: ${reasonAr}`, '/pay', 'manager');
+  await tellEmployee(emp, c, 'penalty', `نازل عليك جزاء ${daysAr(days)} ⚠️`, `اتخصم ${amount} جنيه من مرتبك — السبب: ${reasonAr}`, '/pay', 'manager');
   return { id: ref.id, amount };
 });
 
@@ -126,7 +126,7 @@ export const addDeduction = callable<{ employeeId: string; type: string; items?:
   const month = monthKey(today());
   const ref = await db.collection('payAdjustments').add({ employeeId: emp.id, month, kind: 'deduction', dtype: type, items: lines, discount, bill, note, amount, reasonAr, byName: c.name, byUid: c.uid, createdAt: FieldValue.serverTimestamp() });
   await audit(c, 'pay.deduction', 'payAdjustment', ref.id, { employeeId: emp.id, month, type, amount, reasonAr, bySection: scope?.section ?? null });
-  await notify(emp.get('uid'), 'اتسجل عليك خصم', `اتخصم ${amount} جنيه من مرتبك — ${reasonAr}`, '/pay', 'manager');
+  await tellEmployee(emp, c, 'deduction', 'اتسجل عليك خصم', `اتخصم ${amount} جنيه من مرتبك — ${reasonAr}`, '/pay', 'manager');
   return { id: ref.id, amount };
 });
 
@@ -265,7 +265,7 @@ export const saveAdvances = callable<{ rows: { employeeId: string; amount: numbe
   await audit(c, 'pay.advances_save', 'payroll', month, { section, rows: rows.length, total, replaced: old.length });
   const sum = new Map<string, number>();
   rows.forEach((x) => sum.set(x.employeeId, (sum.get(x.employeeId) ?? 0) + x.amount));
-  await Promise.all([...sum].map(([id, a]) => notify(staff.get(id)!.get('uid'), 'اتسجلت سلفتك 💵', `${a} جنيه اتخصموا من مرتب الشهر ده.`, '/pay', 'pay')));
+  await Promise.all([...sum].map(([id, a]) => tellEmployee(staff.get(id)!, c, 'advance', 'اتسجلت سلفتك 💵', `${a} جنيه اتخصموا من مرتب الشهر ده.`, '/pay', 'pay')));
   return { saved: rows.length, total };
 });
 

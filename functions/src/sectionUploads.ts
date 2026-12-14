@@ -2,10 +2,11 @@
  * Who uploads the weekly off-days table and the advances sheet, per section, and the reminders when it is late.
  *
  * - The GM (and whoever holds the old restaurant-wide duty) uploads for the whole restaurant, or for one section.
- * - A section uploader (its managers, or the person the GM named with `sectionDuty`) uploads for his section only.
+ * - A section uploader (its managers, or the person the GM named with `sectionDuty`) uploads his section's off-days only.
+ * - The advances sheet is restaurant-wide: only the control desk (or whoever holds the advances duty) and the GM.
  * - Late off-days table (Saturday passed, nothing uploaded for this week): a nudge to the section's uploaders
  *   every 3 hours from noon, and a daily summary to the GM.
- * - Advances day (the 15th): the same nudges to sections that haven't uploaded (or said "no advances").
+ * - Advances day (the 15th): nudges to the control desk until the sheet is in (or it said "no advances").
  */
 import { callable, callerOf, db, FieldValue, HttpsError, audit, notify, notifyRole, today, scheduled, currentRid, type Caller } from './common';
 import type { DocumentSnapshot } from 'firebase-admin/firestore';
@@ -39,9 +40,9 @@ export async function uploadScope(r: Parameters<typeof callerOf>[0], kind: Uploa
   const data = (me?.exists ? me.data() : undefined) as Record<string, unknown> | undefined;
   const duties = dutiesOf(data as never);
   const whole = c.role === 'gm' || (kind === 'off' ? duties.includes('off_schedule') : data?.positionId === 'control' || duties.includes('advances'));
-  const mine = sectionsOn() && data && ACTIVE.includes(String(data.status)) ? uploadSectionsOf(data) : [];
+  const mine = kind === 'off' && sectionsOn() && data && ACTIVE.includes(String(data.status)) ? uploadSectionsOf(data) : [];
   if (!whole && !mine.length) {
-    throw new HttpsError('permission-denied', kind === 'off' ? 'رفع جدول الإجازات مش متعيّنلك. اطلبه من المدير العام.' : 'رفع ورقة السلف مش متعيّنلك. اطلبه من المدير العام.');
+    throw new HttpsError('permission-denied', kind === 'off' ? 'رفع جدول الإجازات مش متعيّنلك. اطلبه من المدير العام.' : 'ورقة السلف بيرفعها الكنترول بس.');
   }
   let section: SectionId | null = null;
   if (sectionsOn() && isSectionId(wanted) && UPLOAD_SECTIONS.includes(wanted)) {
@@ -68,7 +69,7 @@ export async function uploadStatus(weekStart: string, month: string) {
     return {
       section: s,
       off: off.exists ? { byName: off.get('byName') as string, employees: off.get('employees') as number } : wholeOff.exists ? { byName: wholeOff.get('byName') as string, employees: null, whole: true } : null,
-      adv: adv.exists ? { byName: adv.get('byName') as string, rows: adv.get('rows') as number, none: !!adv.get('none') } : wholeAdv.exists ? { byName: wholeAdv.get('byName') as string, rows: null, whole: true } : null,
+      adv: adv.exists ? { byName: adv.get('byName') as string, rows: adv.get('rows') as number, none: !!adv.get('none') } : wholeAdv.exists ? { byName: wholeAdv.get('byName') as string, rows: null, none: !!wholeAdv.get('none'), whole: true } : null,
     };
   });
 }
@@ -80,7 +81,7 @@ async function uploaders() {
   return by;
 }
 
-/** GM: name (or clear) the person who uploads a section's off-days table and advances sheet. */
+/** GM: name (or clear) the person who uploads a section's weekly off-days table. */
 export const setSectionDuty = callable<{ employeeId: string; section: string | null }, { ok: true }>(async (r) => {
   const c = callerOf(r, 'manager');
   const s = r.data.section;
@@ -91,21 +92,20 @@ export const setSectionDuty = callable<{ employeeId: string; section: string | n
   if (emp.get('accessRole') === 'gm') throw new HttpsError('failed-precondition', 'المدير العام بيرفع لكل الأقسام أصلًا.');
   const prev = emp.get('sectionDuty') ?? null;
   await ref.update({ sectionDuty: s, updatedAt: FieldValue.serverTimestamp() });
-  await ref.collection('history').add({ type: 'updated', detailsAr: s ? `مسؤول عن رفع جدول الإجازات وورقة السلف لقسم ${secAr(s)}` : 'اتشال من مسؤولية رفع الإجازات والسلف', data: { prev, sectionDuty: s }, byUid: c.uid, byName: c.name, at: FieldValue.serverTimestamp() });
+  await ref.collection('history').add({ type: 'updated', detailsAr: s ? `مسؤول عن رفع جدول إجازات قسم ${secAr(s)}` : 'اتشال من مسؤولية رفع جدول الإجازات', data: { prev, sectionDuty: s }, byUid: c.uid, byName: c.name, at: FieldValue.serverTimestamp() });
   await audit(c, 'section.duty', 'employee', emp.id, { prev, sectionDuty: s });
-  if (s) await notify(emp.get('uid'), `بقيت مسؤول عن قسم ${secAr(s)} 📋`, `كل أسبوع ترفع جدول إجازات ${secAr(s)}، ويوم ${ADVANCES_DAY} ورقة السلف.`, '/off-schedule', 'info');
+  if (s) await notify(emp.get('uid'), `بقيت مسؤول عن قسم ${secAr(s)} 📋`, `كل أسبوع ترفع جدول إجازات ${secAr(s)} — أول ما يتحفظ كل واحد بيوصله يوم أجازته.`, '/off-schedule', 'info');
   return { ok: true };
 });
 
-/** Advances day: the section says it has no advances this month (so the reminders stop). */
+/** Advances day: the control desk says there are no advances this month (so the reminders stop). */
 export const markNoAdvances = callable<{ section?: string }, { ok: true }>(async (r) => {
   const sc = await uploadScope(r, 'adv', r.data.section);
-  if (!sc.section) throw new HttpsError('invalid-argument', 'اختار القسم.');
   if (!sc.anyDay && !advancesDay()) throw new HttpsError('failed-precondition', `رفع ورقة السلف بيبقى يوم ${ADVANCES_DAY} في الشهر بس.`);
   const month = monthKey(today());
-  const ref = db.collection('advancesUploads').doc(`${month}_${sc.section}`);
+  const ref = db.collection('advancesUploads').doc(sc.section ? `${month}_${sc.section}` : month);
   const cur = await ref.get();
-  if (cur.exists && !cur.get('none')) throw new HttpsError('failed-precondition', 'القسم ده رافع ورقة سلف الشهر ده بالفعل.');
+  if (cur.exists && !cur.get('none')) throw new HttpsError('failed-precondition', 'ورقة سلف الشهر ده مترفوعة بالفعل.');
   await ref.set({ month, section: sc.section, rows: 0, total: 0, none: true, byUid: sc.c.uid, byName: sc.c.name, uploadedAt: FieldValue.serverTimestamp() });
   await audit(sc.c, 'pay.advances_none', 'payroll', month, { section: sc.section });
   return { ok: true };
@@ -150,13 +150,11 @@ export const sectionUploadReminders = scheduled({ schedule: '0 12,15,18,21 * * *
       sent.off.push(x.section);
     }
   }
-  if (advancesDay()) {
-    for (const x of status) {
-      if (x.adv || !has(x.section)) continue;
-      const [title, body] = ADV_NUDGES[Math.min(ADV_NUDGES.length - 1, Math.max(0, Math.floor((hour - 12) / 3)))];
-      for (const p of people.get(x.section) ?? []) await notify(p.get('uid'), title, body(secAr(x.section)), `/advances?s=${x.section}`, 'pay');
-      sent.adv.push(x.section);
-    }
+  // Advances: one restaurant-wide sheet from the control desk.
+  if (advancesDay() && !(await db.collection('advancesUploads').doc(month).get()).exists) {
+    const [title, body] = ADV_NUDGES[Math.min(ADV_NUDGES.length - 1, Math.max(0, Math.floor((hour - 12) / 3)))];
+    for (const p of staff.filter((d) => d.get('positionId') === 'control' || dutiesOf(d.data() as never).includes('advances'))) await notify(p.get('uid'), title, body, '/advances', 'pay');
+    sent.adv.push('all');
   }
   // The GM gets one summary a day (at noon), and the last call for advances at 9 pm.
   const noOne = UPLOAD_SECTIONS.filter((s) => has(s) && !(people.get(s) ?? []).length);
@@ -164,6 +162,6 @@ export const sectionUploadReminders = scheduled({ schedule: '0 12,15,18,21 * * *
     const parts = [sent.off.length ? `لسه مرفعوش جدول الإجازات: ${sent.off.map((s) => secAr(s as SectionId)).join('، ')}` : '', noOne.length ? `أقسام ملهاش مسؤول رفع: ${noOne.map(secAr).join('، ')}` : ''].filter(Boolean);
     await notifyRole('gm', 'جداول الإجازات المتأخرة 📋', parts.join(' — '), '/sections', 'manager');
   }
-  if (hour === 21 && sent.adv.length) await notifyRole('gm', 'ورق السلف اللي لسه مترفعش 💵', `النهارده آخر يوم: ${sent.adv.map((s) => secAr(s as SectionId)).join('، ')}`, '/advances', 'manager');
+  if (hour === 21 && sent.adv.length) await notifyRole('gm', 'ورقة السلف لسه مترفعتش 💵', 'النهارده آخر يوم، والكنترول لسه مرفعش ورقة السلف.', '/advances', 'manager');
   if (sent.off.length || sent.adv.length) await audit('system', 'section.upload_reminder', 'sectionUploads', t, { hour, ...sent });
 });

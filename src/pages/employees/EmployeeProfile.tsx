@@ -233,8 +233,8 @@ export default function EmployeeProfile({ self }: { self?: boolean }) {
       </div>
 
       {(self || can('manager')) && (
-        <Card title="سجل الموظف" subtitle="كل تغيير على الملف (نقل، صلاحيات، إيقاف، مستوى وظيفي)">
-          {history.data.length ? <ul className="space-y-2 text-sm">{history.data.map((h) => <li key={h.id} className="border-s-2 border-teal ps-3"><p>{h.detailsAr}</p><p className="text-xs text-muted">{h.byName} · {fmtDateTime(h.at)}</p></li>)}</ul> : <p className="text-sm text-muted">لا يوجد سجل</p>}
+        <Card title={self ? 'كل اللي اتعمل في ملفك' : 'سجل الموظف'} subtitle="جزاءات، خصومات، سلف، تقييمات، إجازات، حضور، نقل وصلاحيات — وكل سطر مكتوب جنبه مين اللي عمله">
+          {history.data.length ? <ul className="space-y-2 text-sm">{history.data.map((h) => <li key={h.id} className="border-s-2 border-teal ps-3"><p>{h.detailsAr}</p><p className="text-xs text-muted">من: {h.byName} · {fmtDateTime(h.at)}</p></li>)}</ul> : <p className="text-sm text-muted">لا يوجد سجل</p>}
         </Card>
       )}
     </div>

@@ -5,7 +5,7 @@
  */
 import { randomInt } from 'node:crypto';
 import type { DocumentSnapshot, DocumentData } from 'firebase-admin/firestore';
-import { callable, callerOf, db, FieldValue, HttpsError, audit, notify, notifyRole, str, isDate, today, getSetting, scheduled, type Caller } from './common';
+import { callable, callerOf, db, FieldValue, HttpsError, audit, notify, notifyRole, tellEmployee, str, isDate, today, getSetting, scheduled, type Caller } from './common';
 import { atLeast, positionById } from '../../shared/roles';
 import {
   SECTIONS, MANAGED_SECTIONS, managerDuties, INSPECTED_SECTIONS, SECTION_RATING_CRITERIA, INSPECTION_CRITERIA,
@@ -129,7 +129,7 @@ export const saveSectionRating = callable<{ employeeId: string; date?: string; s
   await ref.set({ employeeId: emp.id, employeeName: emp.get('fullName'), section, kind, date, month, scores, percent, note, byUid: s.c.uid, byEid: s.c.eid, byName: s.c.name, updatedAt: FieldValue.serverTimestamp() });
   await audit(s.c, 'section.rating', 'sectionRating', id, { employeeId: emp.id, section, kind, percent, before: before ? { percent: before.percent, byName: before.byName } : null });
   const stars = Math.round((1 + (percent / 100) * 4) * 10) / 10;
-  await notify(emp.get('uid'), kind === 'daily' ? `تقييمك النهارده ⭐ ${stars} من 5` : `تقييم الشهر من مدير القسم ⭐ ${stars} من 5`, note ? `ملاحظة: ${note}` : 'التقييم ده داخل في الـKPI بتاعك.', '/profile', 'info').catch(() => 0);
+  await tellEmployee(emp, s.c, 'section_rating', kind === 'daily' ? `تقييمك يوم ${date} ⭐ ${stars} من 5` : `تقييم الشهر من مدير القسم ⭐ ${stars} من 5`, note ? `ملاحظة: ${note}` : 'التقييم ده داخل في الـKPI بتاعك.', '/profile', 'info');
   await recompute(s.c, [emp.id], month);
   return { percent, kind };
 });

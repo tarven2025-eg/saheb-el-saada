@@ -3,7 +3,7 @@
  * upload it. The client reads the Excel; a photo is read by the AI. Names are matched to the staff (short names,
  * saved aliases, job column) and each employee gets his day(s) off for that week plus a notification.
  */
-import { callable, callerOf, db, FieldValue, HttpsError, audit, notify, str, isDate, today, currentRid } from './common';
+import { callable, callerOf, db, FieldValue, HttpsError, audit, tellEmployee, str, isDate, today, currentRid } from './common';
 import { uploadScope, sectionMembers, secAr, sectionsOn } from './sectionUploads';
 import { sectionOf } from '../../shared/sections';
 import { geminiGenerate, GEMINI_SECRET, type GTool } from './gemini';
@@ -108,7 +108,7 @@ export const saveOffSchedule = callable<{ weekStart: string; rows: unknown; dryR
   for (let i = 0; i < ops.length; i += 400) { const b = db.batch(); ops.slice(i, i + 400).forEach((f) => f(b)); await b.commit(); }
   await db.collection('offScheduleUploads').doc(section ? `${weekStart}_${section}` : weekStart).set({ weekStart, weekEnd: week[6], section, fileName: str(r.data.fileName, 200), employees: list.length, days: docs.length, problems: problems.length, byUid: c.uid, byName: c.name, uploadedAt: FieldValue.serverTimestamp() });
   await audit(c, 'off.save', 'offSchedule', weekStart, { section, employees: list.length, days: docs.length, problems: problems.length, replaced: old.length });
-  await Promise.all(list.map((p) => notify(p.uid, 'جدول الإجازات نزل 🗓️', `أجازتك الأسبوع ده: ${p.dates.map(dayAr).join(' و ')}`, '/attendance', 'info')));
+  await Promise.all(list.map((p) => tellEmployee({ id: p.id, uid: p.uid }, c, 'off_days', 'جدول الإجازات نزل 🗓️', `أجازتك الأسبوع ده: ${p.dates.map(dayAr).join(' و ')}`, '/attendance', 'info')));
   return { ...out, saved: docs.length };
 }, { timeoutSeconds: 120 });
 

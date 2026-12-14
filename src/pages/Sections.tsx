@@ -211,7 +211,7 @@ function UploadsCard({ emps }: { emps: Emp[] }) {
     setBusy('');
   };
   return (
-    <Card title="رفع الإجازات والسلف" subtitle={`كل قسم ليه مسؤول بيرفع جدول إجازاته كل أسبوع، وورقة سلفه يوم ${ADVANCES_DAY}. لو اتأخر بيوصله تذكير كل 3 ساعات.`}>
+    <Card title="رفع جدول الإجازات والسلف" subtitle={`كل قسم ليه مسؤول بيرفع جدول إجازاته كل أسبوع، ولو اتأخر بيوصله تذكير كل 3 ساعات. ورقة السلف بيرفعها الكنترول لوحده للمطعم كله يوم ${ADVANCES_DAY}.`}>
       <ul className="divide-y divide-line">
         {info.sections.map((x) => (
           <li key={x.section} className="space-y-1.5 py-3">
@@ -219,7 +219,7 @@ function UploadsCard({ emps }: { emps: Emp[] }) {
               <b>{SECTIONS[x.section].icon} {SECTIONS[x.section].ar}</b>
               <span className="flex flex-wrap gap-1.5">
                 <Link to={`/off-schedule?s=${x.section}`}><Badge tone={x.off ? 'ok' : 'crimson'}>الإجازات: {x.off ? `✓ ${x.off.byName}` : 'لسه مترفعتش'}</Badge></Link>
-                {(info.advancesDay || x.adv) && <Link to={`/advances?s=${x.section}`}><Badge tone={x.adv ? 'ok' : 'gold'}>السلف: {x.adv ? (x.adv.none ? 'مفيش الشهر ده' : `✓ ${x.adv.byName}`) : 'لسه'}</Badge></Link>}
+                {(info.advancesDay || x.adv) && <Link to="/advances"><Badge tone={x.adv ? 'ok' : 'gold'}>السلف: {x.adv ? (x.adv.none ? 'مفيش الشهر ده' : `✓ ${x.adv.byName}`) : 'لسه'}</Badge></Link>}
               </span>
             </div>
             <div className="flex flex-wrap items-center gap-1.5 text-xs">
@@ -227,7 +227,7 @@ function UploadsCard({ emps }: { emps: Emp[] }) {
               {x.uploaders.map((u) => (
                 <span key={u.id} className="inline-flex items-center gap-1 rounded-full bg-surface-2 px-2.5 py-1 font-semibold">
                   {u.name}{!u.linked && <span className="text-crimson">(لسه مادخلش — مش هيوصله تذكير)</span>}{!u.duty && <span className="text-muted">· مدير القسم</span>}
-                  {u.duty && <button className="ms-1 text-crimson" title="شيله" disabled={!!busy} onClick={() => window.confirm(`تشيل ${u.name} من رفع إجازات وسلف ${SECTIONS[x.section].ar}؟`) && setDuty(`r${u.id}`, u.id, null, 'اتشال')}>×</button>}
+                  {u.duty && <button className="ms-1 text-crimson" title="شيله" disabled={!!busy} onClick={() => window.confirm(`تشيل ${u.name} من رفع إجازات ${SECTIONS[x.section].ar}؟`) && setDuty(`r${u.id}`, u.id, null, 'اتشال')}>×</button>}
                 </span>
               ))}
               {!x.uploaders.length && <span className="text-crimson">مفيش حد — عيّن مسؤول</span>}
@@ -235,7 +235,7 @@ function UploadsCard({ emps }: { emps: Emp[] }) {
                 <option value="">+ عيّن مسؤول…</option>
                 {emps.filter((e) => !x.uploaders.some((u) => u.id === e.id)).map((e) => <option key={e.id} value={e.id}>{e.name} — {e.position}</option>)}
               </Select>
-              {pick[x.section] && <Button size="sm" loading={busy === x.section} onClick={() => setDuty(x.section, pick[x.section], x.section, `بقى مسؤول عن رفع إجازات وسلف ${SECTIONS[x.section].ar}`)}><Upload className="size-4" />تعيين</Button>}
+              {pick[x.section] && <Button size="sm" loading={busy === x.section} onClick={() => setDuty(x.section, pick[x.section], x.section, `بقى مسؤول عن رفع إجازات ${SECTIONS[x.section].ar}`)}><Upload className="size-4" />تعيين</Button>}
             </div>
           </li>
         ))}

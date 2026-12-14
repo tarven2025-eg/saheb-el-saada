@@ -116,7 +116,7 @@ export function accrue(base: number, days: string[], nowMs: number, shiftEndMs: 
   return { earned, daysDone: done, daysTotal: total, perDay: Math.round(base / total), addedToday: done ? earned - at(done - 1) : 0, nextAtMs: next };
 }
 
-export interface PayAdjustment { id?: string; amount: number; reasonAr: string; kind: 'tip' | 'bonus' | 'advance' | 'deduction' | 'penalty' | 'other'; days?: number }
+export interface PayAdjustment { id?: string; amount: number; reasonAr: string; kind: 'tip' | 'bonus' | 'advance' | 'deduction' | 'penalty' | 'other'; days?: number; /** Who recorded it (shown to the employee). */ byName?: string }
 export const ADJ_KINDS: Record<PayAdjustment['kind'], { ar: string; sign: 1 | -1 }> = {
   tip: { ar: 'تيبس', sign: 1 },
   bonus: { ar: 'مكافأة', sign: 1 },
@@ -193,7 +193,8 @@ export function computePay(i: PayInputs, cfg: PayConfig, gradeMins: Partial<Reco
   for (const a of i.adjustments) {
     const k = ADJ_KINDS[a.kind] ?? ADJ_KINDS.other;
     const amt = a.kind === 'other' ? Math.round(a.amount) : k.sign * Math.abs(Math.round(a.amount));
-    const note = a.kind === 'penalty' && a.days ? `${daysAr(a.days)}${a.reasonAr ? ` — ${a.reasonAr}` : ''}` : a.reasonAr || undefined;
+    const base = a.kind === 'penalty' && a.days ? `${daysAr(a.days)}${a.reasonAr ? ` — ${a.reasonAr}` : ''}` : a.reasonAr || '';
+    const note = [base, a.byName ? `من: ${a.byName}` : ''].filter(Boolean).join(' · ') || undefined;
     lines.push({ key: `adj_${a.id ?? lines.length}`, labelAr: k.ar, amount: amt, noteAr: note });
   }
   let nextTier: PayResult['nextTier'] = null;

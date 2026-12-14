@@ -1,6 +1,6 @@
 /** "فلوسي" (expected monthly pay) + staff requests (day off / shift swap). */
 import { onDocumentUpdated } from 'firebase-functions/v2/firestore';
-import { withTenant, callable, callerOf, callerFor, db, gdb, FieldValue, HttpsError, audit, notify, getSetting, str, req, isMonth, isDate, today, currentRid, setTenantCycleStart, type Caller } from './common';
+import { withTenant, callable, callerOf, callerFor, db, gdb, FieldValue, HttpsError, audit, notify, tellEmployee, getSetting, str, req, isMonth, isDate, today, currentRid, setTenantCycleStart, type Caller } from './common';
 import { computePay, leftPart, rateFor, withPayDefaults, accrue, seesPay, ADJ_KINDS, selfKpiBonus, SELF_PAY_MIN, SELF_PAY_MAX, type PayAdjustment, type PayConfig, type PayRate, type PayResult } from '../../shared/pay';
 import { shiftEndMs } from '../../shared/dates';
 import type { ShiftDef } from '../../shared/attendance';
@@ -34,7 +34,7 @@ async function payFor(emp: FirebaseFirestore.DocumentSnapshot, month: string, cf
   const att = days.docs.map((d) => ({ id: d.id, ...(d.data() as any) })).filter((d) => !left || d.date <= left.lastDay);
   const offAllowance = left ? Math.round((kcfg.attendance.monthlyOffDays * left.worked) / left.total) : kcfg.attendance.monthlyOffDays;
   const s = att.length ? summarizeMonth(att, offAllowance) : null;
-  const adjustments = adj.docs.map((d) => ({ id: d.id, amount: d.get('amount') as number, reasonAr: (d.get('reasonAr') as string) ?? '', kind: d.get('kind') as PayAdjustment['kind'], days: (d.get('days') as number | undefined) ?? undefined, source: (d.get('source') as string | undefined) ?? undefined, atMs: (d.get('createdAt') as FirebaseFirestore.Timestamp | undefined)?.toMillis?.() ?? null }));
+  const adjustments = adj.docs.map((d) => ({ id: d.id, amount: d.get('amount') as number, reasonAr: (d.get('reasonAr') as string) ?? '', kind: d.get('kind') as PayAdjustment['kind'], days: (d.get('days') as number | undefined) ?? undefined, source: (d.get('source') as string | undefined) ?? undefined, byName: (d.get('byName') as string | undefined) ?? undefined, atMs: (d.get('createdAt') as FirebaseFirestore.Timestamp | undefined)?.toMillis?.() ?? null }));
   const rate = rateFor(cfg, emp.id, emp.get('positionId')) ?? previewRate ?? null;
   const accrual = rate && cfg.accrueDaily ? accrue(rate.base, monthDays(month), Date.now(), endFor(emp, shifts ?? (await loadShifts()))) : null;
   const res = computePay({
@@ -171,7 +171,7 @@ export const addPayAdjustment = callable<{ employeeId: string; month: string; ki
   const ref = await db.collection('payAdjustments').add({ employeeId: emp.id, month: r.data.month, kind: r.data.kind, amount, reasonAr, byName: c.name, byUid: c.uid, createdAt: FieldValue.serverTimestamp() });
   await audit(c, 'pay.adjust', 'payAdjustment', ref.id, { employeeId: emp.id, month: r.data.month, kind: r.data.kind, amount, reasonAr });
   const k = ADJ_KINDS[r.data.kind];
-  await notify(emp.get('uid'), k.sign > 0 ? `اتضافلك ${k.ar} 💰` : `اتسجل عليك ${k.ar}`, `${Math.abs(amount)} جنيه${reasonAr ? ` — ${reasonAr}` : ''}`, '/pay', 'pay');
+  await tellEmployee(emp, c, 'pay_adjust', k.sign > 0 ? `اتضافلك ${k.ar} 💰` : `اتسجل عليك ${k.ar}`, `${Math.abs(amount)} جنيه${reasonAr ? ` — ${reasonAr}` : ''}`, '/pay', 'pay');
   return { id: ref.id };
 });
 
@@ -194,7 +194,7 @@ export const deletePayAdjustment = callable<{ id: string }, { ok: true }>(async 
   if (s.get('kind') === 'penalty' || s.get('kind') === 'deduction') {
     const emp = await db.collection('employees').doc(s.get('employeeId')).get();
     const w = s.get('kind') === 'penalty' ? 'الجزاء' : 'الخصم';
-    await notify(emp.get('uid'), `اتشال ${w} ✅`, `${w} (${Math.abs(s.get('amount'))} جنيه) اتلغى ورجع لمرتبك.`, '/pay', 'pay');
+    if (emp.exists) await tellEmployee(emp, c, 'pay_adjust_removed', `اتشال ${w} ✅`, `${w} (${Math.abs(s.get('amount'))} جنيه${s.get('reasonAr') ? ` — ${s.get('reasonAr')}` : ''}) اتلغى ورجع لمرتبك.`, '/pay', 'pay');
   }
   return { ok: true };
 });

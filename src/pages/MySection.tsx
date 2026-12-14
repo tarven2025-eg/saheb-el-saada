@@ -99,10 +99,7 @@ export default function MySection() {
               {data.track !== 'standard' && <Badge tone="teal">اتقيّم {done} من {ratable.length}</Badge>}
               {data.track === 'standard' && data.section === 'floor' && <Link to="/daily-rating"><Button size="sm"><Star className="size-4" /> التقييم اليومي للويترز والكباتن</Button></Link>}
               <Link to="/penalties" className="ms-auto"><Button size="sm" variant="secondary"><Gavel className="size-4" /> جزاء / خصم</Button></Link>
-              {UPLOAD_SECTIONS.includes(data.section as SectionId) && <>
-                <Link to={`/off-schedule?s=${data.section}`}><Button size="sm" variant="secondary"><CalendarDays className="size-4" /> جدول الإجازات</Button></Link>
-                <Link to={`/advances?s=${data.section}`}><Button size="sm" variant="secondary"><HandCoins className="size-4" /> السلف</Button></Link>
-              </>}
+              {UPLOAD_SECTIONS.includes(data.section as SectionId) && <Link to={`/off-schedule?s=${data.section}`}><Button size="sm" variant="secondary"><CalendarDays className="size-4" /> جدول الإجازات</Button></Link>}
             </div>
             {data.managers.length > 0 && <p className="mt-2 text-xs text-muted">مديرين القسم: {data.managers.map((m) => m.name).join('، ')}</p>}
             <div className="relative mt-3">

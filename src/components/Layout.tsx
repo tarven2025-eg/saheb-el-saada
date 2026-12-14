@@ -83,7 +83,7 @@ export const NAV: NavItem[] = [
   { to: '/my-section', label: 'قسمي', icon: <Users className="size-4" />, min: 'staff', group: 'team', only: (_p, can, x) => !can('manager') && !!x.managesSection },
   { to: '/daily-rating', label: 'التقييم اليومي', icon: <Star className="size-4" />, min: 'staff', group: 'team', only: (pos, can, x) => can('supervisor') || pos === 'supervisor' || x.managesSection === 'floor' },
   { to: '/off-schedule', label: 'جدول الإجازات', icon: <CalendarDays className="size-4" />, min: 'staff', group: 'more', only: (_p, can, x) => hasD(x, 'off_schedule') || can('gm') || !!x.uploadsSection },
-  { to: '/advances', label: 'ورقة السلف', icon: <HandCoins className="size-4" />, min: 'staff', group: 'more', only: (pos, can, x) => pos === 'control' || hasD(x, 'advances') || can('gm') || !!x.uploadsSection },
+  { to: '/advances', label: 'ورقة السلف', icon: <HandCoins className="size-4" />, min: 'staff', group: 'more', only: (pos, can, x) => pos === 'control' || hasD(x, 'advances') || can('gm') },
   { to: '/requests', label: 'الشيفتات والطلبات', icon: <CalendarClock className="size-4" />, min: 'staff', group: 'more', learnerOnly: true },
   { to: '/leaderboard', label: 'لوحة الأبطال', icon: <Trophy className="size-4" />, min: 'supervisor', group: 'team' },
   { to: '/profile', label: 'ملفي', icon: <UserRound className="size-4" />, min: 'staff', group: 'learn', learnerOnly: true },
@@ -121,11 +121,11 @@ const isManagement = (can: (r: AccessRole) => boolean) => can('manager');
 export const isSupervisorOnly = (can: (r: AccessRole) => boolean) => can('supervisor') && !can('manager');
 /** Pages this role may open (also used by search). */
 export const navFor = (can: (r: AccessRole) => boolean, pos?: string, x: NavExtra = {}) =>
-  (isSupervisorOnly(can) ? NAV.filter((n) => ['/daily-rating', '/my-section', '/attendance', '/off-schedule', '/advances', '/penalties', '/team-skills', '/requests', '/pay'].includes(n.to)) : NAV.filter((n) => can(n.min) && !(n.learnerOnly && isManagement(can))))
+  (isSupervisorOnly(can) ? NAV.filter((n) => ['/daily-rating', '/my-section', '/attendance', '/off-schedule', '/advances', '/penalties', '/team-skills', '/requests', '/pay', '/profile'].includes(n.to)) : NAV.filter((n) => can(n.min) && !(n.learnerOnly && isManagement(can))))
     .filter((n) => !n.only || n.only(pos, can, x))
     // Kitchen: training only (no attendance, pay, KPI, requests…).
-    .filter((n) => can('supervisor') || !isTrainingOnly(pos, x.rid) || TRAINING_ONLY_PAGES.includes(n.to) || (!!x.uploadsSection && ['/off-schedule', '/advances'].includes(n.to)));
-export const TRAINING_ONLY_PAGES = ['/', '/menu', '/academy', '/development', '/daily', '/skills', '/mission', '/daily/history', '/exams', '/section', '/section/training', '/section/tests'];
+    .filter((n) => can('supervisor') || !isTrainingOnly(pos, x.rid) || TRAINING_ONLY_PAGES.includes(n.to) || (!!x.uploadsSection && n.to === '/off-schedule'));
+export const TRAINING_ONLY_PAGES = ['/', '/menu', '/academy', '/development', '/daily', '/skills', '/mission', '/daily/history', '/exams', '/section', '/section/training', '/section/tests', '/profile'];
 
 /** Pages that show the shortcuts row at the top. */
 const QUICK_ON = ['/', '/manager', '/daily-rating'];

@@ -1,7 +1,7 @@
 import { planActive } from '../../shared/plans';
 import { platformBlock } from '../../shared/platform';
 import { initializeApp, getApps } from 'firebase-admin/app';
-import { getFirestore, FieldValue, type DocumentReference, type Transaction, type Firestore } from 'firebase-admin/firestore';
+import { getFirestore, FieldValue, type DocumentReference, type DocumentSnapshot, type Transaction, type Firestore } from 'firebase-admin/firestore';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { getAuth } from 'firebase-admin/auth';
 import { getMessaging } from 'firebase-admin/messaging';
@@ -224,6 +224,18 @@ export async function addHistory(employeeId: string, c: Caller | 'system', type:
   await db.collection('employees').doc(employeeId).collection('history').add({
     type, detailsAr, data, byUid: c === 'system' ? 'system' : c.uid, byName: c === 'system' ? 'النظام' : c.name, at: FieldValue.serverTimestamp(),
   });
+}
+
+/**
+ * Tells an employee what was done on his file and by whom: a line in his record (السجل, on his profile) and a
+ * notification that names the person. Never fails the action that called it.
+ */
+export async function tellEmployee(emp: { id: string; uid?: unknown } | DocumentSnapshot, c: Caller | 'system', type: string, titleAr: string, bodyAr: string, link = '/', ntype = 'info') {
+  const id = emp.id;
+  const uid = 'get' in emp && typeof emp.get === 'function' ? emp.get('uid') : (emp as { uid?: unknown }).uid;
+  const by = c === 'system' ? 'النظام' : c.name || 'الإدارة';
+  await addHistory(id, c, type, `${titleAr.replace(/\s*\p{Extended_Pictographic}\uFE0F?/gu, '').trim()}: ${bodyAr}`).catch(() => 0);
+  await notify(typeof uid === 'string' ? uid : null, titleAr, `${bodyAr} — من: ${by}`, link, ntype).catch(() => 0);
 }
 
 export async function createIfAbsent(ref: DocumentReference, data: Record<string, unknown>): Promise<boolean> {

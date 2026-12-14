@@ -7,7 +7,7 @@ import { addDays } from '@shared/srs';
 import { RATING_CRITERIA, ratingPercent, type RatingKey } from '@shared/dailyRating';
 
 type Scores = Partial<Record<RatingKey, number>>;
-type Emp = { id: string; name: string; code: string; position: string; rated: { scores: Scores; percent: number; note: string; byName: string } | null };
+type Emp = { id: string; name: string; code: string; position: string; shiftId?: string | null; rated: { scores: Scores; percent: number; note: string; byName: string } | null };
 
 const starsOf = (p: number) => Math.round((1 + (p / 100) * 4) * 10) / 10;
 
@@ -58,9 +58,10 @@ export default function DailyRating() {
   const [data, setData] = useState<{ date: string; employees: Emp[] } | null>(null);
   const [err, setErr] = useState('');
   const [q, setQ] = useState('');
+  const [shift, setShift] = useState<'' | 'morning' | 'night'>('');
   const load = useCallback(() => { call<{ date: string; employees: Emp[] }>('dailyRatingBoard', { date }).then(setData).catch((e) => setErr(errorMessage(e))); }, [date]);
   useEffect(() => { setData(null); load(); }, [load]);
-  const list = (data?.employees ?? []).filter((e) => !q.trim() || e.name.includes(q.trim()) || e.code.includes(q.trim()));
+  const list = (data?.employees ?? []).filter((e) => (!shift || e.shiftId === shift) && (!q.trim() || e.name.includes(q.trim()) || e.code.includes(q.trim())));
   const done = data?.employees.filter((e) => e.rated).length ?? 0;
   return (
     <div className="space-y-5">
@@ -71,6 +72,11 @@ export default function DailyRating() {
           <Button size="sm" variant={date === localDate() ? 'primary' : 'secondary'} onClick={() => setDate(localDate())}>النهارده</Button>
           <Button size="sm" variant={date !== localDate() ? 'primary' : 'secondary'} onClick={() => setDate(addDays(localDate(), -1))}>امبارح (شيفت الليل)</Button>
           {data && <Badge tone="teal">اتقيّم {done} من {data.employees.length}</Badge>}
+        </div>
+        <div className="mt-3 flex flex-wrap gap-2">
+          {([['', 'كل الصالة'], ['morning', 'الشيفت الصباحي'], ['night', 'الشيفت الليلي']] as const).map(([k, l]) => (
+            <Button key={k} size="sm" variant={shift === k ? 'primary' : 'secondary'} onClick={() => setShift(k)}>{l}</Button>
+          ))}
         </div>
         <Input className="mt-3" placeholder="دوّر بالاسم أو الكود" value={q} onChange={(e) => setQ(e.target.value)} />
         {!data ? <Spinner /> : !list.length ? <Empty title="مفيش ويترز أو كباتن" /> : (

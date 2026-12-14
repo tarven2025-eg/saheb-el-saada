@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Users, CheckCircle2, Gavel, Search, CalendarDays, HandCoins, Star, ListChecks } from 'lucide-react';
+import { Users, CheckCircle2, Gavel, Search, CalendarDays, Star, ListChecks } from 'lucide-react';
 import { call, errorMessage } from '@/lib/firebase';
 import { Alert, Badge, Button, Card, Empty, Input, PageHeader, Select, Spinner, useToast } from '@/components/ui';
 import { StarScores, starsOf } from '@/components/StarScores';

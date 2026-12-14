@@ -32,7 +32,7 @@ export default function Certificate() {
   if (!d) return <Spinner />;
   if (!d.onboarding.certified) return (
     <Card title={<span className="flex items-center gap-2"><Lock className="size-4" />الشهادة لسه مقفولة</span>}>
-      <p className="text-sm">فاضلك {d.onboarding.steps.filter((s) => !s.done).length} خطوة. كل خطوة بتتحسب من شغلك الحقيقي.</p>
+      <p className="text-sm">فاضلك {((n) => (n === 1 ? 'خطوة واحدة' : n === 2 ? 'خطوتين' : n <= 10 ? `${n} خطوات` : `${n} خطوة`))(d.onboarding.steps.filter((s) => !s.done).length)}. كل خطوة بتتحسب من شغلك الحقيقي.</p>
       <Link to="/skills"><Button className="mt-3">شوف الخطوات</Button></Link>
     </Card>
   );

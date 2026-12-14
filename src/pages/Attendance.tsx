@@ -14,6 +14,7 @@ import { summarizeMonth, type ShiftDef } from '@shared/attendance';
 import { parseSheet, SHEET_STATUS_AR, type SheetRow, type SheetStatus } from '@shared/dailySheet';
 import { toCsv } from '@shared/csv';
 import { positionById } from '@shared/roles';
+import type { OffCheck } from '@shared/offCheck';
 
 type Day = AttendanceDayDoc & { id: string; employeeName: string; note?: string | null; source?: string; uploadedByName?: string };
 type Tone = 'ok' | 'gold' | 'crimson' | 'neutral' | 'teal' | 'green' | 'black';
@@ -32,8 +33,36 @@ interface Preview {
   missing: { id: string; name: string; code: string }[];
   saved: number;
   counts: Record<string, number>;
+  offChecks?: OffCheck[];
 }
 const LABEL_TONE: Record<string, Tone> = { 'حاضر': 'ok', 'متأخر': 'crimson', 'متأخر بإذن': 'green', 'غياب بإذن': 'green', 'غياب بدون إذن': 'black', 'أجازة': 'neutral', 'مشكلة': 'gold' };
+
+const CHECK_TITLE: Record<OffCheck['kind'], string> = {
+  too_many: 'أجازات أكتر من المسموح', came_on_off: 'حضر يوم أجازته', off_not_planned: 'أجازة مش في الجدول', absent_on_off: 'غياب في يوم أجازته', no_table: 'أسابيع من غير جدول إجازات',
+};
+/** The attendance file compared with the weekly off-days tables: warnings only, the file is the final word. */
+function OffChecks({ checks }: { checks?: OffCheck[] }) {
+  const [all, setAll] = useState(false);
+  if (!checks?.length) return null;
+  const kinds = (Object.keys(CHECK_TITLE) as OffCheck['kind'][]).filter((k) => checks.some((c) => c.kind === k));
+  return (
+    <div className="mb-3">
+      <Alert tone="warn" title={`الملف مش مطابق لجدول الإجازات في ${checks.length} حاجة — راجعها`}>
+        <p className="mb-1 text-xs">الحفظ مش متوقف — ملف الحضور هو التأكيد النهائي. لو فيه غلط صلّح السطر في الملف وارفعه تاني، أو عدّل اليوم من «السجلات».</p>
+        {kinds.map((k) => {
+          const list = checks.filter((c) => c.kind === k);
+          return (
+            <div key={k} className="mt-2">
+              <p className="font-bold">{CHECK_TITLE[k]} ({list.length})</p>
+              {(all ? list : list.slice(0, 6)).map((c, i) => <p key={`${k}${i}`}>{c.kind === 'no_table' ? c.problem : <>سطر <span className="num">{c.line}</span>: {c.code} {c.name} — {c.problem}</>}</p>)}
+            </div>
+          );
+        })}
+        {!all && checks.length > 6 && <button type="button" className="mt-2 font-bold underline" onClick={() => setAll(true)}>اعرض الكل</button>}
+      </Alert>
+    </div>
+  );
+}
 
 /** Supervisor uploads today's file → the site reads it, shows what it understood, then saves. The AI summarises it. */
 function UploadDay() {
@@ -114,6 +143,7 @@ function UploadDay() {
       {prev && (
         <Card title={saved ? 'اتحفظ ✅' : 'راجع قبل الحفظ'} subtitle={file} actions={!saved ? <Button loading={busy === 'save'} onClick={save} disabled={!prev.rows.some((r) => r.employeeId && !r.problem)}><CheckCircle2 className="size-4" />تأكيد وحفظ</Button> : <Button variant="secondary" loading={busy === 'ai'} onClick={aiSummary}><Sparkles className="size-4" />ملخص بالذكاء الاصطناعي</Button>}>
           <div className="mb-3 flex flex-wrap gap-2">{Object.entries(prev.counts).map(([k, v]) => <Badge key={k} tone={LABEL_TONE[k] ?? 'neutral'}>{k}: <span className="num">{v}</span></Badge>)}</div>
+          <OffChecks checks={prev.offChecks} />
           {problems.length > 0 && <div className="mb-3"><Alert tone="warn" title={`${problems.length} سطر فيهم مشكلة ومش هيتحفظوا`}>{problems.slice(0, 10).map((p) => <p key={p.line}>سطر {p.line}: {p.code} {p.name} — {p.problem}</p>)}{problems.some((p) => p.problem === 'مش متسجل في الموقع') && <p className="mt-1">ضيف الموظفين دول من صفحة الموظفين (استيراد من Excel) وبعدين ارفع تاني.</p>}</Alert></div>}
           {prev.missing.length > 0 && <p className="mb-3 text-sm text-muted">موظفين مش موجودين في الملف ({prev.missing.length}): {prev.missing.slice(0, 15).map((m) => m.name).join('، ')}{prev.missing.length > 15 ? '…' : ''} — مش هيتسجلهم حاجة النهارده.</p>}
           <Table head={['سطر', 'الكود', 'الموظف', 'وقت الحضور', 'النتيجة', 'ملاحظات']} empty={!prev.rows.length}>
@@ -139,6 +169,7 @@ interface MonthPreview {
   employees: { employeeId: string; code: string; name: string; days: number; present: number; late: number; lateExcused: number; off: number; absentExcused: number; absentUnexcused: number; lateMinutes: number }[];
   problems: { line: number; code: string; name: string; date: string; problem: string }[];
   missing: { id: string; name: string; code: string }[];
+  offChecks?: OffCheck[];
 }
 /** Period that ends on the 25th: the 26th of the month before → the 25th. */
 function periodDates(end25: string) {
@@ -227,6 +258,7 @@ function UploadMonth() {
       {prev && (
         <Card title={saved ? 'اتحفظ ✅' : 'راجع قبل الحفظ'} subtitle={`${file} · من ${prev.from} لحد ${prev.to}`} actions={!saved && <Button loading={busy === 'save'} onClick={save} disabled={!prev.employees.length}><CheckCircle2 className="size-4" />تأكيد وحفظ</Button>}>
           <div className="mb-3 flex flex-wrap gap-2">{Object.entries(prev.counts).map(([k, v]) => <Badge key={k} tone={LABEL_TONE[k] ?? 'neutral'}>{k}: <span className="num">{v}</span></Badge>)}</div>
+          <OffChecks checks={prev.offChecks} />
           {prev.problems.length > 0 && <div className="mb-3"><Alert tone="warn" title={`${prev.problems.length} سطر فيهم مشكلة ومش هيتحفظوا`}>{prev.problems.slice(0, 10).map((p) => <p key={p.line}>سطر {p.line}: {p.code} {p.name} {p.date} — {p.problem}</p>)}</Alert></div>}
           {prev.missing.length > 0 && <p className="mb-3 text-sm text-muted">موظفين مش موجودين في الملف ({prev.missing.length}): {prev.missing.slice(0, 15).map((m) => m.name).join('، ')}{prev.missing.length > 15 ? '…' : ''}</p>}
           <Table head={['الكود', 'الموظف', 'الأيام', 'حضور', 'تأخير بدون إذن', 'تأخير بإذن', 'أجازة', 'غياب بإذن', 'غياب بدون إذن']} empty={!prev.employees.length}>

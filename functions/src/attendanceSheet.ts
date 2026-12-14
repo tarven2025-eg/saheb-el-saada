@@ -3,12 +3,16 @@
  * A supervisor uploads one file per day: code, name, check-in time, status (إذن / أجازة / غياب), note.
  * The client only parses the file; matching, late/absence decisions and saving happen here.
  */
-import { callable, callerOf, callerFor, dutiesOfCaller, dutyAssigned, db, FieldValue, HttpsError, audit, notify, tellEmployee, isDate, str, today, type Caller, currentRid } from './common';
+import { callable, callerOf, callerFor, dutiesOfCaller, dutyAssigned, db, FieldValue, HttpsError, audit, notify, notifyRole, getSetting, tellEmployee, isDate, str, today, type Caller, currentRid } from './common';
 import { evaluateRow, pickShift, normCode, normName, matchSheetEmployee, SHEET_STATUS_AR, type SheetRow, type SheetStatus } from '../../shared/dailySheet';
 import { DEFAULT_SHIFTS, type ShiftDef } from '../../shared/attendance';
 import { monthKey } from '../../shared/dates';
 import { addDays } from '../../shared/srs';
 import { atLeast, POSITIONS, DEFAULT_BRANCH, positionFromTitle, isTrainingOnly } from '../../shared/roles';
+import { crossCheckOff, type OffCheck, type OffCheckRow, type PlannedOff } from '../../shared/offCheck';
+import { saturdayOf } from '../../shared/offSchedule';
+import { SECTIONS, isSectionId, sectionOf } from '../../shared/sections';
+import { withKpiDefaults, type KpiConfig } from '../../shared/kpi';
 
 interface PreviewRow {
   line: number; code: string; name: string; employeeId: string | null; employeeName: string | null;
@@ -81,7 +85,7 @@ function cleanRows(raw: unknown, max = 500): SheetRow[] {
 /** Preview (dryRun) or save one day. Supervisors and managers. */
 export const uploadDailyAttendance = callable<{ date: string; rows: unknown; dryRun?: boolean; fileName?: string }, {
   rows: PreviewRow[]; missing: { id: string; name: string; code: string }[]; saved: number;
-  counts: Record<string, number>;
+  counts: Record<string, number>; offChecks: OffCheck[];
 }>(async (r) => {
   const c = await uploaderOf(r);
   const date = r.data.date;
@@ -99,6 +103,7 @@ export const uploadDailyAttendance = callable<{ date: string; rows: unknown; dry
   const seen = new Set<string>();
   const preview: PreviewRow[] = [];
   const writes: { id: string; data: Record<string, unknown> }[] = [];
+  const checkRows: OffCheckRow[] = [];
   for (const row of rows) {
     const { emp, reason } = find(row);
     if (emp && isTrainingOnly(emp.get('positionId'), currentRid())) continue; // kitchen: training only, attendance not tracked
@@ -110,6 +115,7 @@ export const uploadDailyAttendance = callable<{ date: string; rows: unknown; dry
     const shift = pickShift(row.time, shiftById.get(emp.get('shiftId')) ?? null, shifts);
     const day = evaluateRow(date, row, shift);
     preview.push({ ...base, employeeId: emp.id, employeeName: emp.get('fullName'), labelAr: day.labelAr, lateMinutes: day.lateMinutes, excused: day.excused, problem: null });
+    checkRows.push({ line: row.line, employeeId: emp.id, code: String(emp.get('employeeCode') ?? ''), name: emp.get('fullName'), date, month, status: day.status, section: sectionOf(emp.data() ?? {}) });
     writes.push({
       id: `${emp.id}_${date}`,
       data: {
@@ -125,7 +131,9 @@ export const uploadDailyAttendance = callable<{ date: string; rows: unknown; dry
   const counts: Record<string, number> = {};
   for (const p of preview) { const k = p.problem ? 'مشكلة' : p.labelAr; counts[k] = (counts[k] ?? 0) + 1; }
 
-  if (r.data.dryRun) return { rows: preview, missing, saved: 0, counts };
+  // One day can't tell "too many off days this month" — the month file does that.
+  const offChecks = (await offScheduleChecks(checkRows, date, date, Infinity)).slice(0, 300);
+  if (r.data.dryRun) return { rows: preview, missing, saved: 0, counts, offChecks };
   if (!writes.length) throw new HttpsError('failed-precondition', 'مفيش ولا موظف في الملف اتعرف عليه.');
   // Locked months can't be changed.
   const locked = await db.collection('monthlyKPI').where('month', '==', month).where('locked', '==', true).get();
@@ -141,7 +149,7 @@ export const uploadDailyAttendance = callable<{ date: string; rows: unknown; dry
     uploadedBy: c.uid, uploadedByName: c.name, uploadedAt: FieldValue.serverTimestamp(),
   });
   await audit(c, 'attendance.sheet_upload', 'attendanceUpload', date, { rows: rows.length, saved: ok.length, skippedLocked: writes.length - ok.length });
-  return { rows: preview, missing, saved: ok.length, counts };
+  return { rows: preview, missing, saved: ok.length, counts, offChecks };
 });
 
 interface MonthEmp { employeeId: string; code: string; name: string; days: number; present: number; late: number; lateExcused: number; off: number; absentExcused: number; absentUnexcused: number; lateMinutes: number }
@@ -152,7 +160,7 @@ interface MonthEmp { employeeId: string; code: string; name: string; days: numbe
  */
 export const uploadMonthAttendance = callable<{ rows: unknown; dryRun?: boolean; fileName?: string }, {
   from: string; to: string; employees: MonthEmp[]; problems: { line: number; code: string; name: string; date: string; problem: string }[];
-  missing: { id: string; name: string; code: string }[]; saved: number; skippedLocked: number; counts: Record<string, number>;
+  missing: { id: string; name: string; code: string }[]; saved: number; skippedLocked: number; counts: Record<string, number>; offChecks: OffCheck[];
 }>(async (r) => {
   const c = await uploaderOf(r);
   const rows = cleanRows(r.data.rows, 6000);
@@ -167,6 +175,7 @@ export const uploadMonthAttendance = callable<{ rows: unknown; dryRun?: boolean;
   const per = new Map<string, MonthEmp>();
   const problems: { line: number; code: string; name: string; date: string; problem: string }[] = [];
   const writes: { id: string; data: Record<string, unknown> }[] = [];
+  const checkRows: OffCheckRow[] = [];
   const counts: Record<string, number> = {};
   let from = '', to = '';
   for (const row of rows) {
@@ -194,6 +203,7 @@ export const uploadMonthAttendance = callable<{ rows: unknown; dryRun?: boolean;
     if (day.status === 'off') s.off++;
     if (day.status === 'absent') { if (day.excused) s.absentExcused++; else s.absentUnexcused++; }
     per.set(emp.id, s);
+    checkRows.push({ line: row.line, employeeId: emp.id, code: s.code, name: s.name, date, month: monthKey(date), status: day.status, section: sectionOf(emp.data() ?? {}) });
     writes.push({
       id: key,
       data: {
@@ -207,7 +217,8 @@ export const uploadMonthAttendance = callable<{ rows: unknown; dryRun?: boolean;
   }
   const employees = [...per.values()].sort((a, b) => b.absentUnexcused - a.absentUnexcused || b.late - a.late || a.code.localeCompare(b.code, 'en', { numeric: true }));
   const missing = emps.filter((e) => !per.has(e.id) && e.get('status') !== 'suspended').map((e) => ({ id: e.id, name: e.get('fullName') as string, code: e.get('employeeCode') as string }));
-  const out = { from, to, employees, problems: problems.slice(0, 200), missing, saved: 0, skippedLocked: 0, counts };
+  const offChecks = from ? await offScheduleChecks(checkRows, from, to) : [];
+  const out = { from, to, employees, problems: problems.slice(0, 200), missing, saved: 0, skippedLocked: 0, counts, offChecks: offChecks.slice(0, 300) };
   if (r.data.dryRun) return out;
   if (!writes.length) throw new HttpsError('failed-precondition', 'مفيش ولا سطر في الملف اتعرف عليه.');
   const months = [...new Set(writes.map((w) => w.data.month as string))];
@@ -223,7 +234,7 @@ export const uploadMonthAttendance = callable<{ rows: unknown; dryRun?: boolean;
     await b.commit();
   }
   await db.collection('attendanceUploads').doc(`period_${from}_${to}`).set({
-    kind: 'month', from, to, fileName: str(r.data.fileName, 200), rows: rows.length, saved: ok.length, counts, missing: missing.length,
+    kind: 'month', from, to, fileName: str(r.data.fileName, 200), rows: rows.length, saved: ok.length, counts, missing: missing.length, offChecks: offChecks.length,
     uploadedBy: c.uid, uploadedByName: c.name, uploadedAt: FieldValue.serverTimestamp(),
   });
   await audit(c, 'attendance.month_upload', 'attendanceUpload', `period_${from}_${to}`, { rows: rows.length, saved: ok.length, skippedLocked: writes.length - ok.length });
@@ -232,8 +243,26 @@ export const uploadMonthAttendance = callable<{ rows: unknown; dryRun?: boolean;
   const uidOf = new Map(emps.map((e) => [e.id, e.get('uid') as string | null]));
   await Promise.all(employees.filter((e) => okIds.has(e.employeeId) && (e.absentUnexcused || e.late)).map((e) => notify(uidOf.get(e.employeeId), 'الحضور اتحدّث 📋',
     [e.absentUnexcused ? `${e.absentUnexcused} يوم غياب بدون إذن (بيتخصم من المرتب)` : '', e.late ? `${e.late} مرة تأخير (بتأثر على الـKPI)` : ''].filter(Boolean).join(' · ') + ` — من ${from} لحد ${to}`, '/pay', 'info')).map((p) => p.catch(() => 0)));
+  if (offChecks.length) {
+    const n = (k: OffCheck['kind']) => offChecks.filter((x) => x.kind === k).length;
+    const parts = [n('too_many') && `${n('too_many')} موظف أخد أجازات أكتر من المسموح`, n('came_on_off') && `${n('came_on_off')} حضر يوم أجازته`, n('off_not_planned') && `${n('off_not_planned')} أجازة مش في الجدول`, n('absent_on_off') && `${n('absent_on_off')} غياب في يوم أجازة`, n('no_table') && `${n('no_table')} أسبوع من غير جدول`].filter(Boolean);
+    await notifyRole('gm', 'الحضور مش مطابق لجدول الإجازات ⚠️', `${c.name} رفع حضور ${from} → ${to}: ${parts.join(' · ')}. التفاصيل في صفحة الحضور.`, '/attendance', 'manager').catch(() => 0);
+  }
   return { ...out, saved: ok.length, skippedLocked: writes.length - ok.length };
 }, { timeoutSeconds: 300 });
+
+/** Compares the month's attendance with the weekly off-days tables (warnings only — the file is the final word). */
+async function offScheduleChecks(rows: OffCheckRow[], from: string, to: string, allowance?: number): Promise<OffCheck[]> {
+  const [plan, ups, kcfg] = await Promise.all([
+    db.collection('offSchedule').where('date', '>=', from).where('date', '<=', to).get(),
+    db.collection('offScheduleUploads').where('weekStart', '>=', saturdayOf(from)).where('weekStart', '<=', to).get(),
+    getSetting<Partial<KpiConfig>>('kpi', {}),
+  ]);
+  const secAr = (s: string | null) => (s && isSectionId(s) ? SECTIONS[s].ar : 'المطعم');
+  const planned = new Map<string, PlannedOff>(plan.docs.map((d) => [`${d.get('employeeId')}_${d.get('date')}`, { byName: String(d.get('byName') ?? ''), sectionAr: secAr(d.get('section') ?? null) }]));
+  const tables = new Set(ups.docs.map((d) => (d.get('section') ? `${d.get('weekStart')}_${d.get('section')}` : String(d.get('weekStart')))));
+  return crossCheckOff(rows, planned, tables, allowance ?? withKpiDefaults(kcfg).attendance.monthlyOffDays, secAr);
+}
 
 /** Changes one employee's day (time / status / note), e.g. a permission told verbally. */
 export const editAttendanceDay = callable<{ employeeId: string; date: string; time: string | null; status: SheetStatus; note?: string }, { ok: true }>(async (r) => {

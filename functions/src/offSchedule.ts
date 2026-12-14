@@ -12,8 +12,7 @@ import { weekDates, dateOfWeekday, weekdayOf } from '../../shared/offSchedule';
 import { addDays } from '../../shared/srs';
 import { positionById, isTrainingOnly } from '../../shared/roles';
 
-const DAY_AR = ['الأحد', 'الاتنين', 'التلات', 'الأربع', 'الخميس', 'الجمعة', 'السبت'];
-const dayAr = (date: string) => `${DAY_AR[new Date(`${date}T12:00:00Z`).getUTCDay()]} ${Number(date.slice(8))}/${Number(date.slice(5, 7))}`;
+import { dayNameAr as dayAr } from '../../shared/offCheck';
 
 const staff = async () => (await db.collection('employees').where('status', 'in', ['active', 'invited', 'unlinked']).get()).docs.filter((d) => d.get('accessRole') !== 'gm' && !isTrainingOnly(d.get('positionId'), currentRid()));
 const okWeek = (w: unknown): string => {

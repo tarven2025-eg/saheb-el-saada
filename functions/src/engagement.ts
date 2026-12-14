@@ -92,8 +92,9 @@ export const dailyNudges = scheduled({ schedule: '0 13 * * *', timeZone: 'Africa
 
 /** Builds the monthly management summary and queues it as an e-mail (Firebase "Trigger Email" extension, `mail` collection). */
 async function sendMonthlyReport(actor: Caller | 'system', month: string) {
-  const kpis = await db.collection('monthlyKPI').where('month', '==', month).get();
-  const rows = kpis.docs.map((d) => ({ name: d.get('employeeName'), pos: positionById(d.get('positionId'))?.titleAr ?? '', r: d.get('result') as KpiResult, locked: d.get('locked') }))
+  const [kpis, emps] = await Promise.all([db.collection('monthlyKPI').where('month', '==', month).get(), db.collection('employees').select().get()]);
+  const here = new Set(emps.docs.map((d) => d.id));
+  const rows = kpis.docs.filter((d) => here.has(d.get('employeeId'))).map((d) => ({ name: d.get('employeeName'), pos: positionById(d.get('positionId'))?.titleAr ?? '', r: d.get('result') as KpiResult, locked: d.get('locked') }))
     .sort((a, b) => b.r.total - a.r.total);
   const avg = rows.length ? rows.reduce((s, x) => s + x.r.total, 0) / rows.length : 0;
   const dist = (Object.keys(GRADE_LABELS) as (keyof typeof GRADE_LABELS)[]).map((g) => `${GRADE_LABELS[g]}: ${rows.filter((x) => x.r.grade === g).length}`).join(' · ');

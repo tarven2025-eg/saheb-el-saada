@@ -540,6 +540,16 @@ export const setEmployeeStatus = callable<{ id: string; status: 'active' | 'susp
   return { ok: true };
 });
 
+/** Moves a removed employee's monthly KPI records under removedEmployees/{id}/monthlyKPI (kept, never shown). */
+export async function archiveKpis(id: string) {
+  const ks = await db.collection('monthlyKPI').where('employeeId', '==', id).get();
+  for (const d of ks.docs) {
+    await db.collection('removedEmployees').doc(id).collection('monthlyKPI').doc(d.id).set({ ...d.data(), archivedAt: FieldValue.serverTimestamp() });
+    await d.ref.delete();
+  }
+  return ks.size;
+}
+
 /** Manager: remove an employee from the restaurant. The record moves to removedEmployees (kept for history, never shown),
  *  the linked Google account loses access at once, and the codes are free again. */
 export const deleteEmployee = callable<{ id: string; reason: string }, { ok: true }>(async (r) => {
@@ -555,6 +565,8 @@ export const deleteEmployee = callable<{ id: string; reason: string }, { ok: tru
   if (c.role !== 'gm' && emp.accessRole === 'manager') throw new HttpsError('permission-denied', 'فقط الإدارة العليا تحذف المديرين.');
   await db.collection('removedEmployees').doc(id).set({ ...emp, removedAt: FieldValue.serverTimestamp(), removedBy: c.uid, removedByName: c.name ?? null, removedReason: reason });
   await ref.delete();
+  // His KPI records go with him (kept under removedEmployees) so team averages, reports and rankings don't count him.
+  await archiveKpis(id);
   const uid = emp.uid as string | null;
   if (uid) {
     await setClaims(uid, null, null);

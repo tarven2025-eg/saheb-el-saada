@@ -113,7 +113,7 @@ export default function MySection() {
               <ul className="mt-2 divide-y divide-line">{list.map((m) => <RateRow key={`${date}-${data.section}-${m.id}`} m={m} date={date} onSaved={load} standard={data.track === 'standard'} />)}</ul>
             )}
           </Card>
-          <Card>
+          {data.track === 'section' && <Card>
             <h3 className="font-bold">التشييك المفاجئ على القسم الشهر ده</h3>
             <p className="mt-1 text-xs text-muted">الإدارة بتشيّك من غير ميعاد، والدرجة بتنزل على القسم كله — حافظ على قسمك نضيف ومظبوط كل يوم.</p>
             {!data.inspections.length ? <p className="mt-3 text-sm text-muted">لسه مفيش تشييك الشهر ده.</p> : (
@@ -126,7 +126,7 @@ export default function MySection() {
                 ))}
               </ul>
             )}
-          </Card>
+          </Card>}
         </>
       )}
     </div>

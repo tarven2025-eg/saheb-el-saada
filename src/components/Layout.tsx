@@ -1,6 +1,7 @@
 import { PushPrompt } from './PushPrompt';
 import { ErrorBoundary } from './ErrorBoundary';
-import { lazy, Suspense, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { where, orderBy, limit } from 'firebase/firestore';
 import {
@@ -275,35 +276,56 @@ function Notifications() {
   const { data } = useCollection<{ titleAr: string; bodyAr: string; link: string; read: boolean; createdAt: unknown }>(
     user ? 'notifications' : null, user ? [where('uid', '==', user.uid), orderBy('createdAt', 'desc'), limit(30)] : [], user?.uid ?? 'x');
   const unread = data.filter((n) => !n.read).length;
+  const btn = useRef<HTMLButtonElement>(null);
+  const [pos, setPos] = useState<{ top: number; left: number; width: number }>({ top: 64, left: 8, width: 352 });
+  useEffect(() => {
+    if (!open) return;
+    const place = () => {
+      const r = btn.current?.getBoundingClientRect();
+      const vw = window.innerWidth;
+      const width = Math.min(vw - 16, 352);
+      const left = Math.min(Math.max(8, r ? r.left : 8), vw - width - 8);
+      setPos({ top: (r ? r.bottom : 56) + 8, left, width });
+    };
+    place();
+    const esc = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
+    window.addEventListener('resize', place);
+    window.addEventListener('keydown', esc);
+    return () => { window.removeEventListener('resize', place); window.removeEventListener('keydown', esc); };
+  }, [open]);
   return (
     <div className="relative">
-      <button onClick={() => setOpen((o) => !o)} className="relative rounded-lg p-2 hover:bg-surface-2" aria-label="الإشعارات">
+      <button ref={btn} onClick={() => setOpen((o) => !o)} className="relative rounded-lg p-2 hover:bg-surface-2" aria-label="الإشعارات" aria-expanded={open}>
         <Bell className="size-5" />
         {unread > 0 && <span className="absolute -top-0.5 -end-0.5 grid min-w-5 h-5 place-items-center rounded-full bg-crimson px-1 text-[11px] font-bold text-white num">{unread}</span>}
       </button>
-      {open && (
-        <div className="absolute end-0 z-50 mt-2 w-[min(92vw,22rem)] rounded-xl border border-line glass-bar shadow-xl">
-          <div className="flex items-center justify-between border-b border-line px-4 py-2">
-            <p className="font-bold">الإشعارات</p>
-            {unread > 0 && <button className="text-xs text-teal font-semibold" onClick={() => call('markNotificationsRead')}>تحديد الكل كمقروء</button>}
+      {open && createPortal(
+        <>
+          {/* Rendered outside the header so its light-on-dark text colours don't wash the list out. */}
+          <div className="fixed inset-0 z-[60]" onClick={() => setOpen(false)} aria-hidden />
+          <div dir="rtl" role="dialog" aria-label="الإشعارات" style={{ top: pos.top, left: pos.left, width: pos.width }}
+            className="fixed z-[61] overflow-hidden rounded-xl border border-line bg-surface text-ink shadow-2xl">
+            <div className="flex items-center justify-between border-b border-line px-4 py-2.5">
+              <p className="font-bold text-ink">الإشعارات</p>
+              {unread > 0 && <button className="text-xs text-teal font-semibold" onClick={() => call('markNotificationsRead')}>تحديد الكل كمقروء</button>}
+            </div>
+            <button onClick={() => { setOpen(false); nav('/account'); }} className="flex w-full items-center gap-2 border-b border-line bg-gold-soft/60 px-4 py-2 text-start text-xs font-bold text-gold">
+              <BellRing className="size-4" />إشعارات الموبايل: {typeof Notification !== 'undefined' && Notification.permission === 'granted' ? 'مفعّلة ✔ — جرّبها' : 'مش مفعّلة — فعّلها من هنا'}
+            </button>
+            <ul className="max-h-[min(24rem,calc(100dvh-10rem))] overflow-y-auto divide-y divide-line">
+              {data.length === 0 && <li className="p-4 text-sm text-muted">لا توجد إشعارات</li>}
+              {data.map((n) => (
+                <li key={n.id}>
+                  <button className={cx('w-full px-4 py-3 text-start hover:bg-surface-2', !n.read && 'bg-teal-soft/50')} onClick={() => { setOpen(false); call('markNotificationsRead', { ids: [n.id] }); nav(n.link || '/'); }}>
+                    <p className={cx('text-sm text-ink', n.read ? 'font-semibold' : 'font-extrabold')}>{n.titleAr}</p>
+                    <p className="mt-0.5 text-xs leading-5 text-ink/75">{n.bodyAr}</p>
+                    <p className="mt-1 text-[11px] text-muted">{fmtDateTime(n.createdAt)}</p>
+                  </button>
+                </li>
+              ))}
+            </ul>
           </div>
-          <button onClick={() => { setOpen(false); nav('/account'); }} className="flex w-full items-center gap-2 border-b border-line bg-gold-soft/40 px-4 py-2 text-start text-xs font-bold text-gold">
-            <BellRing className="size-4" />إشعارات الموبايل: {typeof Notification !== 'undefined' && Notification.permission === 'granted' ? 'مفعّلة ✔ — جرّبها' : 'مش مفعّلة — فعّلها من هنا'}
-          </button>
-          <ul className="max-h-96 overflow-y-auto divide-y divide-line">
-            {data.length === 0 && <li className="p-4 text-sm text-muted">لا توجد إشعارات</li>}
-            {data.map((n) => (
-              <li key={n.id}>
-                <button className={cx('w-full px-4 py-3 text-start hover:bg-surface-2', !n.read && 'bg-teal-soft/40')} onClick={() => { setOpen(false); call('markNotificationsRead', { ids: [n.id] }); nav(n.link || '/'); }}>
-                  <p className="text-sm font-semibold">{n.titleAr}</p>
-                  <p className="text-xs text-muted">{n.bodyAr}</p>
-                  <p className="mt-1 text-[11px] text-muted">{fmtDateTime(n.createdAt)}</p>
-                </button>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
+        </>, document.body)}
     </div>
   );
 }

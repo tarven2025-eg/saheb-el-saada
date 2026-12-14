@@ -55,7 +55,8 @@ googleProvider.setCustomParameters({ prompt: 'select_account' });
 
 /** Typed wrapper around callable Cloud Functions. */
 export async function call<T = unknown>(name: string, data?: unknown): Promise<T> {
-  const res = await httpsCallable(functions, name)(data ?? {});
+  // The browser's default wait is 70 s; AI answers and file readers can take longer when the models are busy.
+  const res = await httpsCallable(functions, name, { timeout: 300_000 })(data ?? {});
   return res.data as T;
 }
 

@@ -294,8 +294,12 @@ export const aiAssistant = callable<{ messages?: ChatTurn[]; prompt?: string; mo
   let model = '';
   let n = 0;
   const nextId = () => `a${actions.length + 1}_${(++n).toString(36)}`;
+  // The whole answer has to arrive well inside the function's 300 s, even when Google's models are busy.
+  const deadline = Date.now() + 240_000;
   for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
-    const response = await geminiGenerate({ system, contents, tools, maxOutputTokens: 8192 });
+    const left = deadline - Date.now();
+    if (left < 20_000) break;
+    const response = await geminiGenerate({ system, contents, tools, maxOutputTokens: 8192, timeoutMs: Math.min(90_000, left), perTryMs: 35_000 });
     model = response.model;
     if (/SAFETY|PROHIBITED|BLOCK/.test(response.finishReason)) return { answer: 'معلش، مقدرش أساعد في الطلب ده. جرّب تكتبه بطريقة تانية 🙏', model, actions: [] };
     if (response.text) texts.push(response.text);

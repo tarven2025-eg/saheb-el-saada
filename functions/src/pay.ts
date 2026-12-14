@@ -217,11 +217,15 @@ export const listStaffRequests = callable<Record<string, never>, unknown>(async 
     const open = await col.where('status', 'in', ['pending', 'waiting_peer']).get();
     manage = open.docs.map(reqView).filter((x) => c.role !== 'supervisor' || x.supervisorId === c.eid).filter((x) => x.employeeId !== c.eid);
   }
-  const emps = await db.collection('employees').where('status', '==', 'active').get();
+  // Staff without an account yet ("unlinked") can still cover a shift; only people who left or are suspended drop out.
+  const emps = await db.collection('employees').where('status', 'in', ['active', 'unlinked']).get();
   const myShift = shifts.find((s) => s.id === me.get('shiftId')) ?? null;
-  const colleagues = emps.docs
-    .filter((e) => e.id !== c.eid && e.get('department') === me.get('department') && !['gm', 'manager'].includes(e.get('accessRole')))
-    .map((e) => ({ id: e.id, name: e.get('fullName') as string, position: positionById(e.get('positionId'))?.titleAr ?? '', shift: shifts.find((s) => s.id === e.get('shiftId'))?.nameAr ?? '' }));
+  const peers = emps.docs.filter((e) => e.id !== c.eid && !['gm', 'manager'].includes(e.get('accessRole')));
+  // Same job first (a waiter swaps with waiters); fall back to the same department if nobody shares the job.
+  const samePos = peers.filter((e) => e.get('positionId') === me.get('positionId'));
+  const colleagues = (samePos.length ? samePos : peers.filter((e) => e.get('department') === me.get('department')))
+    .map((e) => ({ id: e.id, name: e.get('fullName') as string, position: positionById(e.get('positionId'))?.titleAr ?? '', shift: shifts.find((s) => s.id === e.get('shiftId'))?.nameAr ?? '', hasAccount: typeof e.get('uid') === 'string' }))
+    .sort((a, b) => a.name.localeCompare(b.name, 'ar'));
   const { kcfg } = await loadCfg();
   const month = monthKey(today());
   const approvedOff = mine.docs.filter((d) => d.get('type') === 'off_day' && d.get('status') === 'approved' && monthKey(String(d.get('date'))) === month).length;
@@ -250,11 +254,12 @@ export const createStaffRequest = callable<{ type: StaffRequestType; date: strin
   let peer: FirebaseFirestore.DocumentSnapshot | null = null;
   if (type === 'swap') {
     peer = await db.collection('employees').doc(req(r.data.withEmployeeId, 'اختار زميلك')).get();
-    if (!peer.exists || peer.id === c.eid || peer.get('status') !== 'active') throw new HttpsError('invalid-argument', 'الزميل غير صحيح');
+    if (!peer.exists || peer.id === c.eid || !['active', 'unlinked'].includes(peer.get('status'))) throw new HttpsError('invalid-argument', 'الزميل غير صحيح');
     if (r.data.returnDate && (!isDate(r.data.returnDate) || r.data.returnDate < today())) throw new HttpsError('invalid-argument', 'يوم الرد غير صحيح');
   }
   const doc: Omit<StaffRequest, 'id'> = {
-    type, status: type === 'swap' ? 'waiting_peer' : 'pending',
+    // A colleague with no account can't answer in the app, so the supervisor confirms with them directly.
+    type, status: type === 'swap' && typeof peer?.get('uid') === 'string' ? 'waiting_peer' : 'pending',
     employeeId: c.eid, employeeName: me.get('fullName'), supervisorId: me.get('supervisorId') ?? null,
     date: r.data.date, withEmployeeId: peer?.id ?? null, withName: peer?.get('fullName') ?? null,
     returnDate: type === 'swap' && r.data.returnDate ? r.data.returnDate : null,
@@ -262,14 +267,14 @@ export const createStaffRequest = callable<{ type: StaffRequestType; date: strin
   };
   const ref = await col.add(doc);
   await audit(c, 'request.create', 'staffRequest', ref.id, { type, date: doc.date, with: doc.withEmployeeId });
-  if (peer) await notify(peer.get('uid'), 'زميلك عاوز يبدّل معاك 🔁', `${doc.employeeName} طالب تغطي شيفته يوم ${doc.date}${doc.returnDate ? ` ويغطيلك يوم ${doc.returnDate}` : ''}`, '/requests', 'request');
-  else await notifyApprovers(doc, ref.id);
+  if (doc.status === 'waiting_peer' && peer) await notify(peer.get('uid'), 'زميلك عاوز يبدّل معاك 🔁', `${doc.employeeName} طالب تغطي شيفته يوم ${doc.date}${doc.returnDate ? ` ويغطيلك يوم ${doc.returnDate}` : ''}`, '/requests', 'request');
+  else await notifyApprovers(doc, ref.id, peer ? `${doc.withName} لسه معندوش حساب، اتأكد منه بنفسك قبل ما توافق.` : '');
   return { id: ref.id };
 });
 
-async function notifyApprovers(doc: Omit<StaffRequest, 'id'>, id: string) {
+async function notifyApprovers(doc: Omit<StaffRequest, 'id'>, id: string, extra = '') {
   const t = doc.type === 'off_day' ? `طلب أجازة من ${doc.employeeName}` : `تبديل شيفت: ${doc.employeeName} ↔ ${doc.withName}`;
-  const body = `يوم ${doc.date}${doc.note ? ` — ${doc.note}` : ''}`;
+  const body = `يوم ${doc.date}${doc.note ? ` — ${doc.note}` : ''}${extra ? ` — ${extra}` : ''}`;
   const mgrs = await db.collection('users').where('role', 'in', ['gm', 'manager']).where('status', '==', 'active').get();
   await Promise.all(mgrs.docs.map((m) => notify(m.id, t, body, '/requests', 'request')));
   if (doc.supervisorId) {

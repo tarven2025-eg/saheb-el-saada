@@ -193,7 +193,9 @@ const handlers: Record<string, (d: any) => Promise<unknown>> = {
   async listStaffRequests() {
     const c = await claims();
     const me = getDoc(`employees/${c.eid}`) as any;
-    const colleagues = listDocs('employees').map(([p, v]) => ({ id: p.split('/')[1], ...(v as any) })).filter((e) => e.id !== c.eid && e.department === me?.department && !['gm', 'manager'].includes(e.accessRole)).map((e) => ({ id: e.id, name: e.fullName, position: positionById(e.positionId)?.titleAr ?? '', shift: '' }));
+    const peers = listDocs('employees').map(([p, v]) => ({ id: p.split('/')[1], ...(v as any) })).filter((e) => e.id !== c.eid && ['active', 'unlinked'].includes(e.status) && !['gm', 'manager'].includes(e.accessRole));
+    const same = peers.filter((e) => e.positionId === me?.positionId);
+    const colleagues = (same.length ? same : peers.filter((e) => e.department === me?.department)).map((e) => ({ id: e.id, name: e.fullName, position: positionById(e.positionId)?.titleAr ?? '', shift: '', hasAccount: typeof e.uid === 'string' }));
     const sh = DEFAULT_SHIFTS.find((x) => x.id === me?.shiftId) ?? null;
     return { mine: [], toMe: [], manage: [], colleagues, myShift: sh ? { nameAr: sh.nameAr, start: sh.start, end: sh.end } : null, offAllowance: DEFAULT_KPI_CONFIG.attendance.monthlyOffDays, approvedOffThisMonth: 0 };
   },

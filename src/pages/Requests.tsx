@@ -10,7 +10,7 @@ import { REQUEST_STATUS, REQUEST_TYPES, type RequestAction, type StaffRequest, t
 type Req = StaffRequest & { id: string };
 type Data = {
   mine: Req[]; toMe: Req[]; manage: Req[];
-  colleagues: { id: string; name: string; position: string; shift: string }[];
+  colleagues: { id: string; name: string; position: string; shift: string; hasAccount?: boolean }[];
   myShift: { nameAr: string; start: string; end: string } | null;
   offAllowance: number; approvedOffThisMonth: number;
 };
@@ -107,6 +107,7 @@ export default function Requests() {
                   {type === 'swap' && (
                     <>
                       <Field label="الزميل"><Select value={withId} onChange={(e) => setWithId(e.target.value)}><option value="">اختار…</option>{d.colleagues.map((c) => <option key={c.id} value={c.id}>{c.name}{c.position ? ` — ${c.position}` : ''}{c.shift ? ` (${c.shift})` : ''}</option>)}</Select></Field>
+                      {(() => { const p = d.colleagues.find((c) => c.id === withId); return p && !p.hasAccount ? <p className="-mt-2 text-xs text-muted">{p.name} لسه معملش حساب على الموقع، فالطلب هيروح للمشرف على طول وهو يتأكد منه.</p> : null; })()}
                       <Field label="هتغطيله يوم (اختياري)"><Input type="date" min={today} value={returnDate} onChange={(e) => setReturnDate(e.target.value)} /></Field>
                     </>
                   )}

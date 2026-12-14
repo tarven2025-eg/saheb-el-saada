@@ -75,9 +75,7 @@ async function recipeQuestions() {
 }
 
 async function loadBank(): Promise<{ bank: Question[]; menu: TenantMenu }> {
-  const recipes = await recipeQuestions();
-  const { generated, menu } = await bankFor();
-  const snap = await db.collection('questionBank').get();
+  const [recipes, { generated, menu }, snap] = await Promise.all([recipeQuestions(), bankFor(), db.collection('questionBank').get()]);
   const all = snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Question, 'id'>) })) as Question[];
   const approved = all.filter((q) => q.status === 'approved' && isAutoGradable(q));
   // Generated questions are always available (built only from the official menu, job descriptions and academy);
@@ -111,24 +109,33 @@ export const getDailyDrill = callable<{ peek?: boolean }, DrillView | { drillId:
   const ref = db.collection('dailyDrills').doc(id);
   const keyRef = db.collection('dailyDrillKeys').doc(id);
   const snap = await ref.get();
-  if (!snap.exists && r.data?.peek) return { drillId: null, date, status: 'not_started' as const };
+  if (!snap.exists && r.data?.peek) {
+    // Build the big question bank while he reads the intro, so «يلا نبدأ» answers right away.
+    await bankFor().catch(() => null);
+    return { drillId: null, date, status: 'not_started' as const };
+  }
 
   if (!snap.exists) {
-    const emp = await getEmployee(c.eid);
-    const prev = await db.getAll(...Array.from({ length: 7 }, (_, i) => db.collection('dailyDrillKeys').doc(`${c.eid}_${addDays(date, -(i + 1))}`)));
+    // Everything is read at once (it used to be one read after another, several seconds on a phone).
+    const [emp, prev, past, totals, { bank, menu }, chDoc, skillSnap, pa] = await Promise.all([
+      getEmployee(c.eid),
+      db.getAll(...Array.from({ length: 7 }, (_, i) => db.collection('dailyDrillKeys').doc(`${c.eid}_${addDays(date, -(i + 1))}`))),
+      // Adaptive: questions he got wrong in the last 2 weeks come back; harder questions once he is very good.
+      db.getAll(...Array.from({ length: 14 }, (_, i) => db.collection('dailyDrills').doc(`${c.eid}_${addDays(date, -(i + 1))}`))),
+      db.collection('dailyTotals').doc(c.eid).get(),
+      loadBank(),
+      db.collection('systemSettings').doc('challenge').get(),
+      db.collection('skillStats').doc(c.eid).get(),
+      db.collection('practicalAssessments').where('employeeId', '==', c.eid).get(),
+    ]);
     const recent = new Set<string>(prev.flatMap((p) => ((p.get('questions') ?? []) as SessionQuestion[]).map((q) => q.qid)));
-    // Adaptive: questions he got wrong in the last 2 weeks come back; harder questions once he is very good.
-    const past = await db.getAll(...Array.from({ length: 14 }, (_, i) => db.collection('dailyDrills').doc(`${c.eid}_${addDays(date, -(i + 1))}`)));
     const retry = Array.from(new Set(past.flatMap((p) => ((p.get('results') ?? []) as Result[]).filter((x) => !x.correct).map((x) => x.qid))));
-    const totals = await db.collection('dailyTotals').doc(c.eid).get();
     const harder = (totals.get('days') ?? 0) >= 10 && (totals.get('correct') ?? 0) / Math.max(1, totals.get('total') ?? 0) >= 0.85;
-    const { bank, menu } = await loadBank();
     const menuIds = withMenuSync(menu, () => focusMenuIds(emp.positionId));
-    const challenge = withChallengeDefaults((await db.collection('systemSettings').doc('challenge').get()).data());
+    const challenge = withChallengeDefaults(chDoc.data());
     const themeTopic = themeOf(monthKey(date), challenge).id;
     // Personal: his 2 weakest skills (answers + floor ratings) get a question every day.
     const fam = familyOfPosition(emp.positionId);
-    const [skillSnap, pa] = await Promise.all([db.collection('skillStats').doc(c.eid).get(), db.collection('practicalAssessments').where('employeeId', '==', c.eid).get()]);
     const focus = weakestSkills(skillMap(skillSnap.get('skills') as SkillStats | undefined, withFloor(practicalBySkill(pa.docs.map((d) => d.data() as Parameters<typeof practicalBySkill>[0][number])), skillSnap.get('floor') as Record<string, number> | undefined), skillsForFamily(fam, emp.positionId)), 2).map((x) => x.skill);
     // Each section is drilled only on its own work; if its bank is still too small, fall back to the whole bank.
     const opts = { positionId: emp.positionId, retry, harder, menuIds, themeTopic, focus, stewardArea: (emp as { stewardArea?: string }).stewardArea ?? null };
@@ -136,15 +143,19 @@ export const getDailyDrill = callable<{ peek?: boolean }, DrillView | { drillId:
     let { questions, key } = pickDaily(bank, fam, recent, mulberry32(randomInt(2 ** 31)), DAILY_QUESTIONS, { ...opts, onlyCompetencies: only });
     if (questions.length < DAILY_QUESTIONS && only) ({ questions, key } = pickDaily(bank, fam, recent, mulberry32(randomInt(2 ** 31)), DAILY_QUESTIONS, opts));
     if (questions.length < DAILY_QUESTIONS) throw new HttpsError('failed-precondition', 'مفيش أسئلة كفاية في بنك الأسئلة لسه. كلّم المدير.');
-    await db.runTransaction(async (tx) => {
+    // The first question is served in the same write (one round trip less before he sees it).
+    const first = {
+      employeeId: c.eid, employeeName: emp.fullName, supervisorId: emp.supervisorId ?? null, uid: c.uid, date, month: monthKey(date),
+      status: 'in_progress' as const, total: questions.length, served: [questions[0]], results: [], servedAtMs: Date.now(), seconds: DAILY_SECONDS + ((emp as { easyRead?: boolean }).easyRead === true ? EASY_READ_EXTRA_SECONDS : 0),
+    };
+    const created = await db.runTransaction(async (tx) => {
       const again = await tx.get(ref);
-      if (again.exists) return;
+      if (again.exists) return false;
       tx.set(keyRef, { employeeId: c.eid, date, questions, key });
-      tx.set(ref, {
-        employeeId: c.eid, employeeName: emp.fullName, supervisorId: emp.supervisorId ?? null, uid: c.uid, date, month: monthKey(date),
-        status: 'in_progress', total: questions.length, served: [], results: [], servedAtMs: null, seconds: DAILY_SECONDS + ((emp as { easyRead?: boolean }).easyRead === true ? EASY_READ_EXTRA_SECONDS : 0), startedAt: FieldValue.serverTimestamp(),
-      });
+      tx.set(ref, { ...first, startedAt: FieldValue.serverTimestamp() });
+      return true;
     });
+    if (created) return view(id, first);
   }
 
   // Serve the next question only when the previous one is answered (or ran out of time).
@@ -168,7 +179,7 @@ export const getDailyDrill = callable<{ peek?: boolean }, DrillView | { drillId:
   const fresh = await ref.get();
   if (fresh.get('status') === 'in_progress' && (fresh.get('results') ?? []).length >= fresh.get('total')) await finish(id);
   return view(id, (await ref.get()).data()!);
-});
+}, { memory: '1GiB' }); // more CPU: thousands of questions are built in memory
 
 /** Where to study a question he got wrong (knowledge topic → weekly-mission lessons, menu → menu reference, else academy). */
 function studyLinkOf(q: SessionQuestion): { to: string; label: string } {
@@ -203,7 +214,7 @@ export const answerDailyQuestion = callable<{ drillId: string; index: number; an
   });
   if (out.done) await finish(id);
   return out;
-});
+}, { memory: '1GiB' }); // more CPU: thousands of questions are built in memory
 
 /** Closes the day: monthly stats for the KPI, XP/streak (motivational), and the ambassador badge. */
 async function finish(id: string) {

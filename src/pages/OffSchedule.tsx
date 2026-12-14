@@ -27,6 +27,7 @@ export default function OffSchedule() {
   const [week, setWeek] = useState(defaultWeek);
   const [saved, setSaved] = useState<Saved | null>(null);
   const [err, setErr] = useState('');
+  const [denied, setDenied] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
   const [rows, setRows] = useState<OffRow[] | null>(null);
   const [file, setFile] = useState('');
@@ -34,7 +35,7 @@ export default function OffSchedule() {
   const { section: want, setSection } = useUploadSection();
   const sec = want || undefined;
 
-  const load = useCallback(() => { setSaved(null); call<Saved>('listOffSchedule', { weekStart: week, section: sec }).then(setSaved).catch((e) => setErr(errorMessage(e))); }, [week, sec]);
+  const load = useCallback(() => { setSaved(null); call<Saved>('listOffSchedule', { weekStart: week, section: sec }).then(setSaved).catch((e) => (String((e as { code?: string })?.code).includes('permission-denied') ? setDenied : setErr)(errorMessage(e))); }, [week, sec]);
   useEffect(load, [load]);
   const reset = () => { setRows(null); setPrev(null); setErr(''); };
 
@@ -74,6 +75,12 @@ export default function OffSchedule() {
   const days = weekDates(week);
   const cur = saved?.section ?? null;
   const secName = cur ? SECTIONS[cur].ar : null;
+  if (denied) return (
+    <div className="space-y-5">
+      <PageHeader title="جدول الإجازات" icon={<CalendarDays className="size-6" />} />
+      <Alert tone="warn">{denied}</Alert>
+    </div>
+  );
   return (
     <div className="space-y-5">
       <PageHeader title={secName ? `جدول إجازات ${secName}` : 'جدول الإجازات'} icon={<CalendarDays className="size-6" />} subtitle="ارفع جدول الأسبوع — الموقع بيعرف كل موظف وبيبعتله يوم أجازته على طول" />

@@ -57,8 +57,8 @@ export default function Advances() {
   return (
     <div className="space-y-5">
       <PageHeader title={secName ? `سلف ${secName}` : 'ورقة السلف'} icon={<HandCoins className="size-6" />} subtitle="ارفع ورقة سلف يوم 15 (صورة أو PDF) — الموقع بيقرا الأسامي والمبالغ ويخصمها من المرتبات على طول" />
-      {err && <Alert tone="error">{err}</Alert>}
-      {!state ? <Spinner /> : (
+      {err && <Alert tone={state ? 'error' : 'warn'}>{err}</Alert>}
+      {!state ? (err ? null : <Spinner />) : (
         <>
           {state.sectionsOn && <SectionChips whole={state.whole} mine={state.mine} value={want || (state.whole ? '' : state.mine[0])} onChange={(v) => { setSection(v); setRead(null); }} />}
           {!state.canUpload && <Alert tone="warn">رفع ورقة السلف بيبقى يوم 15 في الشهر بس.</Alert>}

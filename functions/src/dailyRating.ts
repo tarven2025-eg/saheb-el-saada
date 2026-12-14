@@ -15,8 +15,8 @@ async function raterOf(r: Parameters<typeof callerOf>[0]): Promise<Caller> {
   const c = callerOf(r);
   if (atLeast(c.role, 'supervisor')) return c;
   const me = c.eid ? await db.collection('employees').doc(c.eid).get() : null;
-  if (me?.get('positionId') === 'supervisor') return c;
-  throw new HttpsError('permission-denied', 'التقييم اليومي للسوبر فايزر بس.');
+  if (me?.exists && (me.get('positionId') === 'supervisor' || (me.get('managesSection') === 'floor' && ['active', 'invited', 'unlinked'].includes(me.get('status'))))) return c;
+  throw new HttpsError('permission-denied', 'التقييم اليومي للسوبر فايزر ومدير الصالة بس.');
 }
 const okDate = (d: unknown) => {
   const t = today();

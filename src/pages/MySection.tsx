@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Users, CheckCircle2, Gavel, Search, CalendarDays, HandCoins } from 'lucide-react';
+import { Users, CheckCircle2, Gavel, Search, CalendarDays, HandCoins, Star, ListChecks } from 'lucide-react';
 import { call, errorMessage } from '@/lib/firebase';
 import { Alert, Badge, Button, Card, Empty, Input, PageHeader, Select, Spinner, useToast } from '@/components/ui';
 import { StarScores, starsOf } from '@/components/StarScores';
 import { localDate } from '@shared/dates';
 import { addDays } from '@shared/srs';
-import { SECTION_RATING_CRITERIA, UPLOAD_SECTIONS, scorePercent, type SectionId } from '@shared/sections';
+import { SECTION_RATING_CRITERIA, UPLOAD_SECTIONS, managerDuties, isSectionId, scorePercent, type SectionId } from '@shared/sections';
 
 type Rated = { scores: Record<string, number>; percent: number; note: string; byName: string } | null;
 type Member = { id: string; name: string; code: string; position: string; steward: boolean; isManager: boolean; canAct: boolean; current: Rated; count: number; avg: number | null };
@@ -22,7 +22,7 @@ const TRACK_AR = {
   standard: 'القسم ده بيتقيّم بالنظام العادي (تدريب + تقييم عملي + حضور).',
 };
 
-function RateRow({ m, date, onSaved }: { m: Member; date: string; onSaved: () => void }) {
+function RateRow({ m, date, onSaved, standard }: { m: Member; date: string; onSaved: () => void; standard?: boolean }) {
   const toast = useToast();
   const [open, setOpen] = useState(false);
   const [s, setS] = useState<Record<string, number>>(m.current?.scores ?? {});
@@ -41,10 +41,10 @@ function RateRow({ m, date, onSaved }: { m: Member; date: string; onSaved: () =>
         <span>
           <b>{m.name}</b> <span className="text-xs text-muted">{m.position} · {m.code}</span>
           <span className="mt-0.5 block text-xs text-muted">
-            {m.isManager ? 'مدير قسم — تقييمه من الإدارة' : m.steward ? `تقييم يومي · اتقيّم ${m.count} مرة الشهر ده${m.avg != null ? ` · المتوسط ⭐ ${starsOf(m.avg)}` : ''}` : 'تقييم مرة في الشهر'}
+            {m.isManager ? 'مدير قسم — تقييمه من الإدارة' : standard ? 'بيتقيّم بالنظام العادي (تدريب + تقييم يومي + حضور)' : m.steward ? `تقييم يومي · اتقيّم ${m.count} مرة الشهر ده${m.avg != null ? ` · المتوسط ⭐ ${starsOf(m.avg)}` : ''}` : 'تقييم مرة في الشهر'}
           </span>
         </span>
-        {m.isManager ? <Badge>مدير</Badge> : m.current ? <Badge tone="ok"><CheckCircle2 className="size-3.5" /> ⭐ {starsOf(m.current.percent)}</Badge> : <Badge tone="gold">{m.steward ? 'لسه النهارده' : 'لسه الشهر ده'}</Badge>}
+        {m.isManager ? <Badge>مدير</Badge> : standard ? null : m.current ? <Badge tone="ok"><CheckCircle2 className="size-3.5" /> ⭐ {starsOf(m.current.percent)}</Badge> : <Badge tone="gold">{m.steward ? 'لسه النهارده' : 'لسه الشهر ده'}</Badge>}
       </button>
       {open && m.canAct && (
         <div className="mt-3 space-y-2">
@@ -80,7 +80,13 @@ export default function MySection() {
       {err && <Alert tone="error">{err}</Alert>}
       {!data && !err ? <Spinner /> : data && (
         <>
-          <Alert tone="info">{TRACK_AR[data.track]} الاستيورد بيتقيّم كل يوم، والباقي مرة في الشهر.</Alert>
+          <Alert tone="info">{TRACK_AR[data.track]}{data.track !== 'standard' && ' الاستيورد بيتقيّم كل يوم، والباقي مرة في الشهر.'}</Alert>
+          {isSectionId(data.section) && (
+            <Card>
+              <p className="flex items-center gap-1.5 font-bold"><ListChecks className="size-4 text-teal" /> مدير القسم مسؤول عن:</p>
+              <ul className="mt-2 space-y-1.5 text-sm">{managerDuties(data.section).map((d, i) => <li key={i}>• {d}</li>)}</ul>
+            </Card>
+          )}
           <Card>
             <div className="flex flex-wrap items-center gap-2">
               {data.all && (
@@ -90,7 +96,8 @@ export default function MySection() {
               )}
               <Button size="sm" variant={date === t ? 'primary' : 'secondary'} onClick={() => setDate(t)}>النهارده</Button>
               <Button size="sm" variant={date !== t ? 'primary' : 'secondary'} onClick={() => setDate(addDays(t, -1))}>امبارح (شيفت الليل)</Button>
-              <Badge tone="teal">اتقيّم {done} من {ratable.length}</Badge>
+              {data.track !== 'standard' && <Badge tone="teal">اتقيّم {done} من {ratable.length}</Badge>}
+              {data.track === 'standard' && data.section === 'floor' && <Link to="/daily-rating"><Button size="sm"><Star className="size-4" /> التقييم اليومي للويترز والكباتن</Button></Link>}
               <Link to="/penalties" className="ms-auto"><Button size="sm" variant="secondary"><Gavel className="size-4" /> جزاء / خصم</Button></Link>
               {UPLOAD_SECTIONS.includes(data.section as SectionId) && <>
                 <Link to={`/off-schedule?s=${data.section}`}><Button size="sm" variant="secondary"><CalendarDays className="size-4" /> جدول الإجازات</Button></Link>
@@ -103,7 +110,7 @@ export default function MySection() {
               <Input className="ps-9" placeholder="دوّر بالاسم أو الكود" value={q} onChange={(e) => setQ(e.target.value)} />
             </div>
             {!list.length ? <Empty title="مفيش موظفين في القسم ده لسه" /> : (
-              <ul className="mt-2 divide-y divide-line">{list.map((m) => <RateRow key={`${date}-${data.section}-${m.id}`} m={m} date={date} onSaved={load} />)}</ul>
+              <ul className="mt-2 divide-y divide-line">{list.map((m) => <RateRow key={`${date}-${data.section}-${m.id}`} m={m} date={date} onSaved={load} standard={data.track === 'standard'} />)}</ul>
             )}
           </Card>
           <Card>

@@ -8,7 +8,7 @@ import type { DocumentSnapshot, DocumentData } from 'firebase-admin/firestore';
 import { callable, callerOf, db, FieldValue, HttpsError, audit, notify, notifyRole, str, isDate, today, getSetting, scheduled, type Caller } from './common';
 import { atLeast, positionById } from '../../shared/roles';
 import {
-  SECTIONS, MANAGED_SECTIONS, INSPECTED_SECTIONS, SECTION_RATING_CRITERIA, INSPECTION_CRITERIA,
+  SECTIONS, MANAGED_SECTIONS, managerDuties, INSPECTED_SECTIONS, SECTION_RATING_CRITERIA, INSPECTION_CRITERIA,
   isSectionId, sectionOf, trackOf, isStewardWork, needsSection, scorePercent, cleanScores, planInspections, type SectionId,
 } from '../../shared/sections';
 import { monthKey, monthDays } from '../../shared/dates';
@@ -198,13 +198,13 @@ export const setSectionManager = callable<{ employeeId: string; section: string 
   const emp = await ref.get();
   if (!emp.exists || !ACTIVE.includes(emp.get('status'))) throw new HttpsError('not-found', 'الموظف غير موجود أو مش شغال');
   const next = r.data.section == null || r.data.section === '' ? null : r.data.section;
-  if (next !== null && (!isSectionId(next) || !MANAGED_SECTIONS.includes(next))) throw new HttpsError('invalid-argument', 'مدير قسم للبار أو المطبخ أو الفطير أو الشيشة.');
+  if (next !== null && (!isSectionId(next) || !MANAGED_SECTIONS.includes(next))) throw new HttpsError('invalid-argument', 'مدير قسم للصالة أو البار أو المطبخ أو الفطير أو الشيشة.');
   if (next && ['gm', 'manager'].includes(emp.get('accessRole'))) throw new HttpsError('failed-precondition', 'ده من الإدارة وبيشوف كل الأقسام أصلًا.');
   const prev = emp.get('managesSection') ?? null;
   await ref.update({ managesSection: next ?? FieldValue.delete(), updatedAt: FieldValue.serverTimestamp() });
   await ref.collection('history').add({ type: 'updated', detailsAr: next ? `بقى مدير قسم ${SECTIONS[next].ar}` : `اتشال من إدارة قسم ${prev && isSectionId(prev) ? SECTIONS[prev].ar : ''}`, data: { managesSection: next, prev }, byUid: c.uid, byName: c.name, at: FieldValue.serverTimestamp() });
   await audit(c, 'employee.section_manager', 'employee', emp.id, { managesSection: next, prev });
-  if (next) await notify(emp.get('uid'), `بقيت مدير قسم ${SECTIONS[next].ar} 🎖️`, 'من صفحة «قسمي» تقدر تقيّم فريقك وتدي جزاء لقسمك بس.', '/my-section', 'manager').catch(() => 0);
+  if (next) await notify(emp.get('uid'), `بقيت مدير قسم ${SECTIONS[next].ar} 🎖️`, `مسؤوليتك: ${managerDuties(next).slice(0, 3).join(' — ')} التفاصيل في صفحة «قسمي».`, '/my-section', 'manager').catch(() => 0);
   return { ok: true };
 });
 

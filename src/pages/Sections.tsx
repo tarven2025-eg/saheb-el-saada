@@ -6,7 +6,7 @@ import { Alert, Badge, Button, Card, Empty, Field, Input, Modal, PageHeader, Sel
 import { StarScores } from '@/components/StarScores';
 import { localDate } from '@shared/dates';
 import { addDays } from '@shared/srs';
-import { ADVANCES_DAY, INSPECTION_CRITERIA, MANAGED_SECTIONS, SECTIONS, scorePercent, type SectionId } from '@shared/sections';
+import { ADVANCES_DAY, INSPECTION_CRITERIA, MANAGED_SECTIONS, managerDuties, SECTIONS, scorePercent, type SectionId } from '@shared/sections';
 import { toCsv } from '@shared/csv';
 import { downloadCsv } from '@/lib/sheetFile';
 import { monthLabel } from '@/lib/format';
@@ -79,7 +79,7 @@ function SectionCard({ sec, emps, onChanged }: { sec: Sec; emps: Emp[]; onChange
     act(`v${i.id}`, () => call('voidInspection', { id: i.id, reason }), 'اتلغى التشييك واتحسب التقييم من جديد');
   };
   const csv = () => downloadCsv(`قسم-${sec.ar}.csv`, toCsv([['الاسم', 'الوظيفة', 'استيورد', 'اتقيّم الشهر ده', 'KPI'], ...sec.members.map((m) => [m.name, m.position, m.steward ? 'نعم' : '', m.rated ? 'نعم' : 'لأ', m.kpi ?? ''])]));
-  const candidates = emps.filter((e) => !e.managesSection && (e.section === sec.id || !e.section));
+  const candidates = emps.filter((e) => !e.managesSection && (e.section === sec.id || !e.section || (sec.id === 'floor' && e.section === 'management')));
   return (
     <Card>
       <div className="flex flex-wrap items-start justify-between gap-2">
@@ -109,8 +109,12 @@ function SectionCard({ sec, emps, onChanged }: { sec: Sec; emps: Emp[]; onChange
               <option value="">+ عيّن مدير…</option>
               {candidates.map((e) => <option key={e.id} value={e.id}>{e.name} — {e.position}</option>)}
             </Select>
-            {addMgr && <Button size="sm" loading={busy === 'add'} onClick={() => act('add', () => call('setSectionManager', { employeeId: addMgr, section: sec.id }).then(() => setAddMgr('')), 'بقى مدير القسم — يقيّم ويدّي جزاء لقسمه بس')}>تعيين</Button>}
+            {addMgr && <Button size="sm" loading={busy === 'add'} onClick={() => act('add', () => call('setSectionManager', { employeeId: addMgr, section: sec.id }).then(() => setAddMgr('')), 'بقى مدير القسم — وصله إشعار بمسؤولياته')}>تعيين</Button>}
           </div>
+          <details className="mt-2 rounded-xl bg-surface-2 p-2.5 text-xs">
+            <summary className="cursor-pointer font-bold text-teal">مدير {sec.ar} مسؤول عن إيه؟</summary>
+            <ul className="mt-1.5 space-y-1">{managerDuties(sec.id).map((d, i) => <li key={i}>• {d}</li>)}</ul>
+          </details>
         </div>
       )}
 

@@ -119,3 +119,15 @@ describe('section uploaders', () => {
     expect(isSectionUploader({ managesSection: 'shisha' }, 'floor')).toBe(false);
   });
 });
+
+describe('section manager duties', () => {
+  it('every managed section (floor included) has its duties, inspection only where inspected', async () => {
+    const { managerDuties, MANAGED_SECTIONS } = await import('../../shared/sections');
+    expect(MANAGED_SECTIONS).toContain('floor');
+    for (const s of MANAGED_SECTIONS) expect(managerDuties(s).length).toBeGreaterThanOrEqual(5);
+    expect(managerDuties('floor').join(' ')).toContain('التقييم اليومي');
+    expect(managerDuties('bar').join(' ')).toContain('تشييك');
+    expect(managerDuties('shisha').join(' ')).not.toContain('تشييك');
+    expect(managerDuties('floor').join(' ')).toContain('يوم 15');
+  });
+});

@@ -27,7 +27,28 @@ export const SECTIONS: Record<SectionId, { ar: string; icon: string }> = {
 export const SECTION_IDS = Object.keys(SECTIONS) as SectionId[];
 export const isSectionId = (v: unknown): v is SectionId => typeof v === 'string' && v in SECTIONS;
 /** Sections that can have their own manager (and where stewards can be placed). */
-export const MANAGED_SECTIONS: SectionId[] = ['bar', 'kitchen', 'feteer', 'shisha'];
+export const MANAGED_SECTIONS: SectionId[] = ['floor', 'bar', 'kitchen', 'feteer', 'shisha'];
+
+/** What a section manager is responsible for, shown when he is named and on his page. */
+export function managerDuties(s: SectionId): string[] {
+  const rate: Record<string, string> = {
+    floor: 'يقيّم الويترز والكباتن كل يوم من «التقييم اليومي» — التقييم ده هو الجزء العملي في الـKPI بتاعهم.',
+    bar: 'يقيّم كل واحد في القسم مرة في الشهر (20% من تقييمه)، والاستيورد كل يوم.',
+    kitchen: 'يقيّم كل واحد في القسم مرة في الشهر (20% من تقييمه)، والاستيورد كل يوم.',
+    feteer: 'يقيّم كل واحد في القسم مرة في الشهر (20% من تقييمه)، والاستيورد كل يوم.',
+    shisha: 'يقيّم كل واحد في الشيشة مرة في الشهر — تقييمه 60% من تقييم الموظف.',
+  };
+  const out = [
+    rate[s] ?? '',
+    'يدّي جزاء أو خصم لموظفين قسمه بس، والإدارة بتشوف كل حاجة.',
+    'يرفع جدول إجازات القسم كل أسبوع — لو السبت عدى من غير رفع بيوصله تذكير كل 3 ساعات.',
+    `يرفع ورقة سلف القسم يوم ${ADVANCES_DAY} (أو يقول «مفيش سلف الشهر ده»).`,
+    'يتابع حضور فريقه والتزامهم، ويبلّغ الإدارة بأي مشكلة.',
+  ];
+  if (s === 'floor') out.push('يتابع تدريب فريق الصالة اليومي ومهاراتهم، ويتأكد إن الخدمة ماشية صح في الرش.');
+  if (INSPECTED_SECTIONS.includes(s)) out.push('نضافة القسم وترتيبه مسؤوليته: المدير العام بيعمل تشييك مفاجئ مرتين في الشهر ودرجته (30%) بتنزل على القسم كله.');
+  return out.filter(Boolean);
+}
 
 const BAR_POS = ['bar_manager', 'head_bartender', 'bartender', 'bar_back', 'head_barista', 'barista'];
 const KITCHEN_POS = ['executive_chef', 'kitchen_manager', 'sous_chef', 'chef_de_partie', 'pastry_chef', 'commis_chef', 'kitchen'];

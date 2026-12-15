@@ -6,15 +6,17 @@ import { DURATION, FPS, Promo } from './Video';
 import { STAFF_DURATION, STAFF_FPS, StaffFilm } from './Staff';
 import { OWNER_DURATION, OWNER_FPS, OwnerFilm } from './Owner';
 import { BZ_DURATION, BZ_FPS, BrigenzaAd } from './Brigenza';
+import { BS_DURATION, BS_FPS, BrigenzaStory } from './BrigenzaStory';
 
+const amiri: [string, number][] = [['amiri-arabic-400-normal', 400], ['amiri-arabic-700-normal', 700]];
 const faces: [string, number][] = [
   ['cairo-arabic-700-normal', 700], ['cairo-arabic-800-normal', 800], ['cairo-arabic-900-normal', 900],
   ['cairo-latin-700-normal', 700], ['cairo-latin-900-normal', 900], ['cairo-arabic-400-normal', 400],
 ];
 const handle = delayRender('fonts');
 Promise.all(
-  faces.map(([f, w]) => {
-    const ff = new FontFace('Cairo', `url(${staticFile(`fonts/${f}.woff2`)}) format('woff2')`, { weight: String(w) });
+  [...faces.map(([f, w]) => ['Cairo', f, w] as const), ...amiri.map(([f, w]) => ['Amiri', f, w] as const)].map(([fam, f, w]) => {
+    const ff = new FontFace(fam, `url(${staticFile(`fonts/${f}.woff2`)}) format('woff2')`, { weight: String(w) });
     return ff.load().then((l) => (document.fonts as any).add(l));
   }),
 ).then(() => continueRender(handle));
@@ -27,6 +29,7 @@ export const Root: React.FC = () => (
     <Composition id="JoinV" component={JoinTutorial} durationInFrames={JT_DURATION} fps={JT_FPS} width={1080} height={1920} />
       <Composition id="BrigenzaV" component={BrigenzaAd} durationInFrames={BZ_DURATION} fps={BZ_FPS} width={1080} height={1920} />
     <Composition id="BrigenzaH" component={BrigenzaAd} durationInFrames={BZ_DURATION} fps={BZ_FPS} width={1920} height={1080} />
+    <Composition id="BrigenzaStoryV" component={BrigenzaStory} durationInFrames={BS_DURATION} fps={BS_FPS} width={1080} height={1920} />
     <Composition id="Owner" component={OwnerFilm} durationInFrames={OWNER_DURATION} fps={OWNER_FPS} width={1920} height={1080} />
   </>
 );

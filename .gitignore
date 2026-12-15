@@ -27,3 +27,5 @@ shared/**/*.js
 *.tsbuildinfo
 video/manager1/out/
 video/manager1/prev_*.jpg
+video/blender/out/
+video/cinema/public/bz3d/

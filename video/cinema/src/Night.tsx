@@ -71,7 +71,7 @@ const Hook: React.FC<{ t: number; f: number }> = ({ t, f }) => {
   const blink = Math.floor(t * 2) % 2 === 0 ? 1 : 0.35;
   return (
     <AbsoluteFill style={{ background: '#000' }}>
-      <Photo t={t} src="night" a={0} d={2.8} zoom={[1.18, 1.08]} filter="brightness(.55) saturate(.8) contrast(1.1)" />
+      <Photo t={t} src="desk" a={0} d={2.8} zoom={[1.5, 1.38]} pos="20% 40%" filter="brightness(.35) saturate(.7) contrast(1.15) blur(6px)" />
       <Vignette />
       <div style={{ position: 'absolute', left: 0, right: 0, top: 640, display: 'flex', justifyContent: 'center', transform: `scale(${1 + pulse * 0.08})`, opacity: p(t, 0.05, 0.25) }}>
         <Clock txt={flip ? '02:00' : `01:59`} size={250} glow={flip ? 0.6 + pulse * 0.4 : 0.3 * blink} />

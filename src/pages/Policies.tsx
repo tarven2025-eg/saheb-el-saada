@@ -3,7 +3,7 @@ import { ChevronRight } from 'lucide-react';
 import { BrandLogo } from '@/components/BrandLogo';
 import { SupportCard } from '@/components/SupportCard';
 import { usePlatformConfig } from '@/lib/platformConfig';
-import { SUPPORT } from '@shared/support';
+import { SUPPORT, supportMailto } from '@shared/support';
 import { TRIAL_DAYS, PLANS, EXTRA_BRANCH_EGP } from '@shared/plans';
 
 const UPDATED = '14 ديسمبر 2026';
@@ -83,7 +83,7 @@ export function Policies() {
             </ul>
           </section>
         ))}
-        <p className="mt-6 text-center text-xs text-muted">أي سؤال عن السياسات دي: <a className="underline" href={`mailto:${SUPPORT.email}`} dir="ltr">{SUPPORT.email}</a> · <a className="underline" href={`tel:${SUPPORT.phone}`} dir="ltr">{SUPPORT.phone}</a></p>
+        <p className="mt-6 text-center text-xs text-muted">أي سؤال عن السياسات دي: <a className="underline" href={supportMailto()} dir="ltr">{SUPPORT.email}</a> · <a className="underline" href={SUPPORT.whatsapp} target="_blank" rel="noreferrer" dir="ltr">واتساب {SUPPORT.phone}</a></p>
       </div>
     </div>
   );

@@ -1,6 +1,6 @@
 /** Brigenza support contact: shown on the sign-in page, inside the site, in the policies, and given by the assistants. */
 export const SUPPORT = {
-  email: 'servio.team96@gmail.com',
+  email: 'brigenza.support@gmail.com',
   phone: '01120182765',
   /** wa.me needs the international form (Egypt = 20, without the leading 0). */
   whatsapp: 'https://wa.me/201120182765',
@@ -13,4 +13,6 @@ export function applySupportOverride(o: { email?: string; phone?: string } | nul
   const intl = SUPPORT.phone.replace(/^\+/, '').replace(/^0/, '20');
   SUPPORT.whatsapp = o?.phone ? `https://wa.me/${intl}` : BASE.whatsapp;
 }
+/** Opens the user's mail app with a ready subject. */
+export const supportMailto = () => `mailto:${SUPPORT.email}?subject=${encodeURIComponent('دعم Brigenza')}`;
 export const supportLineAr = () => `الدعم الفني لـ Brigenza: موبايل/واتساب ${SUPPORT.phone} — إيميل ${SUPPORT.email}`;

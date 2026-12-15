@@ -158,7 +158,7 @@ export function Landing() {
         <section id="pricing" className="mx-auto max-w-6xl px-4 py-16">
           <SectionTitle kicker="أسعار واضحة" title="اختار الباقة اللي تناسب مطعمك" />
           <div className="mt-10 grid gap-4 md:grid-cols-3">
-            <PriceCard name="تجربة مجانية" price="0 ج.م" period={`${TRIAL_DAYS} يوم`} features={['كل المميزات مفتوحة', 'من غير فيزا', 'بياناتك بتفضل محفوظة']} cta="ابدأ دلوقتي" />
+            <PriceCard name="تجربة مجانية" price="0 ج.م" period={`${TRIAL_DAYS} يوم`} features={['كل مميزات الباقة الاحترافية مفتوحة', 'من غير فيزا ولا أي التزام', 'جهّز مطعمك من ملف المنيو في دقايق', 'بياناتك بتفضل محفوظة لما تشترك', 'دعم مباشر على واتساب']} cta="ابدأ دلوقتي" />
             <PriceCard name={PLANS.starter.nameAr} price={fmtEgp(PLANS.starter.priceEgp)} period="في الشهر" features={PLANS.starter.featuresAr} cta="ابدأ بالتجربة" />
             <PriceCard name={PLANS.pro.nameAr} price={fmtEgp(PLANS.pro.priceEgp)} period="في الشهر" features={PLANS.pro.featuresAr} cta="ابدأ بالتجربة" featured />
           </div>
@@ -199,13 +199,13 @@ function SectionTitle({ kicker, title, start }: { kicker: string; title: string;
 
 function PriceCard({ name, price, period, features, cta, featured }: { name: string; price: string; period: string; features: string[]; cta: string; featured?: boolean }) {
   return (
-    <div className={`relative rounded-2xl border bg-surface p-6 ${featured ? 'border-teal shadow-[0_10px_30px_-15px_var(--teal)]' : 'border-line'}`}>
+    <div className={`relative flex flex-col rounded-2xl border bg-surface p-6 ${featured ? 'border-teal shadow-[0_10px_30px_-15px_var(--teal)]' : 'border-line'}`}>
       {featured && <span className="absolute -top-3 start-6 rounded-full bg-teal px-3 py-0.5 text-xs font-bold text-white">الأكثر طلبًا</span>}
       <p className="font-bold">{name}</p>
       <p className="mt-2 text-4xl font-black" dir="ltr">{price}</p>
       <p className="text-sm text-muted">{period}</p>
-      <ul className="mt-4 space-y-2 text-sm">{features.map((f) => <li key={f} className="flex gap-2"><Check className="size-4 shrink-0 text-ok" />{f}</li>)}</ul>
-      <GoogleButton label={cta} size="md" className="mt-6 w-full" />
+      <ul className="mb-6 mt-4 space-y-2 text-sm">{features.map((f) => <li key={f} className="flex gap-2"><Check className="size-4 shrink-0 text-ok" />{f}</li>)}</ul>
+      <GoogleButton label={cta} size="md" className="mt-auto w-full" />
     </div>
   );
 }

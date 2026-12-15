@@ -20,8 +20,29 @@ export const GRACE_DAYS = 3;
 
 /** Prices are fixed round Egyptian-pound amounts. PayPal can't bill EGP, so it charges the USD equivalent (usdOf). */
 export const PLANS: Record<'starter' | 'pro', { nameAr: string; priceEgp: number; maxEmployees: number; branchesIncluded: number; ai: boolean; featuresAr: string[] }> = {
-  starter: { nameAr: 'الأساسية', priceEgp: 3000, maxEmployees: 40, branchesIncluded: 1, ai: false, featuresAr: ['تدريب يومي وامتحانات', 'حضور وانصراف وKPI', 'لحد 40 موظف'] },
-  pro: { nameAr: 'الاحترافية', priceEgp: 7500, maxEmployees: 200, branchesIncluded: 1, ai: true, featuresAr: ['كل مميزات الأساسية', 'مساعد ذكاء اصطناعي للمدير', 'لحد 200 موظف', 'تقارير شهرية متقدمة'] },
+  starter: { nameAr: 'الأساسية', priceEgp: 3000, maxEmployees: 40, branchesIncluded: 1, ai: false, featuresAr: [
+    'تدريب يومي لكل موظف على منيو مطعمك إنت',
+    'دروس واختبارات مخصوصة لكل وظيفة',
+    'حفظ المنيو: الأصناف والمكونات والأسعار',
+    'شهادات للموظف كل ما يعدّي مستوى',
+    'حضور وانصراف بيتحسب لوحده من شيت البصمة',
+    'إجازات وسلف وجزاءات بموافقات واضحة',
+    'كشف مرتبات جاهز بالحافز والخصومات',
+    'تقييم KPI شهري لكل موظف',
+    'مساعد يرد على أسئلة الموظفين 24 ساعة',
+    'لحد 40 موظف · فرع واحد',
+  ] },
+  pro: { nameAr: 'الاحترافية', priceEgp: 7500, maxEmployees: 200, branchesIncluded: 1, ai: true, featuresAr: [
+    'كل مميزات الأساسية',
+    'مساعد ذكاء اصطناعي للمدير: يحلل فريقك ويقترح قرارات',
+    'الأقسام: تقييم وتفتيش وخطة شغل لكل قسم',
+    'خريطة مهارات الفريق: تعرف مين محتاج تدريب في إيه',
+    'مسار تأهيل للموظف الجديد من أول يوم',
+    'تقييم المشرفين لكل وردية',
+    'تقارير KPI شهرية PDF جاهزة للطباعة',
+    'ملف كامل للموظفين اللي سابوا الشغل',
+    'لحد 200 موظف · فرع واحد',
+  ] },
 };
 export let EXTRA_BRANCH_EGP = 2000;
 

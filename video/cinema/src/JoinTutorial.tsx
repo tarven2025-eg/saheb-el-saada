@@ -28,12 +28,12 @@ const vt = (x: number) => {
 };
 
 /* ── phone geometry: screenshots are a 412×839 CSS viewport ── */
-const VW = 412, VH = 839;
-const SW = 560, K = SW / VW, SH = VH * K;
-const PAD = 14;
-const PX = (1080 - SW) / 2 - PAD, PY = 610;
-type Box = { x: number; y: number; width: number; height: number };
-const BX: Record<string, Box> = {
+export const VW = 412, VH = 839;
+export const SW = 560, K = SW / VW, SH = VH * K;
+export const PAD = 14;
+export const PX = (1080 - SW) / 2 - PAD, PY = 610;
+export type Box = { x: number; y: number; width: number; height: number };
+export const BX: Record<string, Box> = {
   google: { x: 37, y: 353.5, width: 338, height: 48 },
   staff: { x: 33, y: 423.5, width: 346, height: 102 },
   rcode: { x: 33, y: 434.5, width: 346, height: 40 },
@@ -51,19 +51,19 @@ const BX: Record<string, Box> = {
   pickAcc: { x: 40, y: 366, width: 332, height: 66 },
 };
 
-const TEAL = '#2fa89a';
-const GREEN = '#1d7a52';
+export const TEAL = '#2fa89a';
+export const GREEN = '#1d7a52';
 
 /** Everything inside the phone is authored in screenshot CSS pixels (412 wide) and scaled up. */
-const Screen: React.FC<{ children: React.ReactNode }> = ({ children }) => (
+export const Screen: React.FC<{ children: React.ReactNode }> = ({ children }) => (
   <div style={{ position: 'absolute', left: 0, top: 0, width: VW, height: VH, transform: `scale(${K})`, transformOrigin: '0 0' }}>{children}</div>
 );
 
-const Shot: React.FC<{ src: string; o: number }> = ({ src, o }) =>
+export const Shot: React.FC<{ src: string; o: number }> = ({ src, o }) =>
   o <= 0 ? null : <Img src={staticFile(`shots/join_${src}.png`)} style={{ position: 'absolute', left: 0, top: 0, width: VW, height: VH, opacity: o }} />;
 
 /** A pulsing ring around a box, then a tap ripple. */
-const Ring: React.FC<{ t: number; b: Box; at: number; until: number; tap?: number; r?: number }> = ({ t, b, at, until, tap, r = 12 }) => {
+export const Ring: React.FC<{ t: number; b: Box; at: number; until: number; tap?: number; r?: number }> = ({ t, b, at, until, tap, r = 12 }) => {
   const o = win(t, at, until, 0.25, 0.3);
   if (o <= 0) return null;
   const pulse = 0.5 + 0.5 * Math.sin((t - at) * 7);
@@ -82,13 +82,13 @@ const Ring: React.FC<{ t: number; b: Box; at: number; until: number; tap?: numbe
 };
 
 /* ── drawn screens (generic, not any company's exact UI) ── */
-const StatusBar: React.FC<{ dark?: boolean }> = ({ dark }) => (
+export const StatusBar: React.FC<{ dark?: boolean }> = ({ dark }) => (
   <div style={{ height: 26, display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '0 18px', fontFamily: font, fontSize: 12, fontWeight: 700, color: dark ? '#fff' : '#222', direction: 'ltr' }}>
     <span>10:35</span><span>▂▄▆ 82%</span>
   </div>
 );
 
-const Browser: React.FC<{ t: number; typeAt: number; menuAt: number; dialogAt: number }> = ({ t, typeAt, menuAt, dialogAt }) => {
+export const Browser: React.FC<{ t: number; typeAt: number; menuAt: number; dialogAt: number }> = ({ t, typeAt, menuAt, dialogAt }) => {
   const url = 'saheb-el-saada.web.app';
   const n = Math.floor(clamp((t - typeAt) / 1.6) * url.length);
   const loaded = p(t, typeAt + 1.9, 0.5);
@@ -140,7 +140,7 @@ const APPS: [string, string][] = [
   ['الآلة الحاسبة', '#6d5bd0'], ['التقويم', '#d9534f'], ['الإعدادات', '#7a8691'], ['الملفات', '#2e9e8f'],
   ['الطقس', '#4aa3df'], ['الملاحظات', '#e0b43a'],
 ];
-const HomeScreen: React.FC<{ t: number; popAt: number }> = ({ t, popAt }) => {
+export const HomeScreen: React.FC<{ t: number; popAt: number }> = ({ t, popAt }) => {
   const pop = p(t, popAt, 0.6, 'back');
   return (
     <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(160deg,#1c3b4a,#0f2230 55%,#2b1d3a)' }}>
@@ -162,7 +162,7 @@ const HomeScreen: React.FC<{ t: number; popAt: number }> = ({ t, popAt }) => {
   );
 };
 
-const AccountPick: React.FC<{ t: number; at: number }> = ({ t, at }) => {
+export const AccountPick: React.FC<{ t: number; at: number }> = ({ t, at }) => {
   const k = p(t, at, 0.35);
   if (k <= 0) return null;
   return (

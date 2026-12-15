@@ -8,6 +8,7 @@ import { withKpiDefaults, type KpiConfig, type GradeKey } from '../../shared/kpi
 import { summarizeMonth } from '../../shared/attendance';
 import { monthKey, monthDays, normalizeCycleStart } from '../../shared/dates';
 import { positionById, atLeast, isTrainingOnly, isSaadaRules } from '../../shared/roles';
+import { sectionOf } from '../../shared/sections';
 import { nextStatus, type RequestAction, type StaffRequest, type StaffRequestType } from '../../shared/requests';
 import { loadShifts } from './attendanceSheet';
 import { payslipFor } from './payslips';
@@ -152,7 +153,7 @@ export const paySheet = callable<{ month: string }, unknown>(async (r) => {
   for (const e of emps) {
     const p = await payFor(e, r.data.month, cfg, kcfg, lb, shifts);
     const leftOn = e.get('status') === 'suspended' ? (e.get('leftOn') as string) : null;
-    rows.push({ employeeId: e.id, code: e.get('employeeCode') ?? '', name: leftOn ? `${e.get('fullName')} (ساب — آخر يوم ${leftOn})` : e.get('fullName'), leftOn, positionId: e.get('positionId'), position: positionById(e.get('positionId'))?.titleAr ?? '', shift: shifts.find((x) => x.id === e.get('shiftId'))?.nameAr ?? null, ...p });
+    rows.push({ employeeId: e.id, code: e.get('employeeCode') ?? '', name: leftOn ? `${e.get('fullName')} (ساب — آخر يوم ${leftOn})` : e.get('fullName'), leftOn, positionId: e.get('positionId'), section: sectionOf(e.data()), position: positionById(e.get('positionId'))?.titleAr ?? '', shift: shifts.find((x) => x.id === e.get('shiftId'))?.nameAr ?? null, ...p });
   }
   await audit(c, 'pay.sheet_view', 'payroll', r.data.month, { rows: rows.length });
   return { month: r.data.month, rows };

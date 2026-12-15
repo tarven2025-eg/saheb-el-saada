@@ -10,6 +10,7 @@ import { slipOf, sheetRow, SHEET_HEAD, amountInWords, GRADE_AR, type PayRow } fr
 import { downloadXlsx } from '@/lib/xlsxWrite';
 import { useFeaturesOff } from '@/lib/platformConfig';
 import { FeatureOff } from '@/components/PlatformAnnouncement';
+import { SECTIONS, SECTION_IDS, isSectionId } from '@shared/sections';
 
 const egp = (n: number) => `${fmtNum(n)} ج`;
 
@@ -20,12 +21,17 @@ export default function PayPrint() {
   const month = /^\d{4}-\d{2}$/.test(sp.get('month') ?? '') ? sp.get('month')! : monthKey(localDate());
   const mode = sp.get('mode') === 'sheet' ? 'sheet' : 'slips';
   const only = sp.get('id');
+  /** Section filter: a section id, 'none' (not placed in a section) or null = everyone. */
+  const sec = sp.get('sec');
+  const go = (p: Record<string, string | null>) => { const n: Record<string, string | null> = { month, mode, id: only, sec, ...p }; setSp(Object.fromEntries(Object.entries(n).filter(([, v]) => v)) as Record<string, string>); };
   const { restaurant } = useAuth();
   const [rows, setRows] = useState<PayRow[] | null>(null);
   const [err, setErr] = useState('');
   useEffect(() => { setRows(null); call<{ rows: PayRow[] }>('paySheet', { month }).then((r) => setRows(r.rows)).catch((e) => setErr(errorMessage(e))); }, [month]);
 
-  const list = useMemo(() => (rows ?? []).filter((r) => (!only || r.employeeId === only)).sort((a, b) => Number(b.hasRate) - Number(a.hasRate) || a.code.localeCompare(b.code, 'en', { numeric: true })), [rows, only]);
+  const secsHere = useMemo(() => { const have = new Set((rows ?? []).map((r) => (isSectionId(r.section) ? r.section : 'none'))); return [...SECTION_IDS.filter((x) => have.has(x)), ...(have.has('none') ? ['none'] : [])]; }, [rows]);
+  const secLabel = (x: string) => (isSectionId(x) ? `${SECTIONS[x].icon} ${SECTIONS[x].ar}` : 'بدون قسم');
+  const list = useMemo(() => (rows ?? []).filter((r) => (!only || r.employeeId === only) && (!sec || (sec === 'none' ? !isSectionId(r.section) : r.section === sec))).sort((a, b) => Number(b.hasRate) - Number(a.hasRate) || a.code.localeCompare(b.code, 'en', { numeric: true })), [rows, only, sec]);
   const priced = list.filter((r) => r.hasRate);
   const name = restaurant?.name ?? 'المطعم';
   const logo = restaurant?.logo ?? (restaurant?.isSaada ? '/brand/saada-logo.webp' : null);
@@ -36,7 +42,7 @@ export default function PayPrint() {
     const totals = SHEET_HEAD.map((h, i) => (i === 1 ? 'الإجمالي' : i < 10 || h === 'تقييم الـ KPI %' || h === 'التقدير' || h === 'الحالة' ? '' : body.reduce((s, r) => s + (typeof r[i] === 'number' ? (r[i] as number) : 0), 0)));
     return { body, totals };
   }, [list]);
-  const excel = () => downloadXlsx(`كشف-مرتبات-${month}.xlsx`, `مرتبات ${month}`, [SHEET_HEAD, ...sheet.body, sheet.totals], { boldLast: true });
+  const excel = () => downloadXlsx(`كشف-مرتبات-${month}${sec ? `-${isSectionId(sec) ? SECTIONS[sec].ar : 'بدون-قسم'}` : ''}.xlsx`, `مرتبات ${month}`, [SHEET_HEAD, ...sheet.body, sheet.totals], { boldLast: true });
 
   if (payrollOff) return <FeatureOff />;
   return (
@@ -101,14 +107,25 @@ export default function PayPrint() {
 
       <div className="pp-bar">
         <Link to="/payroll" className="inline-flex items-center gap-1 text-sm font-bold text-[#0e5e4b]"><ArrowRight className="size-4" /> المرتبات</Link>
-        <button className="pp-tab" aria-pressed={mode === 'slips'} onClick={() => setSp({ month, mode: 'slips', ...(only ? { id: only } : {}) })}>ورق القبض</button>
-        <button className="pp-tab" aria-pressed={mode === 'sheet'} onClick={() => setSp({ month, mode: 'sheet' })}>الكشف الكامل</button>
+        <button className="pp-tab" aria-pressed={mode === 'slips'} onClick={() => go({ mode: 'slips' })}>ورق القبض</button>
+        <button className="pp-tab" aria-pressed={mode === 'sheet'} onClick={() => go({ mode: 'sheet', id: null })}>الكشف الكامل</button>
         <span className="text-sm font-bold">{monthLabel(month)}</span>
         <span className="ms-auto flex gap-2">
           <Button size="sm" onClick={() => window.print()} disabled={!rows}><Printer className="size-4" /> اطبع / PDF</Button>
           <Button size="sm" variant="secondary" onClick={excel} disabled={!rows}><FileSpreadsheet className="size-4" /> Excel</Button>
         </span>
       </div>
+      {rows && !only && secsHere.length > 1 && (
+        <div className="pp-bar">
+          <span className="text-sm font-bold">القسم:</span>
+          <button className="pp-tab" aria-pressed={!sec} onClick={() => go({ sec: null })}>الكل ({rows.length})</button>
+          {secsHere.map((x) => (
+            <button key={x} className="pp-tab" aria-pressed={sec === x} onClick={() => go({ sec: x })}>
+              {secLabel(x)} ({rows.filter((r) => (x === 'none' ? !isSectionId(r.section) : r.section === x)).length})
+            </button>
+          ))}
+        </div>
+      )}
       {err && <div className="mx-auto max-w-xl"><Alert tone="error">{err}</Alert></div>}
       {!rows && !err && <Spinner />}
       {rows && mode === 'slips' && !priced.length && <div className="mx-auto max-w-xl"><Alert tone="info">مفيش موظفين ليهم مرتب متسجل الشهر ده.</Alert></div>}
@@ -168,7 +185,7 @@ export default function PayPrint() {
       {rows && mode === 'sheet' && (
         <div className="pp-sheet">
           <div className="pp-head" style={{ marginBottom: 8 }}>
-            <div>{restaurant?.logo && <img src={restaurant.logo} alt="" className="pp-logo" />}<div className="pp-brand">{name}</div><div className="pp-muted">كشف المرتبات الكامل — {list.length} موظف</div></div>
+            <div>{restaurant?.logo && <img src={restaurant.logo} alt="" className="pp-logo" />}<div className="pp-brand">{name}</div><div className="pp-muted">كشف المرتبات {sec ? `— ${secLabel(sec)}` : 'الكامل'} — {list.length} موظف</div></div>
             <div className="pp-title"><b>شهر {monthLabel(month)}</b><span className="pp-muted">{range} · اتطبع {printedOn}</span></div>
           </div>
           <table className="pp-grid">

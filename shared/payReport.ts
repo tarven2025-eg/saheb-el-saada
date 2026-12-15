@@ -8,6 +8,8 @@ export type PayDaysInfo = { cycleDays: number; presentDays: number; offDays: num
 export type PayKpiInfo = { total: number; grade: string; components: { labelAr: string; rawPercent: number | null }[] };
 export interface PayRow {
   employeeId: string; code: string; name: string; position: string; shift?: string | null;
+  /** The employee's section (الصالة، البار…); null = not placed in one. */
+  section?: string | null;
   hasRate: boolean; final: boolean; lines: PayLine[]; kpiBonusEarned: number; kpiBonusMax: number;
   adjustments: (PayAdjustment & { id: string; atMs?: number | null })[];
   days?: PayDaysInfo | null; kpiInfo?: PayKpiInfo | null;

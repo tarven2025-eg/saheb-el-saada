@@ -4,6 +4,7 @@ import { buildExam, gradeSession, mulberry32, type Question, type SessionKeyEntr
 import { searchMenu } from '@shared/menuInsights';
 import { categoryById } from '@shared/data/menu2026';
 import { localDate, monthKey } from '@shared/dates';
+import { sectionOf } from '@shared/sections';
 import { computeKpi, DEFAULT_KPI_CONFIG } from '@shared/kpi';
 import { summarizeMonth } from '@shared/attendance';
 import { gradeOne, type Answer } from '@shared/exam';
@@ -182,7 +183,7 @@ const handlers: Record<string, (d: any) => Promise<unknown>> = {
     const c = await claims();
     if (!['gm', 'manager'].includes(c.role)) throw new Error('غير مصرح');
     const ids = listDocs('employees').filter(([, v]) => (v as any).accessRole !== 'gm').map(([p]) => p.split('/')[1]);
-    return { month: d.month, rows: ids.map((id) => demoPay(id, d.month)) };
+    return { month: d.month, rows: ids.map((id) => ({ ...demoPay(id, d.month), section: sectionOf((getDoc(`employees/${id}`) ?? {}) as any) })) };
   },
   async getMission(d) {
     if (d?.start) throw new Error('المهمة الكاملة متاحة في حساب المطعم الحقيقي. هنا تقدر تذاكر الدروس.');

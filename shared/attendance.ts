@@ -195,13 +195,27 @@ export interface MonthSummary {
   offUnused: number;
   /** Absent days that were counted as the employee's day off (not as absence). */
   offFromAbsenceIds: string[];
+  /** Absences with permission (each costs one day's wage). */
+  excusedAbsences: number;
+  /** Penalty days for the unexcused absences: 3 per day by default, unless the manager lowered it (1 or 0). */
+  absencePenaltyDays: number;
 }
+
+/** Absence without permission → an automatic 3-day penalty (the manager can lower it to 1 day or remove it). */
+export const UNEXCUSED_ABSENCE_PENALTY_DAYS = 3;
+/** Absence with permission → one day. */
+export const EXCUSED_ABSENCE_DAYS = 1;
+/** What the manager may set the penalty of one unexcused absence day to. */
+export const PENALTY_DAY_CHOICES = [0, 1, 3] as const;
+/** Penalty days of one unexcused absence day (the manager's choice when set, else the default 3). */
+export const absencePenaltyOf = (d: { penaltyDays?: number | null }) =>
+  typeof d.penaltyDays === 'number' && (PENALTY_DAY_CHOICES as readonly number[]).includes(d.penaltyDays) ? d.penaltyDays : UNEXCUSED_ABSENCE_PENALTY_DAYS;
 
 /** Each employee is entitled to this many days off per month (one per week). Unused days are paid. */
 export const DEFAULT_MONTHLY_OFF_DAYS = 4;
 
-export function summarizeMonth(days: (DayResult & { id?: string; excused?: boolean; corrected?: boolean; source?: string })[], offAllowance: number = DEFAULT_MONTHLY_OFF_DAYS): MonthSummary {
-  const s: MonthSummary = { scheduledDays: 0, presentDays: 0, unexcusedAbsences: 0, lateArrivals: 0, earlyDepartures: 0, unresolvedMissingPunches: 0, lateMinutes: 0, workedMinutes: 0, overtimeMinutes: 0, dayIds: [], offDays: 0, offUnused: 0, offFromAbsenceIds: [] };
+export function summarizeMonth(days: (DayResult & { id?: string; excused?: boolean; corrected?: boolean; source?: string; penaltyDays?: number | null })[], offAllowance: number = DEFAULT_MONTHLY_OFF_DAYS): MonthSummary {
+  const s: MonthSummary = { scheduledDays: 0, presentDays: 0, unexcusedAbsences: 0, lateArrivals: 0, earlyDepartures: 0, unresolvedMissingPunches: 0, lateMinutes: 0, workedMinutes: 0, overtimeMinutes: 0, dayIds: [], offDays: 0, offUnused: 0, offFromAbsenceIds: [], excusedAbsences: 0, absencePenaltyDays: 0 };
   const sorted = [...days].sort((a, b) => a.date.localeCompare(b.date));
   s.offDays = sorted.filter((d) => d.status === 'off').length;
   for (const d of sorted) {
@@ -212,7 +226,9 @@ export function summarizeMonth(days: (DayResult & { id?: string; excused?: boole
       // Days written by a supervisor in the daily sheet are taken as written (he marks أجازة himself).
       if (d.source !== 'daily_sheet' && d.source !== 'month_sheet' && s.offDays < offAllowance) { s.offDays++; if (d.id) s.offFromAbsenceIds.push(d.id); continue; }
       s.unexcusedAbsences++;
+      s.absencePenaltyDays += absencePenaltyOf(d);
     }
+    if (d.status === 'absent' && d.excused) s.excusedAbsences++;
     if (d.shiftId) s.scheduledDays++;
     if (d.lateMinutes > 0 && !d.excused) { s.lateArrivals++; s.lateMinutes += d.lateMinutes; }
     if (d.earlyLeaveMinutes > 0 && !d.excused) s.earlyDepartures++;

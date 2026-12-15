@@ -5,7 +5,7 @@
  */
 import { callable, callerOf, callerFor, dutiesOfCaller, dutyAssigned, db, FieldValue, HttpsError, audit, notify, notifyRole, getSetting, tellEmployee, isDate, str, today, type Caller, currentRid } from './common';
 import { evaluateRow, pickShift, normCode, normName, matchSheetEmployee, SHEET_STATUS_AR, type SheetRow, type SheetStatus } from '../../shared/dailySheet';
-import { DEFAULT_SHIFTS, type ShiftDef } from '../../shared/attendance';
+import { DEFAULT_SHIFTS, PENALTY_DAY_CHOICES, absencePenaltyOf, type ShiftDef } from '../../shared/attendance';
 import { monthKey } from '../../shared/dates';
 import { addDays } from '../../shared/srs';
 import { atLeast, POSITIONS, DEFAULT_BRANCH, positionFromTitle, isTrainingOnly } from '../../shared/roles';
@@ -141,7 +141,7 @@ export const uploadDailyAttendance = callable<{ date: string; rows: unknown; dry
   const ok = writes.filter((w) => !lockedIds.has(w.data.employeeId as string));
   for (let i = 0; i < ok.length; i += 400) {
     const b = db.batch();
-    ok.slice(i, i + 400).forEach((w) => b.set(db.collection('attendanceDays').doc(w.id), w.data));
+    ok.slice(i, i + 400).forEach((w) => b.set(db.collection('attendanceDays').doc(w.id), w.data, { merge: true }));
     await b.commit();
   }
   await db.collection('attendanceUploads').doc(date).set({
@@ -230,7 +230,7 @@ export const uploadMonthAttendance = callable<{ rows: unknown; dryRun?: boolean;
   const ok = writes.filter((w) => !lockedIds.has(`${w.data.employeeId}_${w.data.month}`));
   for (let i = 0; i < ok.length; i += 400) {
     const b = db.batch();
-    ok.slice(i, i + 400).forEach((w) => b.set(db.collection('attendanceDays').doc(w.id), w.data));
+    ok.slice(i, i + 400).forEach((w) => b.set(db.collection('attendanceDays').doc(w.id), w.data, { merge: true }));
     await b.commit();
   }
   await db.collection('attendanceUploads').doc(`period_${from}_${to}`).set({
@@ -242,7 +242,7 @@ export const uploadMonthAttendance = callable<{ rows: unknown; dryRun?: boolean;
   const okIds = new Set(ok.map((w) => w.data.employeeId as string));
   const uidOf = new Map(emps.map((e) => [e.id, e.get('uid') as string | null]));
   await Promise.all(employees.filter((e) => okIds.has(e.employeeId) && (e.absentUnexcused || e.late)).map((e) => notify(uidOf.get(e.employeeId), 'الحضور اتحدّث 📋',
-    [e.absentUnexcused ? `${e.absentUnexcused} يوم غياب بدون إذن (بيتخصم من المرتب)` : '', e.late ? `${e.late} مرة تأخير (بتأثر على الـKPI)` : ''].filter(Boolean).join(' · ') + ` — من ${from} لحد ${to}`, '/pay', 'info')).map((p) => p.catch(() => 0)));
+    [e.absentUnexcused ? `${e.absentUnexcused} يوم غياب بدون إذن (جزاء 3 أيام عن كل يوم)` : '', e.late ? `${e.late} مرة تأخير (بتأثر على الـKPI)` : ''].filter(Boolean).join(' · ') + ` — من ${from} لحد ${to}`, '/pay', 'info')).map((p) => p.catch(() => 0)));
   if (offChecks.length) {
     const n = (k: OffCheck['kind']) => offChecks.filter((x) => x.kind === k).length;
     const parts = [n('too_many') && `${n('too_many')} موظف أخد أجازات أكتر من المسموح`, n('came_on_off') && `${n('came_on_off')} حضر يوم أجازته`, n('off_not_planned') && `${n('off_not_planned')} أجازة مش في الجدول`, n('absent_on_off') && `${n('absent_on_off')} غياب في يوم أجازة`, n('no_table') && `${n('no_table')} أسبوع من غير جدول`].filter(Boolean);
@@ -293,9 +293,32 @@ async function uploadOne(c: Caller, emp: FirebaseFirestore.DocumentSnapshot, d: 
     workedMinutes: 0, lateMinutes: day.lateMinutes, earlyLeaveMinutes: 0, overtimeMinutes: 0, status: day.status, flags: day.flags,
     excused: day.excused, corrected: true, correctionIds: [], note: row.note || null, source: 'daily_sheet',
     uploadedBy: c.uid, uploadedByName: c.name, computedAt: FieldValue.serverTimestamp(),
-  });
+  }, { merge: true });
   return id;
 }
+
+/**
+ * Absence without permission = an automatic 3-day penalty. The manager (not the supervisor) may lower it
+ * to one day or remove it, per day. The choice is kept on the day itself (uploads merge, so it survives a re-upload).
+ */
+export const setAbsencePenalty = callable<{ dayId: string; days: number }, { ok: true }>(async (r) => {
+  const c = await callerFor(r, [], 'manager');
+  const days = Number(r.data.days);
+  if (!(PENALTY_DAY_CHOICES as readonly number[]).includes(days)) throw new HttpsError('invalid-argument', 'الجزاء لازم يبقى 3 أيام أو يوم أو من غير جزاء');
+  const ref = db.collection('attendanceDays').doc(str(r.data.dayId, 120));
+  const d = await ref.get();
+  if (!d.exists) throw new HttpsError('not-found', 'اليوم ده مش موجود');
+  if (d.get('status') !== 'absent' || d.get('excused')) throw new HttpsError('failed-precondition', 'الجزاء ده للغياب بدون إذن بس');
+  const k = await db.collection('monthlyKPI').doc(`${d.get('employeeId')}_${d.get('month')}`).get();
+  if (k.exists && k.get('locked')) throw new HttpsError('failed-precondition', 'الشهر ده اتقفل.');
+  const before = absencePenaltyOf(d.data() ?? {});
+  await ref.update({ penaltyDays: days, penaltyBy: c.uid, penaltyByName: c.name, penaltyAt: FieldValue.serverTimestamp() });
+  await audit(c, 'attendance.absence_penalty', 'attendanceDay', d.id, { from: before, to: days });
+  const emp = await db.collection('employees').doc(String(d.get('employeeId'))).get();
+  const txt = days === 0 ? 'اتشال' : days === 1 ? 'بقى يوم واحد' : 'رجع 3 أيام';
+  if (emp.exists) await tellEmployee(emp, c, 'absence_penalty', 'جزاء الغياب اتعدّل 📋', `غياب يوم ${d.get('date')}: الجزاء ${txt}`, '/pay', 'info');
+  return { ok: true };
+});
 
 /** Codes and names for the ready-to-fill template (supervisors can't list all employees directly). */
 export const attendanceTemplate = callable<Record<string, never>, { employees: { code: string; name: string }[] }>(async (r) => {

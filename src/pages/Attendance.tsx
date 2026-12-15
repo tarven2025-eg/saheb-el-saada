@@ -10,7 +10,7 @@ import { Alert, Badge, Button, Card, Field, Input, Modal, PageHeader, Select, Ta
 import { fmtDateTime, monthLabel } from '@/lib/format';
 import { localDate, monthKey } from '@shared/dates';
 import type { AttendanceDayDoc, EmployeeDoc, MonthlyKpiDoc } from '@shared/types';
-import { summarizeMonth, type ShiftDef } from '@shared/attendance';
+import { summarizeMonth, absencePenaltyOf, type ShiftDef } from '@shared/attendance';
 import { parseSheet, SHEET_STATUS_AR, type SheetRow, type SheetStatus } from '@shared/dailySheet';
 import { toCsv } from '@shared/csv';
 import { positionById } from '@shared/roles';
@@ -294,7 +294,28 @@ function EditDay({ day, onClose }: { day: Day; onClose: () => void }) {
   );
 }
 
+/** Unexcused absence = automatic 3-day penalty; only the manager can lower it to a day or remove it. */
+function PenaltyCell({ d, mgr }: { d: Day; mgr: boolean }) {
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  if (d.status !== 'absent') return null;
+  if (d.excused) return <span className="text-xs text-muted">خصم يوم</span>;
+  const p = absencePenaltyOf(d);
+  const label = p === 0 ? 'من غير جزاء' : p === 1 ? 'جزاء يوم' : 'جزاء 3 أيام';
+  if (!mgr) return <Badge tone={p ? 'crimson' : 'neutral'}>{label}</Badge>;
+  return (
+    <div className="flex flex-col gap-0.5">
+      <Select className="h-8 w-32 text-xs" disabled={busy} value={String(p)} onChange={async (e) => { setBusy(true); try { await call('setAbsencePenalty', { dayId: d.id, days: Number(e.target.value) }); toast('ok', 'الجزاء اتعدّل'); } catch (er) { toast('error', errorMessage(er)); } setBusy(false); }}>
+        <option value="3">جزاء 3 أيام</option><option value="1">جزاء يوم</option><option value="0">شيل الجزاء</option>
+      </Select>
+      {d.penaltyByName && <span className="text-[10px] text-muted">عدّله: {d.penaltyByName}</span>}
+    </div>
+  );
+}
+
 function Records() {
+  const { can } = useAuth();
+  const mgr = can('manager');
   const [month, setMonth] = useState(monthKey(localDate()));
   const [emp, setEmp] = useState('all');
   const [onlyIssues, setOnlyIssues] = useState(false);
@@ -308,12 +329,13 @@ function Records() {
         <Select className="max-w-xs" value={emp} onChange={(e) => setEmp(e.target.value)}><option value="all">كل الموظفين</option>{names.map(([id, n]) => <option key={id} value={id}>{n}</option>)}</Select>
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={onlyIssues} onChange={(e) => setOnlyIssues(e.target.checked)} className="accent-[var(--teal)]" />التأخير والغياب بس</label>
       </div>
-      <Table head={['التاريخ', 'الموظف', 'وقت الحضور', 'الحالة', 'ملاحظات', 'رفعه', '']} empty={!list.length}>
+      <Table head={['التاريخ', 'الموظف', 'وقت الحضور', 'الحالة', 'الجزاء', 'ملاحظات', 'رفعه', '']} empty={!list.length}>
         {list.map((d) => { const [l, t] = dayLabel(d); return (
           <tr key={d.id}>
             <td className="px-3 py-2 num">{d.date}</td><td className="px-3 py-2 font-semibold">{d.employeeName}</td>
             <td className="px-3 py-2 num">{d.firstIn?.slice(11, 16) ?? '—'}</td>
             <td className="px-3 py-2"><Badge tone={t}>{l}</Badge></td>
+            <td className="px-3 py-2"><PenaltyCell d={d} mgr={mgr} /></td>
             <td className="px-3 py-2 text-xs text-muted">{d.note ?? ''}</td>
             <td className="px-3 py-2 text-xs text-muted">{d.uploadedByName ?? ''}</td>
             <td className="px-3 py-2"><Button size="sm" variant="ghost" title="تعديل" onClick={() => setFix(d)}><Pencil className="size-4" /></Button></td>

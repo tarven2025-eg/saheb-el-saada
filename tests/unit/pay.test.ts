@@ -11,8 +11,17 @@ describe('pay', () => {
   it('tiers the KPI bonus and shows the next tier', () => {
     const r = computePay({ rate: cfg.rates.waiter, kpi: { total: 84, grade: 'very_good', locked: false }, attendance: { offUnused: 1, unexcusedAbsences: 1 }, challengeWon: false, adjustments: [{ amount: 300, kind: 'tip', reasonAr: '' }, { amount: 500, kind: 'advance', reasonAr: '' }] }, cfg);
     expect(r.kpiBonusEarned).toBe(600);
-    expect(r.total).toBe(6000 + 600 + 200 - 200 + 300 - 500);
+    // Absence without permission = an automatic 3-day penalty.
+    expect(r.total).toBe(6000 + 600 + 200 - 3 * 200 + 300 - 500);
     expect(r.nextTier).toEqual({ gradeAr: 'ممتاز', atScore: 90, extra: 150 });
+  });
+  it('absence: 3-day penalty unless the manager lowered it; with permission one day', () => {
+    const at = (a: object) => computePay({ rate: cfg.rates.waiter, kpi: null, attendance: { offUnused: 0, unexcusedAbsences: 2, ...a }, challengeWon: false, adjustments: [] }, cfg);
+    expect(at({}).lines.find((l) => l.key === 'absence')?.amount).toBe(-6 * 200);
+    expect(at({ absencePenaltyDays: 4 }).lines.find((l) => l.key === 'absence')?.amount).toBe(-4 * 200);
+    expect(at({ absencePenaltyDays: 0 }).lines.find((l) => l.key === 'absence')).toBeUndefined();
+    expect(at({ absencePenaltyDays: 0, excusedAbsences: 2 }).lines.find((l) => l.key === 'absence_excused')?.amount).toBe(-2 * 200);
+    expect(computePay({ rate: cfg.rates.waiter, kpi: null, attendance: { offUnused: 0, unexcusedAbsences: 1, excusedAbsences: 1 }, challengeWon: false, adjustments: [] }, { ...cfg, deductUnexcusedAbsence: false }).lines.some((l) => l.key.startsWith('absence'))).toBe(false);
   });
   it('no rate → no total; locked → final, no hint', () => {
     expect(computePay({ rate: null, kpi: null, attendance: null, challengeWon: false, adjustments: [] }, cfg).hasRate).toBe(false);

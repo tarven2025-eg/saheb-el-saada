@@ -52,7 +52,7 @@ export function sheetRow(r: PayRow, cycleDays?: number): (string | number)[] {
   if (!r.hasRate) return [r.code, r.name, r.position, cyc, d?.presentDays ?? '', d?.offDays ?? '', d?.excusedAbsences ?? '', d?.unexcusedAbsences ?? '', d?.lateArrivals ?? '', d?.lateMinutes ?? '', ...Array(15).fill(''), 'مفيش مرتب متسجل'];
   return [r.code, r.name, r.position, cyc, d?.presentDays ?? '', d?.offDays ?? '', d?.excusedAbsences ?? '', d?.unexcusedAbsences ?? '', d?.lateArrivals ?? '', d?.lateMinutes ?? '',
     n(k.base), r.kpiInfo ? Math.round(r.kpiInfo.total) : '', r.kpiInfo ? GRADE_AR[r.kpiInfo.grade] ?? '' : '', n(k.kpi), n(k.off), n(k.nooff), n(k.challenge), n(k.bonus) + n(k.other),
-    s.totalEarnings, n(k['penalty-']), n(k['advance-']), n(k['deduction-']) + n(k['other-']), n(k['absence-']), s.totalDeductions, s.net, r.final ? 'نهائي' : 'تقديري'];
+    s.totalEarnings, n(k['penalty-']), n(k['advance-']), n(k['deduction-']) + n(k['other-']), n(k['absence-']) + n(k['absence_excused-']), s.totalDeductions, s.net, r.final ? 'نهائي' : 'تقديري'];
 }
 
 /* ───────────── Amount in Arabic words (فقط … جنيهًا لا غير) ───────────── */

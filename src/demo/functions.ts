@@ -167,7 +167,7 @@ function demoPay(eid: string, month: string) {
   const k = getDoc(`monthlyKPI/${eid}_${month}`) as any;
   const days = listDocs('attendanceDays').map(([, v]) => v as any).filter((d) => d.employeeId === eid && d.month === month);
   const s = days.length ? summarizeMonth(days, DEFAULT_KPI_CONFIG.attendance.monthlyOffDays) : null;
-  const res = computePay({ rate: rateFor(cfg, eid, e?.positionId), kpi: k ? { total: k.result.total, grade: k.result.grade, locked: !!k.locked } : null, attendance: s ? { offUnused: s.offUnused, unexcusedAbsences: s.unexcusedAbsences } : null, challengeWon: false, adjustments: [] }, cfg);
+  const res = computePay({ rate: rateFor(cfg, eid, e?.positionId), kpi: k ? { total: k.result.total, grade: k.result.grade, locked: !!k.locked } : null, attendance: s ? { offUnused: s.offUnused, unexcusedAbsences: s.unexcusedAbsences, absencePenaltyDays: s.absencePenaltyDays, excusedAbsences: s.excusedAbsences } : null, challengeWon: false, adjustments: [] }, cfg);
   return { enabled: cfg.enabled, month, name: e?.fullName ?? '', position: positionById(e?.positionId)?.titleAr ?? '', code: e?.employeeCode ?? '', employeeId: eid, ...res, adjustments: [] };
 }
 
@@ -375,6 +375,13 @@ const handlers: Record<string, (d: any) => Promise<unknown>> = {
     const emp = getDoc(`employees/${d.employeeId}`) as any;
     const day = evaluateRow(d.date, { time: d.time, status: d.status }, pickShift(d.time, DEFAULT_SHIFTS.find((x) => x.id === emp?.shiftId) ?? null, DEFAULT_SHIFTS));
     setDocData(`attendanceDays/${d.employeeId}_${d.date}`, { date: d.date, month: monthKey(d.date), employeeId: d.employeeId, employeeName: emp?.fullName, supervisorId: emp?.supervisorId ?? null, shiftId: day.shiftId, firstIn: day.firstIn, lastOut: null, workedMinutes: 0, lateMinutes: day.lateMinutes, earlyLeaveMinutes: 0, overtimeMinutes: 0, status: day.status, flags: day.flags, excused: day.excused, note: d.note || null, source: 'daily_sheet', uploadedByName: demoCurrent()?.displayName }, true);
+    return { ok: true };
+  },
+  async setAbsencePenalty(d) {
+    const c = await claims();
+    if (!['gm', 'manager'].includes(c.role)) throw new Error('غير مصرح');
+    if (![0, 1, 3].includes(Number(d.days))) throw new Error('الجزاء لازم يبقى 3 أيام أو يوم أو من غير جزاء');
+    setDocData(`attendanceDays/${d.dayId}`, { penaltyDays: Number(d.days), penaltyByName: demoCurrent()?.displayName }, true);
     return { ok: true };
   },
   async importEmployees(d) {

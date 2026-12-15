@@ -258,7 +258,7 @@ function PaySettings() {
         </div>
         <div className="grid gap-3 sm:grid-cols-3">
           <Checkbox checked={c.payUnusedOffDays} onChange={(v) => setC({ ...c, payUnusedOffDays: v })} label="أيام الأجازة اللي ماخدهاش تتحسب (يومية = الأساسي ÷ ٣٠)" />
-          <Checkbox checked={c.deductUnexcusedAbsence} onChange={(v) => setC({ ...c, deductUnexcusedAbsence: v })} label="الغياب بدون إذن يتخصم يومية" />
+          <Checkbox checked={c.deductUnexcusedAbsence} onChange={(v) => setC({ ...c, deductUnexcusedAbsence: v })} label="خصم الغياب: بدون إذن جزاء 3 أيام (المدير يقدر يقلله) · بإذن يوم" />
           <Field label="مكافأة تحدي الشهر (جنيه)" hint="٠ = مفيش"><Input type="number" min={0} value={c.challengeBonus} onChange={(e) => setC({ ...c, challengeBonus: Number(e.target.value) })} /></Field>
         </div>
         <div>

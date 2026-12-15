@@ -262,12 +262,17 @@ describe('Attendance engine', () => {
     const s = summarizeMonth(days, 0);
     expect(s.lateArrivals).toBe(1);
     expect(s.unexcusedAbsences).toBe(2);
+    expect(s.absencePenaltyDays).toBe(6);
+    expect(s.excusedAbsences).toBe(1);
     expect(s.scheduledDays).toBe(4);
+    // The manager lowered one day to a single day and removed the other.
+    expect(summarizeMonth([days[0], days[1], { ...days[2], penaltyDays: 1 }, { ...days[3], penaltyDays: 0 }], 0).absencePenaltyDays).toBe(1);
     // Monthly day-off allowance: the first absences count as the day off, unused days are paid.
     const w = summarizeMonth(days, 1);
     expect(w.offDays).toBe(1);
     expect(w.offFromAbsenceIds).toEqual(['d12']);
     expect(w.unexcusedAbsences).toBe(1);
+    expect(w.absencePenaltyDays).toBe(3);
     expect(w.offUnused).toBe(0);
     const four = summarizeMonth(days);
     expect(four.unexcusedAbsences).toBe(0);

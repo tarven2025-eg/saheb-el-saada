@@ -4,6 +4,7 @@
  * (tips, advances, extra bonuses). It is an ESTIMATE until the month's KPI is locked.
  */
 import type { GradeKey } from './kpi';
+import { UNEXCUSED_ABSENCE_PENALTY_DAYS, EXCUSED_ABSENCE_DAYS } from './attendance';
 
 export interface PayRate { base: number; kpiBonus: number }
 
@@ -19,7 +20,7 @@ export interface PayConfig {
   payUnusedOffDays: boolean;
   /** Extra paid day(s) for an employee who took no day off at all in the month (on top of the unused days). 0 = off. */
   noOffBonusDays: number;
-  /** Each unexcused absence deducts one day's wage. */
+  /** Absences are deducted: without permission a 3-day penalty per day (manager can lower it), with permission one day. */
   deductUnexcusedAbsence: boolean;
   /** Extra cash for winning the monthly challenge (0 = none). */
   challengeBonus: number;
@@ -130,7 +131,7 @@ export interface PayInputs {
   rate: PayRate | null;
   kpi: { total: number; grade: GradeKey; locked: boolean } | null;
   /** noOffMonth: the month is over and the employee took no day off at all. */
-  attendance: { offUnused: number; unexcusedAbsences: number; noOffMonth?: boolean } | null;
+  attendance: { offUnused: number; unexcusedAbsences: number; noOffMonth?: boolean; absencePenaltyDays?: number; excusedAbsences?: number } | null;
   challengeWon: boolean;
   adjustments: PayAdjustment[];
   /** When set, the base line shows only what has been earned so far this month. */
@@ -187,7 +188,12 @@ export function computePay(i: PayInputs, cfg: PayConfig, gradeMins: Partial<Reco
     const w = dayWage(base);
     if (cfg.payUnusedOffDays && i.attendance.offUnused > 0) lines.push({ key: 'off', labelAr: 'أيام أجازة ماخدتهاش', amount: i.attendance.offUnused * w, noteAr: `${i.attendance.offUnused} يوم × ${w}` });
     if (cfg.noOffBonusDays > 0 && i.attendance.noOffMonth && !left) lines.push({ key: 'nooff', labelAr: 'مكافأة الالتزام 🎁', amount: Math.round(cfg.noOffBonusDays * w), noteAr: `ماخدتش ولا يوم أجازة طول الشهر ← ${cfg.noOffBonusDays} يوم زيادة هدية` });
-    if (cfg.deductUnexcusedAbsence && i.attendance.unexcusedAbsences > 0) lines.push({ key: 'absence', labelAr: 'غياب بدون إذن', amount: -i.attendance.unexcusedAbsences * w, noteAr: `${i.attendance.unexcusedAbsences} يوم × ${w}` });
+    if (cfg.deductUnexcusedAbsence) {
+      const n = i.attendance.unexcusedAbsences, pd = i.attendance.absencePenaltyDays ?? n * UNEXCUSED_ABSENCE_PENALTY_DAYS;
+      if (n > 0 && pd > 0) lines.push({ key: 'absence', labelAr: 'غياب بدون إذن', amount: -pd * w, noteAr: `${daysAr(n)} غياب ← جزاء ${daysAr(pd)} × ${w}` });
+      const ex = (i.attendance.excusedAbsences ?? 0) * EXCUSED_ABSENCE_DAYS;
+      if (ex > 0) lines.push({ key: 'absence_excused', labelAr: 'غياب بإذن', amount: -ex * w, noteAr: `${daysAr(ex)} × ${w}` });
+    }
   }
   if (i.challengeWon && cfg.challengeBonus > 0) lines.push({ key: 'challenge', labelAr: 'مكافأة تحدي الشهر 🏆', amount: cfg.challengeBonus });
   for (const a of i.adjustments) {

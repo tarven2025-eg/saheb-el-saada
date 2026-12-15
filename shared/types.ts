@@ -78,6 +78,6 @@ export interface MonthlyKpiDoc {
 }
 
 export interface AttendanceDayDoc extends DayResult {
-  employeeId: string; month: string; excused?: boolean; corrected?: boolean; correctionIds?: string[]; computedAt?: Ts;
+  employeeId: string; month: string; excused?: boolean; corrected?: boolean; penaltyDays?: number | null; penaltyByName?: string; correctionIds?: string[]; computedAt?: Ts;
 }
 export type PunchDoc = Punch & { employeeId: string | null; receivedAt?: Ts; syncStatus: 'received' | 'processed' | 'unmatched'; verification: 'device' | 'imported_unverified' | 'manual_approved' };

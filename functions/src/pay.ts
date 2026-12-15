@@ -43,12 +43,12 @@ async function payFor(emp: FirebaseFirestore.DocumentSnapshot, month: string, cf
     // A KPI counts only when it was really computed (not a steward still waiting to be placed in a section).
     kpi: kpiOk ? { total: kpi.get('result.total') as number, grade: kpi.get('result.grade') as GradeKey, locked: !!kpi.get('locked') } : null,
     // The "no day off" gift is decided only once the cycle is over.
-    attendance: s ? { offUnused: s.offUnused, unexcusedAbsences: s.unexcusedAbsences, noOffMonth: s.offDays === 0 && today() > monthDays(month).at(-1)! } : null,
+    attendance: s ? { offUnused: s.offUnused, unexcusedAbsences: s.unexcusedAbsences, absencePenaltyDays: s.absencePenaltyDays, excusedAbsences: s.excusedAbsences, noOffMonth: s.offDays === 0 && today() > monthDays(month).at(-1)! } : null,
     challengeWon: !!lbRows.find((r) => r.eid === emp.id)?.won,
     adjustments,
     left,
   }, cfg, { excellent: kcfg.grades.excellent, very_good: kcfg.grades.veryGood, good: kcfg.grades.good });
-  const dayInfo: PayDays | null = s ? { cycleDays: left?.worked ?? monthDays(month).length, presentDays: s.presentDays, offDays: s.offDays, offUnused: s.offUnused, excusedAbsences: att.filter((d) => d.status === 'absent' && d.excused).length, unexcusedAbsences: s.unexcusedAbsences, lateArrivals: s.lateArrivals, lateMinutes: s.lateMinutes } : null;
+  const dayInfo: PayDays | null = s ? { cycleDays: left?.worked ?? monthDays(month).length, presentDays: s.presentDays, offDays: s.offDays, offUnused: s.offUnused, excusedAbsences: s.excusedAbsences, unexcusedAbsences: s.unexcusedAbsences, lateArrivals: s.lateArrivals, lateMinutes: s.lateMinutes } : null;
   const comps = (kpi.exists ? (kpi.get('result.components') as { labelAr: string; rawPercent: number | null }[] | undefined) : undefined) ?? [];
   const kpiInfo: PayKpi | null = kpiOk ? { total: kpi.get('result.total') as number, grade: kpi.get('result.grade') as GradeKey, components: comps.map((x) => ({ labelAr: x.labelAr, rawPercent: x.rawPercent ?? null })) } : null;
   return { ...res, adjustments, days: dayInfo, kpiInfo };

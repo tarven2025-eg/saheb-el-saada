@@ -5,7 +5,7 @@ import { useAuth } from '@/lib/auth';
 import { normPhone } from '@shared/phone';
 import { call, db, errorMessage, IS_DEMO } from '@/lib/firebase';
 import { Alert, Button, Card, Field, Input, useToast } from '@/components/ui';
-import { ServioLogo } from '@/components/ServioLogo';
+import { BrandLogo } from '@/components/BrandLogo';
 import { SupportCard } from '@/components/SupportCard';
 import { SIGNUP_CHOICES, type SignupInfo } from '@shared/signup';
 
@@ -24,7 +24,7 @@ function Shell({ children }: { children: React.ReactNode }) {
     <div className="min-h-dvh grid place-items-center p-4 bg-canvas">
       <div className="w-full max-w-md">
         <div className="mb-6 text-center">
-          <ServioLogo className="mx-auto h-20" />
+          <BrandLogo className="mx-auto h-20" />
           <h1 className="mt-3 text-2xl font-bold">نظام تدريب وأداء فريق المطعم</h1>
           <p className="mt-1 text-sm text-muted">تدريب يومي • امتحانات • حضور • KPI — لكل فروعك</p>
         </div>
@@ -152,7 +152,7 @@ function CreateRestaurant({ onBack, onDone }: { onBack: () => void; onDone: () =
       <Field label="لينك صفحة المطعم (اختياري — بيخلّينا نفعّلك أسرع)"><Input value={info.link} onChange={(e) => setInfo({ ...info, link: e.target.value })} dir="ltr" inputMode="url" placeholder="فيسبوك أو إنستجرام أو جوجل ماب" /></Field>
       <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-1 size-4 accent-[var(--teal)]" checked={agree} onChange={(e) => setAgree(e.target.checked)} />
         <span>موافق على <a href="/policies" target="_blank" rel="noreferrer" className="font-semibold text-teal underline">شروط الاستخدام وسياسة الخصوصية</a>، والبيانات اللي كتبتها صحيحة.</span></label>
-      <p className="text-xs text-muted">كل الخانات مطلوبة ماعدا اللينك. فريق Servio بيراجع المطعم قبل ما يتفعل، وممكن نكلمك على رقمك.</p>
+      <p className="text-xs text-muted">كل الخانات مطلوبة ماعدا اللينك. فريق Brigenza بيراجع المطعم قبل ما يتفعل، وممكن نكلمك على رقمك.</p>
       <Button className="w-full" loading={busy} onClick={submit} disabled={!ready}>اعمل المطعم وابدأ التجربة</Button>
       <Button variant="ghost" size="sm" onClick={onBack}>رجوع</Button>
     </div>
@@ -259,7 +259,7 @@ export function RestaurantClosed({ review }: { review: boolean }) {
     <Shell>
       <Card>
         <div className={`mb-2 flex items-center gap-2 ${review ? 'text-gold' : 'text-crimson'}`}>{review ? <Clock className="size-5" /> : <ShieldOff className="size-5" />}<p className="font-bold">{review ? 'مطعمك تحت المراجعة' : 'المطعم موقوف'}</p></div>
-        <p className="text-sm text-muted">{review ? 'سجلنا مطعمك ✔ — فريق Servio بيراجعه وهيتفعل قريب. عاوز نفعّلك أسرع؟ كلّمنا واتساب.' : 'الخدمة متوقفة للمطعم ده حاليًا. تواصل مع فريق Servio.'}</p>
+        <p className="text-sm text-muted">{review ? 'سجلنا مطعمك ✔ — فريق Brigenza بيراجعه وهيتفعل قريب. عاوز نفعّلك أسرع؟ كلّمنا واتساب.' : 'الخدمة متوقفة للمطعم ده حاليًا. تواصل مع فريق Brigenza.'}</p>
         <SupportCard className="mt-4" />
         <div className="mt-4 grid grid-cols-2 gap-2">
           <Button variant="secondary" onClick={refresh}>تحديث الحالة</Button>

@@ -14,7 +14,7 @@ const DAY = 86400000;
 
 async function creds() {
   const k = await platformKeys();
-  if (!k.paypalClientId || !k.paypalSecret) throw new HttpsError('failed-precondition', 'الدفع لسه متفعلش — تواصل مع فريق Servio.');
+  if (!k.paypalClientId || !k.paypalSecret) throw new HttpsError('failed-precondition', 'الدفع لسه متفعلش — تواصل مع فريق Brigenza.');
   const mode = k.paypalMode === 'sandbox' ? 'sandbox' : 'live';
   return { id: k.paypalClientId, secret: k.paypalSecret, mode, base: mode === 'live' ? 'https://api-m.paypal.com' : 'https://api-m.sandbox.paypal.com' };
 }
@@ -59,10 +59,10 @@ async function planId(tier: Tier, extra: number): Promise<string> {
   if (saved?.plans?.[k]) return saved.plans[k];
   let productId = saved?.productId;
   if (!productId) {
-    const p = await pp<{ id: string }>('POST', '/v1/catalogs/products', { name: 'Servio', description: 'Restaurant staff training & performance', type: 'SERVICE', category: 'SOFTWARE' });
+    const p = await pp<{ id: string }>('POST', '/v1/catalogs/products', { name: 'Brigenza', description: 'Restaurant staff training & performance', type: 'SERVICE', category: 'SOFTWARE' });
     productId = p.id;
   }
-  const name = tier === 'branches' ? `Servio فروع زيادة × ${extra}` : `Servio ${PLANS[tier].nameAr}${extra ? ` + ${extra} فرع` : ''}`;
+  const name = tier === 'branches' ? `Brigenza فروع زيادة × ${extra}` : `Brigenza ${PLANS[tier].nameAr}${extra ? ` + ${extra} فرع` : ''}`;
   const plan = await pp<{ id: string }>('POST', '/v1/billing/plans', {
     product_id: productId, name, status: 'ACTIVE',
     billing_cycles: [{ frequency: { interval_unit: 'MONTH', interval_count: 1 }, tenure_type: 'REGULAR', sequence: 1, total_cycles: 0, pricing_scheme: { fixed_price: { value: usd.toFixed(2), currency_code: 'USD' } } }],
@@ -72,7 +72,7 @@ async function planId(tier: Tier, extra: number): Promise<string> {
   return plan.id;
 }
 
-const ALLOWED_ORIGINS = /^https:\/\/(servioapp|saheb-el-saada)\.(web\.app|firebaseapp\.com)$|^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
+const ALLOWED_ORIGINS = /^https:\/\/(brigenza|servioapp|saheb-el-saada)\.(web\.app|firebaseapp\.com)$|^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/;
 
 /** Manager picks a plan → a PayPal subscription is created → he is sent to PayPal to approve it. */
 export const paypalSubscribe = callable<{ tier: Tier; extraBranches?: number; origin: string }, { approveUrl: string; subscriptionId: string }>(async (r) => {
@@ -87,11 +87,11 @@ export const paypalSubscribe = callable<{ tier: Tier; extraBranches?: number; or
   if (!lifetime && tier === 'branches') throw new HttpsError('failed-precondition', 'اختار الباقة.');
   if (tier === 'branches' && extra < 1) throw new HttpsError('invalid-argument', 'اختار عدد الفروع الزيادة.');
   if (lifetime && cur.paypalSubscriptionId && (cur.branchesPaidThroughMs ?? 0) > Date.now()) throw new HttpsError('failed-precondition', 'عندك اشتراك فروع شغال — الغيه الأول وبعدين اشترك بالعدد الجديد.');
-  const origin = ALLOWED_ORIGINS.test(String(r.data.origin)) ? String(r.data.origin) : 'https://servioapp.web.app';
+  const origin = ALLOWED_ORIGINS.test(String(r.data.origin)) ? String(r.data.origin) : 'https://brigenza.web.app';
   const rid = currentRid()!;
   const sub = await pp<{ id: string; links: { rel: string; href: string }[] }>('POST', '/v1/billing/subscriptions', {
     plan_id: await planId(tier, extra), custom_id: rid,
-    application_context: { brand_name: 'Servio', locale: 'ar-EG', shipping_preference: 'NO_SHIPPING', user_action: 'SUBSCRIBE_NOW', return_url: `${origin}/setup?paypal=return`, cancel_url: `${origin}/setup?paypal=cancel` },
+    application_context: { brand_name: 'Brigenza', locale: 'ar-EG', shipping_preference: 'NO_SHIPPING', user_action: 'SUBSCRIBE_NOW', return_url: `${origin}/setup?paypal=return`, cancel_url: `${origin}/setup?paypal=cancel` },
   });
   const approveUrl = sub.links?.find((l) => l.rel === 'approve')?.href;
   if (!approveUrl) throw new HttpsError('unavailable', 'PayPal مردش بلينك الدفع، جرب تاني.');

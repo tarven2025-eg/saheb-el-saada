@@ -168,7 +168,7 @@ describe('misc', () => {
   });
 });
 
-describe('restaurant isolation (Servio)', () => {
+describe('restaurant isolation (Brigenza)', () => {
   it('a manager of another restaurant cannot read anything here', async () => {
     await assertFails(getDoc(doc(ctx(OTHER_GM), 'restaurants/r1/employees/e_w1')));
     await assertFails(getDoc(doc(ctx(OTHER_GM), 'restaurants/r1/systemSettings/billing')));

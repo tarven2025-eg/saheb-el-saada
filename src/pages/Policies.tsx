@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom';
 import { ChevronRight } from 'lucide-react';
-import { ServioLogo } from '@/components/ServioLogo';
+import { BrandLogo } from '@/components/BrandLogo';
 import { SupportCard } from '@/components/SupportCard';
 import { usePlatformConfig } from '@/lib/platformConfig';
 import { SUPPORT } from '@shared/support';
@@ -13,10 +13,10 @@ type Sec = { id: string; title: string; items: string[] };
 export const defaultPolicies = (): Sec[] => [
   {
     id: 'terms', title: 'شروط الاستخدام', items: [
-      'Servio نظام لتدريب فريق المطعم ومتابعة أداؤه: تدريب يومي، امتحانات، حضور، تقييمات، KPI، طلبات أجازة، ومرتبات.',
+      'Brigenza نظام لتدريب فريق المطعم ومتابعة أداؤه: تدريب يومي، امتحانات، حضور، تقييمات، KPI، طلبات أجازة، ومرتبات.',
       'الحساب شخصي: كل واحد يدخل بحسابه بس، وممنوع تدي حسابك أو باسوردك لحد.',
       'اللي بيعمل حساب مطعم لازم يكون صاحب المطعم أو مديره أو مفوَّض منه، والبيانات اللي بيكتبها عن المطعم لازم تكون صحيحة.',
-      'إدارة المطعم مسؤولة عن صحة البيانات اللي بترفعها (الموظفين، الحضور، الخصومات، السلف، المرتبات). Servio بيحسب من البيانات دي بس.',
+      'إدارة المطعم مسؤولة عن صحة البيانات اللي بترفعها (الموظفين، الحضور، الخصومات، السلف، المرتبات). Brigenza بيحسب من البيانات دي بس.',
       'أرقام المرتبات والـ KPI في الموقع وسيلة مساعدة للإدارة، والقرار النهائي في أي صرف أو جزاء بيرجع لإدارة المطعم.',
       'ممنوع استخدام الموقع في أي حاجة مخالفة للقانون، أو محاولة الدخول على بيانات مطعم تاني، أو تعطيل الخدمة.',
       'من حقنا نوقف أي حساب مطعم بيانات تسجيله مش حقيقية أو بيخالف الشروط دي، وهنبلّغ صاحبه بالسبب.',
@@ -43,7 +43,7 @@ export const defaultPolicies = (): Sec[] => [
   },
   {
     id: 'accounts', title: 'مراجعة الحسابات الجديدة والحسابات المتوقفة', items: [
-      'كل مطعم جديد بيتراجع من فريق Servio قبل ما يتفعل، عشان نتأكد إنه مطعم حقيقي. ممكن نكلمك على الرقم اللي سجلته.',
+      'كل مطعم جديد بيتراجع من فريق Brigenza قبل ما يتفعل، عشان نتأكد إنه مطعم حقيقي. ممكن نكلمك على الرقم اللي سجلته.',
       'الموظف مش محتاج يعمل مطعم: بيدخل بكود المطعم وكوده اللي بياخدهم من الإدارة.',
       'حساب المطعم التجريبي اللي ميتعملش فيه أي حاجة (مفيش موظفين اتضافوا) لمدة 14 يوم بيتوقف لوحده عشان الحسابات الوهمية. البيانات مش بتتمسح، وتقدر تكلمنا ونرجّعه في أي وقت.',
     ],
@@ -66,7 +66,7 @@ export function Policies() {
     <div className="min-h-dvh bg-canvas px-4 py-8">
       <div className="mx-auto max-w-2xl">
         <div className="mb-6 flex items-center justify-between gap-3">
-          <ServioLogo className="h-12" />
+          <BrandLogo className="h-12" />
           <Link to="/" className="inline-flex items-center gap-1 text-sm font-semibold text-teal"><ChevronRight className="size-4" />رجوع للموقع</Link>
         </div>
         <h1 className="text-3xl font-black">الدعم والسياسات</h1>

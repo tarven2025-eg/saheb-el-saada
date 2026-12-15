@@ -98,10 +98,10 @@ function Routed() {
   if (loc.pathname === '/try' || loc.pathname.startsWith('/try/')) return <Suspense fallback={<Spinner />}><TryDemo /></Suspense>;
   if (status === 'loading') return <div className="min-h-dvh grid place-items-center"><Spinner label="جارٍ التحقق من الحساب…" /></div>;
   if (status === 'signed_out') {
-    // Staff get a short sign-in screen; the marketing page is only for new restaurant owners on Servio's own site.
+    // Staff get a short sign-in screen; the marketing page is only for new restaurant owners on Brigenza's own site.
     let joining = false; try { joining = !!sessionStorage.getItem('servio_join'); } catch { /* ignore */ }
-    const servioSite = /servioapp|localhost|127\.0\.0\.1/.test(location.hostname);
-    if (loc.pathname === '/about' || (!joining && servioSite && !readLastLogin() && loc.pathname !== '/login')) return <Landing />;
+    const brandSite = /brigenza|servioapp|localhost|127\.0\.0\.1/.test(location.hostname);
+    if (loc.pathname === '/about' || (!joining && brandSite && !readLastLogin() && loc.pathname !== '/login')) return <Landing />;
     if (joining) return <Landing />;
     return <SignIn onAbout={() => location.assign('/about')} />;
   }

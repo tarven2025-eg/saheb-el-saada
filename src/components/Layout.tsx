@@ -417,7 +417,7 @@ export function Layout() {
             <RestaurantMark className="h-9" />
             <span className="hidden sm:block leading-tight">
               <span className="block max-w-56 truncate font-display text-lg font-bold text-teal">{restaurant?.isSaada ? 'صاحب السعادة' : restaurant?.name ?? ''}</span>
-              <span className="block text-[11px] text-muted">نظام التدريب والأداء · Servio</span>
+              <span className="block text-[11px] text-muted">نظام التدريب والأداء · Brigenza</span>
             </span>
           </NavLink>
           <button onClick={() => setSearch(true)} className="ms-auto sm:ms-4 flex h-10 items-center gap-2 rounded-lg border border-line bg-canvas px-3 text-sm text-muted hover:border-teal sm:w-72">
@@ -451,7 +451,7 @@ export function Layout() {
           {QUICK_ON.includes(loc.pathname) && !kitchenBlocked && !(loc.pathname === '/' && !can('supervisor')) && <QuickBar />}
           <div key={loc.pathname} className="page-enter"><ErrorBoundary>{kitchenBlocked ? <Navigate to="/" replace /> : pageOff ? <FeatureOff /> : <Outlet />}</ErrorBoundary></div>
           <footer className="mt-10 border-t border-line pt-4 text-center text-xs text-muted no-print">
-            {restaurant?.isSaada ? 'صاحب السعادة – مسرح ومطعم' : restaurant?.name} · نظام التدريب وإدارة الأداء · <span className="font-semibold" dir="ltr">Servio</span>
+            {restaurant?.isSaada ? 'صاحب السعادة – مسرح ومطعم' : restaurant?.name} · نظام التدريب وإدارة الأداء · <span className="font-semibold" dir="ltr">Brigenza</span>
             <SupportCard compact className="mt-2" />
           </footer>
         </main>

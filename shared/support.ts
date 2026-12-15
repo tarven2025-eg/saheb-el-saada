@@ -1,4 +1,4 @@
-/** Servio support contact: shown on the sign-in page, inside the site, in the policies, and given by the assistants. */
+/** Brigenza support contact: shown on the sign-in page, inside the site, in the policies, and given by the assistants. */
 export const SUPPORT = {
   email: 'servio.team96@gmail.com',
   phone: '01120182765',
@@ -13,4 +13,4 @@ export function applySupportOverride(o: { email?: string; phone?: string } | nul
   const intl = SUPPORT.phone.replace(/^\+/, '').replace(/^0/, '20');
   SUPPORT.whatsapp = o?.phone ? `https://wa.me/${intl}` : BASE.whatsapp;
 }
-export const supportLineAr = () => `الدعم الفني لـ Servio: موبايل/واتساب ${SUPPORT.phone} — إيميل ${SUPPORT.email}`;
+export const supportLineAr = () => `الدعم الفني لـ Brigenza: موبايل/واتساب ${SUPPORT.phone} — إيميل ${SUPPORT.email}`;

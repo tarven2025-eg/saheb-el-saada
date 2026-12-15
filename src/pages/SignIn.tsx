@@ -4,7 +4,7 @@ import { useAuth } from '@/lib/auth';
 import { readLastLogin, forgetLastLogin } from '@/lib/lastLogin';
 import { AuthDialog, GoogleG, type AuthMode } from '@/components/AuthDialog';
 import { Alert, Button, Input } from '@/components/ui';
-import { ServioLogo } from '@/components/ServioLogo';
+import { BrandLogo } from '@/components/BrandLogo';
 import { SupportCard } from '@/components/SupportCard';
 
 const isSaadaHost = () => /saheb-el-saada|sahebelsaada/i.test(location.hostname);
@@ -52,7 +52,7 @@ export function SignIn({ onAbout }: { onAbout?: () => void }) {
         <div className="text-center">
           {saada
             ? <img src="/brand/saada-logo.webp" alt="صاحب السعادة" className="mx-auto h-20 w-auto" />
-            : <ServioLogo className="mx-auto h-16" />}
+            : <BrandLogo className="mx-auto h-16" />}
           <h1 className="mt-4 text-2xl font-black">{last ? `أهلاً تاني يا ${last.name.split(/\s+/)[0]} 👋` : 'أهلاً بيك 👋'}</h1>
           <p className="mt-1 text-sm text-muted">{last ? 'دوس ادخل وكمّل من مكانك' : 'ادخل بحسابك وابدأ علطول'}</p>
         </div>
@@ -91,7 +91,7 @@ export function SignIn({ onAbout }: { onAbout?: () => void }) {
 
         <p className="mt-4 text-center text-xs text-muted">هتفضل داخل على الموبايل ده لحد ما تعمل خروج بنفسك.</p>
         {onAbout && !saada && (
-          <button type="button" onClick={onAbout} className="mx-auto mt-3 flex items-center gap-1 text-xs font-semibold text-muted hover:text-teal">صاحب مطعم؟ اعرف Servio بيعمل إيه <ChevronLeft className="size-3" /></button>
+          <button type="button" onClick={onAbout} className="mx-auto mt-3 flex items-center gap-1 text-xs font-semibold text-muted hover:text-teal">صاحب مطعم؟ اعرف Brigenza بيعمل إيه <ChevronLeft className="size-3" /></button>
         )}
         <SupportCard compact className="mt-5" />
       </div>

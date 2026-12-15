@@ -24,7 +24,7 @@ export function PushPrompt() {
       <div className="min-w-0 flex-1">
         <p className="font-bold">{perm === 'denied' && !ios ? 'الإشعارات مقفولة عندك' : 'رسايل المدير والتذكيرات مش بتوصل موبايلك'}</p>
         {ios ? (
-          <p className="mt-0.5 text-xs leading-5">على الآيفون: دوس <Share className="inline size-3.5" /> مشاركة ← <b>Add to Home Screen</b>، وافتح Servio من الأيقونة، وهتلاقي الزرار هنا.</p>
+          <p className="mt-0.5 text-xs leading-5">على الآيفون: دوس <Share className="inline size-3.5" /> مشاركة ← <b>Add to Home Screen</b>، وافتح Brigenza من الأيقونة، وهتلاقي الزرار هنا.</p>
         ) : perm === 'denied' ? (
           <p className="mt-0.5 text-xs leading-5">افتح إعدادات الموقع من القفل 🔒 جنب العنوان، وخلّي «الإشعارات» مسموحة، وبعدين اعمل ريفريش.</p>
         ) : (

@@ -1,5 +1,5 @@
 /**
- * Servio owner console — a separate place for the platform owner only (like a store-platform admin):
+ * Brigenza owner console — a separate place for the platform owner only (like a store-platform admin):
  * every restaurant, new sign-ups, subscriptions, activity log and platform settings.
  */
 import { choiceLabel } from '@shared/signup';
@@ -16,7 +16,7 @@ import { usePrefs } from '@/lib/prefs';
 import { call, errorMessage } from '@/lib/firebase';
 import { Alert, Badge, Button, Card, Checkbox, Input, Spinner, Stat, Textarea, cx, useToast } from '@/components/ui';
 import { PLANS, EXTRA_BRANCH_EGP, fmtEgp, trialDaysLeft, type RestaurantPlan } from '@shared/plans';
-import { ServioLogo } from '@/components/ServioLogo';
+import { BrandLogo } from '@/components/BrandLogo';
 
 /* ───────────── data ───────────── */
 
@@ -134,7 +134,7 @@ function Shell({ children }: { children: ReactNode }) {
   const side = (onClick?: () => void) => (
     <div className="flex h-full flex-col bg-gradient-to-b from-[#0b3d3a] to-[#082826] p-4 text-white">
       <div className="mb-6 flex items-center gap-2">
-        <div className="leading-tight"><img src="/servio-logo-white.png" alt="Servio" className="h-10 w-auto" /><p className="mt-1 text-[11px] text-white/70">لوحة صاحب المنصة</p></div>
+        <div className="leading-tight"><img src="/brigenza-logo-white.png" alt="Brigenza" className="h-10 w-auto" /><p className="mt-1 text-[11px] text-white/70">لوحة صاحب المنصة</p></div>
       </div>
       {nav(onClick)}
       <div className="mt-auto border-t border-white/15 pt-3 text-xs text-white/70">
@@ -151,7 +151,7 @@ function Shell({ children }: { children: ReactNode }) {
       <div className="min-w-0">
         <header className="sticky top-0 z-30 flex h-14 items-center gap-2 border-b border-line bg-surface/95 px-3 backdrop-blur sm:px-6">
           <button className="rounded-lg p-2 hover:bg-surface-2 lg:hidden" onClick={() => setDrawer(true)} aria-label="القائمة"><MenuIcon className="size-5" /></button>
-          <ServioLogo className="h-7 lg:hidden" />
+          <BrandLogo className="h-7 lg:hidden" />
           <div className="ms-auto flex items-center gap-1">
             <button onClick={load} className="rounded-lg p-2 hover:bg-surface-2" aria-label="تحديث" title="تحديث"><RefreshCw className="size-5" /></button>
             <button onClick={toggleDark} className="rounded-lg p-2 hover:bg-surface-2" aria-label="تبديل المظهر">{dark ? <Sun className="size-5" /> : <Moon className="size-5" />}</button>
@@ -295,7 +295,7 @@ function RestaurantsPage({ only }: { only?: Filter }) {
   const tabs: [Filter, string][] = [['all', 'الكل'], ['review', 'طلبات جديدة'], ['trial', 'تجربة'], ['paid', 'مشتركين'], ['expired', 'منتهي'], ['stopped', 'موقوف']];
   return (
     <>
-      <Title title={only === 'review' ? 'طلبات جديدة' : 'المطاعم'} sub={only === 'review' ? 'مطاعم سجلت ومستنية موافقتك (لو شرط الموافقة مفعّل من الإعدادات)' : 'كل المطاعم المشتركة في Servio — اضغط على أي مطعم لتفاصيله والتحكم فيه'} />
+      <Title title={only === 'review' ? 'طلبات جديدة' : 'المطاعم'} sub={only === 'review' ? 'مطاعم سجلت ومستنية موافقتك (لو شرط الموافقة مفعّل من الإعدادات)' : 'كل المطاعم المشتركة في Brigenza — اضغط على أي مطعم لتفاصيله والتحكم فيه'} />
       {only === 'review' && !data!.settings.requireApproval && <div className="mb-4"><Alert tone="info">شرط الموافقة مقفول، فالمطاعم الجديدة بتشتغل علطول. تقدر تفعّله من <NavLink to="/admin/settings" className="underline">إعدادات المنصة</NavLink>.</Alert></div>}
       <div className="mb-3 flex flex-wrap items-center gap-2">
         {!only && tabs.map(([k, label]) => (

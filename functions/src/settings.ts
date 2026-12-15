@@ -238,7 +238,7 @@ type ChatTurn = { role: 'user' | 'assistant'; content: string };
 const MAX_TOOL_ROUNDS = 8;
 
 const PERSONA = [
-  'أنت "مساعد Servio"، المساعد الشخصي للإدارة داخل Servio، نظام تدريب وأداء فريق المطعم.',
+  'أنت "مساعد Brigenza"، المساعد الشخصي للإدارة داخل Brigenza، نظام تدريب وأداء فريق المطعم.',
   'اتكلم بالعامية المصرية بأسلوب ودود ومختصر، ولو محتاج خطوات اكتبها في نقاط.',
   'استخدم فقط البيانات المرفقة. لو المعلومة مش موجودة قول بصراحة إنها مش متوفرة في النظام. ممنوع تخترع مكونات أو حساسية أو أسعار مش في المنيو.',
   'في أي عدد أو ترتيب (مين متأخر، مين أعلى KPI، مين متدربش، مين من غير مشرف) استخدم "ملخصات محسوبة بالموقع" زي ما هي، ومتعدّش بنفسك.',
@@ -258,7 +258,7 @@ const PERSONA = [
   '',
 ].join('\n');
 /** The support line is built per call: the owner can change the contact from the owner console. */
-const supportPersona = () => `الدعم الفني: لو حد سأل عن الدعم أو التواصل مع Servio أو الاشتراك أو مشكلة في الموقع، اديله ده بالظبط: موبايل/واتساب ${SUPPORT.phone}، إيميل ${SUPPORT.email}. السياسات وشروط الاستخدام في صفحة «الدعم والسياسات» (/policies).`;
+const supportPersona = () => `الدعم الفني: لو حد سأل عن الدعم أو التواصل مع Brigenza أو الاشتراك أو مشكلة في الموقع، اديله ده بالظبط: موبايل/واتساب ${SUPPORT.phone}، إيميل ${SUPPORT.email}. السياسات وشروط الاستخدام في صفحة «الدعم والسياسات» (/policies).`;
 
 /** Messages a day per manager/supervisor. */
 const AI_DAILY_LIMIT = 80;

@@ -16,6 +16,7 @@ SHOTS = os.path.join(HERE, '..', 'cinema', 'public', 'shots')
 args = [a for a in sys.argv[1:] if not a.startswith('--')]
 SHOT = args[0]
 TEST = '--test' in sys.argv
+FAST = '--fast' in sys.argv
 FR = {'A': 135, 'B': 135, 'C': 120, 'D': 150, 'E': 150}[SHOT]
 first, last = (int(args[1]), int(args[2])) if len(args) >= 3 else (1, FR)
 
@@ -25,7 +26,7 @@ sc.frame_start, sc.frame_end = 1, FR
 sc.render.fps = 30
 sc.render.engine = 'CYCLES'
 sc.cycles.device = 'CPU'
-sc.cycles.samples = 8 if TEST else {'A': 20, 'B': 12, 'C': 12, 'D': 16, 'E': 16}[SHOT]
+sc.cycles.samples = 8 if TEST else 6 if FAST else {'A': 20, 'B': 12, 'C': 12, 'D': 16, 'E': 16}[SHOT]
 sc.cycles.use_adaptive_sampling = True
 sc.cycles.adaptive_threshold = 0.05
 sc.cycles.use_denoising = True
@@ -567,7 +568,9 @@ elif SHOT in ('D', 'E'):
 out = os.path.join(HERE, 'out', SHOT + ('_test' if TEST else ''))
 os.makedirs(out, exist_ok=True)
 import time
-for f in range(first, last + 1):
+for f in range(first, last + 1, 2 if FAST else 1):
+    if os.path.exists(os.path.join(out, f'{f:04d}.png')):
+        continue
     sc.frame_set(f)
     sc.render.filepath = os.path.join(out, f'{f:04d}.png')
     t = time.time()

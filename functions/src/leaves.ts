@@ -36,7 +36,7 @@ async function daysIn(employeeId: string, from: string, to: string) {
   return all.filter((d) => !locked.has(d.get('month')));
 }
 
-export const listLeaves = callable<Record<string, never>, { leaves: LeavePermit[]; employees: { id: string; name: string; code: string; section: string | null }[]; all: boolean; section: string | null }>(async (r) => {
+export const listLeaves = callable<Record<string, never>, { leaves: (LeavePermit & { canCancel: boolean })[]; employees: { id: string; name: string; code: string; section: string | null }[]; all: boolean; section: string | null }>(async (r) => {
   const s = await sectionScope(r);
   const [lv, emps] = await Promise.all([
     db.collection('leavePermits').orderBy('atMs', 'desc').limit(300).get(),
@@ -44,7 +44,8 @@ export const listLeaves = callable<Record<string, never>, { leaves: LeavePermit[
   ]);
   const since = addDays(today(), -90);
   const leaves = lv.docs.map((d) => ({ id: d.id, ...(d.data() as LeavePermit) }))
-    .filter((p) => (s.all || p.section === s.section) && (p.status === 'active' || p.to >= since));
+    .filter((p) => (s.all || p.section === s.section) && (p.status === 'active' || p.to >= since))
+    .map((p) => ({ ...p, canCancel: p.status === 'active' && (s.all || p.byUid === s.c.uid) }));
   const employees = emps.docs.filter((e) => !refuseOn(s, e))
     .map((e) => ({ id: e.id, name: String(e.get('fullName') ?? ''), code: String(e.get('employeeCode') ?? ''), section: sectionOf(e.data() ?? {}) }))
     .sort((a, b) => a.name.localeCompare(b.name, 'ar'));

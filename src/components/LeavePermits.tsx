@@ -5,7 +5,7 @@ import { Alert, Badge, Button, Card, Field, Input, Select, Spinner, useToast } f
 import { localDate } from '@shared/dates';
 import { LEAVE_MAX_DAYS, LEAVE_REASONS, leaveDays, leaveLabel, type LeavePermit, type LeaveReason } from '@shared/leaves';
 
-type Data = { leaves: (LeavePermit & { id: string })[]; employees: { id: string; name: string; code: string; section: string | null }[]; all: boolean; section: string | null };
+type Data = { leaves: (LeavePermit & { id: string; canCancel?: boolean })[]; employees: { id: string; name: string; code: string; section: string | null }[]; all: boolean; section: string | null };
 
 /** إذن غياب لفترة: the section manager (his people) or management marks days ahead, e.g. exams. */
 export function LeavePermits({ section }: { section?: string }) {
@@ -85,9 +85,9 @@ export function LeavePermits({ section }: { section?: string }) {
                 <b>{p.employeeName}</b> <span className="num text-xs text-muted">{p.from} → {p.to} ({leaveDays(p.from, p.to)} يوم)</span>
                 <span className="block text-xs text-muted">{LEAVE_REASONS[p.reason]?.icon} {leaveLabel(p)} · سجّله {p.byName}{p.status !== 'active' && p.cancelledByName ? ` · لغاه ${p.cancelledByName}` : ''}</span>
               </span>
-              {p.status === 'active'
-                ? <Button size="sm" variant="ghost" loading={busy === p.id} onClick={() => cancel(p)}><X className="size-4" /> إلغاء</Button>
-                : <Badge>اتلغى</Badge>}
+              {p.status !== 'active' ? <Badge>اتلغى</Badge>
+                : p.canCancel ? <Button size="sm" variant="ghost" loading={busy === p.id} onClick={() => cancel(p)}><X className="size-4" /> إلغاء</Button>
+                : <Badge tone="teal">شغال</Badge>}
             </li>
           ))}
         </ul>

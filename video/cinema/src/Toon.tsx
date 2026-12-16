@@ -41,6 +41,10 @@ export type Look = {
   uniform?: { vest: string; vestShade: string; tie: string; bow?: boolean; badge?: string };
   /** Softer, richer face shading (cheeks, highlights). */
   rich?: boolean;
+  /** Tailored suit (top = jacket): notch lapels, open-collar shirt, pocket square, watch on the left wrist. */
+  suit?: { shirt: string; shirtShade: string; square?: string; watch?: boolean };
+  /** Refined face: defined jaw and chin, thicker arched brows, fuller lips. */
+  sharp?: boolean;
 };
 
 export const ME: Look = { skin: '#e9b993', skinShade: '#cf9772', hair: 'curly', hairColor: '#24150f', top: '#1d2226', topShade: '#13171a', inner: '#0c0d0f', zip: true, pin: true };
@@ -48,6 +52,8 @@ export const ME: Look = { skin: '#e9b993', skinShade: '#cf9772', hair: 'curly', 
 export const ME2: Look = { skin: '#e6b28f', skinShade: '#c88f6b', hair: 'curly', hairColor: '#1d120d', top: '#efeeea', topShade: '#d3d1ca', inner: '#efeeea', pin: true, eyeColor: '#7a5030', stache: true, tee: { print: '#1f2b3a', print2: '#2f7fa8' } };
 /** The host as a smart waiter: crisp white shirt, charcoal waistcoat, teal tie, IVRA name badge. */
 export const ME_WAITER: Look = { skin: '#e6b28f', skinShade: '#c88f6b', hair: 'curly', hairColor: '#1d120d', top: '#fbfaf7', topShade: '#dcdad4', inner: '#fbfaf7', eyeColor: '#7a5030', stache: true, rich: true, uniform: { vest: '#23272d', vestShade: '#15181c', tie: '#00524F', badge: 'IVRA' } };
+/** The host in his black suit and black shirt with a silver watch (photo of 16 Dec, restaurant). */
+export const ME_SUIT: Look = { skin: '#e8b691', skinShade: '#c98f6a', hair: 'curly', hairColor: '#1a0f0b', top: '#2c3038', topShade: '#191b20', inner: '#0e0f12', eyeColor: '#6e4526', rich: true, sharp: true, suit: { shirt: '#101114', shirtShade: '#26282d', square: '#e9c27a', watch: true } };
 export const ME2_HOODIE: Look = { ...ME, eyeColor: '#7a5030', stache: true, skin: '#e6b28f', skinShade: '#c88f6b' };
 export const WAITER: Look = { skin: '#c98e66', skinShade: '#a8724f', hair: 'short', hairColor: '#1a1210', top: '#f2efe9', topShade: '#d6d0c6', inner: '#f2efe9', apron: '#0f3e3b', bow: '#14302e' };
 export const MOM: Look = { skin: '#e2ad88', skinShade: '#c48b66', hair: 'hijab', hairColor: '#000', hijab: '#8a3f55', top: '#3f4f6e', topShade: '#2f3c56', inner: '#3f4f6e' };
@@ -112,6 +118,16 @@ const ArmRig: React.FC<{ arm: Arm; look: Look; sx: number; sy: number; mirror?: 
           <path d={`M-28,0 Q-30,${L2 / 2} -24,${L2 - 4} L24,${L2 - 4} Q30,${L2 / 2} 28,0 Z`} fill={sleeve} {...st} />
           <circle r={24} fill={sleeve} />
           <rect x={-27} y={L2 - 18} width={54} height={20} rx={8} fill={look.topShade} {...st} />
+          {look.suit && <rect x={-25} y={L2 - 2} width={50} height={12} rx={5} fill={look.suit.shirt} {...st} />}
+          {look.suit?.watch && !mirror && (
+            <g transform={`translate(0 ${L2 - 34})`}>
+              <rect x={-26} y={-8} width={52} height={16} rx={5} fill="#c8ccd2" stroke={OUT} strokeWidth={3.5} />
+              <path d="M-16,-8 V8 M-6,-8 V8 M6,-8 V8 M16,-8 V8" stroke="#8d939b" strokeWidth={2} />
+              <circle cx={0} cy={0} r={15} fill="#16181c" stroke="#c8ccd2" strokeWidth={5} />
+              <circle cx={0} cy={0} r={15} fill="none" stroke={OUT} strokeWidth={2} />
+              <path d="M0,0 L0,-9 M0,0 L6,3" stroke="#e8eaee" strokeWidth={2.2} strokeLinecap="round" />
+            </g>
+          )}
           <g transform={`translate(0 ${L2}) rotate(${arm.a3})`}>
             <g transform="scale(1.35)"><HandShape kind={arm.hand} skin={look.skin} shade={look.skinShade} /></g>
             {prop}
@@ -184,6 +200,31 @@ export const Toon: React.FC<{
               <path d="M246,440 C262,470 338,470 354,440" fill="none" stroke={OUT} strokeWidth={4} strokeLinecap="round" />
             </g>
           )}
+          {look.suit && (() => {
+            const u = look.suit!;
+            return (
+              <g>
+                {/* shirt V and open collar */}
+                <path d="M244,438 L300,612 L356,438 C340,430 260,430 244,438 Z" fill={u.shirt} {...st} />
+                {[500, 548, 596].map((y) => <circle key={y} cx={300} cy={y} r={4.5} fill={u.shirtShade} />)}
+                <path d="M300,470 L300,612" stroke={u.shirtShade} strokeWidth={3} />
+                <path d="M254,432 L282,486 L298,452 L272,428 Z M346,432 L318,486 L302,452 L328,428 Z" fill={u.shirt} {...st} />
+                <path d="M282,486 L298,452 M318,486 L302,452" stroke={u.shirtShade} strokeWidth={3} />
+                {/* lapels */}
+                <path d="M244,440 L300,616 L278,640 L214,520 L240,500 L206,474 C214,456 228,444 244,440 Z" fill={look.top} {...st} />
+                <path d="M356,440 L300,616 L322,640 L386,520 L360,500 L394,474 C386,456 372,444 356,440 Z" fill={look.top} {...st} />
+                <path d="M236,500 L282,612 M364,500 L318,612" stroke={look.topShade} strokeWidth={6} opacity={0.9} />
+                <path d="M226,470 C232,486 240,500 250,510 M374,470 C368,486 360,500 350,510" stroke="rgba(255,255,255,.10)" strokeWidth={5} fill="none" strokeLinecap="round" />
+                {/* jacket front, button, pockets */}
+                <path d="M300,640 L300,820" stroke={OUT} strokeWidth={4} />
+                <circle cx={300} cy={690} r={9} fill="#0c0d10" stroke={OUT} strokeWidth={3} />
+                <path d="M372,566 L432,560" stroke={look.topShade} strokeWidth={7} strokeLinecap="round" />
+                {u.square && <path d="M380,566 L388,548 L398,560 L408,546 L416,562 Z" fill={u.square} stroke={OUT} strokeWidth={3} strokeLinejoin="round" />}
+                <path d="M176,740 L246,736 M354,736 L424,740" stroke={look.topShade} strokeWidth={7} strokeLinecap="round" />
+                <path d="M160,600 C176,660 180,740 176,820 M440,600 C424,660 420,740 424,820" fill="none" stroke="rgba(255,255,255,.07)" strokeWidth={10} />
+              </g>
+            );
+          })()}
           {look.uniform && (() => {
             const u = look.uniform!;
             return (
@@ -257,11 +298,18 @@ export const Toon: React.FC<{
           )}
           {hijab && <path d="M198,250 C190,120 410,120 402,250 C404,330 372,392 300,400 C228,392 196,330 198,250 Z" fill={look.hijab} {...st} />}
           <path
-            d={kid ? 'M222,250 C222,160 378,160 378,250 C378,320 345,362 300,366 C255,362 222,320 222,250 Z' : 'M214,232 C214,140 386,140 386,232 C388,304 352,356 300,364 C248,356 212,304 214,232 Z'}
+            d={kid ? 'M222,250 C222,160 378,160 378,250 C378,320 345,362 300,366 C255,362 222,320 222,250 Z' : look.sharp ? 'M214,232 C214,140 386,140 386,232 C388,292 370,330 336,354 Q300,374 264,354 C230,330 212,292 214,232 Z' : 'M214,232 C214,140 386,140 386,232 C388,304 352,356 300,364 C248,356 212,304 214,232 Z'}
             fill={look.skin}
             {...st}
           />
-          <path d="M226,300 C240,340 270,358 300,362" fill="none" stroke={look.skinShade} strokeWidth={8} opacity={0.6} />
+          {look.sharp ? (
+            <>
+              <path d="M232,300 C244,330 258,344 276,356" fill="none" stroke={look.skinShade} strokeWidth={7} opacity={0.55} strokeLinecap="round" />
+              <path d="M286,356 Q300,362 314,356" fill="none" stroke={look.skinShade} strokeWidth={5} opacity={0.5} strokeLinecap="round" />
+            </>
+          ) : (
+            <path d="M226,300 C240,340 270,358 300,362" fill="none" stroke={look.skinShade} strokeWidth={8} opacity={0.6} />
+          )}
           {look.rich && (
             <g>
               <ellipse cx={244} cy={300} rx={20} ry={11} fill="#e8897a" opacity={0.22} />
@@ -297,8 +345,17 @@ export const Toon: React.FC<{
 
           {/* brows */}
           <g transform={`translate(0 ${browY})`}>
-            <rect x={232} y={222} width={62} height={hijab ? 9 : 15} rx={7} fill={look.hair === 'curly' ? '#1c110c' : '#24170f'} transform={`rotate(${browRot} 294 230)`} />
-            <rect x={306} y={222} width={62} height={hijab ? 9 : 15} rx={7} fill={look.hair === 'curly' ? '#1c110c' : '#24170f'} transform={`rotate(${-browRot} 306 230)`} />
+            {look.sharp ? (
+              <>
+                <path d="M232,234 C246,218 270,214 294,222 L292,232 C272,228 252,230 236,240 Z" fill="#160d09" stroke="#160d09" strokeWidth={3} strokeLinejoin="round" transform={`rotate(${browRot} 294 230)`} />
+                <path d="M368,234 C354,218 330,214 306,222 L308,232 C328,228 348,230 364,240 Z" fill="#160d09" stroke="#160d09" strokeWidth={3} strokeLinejoin="round" transform={`rotate(${-browRot} 306 230)`} />
+              </>
+            ) : (
+              <>
+                <rect x={232} y={222} width={62} height={hijab ? 9 : 15} rx={7} fill={look.hair === 'curly' ? '#1c110c' : '#24170f'} transform={`rotate(${browRot} 294 230)`} />
+                <rect x={306} y={222} width={62} height={hijab ? 9 : 15} rx={7} fill={look.hair === 'curly' ? '#1c110c' : '#24170f'} transform={`rotate(${-browRot} 306 230)`} />
+              </>
+            )}
           </g>
 
           {/* eyes */}
@@ -325,6 +382,7 @@ export const Toon: React.FC<{
           <g transform="translate(300 330)">
             {m < 0.08 ? (
               <>
+                {look.sharp && <path d={`M-24,${-2 - smile * 4} Q-10,-10 0,-6 Q10,-10 24,${-2 - smile * 4} Q0,${16 + smile * 10} -24,${-2 - smile * 4} Z`} fill="#c97c74" opacity={0.75} />}
                 <path d={`M-26,${-2 - smile * 4} Q0,${6 + smile * 14} 26,${-2 - smile * 4}`} fill="none" stroke="#7a3a36" strokeWidth={6} strokeLinecap="round" />
                 <path d="M-16,8 Q0,14 16,8" fill="none" stroke="#c98078" strokeWidth={4} strokeLinecap="round" opacity={0.7} />
               </>

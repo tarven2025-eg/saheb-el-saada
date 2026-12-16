@@ -6,6 +6,6 @@ const serveUrl = await bundle({ entryPoint: path.resolve('src/index.ts') });
 const opts = { serveUrl, browserExecutable: '/opt/pw-browsers/chromium', chromiumOptions: { gl: 'swangle' } };
 const composition = await selectComposition({ ...opts, id: process.env.COMP || 'Promo' });
 for (const f of frames) {
-  await renderStill({ ...opts, composition, frame: f, output: `${out}/f${f}.jpg`, imageFormat: 'jpeg', scale: 0.5 });
+  await renderStill({ ...opts, composition, frame: f, output: `${out}/f${f}.jpg`, imageFormat: 'jpeg', scale: Number(process.env.SCALE || 0.5) });
   console.log('ok', f);
 }

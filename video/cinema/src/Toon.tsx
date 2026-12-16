@@ -1,0 +1,300 @@
+import React from 'react';
+
+/* A code-drawn comic character (no generated images). Upper body, 600×800 viewBox, overflow visible so
+   arms can reach outside. Arms are a 3-joint rig (shoulder → elbow → hand) so poses blend smoothly. */
+
+export type Hand = 'open' | 'point' | 'fist' | 'thumb';
+export type Arm = { a1: number; a2: number; a3: number; hand: Hand };
+export const POSES: Record<string, Arm> = {
+  rest: { a1: 6, a2: 4, a3: 0, hand: 'fist' },
+  talk: { a1: 24, a2: -128, a3: -20, hand: 'open' },
+  talk2: { a1: 30, a2: -112, a3: 10, hand: 'open' },
+  point: { a1: 72, a2: 14, a3: 0, hand: 'point' },
+  pointUp: { a1: 140, a2: 22, a3: 0, hand: 'point' },
+  pointIn: { a1: 22, a2: -118, a3: -78, hand: 'point' },
+  shrug: { a1: 38, a2: 96, a3: 30, hand: 'open' },
+  wave: { a1: 122, a2: 38, a3: 0, hand: 'open' },
+  thumb: { a1: 26, a2: -120, a3: -10, hand: 'thumb' },
+  note: { a1: 18, a2: -122, a3: -30, hand: 'fist' },
+};
+
+export type Look = {
+  skin: string;
+  skinShade: string;
+  hair: 'curly' | 'short' | 'hijab' | 'kid';
+  hairColor: string;
+  top: string; // jacket / main garment
+  topShade: string;
+  inner: string; // t-shirt / shirt
+  zip?: boolean;
+  apron?: string;
+  bow?: string;
+  pin?: boolean;
+  hijab?: string;
+};
+
+export const ME: Look = { skin: '#e9b993', skinShade: '#cf9772', hair: 'curly', hairColor: '#24150f', top: '#1d2226', topShade: '#13171a', inner: '#0c0d0f', zip: true, pin: true };
+export const WAITER: Look = { skin: '#c98e66', skinShade: '#a8724f', hair: 'short', hairColor: '#1a1210', top: '#f2efe9', topShade: '#d6d0c6', inner: '#f2efe9', apron: '#0f3e3b', bow: '#14302e' };
+export const MOM: Look = { skin: '#e2ad88', skinShade: '#c48b66', hair: 'hijab', hairColor: '#000', hijab: '#8a3f55', top: '#3f4f6e', topShade: '#2f3c56', inner: '#3f4f6e' };
+export const KID: Look = { skin: '#eab995', skinShade: '#cf9874', hair: 'kid', hairColor: '#3a2416', top: '#f5a623', topShade: '#d48a12', inner: '#f5a623' };
+
+export type Face = { mouth: number; blink: number; brow: 'neutral' | 'concern' | 'up' | 'angry'; lookX?: number; smile?: number; sweat?: number };
+
+const OUT = '#120c0a';
+const SW = 5;
+
+const HandShape: React.FC<{ kind: Hand; skin: string; shade: string }> = ({ kind, skin, shade }) => {
+  const st = { stroke: OUT, strokeWidth: SW, strokeLinejoin: 'round' as const, strokeLinecap: 'round' as const };
+  if (kind === 'open')
+    return (
+      <g>
+        {[-15, -5, 5, 15].map((x, i) => (
+          <rect key={i} x={x - 6} y={18} width={12} height={i === 0 || i === 3 ? 30 : 38} rx={6} fill={skin} {...st} />
+        ))}
+        <ellipse cx={-22} cy={20} rx={8} ry={16} transform="rotate(35 -22 20)" fill={skin} {...st} />
+        <rect x={-24} y={-6} width={48} height={42} rx={16} fill={skin} {...st} />
+        <path d="M-12,14 Q0,20 12,14" fill="none" stroke={shade} strokeWidth={3} />
+      </g>
+    );
+  if (kind === 'point')
+    return (
+      <g>
+        <rect x={-6} y={18} width={13} height={52} rx={6.5} fill={skin} {...st} />
+        <rect x={-22} y={-4} width={44} height={40} rx={17} fill={skin} {...st} />
+        <path d="M-14,20 Q-10,28 -4,22" fill="none" stroke={shade} strokeWidth={3} />
+        <ellipse cx={-21} cy={14} rx={7} ry={12} transform="rotate(20 -21 14)" fill={skin} {...st} />
+      </g>
+    );
+  if (kind === 'thumb')
+    return (
+      <g>
+        <rect x={-22} y={-4} width={44} height={40} rx={17} fill={skin} {...st} />
+        <rect x={-28} y={-30} width={13} height={34} rx={6.5} fill={skin} {...st} />
+        <path d="M-14,10 H14 M-14,20 H14" stroke={shade} strokeWidth={3} />
+      </g>
+    );
+  return (
+    <g>
+      <rect x={-22} y={-4} width={44} height={42} rx={18} fill={skin} {...st} />
+      <path d="M-12,14 H12 M-12,24 H12" stroke={shade} strokeWidth={3} />
+    </g>
+  );
+};
+
+const ArmRig: React.FC<{ arm: Arm; look: Look; sx: number; sy: number; mirror?: boolean; prop?: React.ReactNode }> = ({ arm, look, sx, sy, mirror, prop }) => {
+  const L1 = 140;
+  const L2 = 128;
+  const sleeve = look.top;
+  const st = { stroke: OUT, strokeWidth: SW, strokeLinejoin: 'round' as const, strokeLinecap: 'round' as const };
+  return (
+    <g transform={`translate(${sx} ${sy}) scale(${mirror ? -1 : 1} 1)`}>
+      <circle r={34} fill={sleeve} {...st} />
+      <g transform={`rotate(${arm.a1})`}>
+        <path d={`M-32,-6 Q-34,${L1 / 2} -27,${L1 + 6} L27,${L1 + 6} Q34,${L1 / 2} 32,-6 Z`} fill={sleeve} {...st} />
+        <path d={`M14,10 Q20,${L1 / 2} 16,${L1}`} fill="none" stroke={look.topShade} strokeWidth={8} opacity={0.8} />
+        <g transform={`translate(0 ${L1}) rotate(${arm.a2})`}>
+          <circle r={28} fill={sleeve} {...st} />
+          <path d={`M-28,0 Q-30,${L2 / 2} -24,${L2 - 4} L24,${L2 - 4} Q30,${L2 / 2} 28,0 Z`} fill={sleeve} {...st} />
+          <circle r={24} fill={sleeve} />
+          <rect x={-27} y={L2 - 18} width={54} height={20} rx={8} fill={look.topShade} {...st} />
+          <g transform={`translate(0 ${L2}) rotate(${arm.a3})`}>
+            <g transform="scale(1.35)"><HandShape kind={arm.hand} skin={look.skin} shade={look.skinShade} /></g>
+            {prop}
+          </g>
+        </g>
+      </g>
+    </g>
+  );
+};
+
+/* curly top: a deterministic cluster of curls */
+const CURLS = (() => {
+  const out: { x: number; y: number; r: number; a: number }[] = [];
+  const R = (i: number) => { const x = Math.sin(i * 91.7 + 13.1) * 43758.5453; return x - Math.floor(x); };
+  for (let i = 0; i < 70; i++) {
+    const u = R(i) * 2 - 1; // -1..1 across the head
+    const v = R(i + 200); // 0 top .. 1 bottom of the hair mass
+    const x = 300 + u * 104 * (0.75 + 0.25 * v);
+    const top = 104 + Math.abs(u) ** 2 * 60;
+    const y = top + v * (196 - top) * (Math.abs(u) > 0.8 ? 1.25 : 1);
+    out.push({ x, y, r: 13 + R(i + 400) * 8, a: R(i + 600) * 360 });
+  }
+  return out.sort((p, q) => p.y - q.y);
+})();
+
+export const Toon: React.FC<{
+  look: Look;
+  face: Face;
+  L: Arm;
+  R: Arm;
+  tilt?: number;
+  bob?: number;
+  w?: number;
+  propR?: React.ReactNode;
+  propL?: React.ReactNode;
+  style?: React.CSSProperties;
+}> = ({ look, face, L, R, tilt = 0, bob = 0, w = 600, propL, propR, style }) => {
+  const st = { stroke: OUT, strokeWidth: SW, strokeLinejoin: 'round' as const, strokeLinecap: 'round' as const };
+  const m = Math.max(0, Math.min(1, face.mouth));
+  const blink = Math.max(0.08, 1 - face.blink);
+  const lx = face.lookX ?? 0;
+  const smile = face.smile ?? 0;
+  const browRot = face.brow === 'concern' ? 12 : face.brow === 'angry' ? -14 : 0;
+  const browY = face.brow === 'up' ? -12 : face.brow === 'concern' ? -4 : 0;
+  const kid = look.hair === 'kid';
+  const hijab = look.hair === 'hijab';
+  return (
+    <svg viewBox="0 0 600 800" width={w} height={(w * 800) / 600} style={{ overflow: 'visible', ...style }}>
+      <g transform={`translate(0 ${bob})`}>
+        {/* torso */}
+        <g>
+          {hijab && <path d="M175,470 C170,360 430,360 425,470 L445,560 L155,560 Z" fill={look.hijab} {...st} />}
+          <path d="M120,820 C116,560 160,448 300,432 C440,448 484,560 480,820 Z" fill={look.top} {...st} />
+          {look.zip && (
+            <>
+              <path d="M250,436 L262,820 L338,820 L350,436 Z" fill={look.inner} />
+              <path d="M250,436 L262,820 M350,436 L338,820" stroke="#8d949a" strokeWidth={4} />
+              <path d="M200,440 C215,395 385,395 400,440 C380,428 220,428 200,440 Z" fill={look.topShade} {...st} />
+              <path d="M150,620 C170,560 190,520 214,500" fill="none" stroke={look.topShade} strokeWidth={10} opacity={0.7} />
+              <path d="M450,620 C430,560 410,520 386,500" fill="none" stroke={look.topShade} strokeWidth={10} opacity={0.7} />
+            </>
+          )}
+          {look.apron && (
+            <>
+              <path d="M262,436 L300,520 L338,436" fill={look.inner} {...st} />
+              <path d="M196,560 L404,560 L420,820 L180,820 Z" fill={look.apron} {...st} />
+              <path d="M196,560 L230,470 M404,560 L370,470" stroke={look.apron} strokeWidth={14} />
+            </>
+          )}
+          {look.bow && (
+            <g transform="translate(300 446)">
+              <path d="M0,0 L-26,-14 L-26,14 Z M0,0 L26,-14 L26,14 Z" fill={look.bow} {...st} />
+              <circle r={7} fill={look.bow} {...st} />
+            </g>
+          )}
+          {look.pin && (
+            <g transform="translate(408 540)">
+              <circle r={15} fill="#00524F" stroke={OUT} strokeWidth={3} />
+              <circle r={8} fill="#F5A623" />
+            </g>
+          )}
+        </g>
+        {/* neck */}
+        {!hijab && <path d="M262,350 L262,422 Q300,448 338,422 L338,350 Z" fill={look.skinShade} {...st} />}
+
+        {/* head */}
+        <g transform={`translate(300 392) scale(1.3) translate(-300 -372) rotate(${tilt} 300 330)`}>
+          {!hijab && (
+            <>
+              <ellipse cx={212} cy={268} rx={17} ry={28} fill={look.skin} {...st} />
+              <ellipse cx={388} cy={268} rx={17} ry={28} fill={look.skin} {...st} />
+            </>
+          )}
+          {hijab && <path d="M198,250 C190,120 410,120 402,250 C404,330 372,392 300,400 C228,392 196,330 198,250 Z" fill={look.hijab} {...st} />}
+          <path
+            d={kid ? 'M222,250 C222,160 378,160 378,250 C378,320 345,362 300,366 C255,362 222,320 222,250 Z' : 'M214,232 C214,140 386,140 386,232 C388,304 352,356 300,364 C248,356 212,304 214,232 Z'}
+            fill={look.skin}
+            {...st}
+          />
+          <path d="M226,300 C240,340 270,358 300,362" fill="none" stroke={look.skinShade} strokeWidth={8} opacity={0.6} />
+
+          {/* hair */}
+          {look.hair === 'curly' && (
+            <g>
+              <path d="M214,232 C210,196 218,176 230,166 L370,166 C384,176 392,198 386,232 C378,206 372,200 362,196 L240,196 C228,200 222,206 214,232 Z" fill="#6b4c3d" opacity={0.55} />
+              <path d="M206,214 C196,120 404,120 394,214 C380,190 360,182 300,182 C240,182 220,190 206,214 Z" fill={look.hairColor} {...st} />
+              <path d="M196,206 C186,96 414,96 404,206 C392,186 372,178 300,178 C228,178 208,186 196,206 Z" fill={look.hairColor} stroke={OUT} strokeWidth={9} strokeLinejoin="round" />
+              {CURLS.map((c, i) => (
+                <g key={i} transform={`rotate(${c.a} ${c.x} ${c.y})`}>
+                  <circle cx={c.x} cy={c.y} r={c.r} fill={look.hairColor} />
+                  <path d={`M${c.x - c.r * 0.55},${c.y} a${c.r * 0.55},${c.r * 0.55} 0 1 1 ${c.r * 0.7},${c.r * 0.45}`} fill="none" stroke="#56372a" strokeWidth={3.2} strokeLinecap="round" />
+                </g>
+              ))}
+              {[226, 256, 288, 318, 348].map((x, i) => (
+                <path key={i} d={`M${x},190 q8,${12 + (i % 2) * 6} 20,2`} fill={look.hairColor} stroke={look.hairColor} strokeWidth={6} strokeLinecap="round" />
+              ))}
+              <path d="M214,214 C214,240 216,250 218,262 M386,214 C386,240 384,250 382,262" stroke="#3a2a22" strokeWidth={10} opacity={0.35} strokeLinecap="round" />
+            </g>
+          )}
+          {look.hair === 'short' && <path d="M210,236 C196,128 404,128 390,236 C380,196 360,178 300,180 C250,178 222,196 210,236 Z" fill={look.hairColor} {...st} />}
+          {kid && (
+            <path d="M218,236 C206,150 394,150 382,236 C370,206 350,196 330,200 L318,186 L304,202 L288,186 L276,202 C250,198 228,208 218,236 Z" fill={look.hairColor} {...st} />
+          )}
+          {hijab && <path d="M214,214 C228,150 372,150 386,214 C360,196 240,196 214,214 Z" fill={look.hijab} {...st} />}
+
+          {/* brows */}
+          <g transform={`translate(0 ${browY})`}>
+            <rect x={232} y={222} width={62} height={hijab ? 9 : 15} rx={7} fill={look.hair === 'curly' ? '#1c110c' : '#24170f'} transform={`rotate(${browRot} 294 230)`} />
+            <rect x={306} y={222} width={62} height={hijab ? 9 : 15} rx={7} fill={look.hair === 'curly' ? '#1c110c' : '#24170f'} transform={`rotate(${-browRot} 306 230)`} />
+          </g>
+
+          {/* eyes */}
+          {[262, 338].map((cx, i) => (
+            <g key={i} transform={`translate(${cx} 262) scale(1 ${blink}) translate(${-cx} -262)`}>
+              <path d={`M${cx - 26},262 Q${cx},238 ${cx + 26},262 Q${cx},280 ${cx - 26},262 Z`} fill="#fff" stroke={OUT} strokeWidth={4} />
+              <circle cx={cx + lx * 8} cy={262} r={11.5} fill="#3a2214" />
+              <circle cx={cx + lx * 8} cy={262} r={5.5} fill="#0b0605" />
+              <circle cx={cx + lx * 8 + 4} cy={257} r={3.4} fill="#fff" />
+              <path d={`M${cx - 28},261 Q${cx},234 ${cx + 28},261`} fill="none" stroke={OUT} strokeWidth={6} strokeLinecap="round" />
+            </g>
+          ))}
+
+          {/* nose */}
+          <path d="M300,268 C296,290 286,302 294,308 C300,312 308,310 314,304" fill="none" stroke={look.skinShade} strokeWidth={6} strokeLinecap="round" />
+
+          {/* mouth */}
+          <g transform="translate(300 330)">
+            {m < 0.08 ? (
+              <>
+                <path d={`M-26,${-2 - smile * 4} Q0,${6 + smile * 14} 26,${-2 - smile * 4}`} fill="none" stroke="#7a3a36" strokeWidth={6} strokeLinecap="round" />
+                <path d="M-16,8 Q0,14 16,8" fill="none" stroke="#c98078" strokeWidth={4} strokeLinecap="round" opacity={0.7} />
+              </>
+            ) : (
+              <>
+                <path d={`M${-22 - m * 6},-4 Q0,${-10 + smile * 6} ${22 + m * 6},-4 Q${16},${6 + m * 30} 0,${8 + m * 32} Q${-16},${6 + m * 30} ${-22 - m * 6},-4 Z`} fill="#4a1414" stroke={OUT} strokeWidth={4} strokeLinejoin="round" />
+                <path d={`M${-16 - m * 3},-3 Q0,-7 ${16 + m * 3},-3 L${12 + m * 2},${2 + m * 5} Q0,${3 + m * 4} ${-12 - m * 2},${2 + m * 5} Z`} fill="#fff" />
+                {m > 0.35 && <ellipse cx={0} cy={4 + m * 24} rx={12 + m * 4} ry={5 + m * 4} fill="#c8545a" />}
+              </>
+            )}
+          </g>
+          {face.sweat ? (
+            <path d="M392,206 q-14,24 0,30 q14,-6 0,-30 Z" fill="#9fe3ff" stroke={OUT} strokeWidth={3} opacity={face.sweat} transform={`translate(0 ${face.sweat * 18})`} />
+          ) : null}
+        </g>
+
+        {/* arms on top */}
+        <ArmRig arm={L} look={look} sx={170} sy={486} prop={propL} />
+        <ArmRig arm={R} look={look} sx={430} sy={486} mirror prop={propR} />
+      </g>
+    </svg>
+  );
+};
+
+/* blend two arm poses */
+export const mixArm = (a: Arm, b: Arm, k: number): Arm => ({
+  a1: a.a1 + (b.a1 - a.a1) * k,
+  a2: a.a2 + (b.a2 - a.a2) * k,
+  a3: a.a3 + (b.a3 - a.a3) * k,
+  hand: k < 0.5 ? a.hand : b.hand,
+});
+
+/** pose track: [{at, L, R}] → arms at time t, eased 0.32 s blends */
+export const armsAt = (t: number, keys: { at: number; L: string; R: string }[]) => {
+  let i = 0;
+  while (i + 1 < keys.length && keys[i + 1].at <= t) i++;
+  const cur = keys[i];
+  const prev = keys[Math.max(0, i - 1)];
+  const raw = Math.min(1, Math.max(0, (t - cur.at) / 0.32));
+  const k = raw * raw * (3 - 2 * raw);
+  return { L: mixArm(POSES[prev.L], POSES[cur.L], i === 0 ? 1 : k), R: mixArm(POSES[prev.R], POSES[cur.R], i === 0 ? 1 : k) };
+};
+
+/** natural blinking: short closes every ~3.4 s with jitter */
+export const blinkAt = (t: number, seed = 0) => {
+  const period = 3.4;
+  const ph = (t + seed * 1.3) % period;
+  const j = ((Math.sin(Math.floor((t + seed) / period) * 12.9898) * 43758.5) % 1 + 1) % 1;
+  const at = 0.6 + j * 2.2;
+  const d = Math.abs(ph - at);
+  return d < 0.07 ? 1 - d / 0.07 : 0;
+};

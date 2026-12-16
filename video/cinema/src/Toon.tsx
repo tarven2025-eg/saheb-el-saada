@@ -37,11 +37,17 @@ export type Look = {
   stache?: boolean;
   /** A crew-neck t-shirt with a zig-zag print (the owner's own shirt). */
   tee?: { print: string; print2: string };
+  /** Smart service uniform: white shirt (top), fitted waistcoat, tie or bow, IVRA name badge. */
+  uniform?: { vest: string; vestShade: string; tie: string; bow?: boolean; badge?: string };
+  /** Softer, richer face shading (cheeks, highlights). */
+  rich?: boolean;
 };
 
 export const ME: Look = { skin: '#e9b993', skinShade: '#cf9772', hair: 'curly', hairColor: '#24150f', top: '#1d2226', topShade: '#13171a', inner: '#0c0d0f', zip: true, pin: true };
 /** The owner as he looks now (photo of 16 Dec): curly top with short sides, hazel-brown eyes, faint moustache, printed white tee. */
 export const ME2: Look = { skin: '#e6b28f', skinShade: '#c88f6b', hair: 'curly', hairColor: '#1d120d', top: '#efeeea', topShade: '#d3d1ca', inner: '#efeeea', pin: true, eyeColor: '#7a5030', stache: true, tee: { print: '#1f2b3a', print2: '#2f7fa8' } };
+/** The host as a smart waiter: crisp white shirt, charcoal waistcoat, teal tie, IVRA name badge. */
+export const ME_WAITER: Look = { skin: '#e6b28f', skinShade: '#c88f6b', hair: 'curly', hairColor: '#1d120d', top: '#fbfaf7', topShade: '#dcdad4', inner: '#fbfaf7', eyeColor: '#7a5030', stache: true, rich: true, uniform: { vest: '#23272d', vestShade: '#15181c', tie: '#00524F', badge: 'IVRA' } };
 export const ME2_HOODIE: Look = { ...ME, eyeColor: '#7a5030', stache: true, skin: '#e6b28f', skinShade: '#c88f6b' };
 export const WAITER: Look = { skin: '#c98e66', skinShade: '#a8724f', hair: 'short', hairColor: '#1a1210', top: '#f2efe9', topShade: '#d6d0c6', inner: '#f2efe9', apron: '#0f3e3b', bow: '#14302e' };
 export const MOM: Look = { skin: '#e2ad88', skinShade: '#c48b66', hair: 'hijab', hairColor: '#000', hijab: '#8a3f55', top: '#3f4f6e', topShade: '#2f3c56', inner: '#3f4f6e' };
@@ -178,6 +184,46 @@ export const Toon: React.FC<{
               <path d="M246,440 C262,470 338,470 354,440" fill="none" stroke={OUT} strokeWidth={4} strokeLinecap="round" />
             </g>
           )}
+          {look.uniform && (() => {
+            const u = look.uniform!;
+            return (
+              <g>
+                {/* shirt folds */}
+                <path d="M200,560 C215,620 210,700 220,800 M400,560 C385,620 390,700 380,800" fill="none" stroke={look.topShade} strokeWidth={6} opacity={0.6} />
+                {/* collar */}
+                <path d="M258,430 L300,470 L276,486 L246,446 Z M342,430 L300,470 L324,486 L354,446 Z" fill={look.top} {...st} />
+                {/* tie or bow */}
+                {u.bow ? (
+                  <g transform="translate(300 478)">
+                    <path d="M0,0 L-30,-15 L-30,15 Z M0,0 L30,-15 L30,15 Z" fill={u.tie} {...st} />
+                    <circle r={8} fill={u.tie} {...st} />
+                  </g>
+                ) : (
+                  <g>
+                    <path d="M288,470 L312,470 L306,488 L294,488 Z" fill={u.tie} {...st} />
+                    <path d="M294,488 L306,488 L320,640 L300,668 L280,640 Z" fill={u.tie} {...st} />
+                    <path d="M298,500 L300,650" stroke="#00342f" strokeWidth={3} opacity={0.6} />
+                  </g>
+                )}
+                {/* waistcoat */}
+                <path d="M150,560 C150,500 190,460 240,452 L292,560 L292,820 L132,820 C130,700 140,620 150,560 Z" fill={u.vest} {...st} />
+                <path d="M450,560 C450,500 410,460 360,452 L308,560 L308,820 L468,820 C470,700 460,620 450,560 Z" fill={u.vest} {...st} />
+                <path d="M190,600 C200,660 200,740 196,820 M410,600 C400,660 400,740 404,820" fill="none" stroke={u.vestShade} strokeWidth={10} opacity={0.8} />
+                {[610, 660, 710, 760].map((y) => <circle key={y} cx={300} cy={y} r={7} fill="#c9a24a" stroke={OUT} strokeWidth={2.5} />)}
+                {/* pocket welts */}
+                <path d="M190,700 L250,694 M350,694 L410,700" stroke={u.vestShade} strokeWidth={6} strokeLinecap="round" />
+                {/* name badge */}
+                {u.badge && (
+                  <g transform="translate(372 610) rotate(-4)">
+                    <rect x={-44} y={-16} width={88} height={32} rx={6} fill="#f4eee8" stroke={OUT} strokeWidth={3} />
+                    <circle cx={-28} cy={0} r={6} fill="#00524F" />
+                    <circle cx={-28} cy={0} r={2.6} fill="#F5A623" />
+                    <text x={6} y={8} textAnchor="middle" fontFamily="Montserrat, Cairo, sans-serif" fontWeight={800} fontSize={20} fill="#00524F">{u.badge}</text>
+                  </g>
+                )}
+              </g>
+            );
+          })()}
           {look.apron && (
             <>
               <path d="M262,436 L300,520 L338,436" fill={look.inner} {...st} />
@@ -216,6 +262,14 @@ export const Toon: React.FC<{
             {...st}
           />
           <path d="M226,300 C240,340 270,358 300,362" fill="none" stroke={look.skinShade} strokeWidth={8} opacity={0.6} />
+          {look.rich && (
+            <g>
+              <ellipse cx={244} cy={300} rx={20} ry={11} fill="#e8897a" opacity={0.22} />
+              <ellipse cx={356} cy={300} rx={20} ry={11} fill="#e8897a" opacity={0.22} />
+              <path d="M262,198 C280,190 320,190 338,198" fill="none" stroke="#fff" strokeWidth={6} opacity={0.18} strokeLinecap="round" />
+              <path d="M372,240 C378,270 372,300 360,322" fill="none" stroke={look.skinShade} strokeWidth={6} opacity={0.45} strokeLinecap="round" />
+            </g>
+          )}
 
           {/* hair */}
           {look.hair === 'curly' && (

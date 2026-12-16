@@ -22,7 +22,7 @@ import { cx } from './ui';
 import { isPlatformAdmin } from '@shared/platform';
 import { trialDaysLeft, planActive } from '@shared/plans';
 import { useNavExtra } from '@/lib/duties';
-import { Crown, Lock, Palette, Pencil, ChevronDown, UserPlus, Target, MessageCircle, Brain, Grid3x3, LineChart, BellRing, Gavel, HandCoins, CalendarDays, Star, Layers } from 'lucide-react';
+import { Lightbulb, Crown, Lock, Palette, Pencil, ChevronDown, UserPlus, Target, MessageCircle, Brain, Grid3x3, LineChart, BellRing, Gavel, HandCoins, CalendarDays, Star, Layers } from 'lucide-react';
 import { DEFAULT_PAY } from '@shared/pay';
 import { ChatWidget, openChat } from './ChatLauncher';
 import { SupportCard } from './SupportCard';
@@ -117,6 +117,7 @@ export const NAV: NavItem[] = [
   { to: '/account', label: 'حسابي والأمان', icon: <ShieldCheck className="size-4" />, min: 'manager', group: 'admin' },
   { to: '/setup', label: 'مطعمي والاشتراك', icon: <Store className="size-4" />, min: 'manager', group: 'admin' },
   { to: '/settings', label: 'الإعدادات', icon: <Settings2 className="size-4" />, min: 'manager', group: 'admin' },
+  { to: '/feedback', label: 'اقتراحاتك لـ IVRA', icon: <Lightbulb className="size-4" />, min: 'staff', group: 'more' },
 ];
 const SHORT: Record<string, string> = { '/daily': 'تدريب اليوم', '/kpi': 'KPI', '/attendance': 'الحضور', '/reports': 'التقارير', '/manager': 'لوحة الأداء', '/hiring': 'التوظيف', '/certificates/preview': 'الشهادات', '/daily-rating': 'التقييم', '/my-section': 'قسمي', '/sections': 'الأقسام', '/off-schedule': 'الإجازات', '/advances': 'السلف', '/penalties': 'الجزاءات', '/team-skills': 'المهارات', '/requests': 'الطلبات', '/requests/manage': 'طلبات الفريق', '/daily/history': 'سجلي', '/menu/reference': 'المنيو', '/payroll': 'المرتبات' };
 const GROUPS = { learn: 'التعلم', more: 'المزيد', team: 'الفريق', admin: 'الإدارة' };
@@ -125,12 +126,12 @@ const isManagement = (can: (r: AccessRole) => boolean) => can('manager');
 export const isSupervisorOnly = (can: (r: AccessRole) => boolean) => can('supervisor') && !can('manager');
 /** Pages this role may open (also used by search). */
 export const navFor = (can: (r: AccessRole) => boolean, pos?: string, x: NavExtra = {}) =>
-  (isSupervisorOnly(can) ? NAV.filter((n) => ['/daily-rating', '/my-section', '/attendance', '/off-schedule', '/advances', '/penalties', '/team-skills', '/requests', '/pay', '/profile'].includes(n.to)) : NAV.filter((n) => can(n.min) && !(n.learnerOnly && isManagement(can))))
+  (isSupervisorOnly(can) ? NAV.filter((n) => ['/daily-rating', '/my-section', '/attendance', '/off-schedule', '/advances', '/penalties', '/team-skills', '/requests', '/pay', '/profile', '/feedback'].includes(n.to)) : NAV.filter((n) => can(n.min) && !(n.learnerOnly && isManagement(can))))
     .filter((n) => !n.only || n.only(pos, can, x))
     // Kitchen: training only (no attendance, pay, KPI, requests…).
     .filter((n) => can('supervisor') || !isTrainingOnly(pos, x.rid) || TRAINING_ONLY_PAGES.includes(n.to) || (!!x.uploadsSection && n.to === '/off-schedule'))
     .filter((n) => { const f = featureOfPath(n.to); return !f || !x.off?.includes(f); });
-export const TRAINING_ONLY_PAGES = ['/', '/menu', '/academy', '/development', '/daily', '/skills', '/mission', '/daily/history', '/exams', '/section', '/section/training', '/section/tests', '/profile'];
+export const TRAINING_ONLY_PAGES = ['/', '/menu', '/academy', '/development', '/daily', '/skills', '/mission', '/daily/history', '/exams', '/section', '/section/training', '/section/tests', '/profile', '/feedback'];
 
 /** Pages that show the shortcuts row at the top. */
 const QUICK_ON = ['/', '/manager', '/daily-rating'];

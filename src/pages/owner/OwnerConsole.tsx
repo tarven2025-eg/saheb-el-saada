@@ -8,8 +8,10 @@ import { NavLink, Navigate, Route, Routes, useNavigate, useParams } from 'react-
 import {
   LayoutDashboard, Store, Clock, CreditCard, ScrollText, Settings2, ArrowRightLeft, LogOut, RefreshCw, Search, Ban, CheckCircle2,
   Users, Gift, CalendarPlus, Menu as MenuIcon, TrendingUp, GraduationCap, Building2, ChevronLeft, Moon, Sun, Trash2, RotateCcw,
-  Palette, ToggleRight, Megaphone, FileText,
+  Palette, ToggleRight, Megaphone, FileText, Lightbulb,
 } from 'lucide-react';
+import { FEEDBACK_KINDS, FEEDBACK_REPLY_MAX, FEEDBACK_STATUS, type FeedbackItem, type FeedbackKind, type FeedbackStatus } from '@shared/feedback';
+import { roleLabel, type AccessRole } from '@shared/roles';
 import { AnnouncementsPage, ContentPage, FeaturesPage, RestaurantControls, ThemePage } from './OwnerControls';
 import { useAuth } from '@/lib/auth';
 import { usePrefs } from '@/lib/prefs';
@@ -31,6 +33,7 @@ type Overview = {
   restaurants: Row[]; deleted?: { id: string; name: string; deletedAtMs: number | null }[]; mrr: number; signups: { month: string; count: number }[]; log: LogRow[];
   errors?: { id: string; message: string; path: string; kind: string; count: number; name: string | null; lastAtMs: number }[];
   settings: { requireApproval: boolean; signupsOpen: boolean; trialDays: number };
+  feedbackNew?: number;
 };
 type Ctx = { data: Overview | null; err: string | null; load: () => Promise<void>; act: (p: Record<string, unknown>, ok: string) => Promise<boolean> };
 const OwnerCtx = createContext<Ctx>(null as never);
@@ -54,7 +57,7 @@ function planLabel(r: Pick<Row, 'plan' | 'active'>) {
 const ACTION_AR: Record<string, string> = {
   approve: 'وافق على المطعم', reject: 'رفض المطعم', suspend: 'أوقف المطعم', activate: 'فعّل المطعم', extendTrial: 'مد التجربة',
   auto_archive: 'اتوقف لوحده (مفيش موظفين 14 يوم)', grant: 'ادّى اشتراك', note: 'كتب ملاحظة', delete: 'حذف المطعم', restore: 'استرجع المطعم', setRequireApproval: 'غيّر شرط الموافقة', settings: 'غيّر إعدادات المنصة',
-  config: 'غيّر إعدادات الموقع', restaurantConfig: 'غيّر شكل/مميزات المطعم', peek: 'اتفرج على المطعم من جوه', keys: 'غيّر المفاتيح',
+  feedback: 'رد على اقتراح', config: 'غيّر إعدادات الموقع', restaurantConfig: 'غيّر شكل/مميزات المطعم', peek: 'اتفرج على المطعم من جوه', keys: 'غيّر المفاتيح',
 };
 
 /* ───────────── shell ───────────── */
@@ -63,6 +66,7 @@ const NAV = [
   { to: '/admin', label: 'نظرة عامة', icon: <LayoutDashboard className="size-4" />, end: true },
   { to: '/admin/restaurants', label: 'المطاعم', icon: <Store className="size-4" /> },
   { to: '/admin/requests', label: 'طلبات جديدة', icon: <Clock className="size-4" />, badge: 'review' as const },
+  { to: '/admin/feedback', label: 'الاقتراحات', icon: <Lightbulb className="size-4" />, badge: 'feedback' as const },
   { to: '/admin/subscriptions', label: 'الاشتراكات والإيرادات', icon: <CreditCard className="size-4" /> },
   { to: '/admin/theme', label: 'الثيم والشكل', icon: <Palette className="size-4" /> },
   { to: '/admin/features', label: 'المميزات', icon: <ToggleRight className="size-4" /> },
@@ -94,6 +98,7 @@ export default function OwnerConsole() {
             <Route path="restaurants" element={<RestaurantsPage />} />
             <Route path="restaurants/:rid" element={<RestaurantPage />} />
             <Route path="requests" element={<RestaurantsPage only="review" />} />
+            <Route path="feedback" element={<FeedbackPage />} />
             <Route path="subscriptions" element={<SubscriptionsPage />} />
             <Route path="theme" element={<ThemePage />} />
             <Route path="features" element={<FeaturesPage restaurants={data.restaurants} />} />
@@ -115,6 +120,7 @@ function Shell({ children }: { children: ReactNode }) {
   const { data, load } = useOwner();
   const [drawer, setDrawer] = useState(false);
   const review = data?.restaurants.filter((r) => r.approval === 'pending').length ?? 0;
+  const fbNew = data?.feedbackNew ?? 0;
   const nav = (onClick?: () => void) => (
     <nav className="space-y-1">
       {NAV.map((n) => (
@@ -122,6 +128,7 @@ function Shell({ children }: { children: ReactNode }) {
           className={({ isActive }) => cx('flex items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-semibold transition-colors', isActive ? 'bg-white/15 text-white' : 'text-white/75 hover:bg-white/10 hover:text-white')}>
           {n.icon}<span className="flex-1">{n.label}</span>
           {n.badge === 'review' && review > 0 && <span className="grid min-w-5 place-items-center rounded-full bg-gold px-1.5 text-[11px] font-bold text-[#1d1500] num">{review}</span>}
+          {n.badge === 'feedback' && fbNew > 0 && <span className="grid min-w-5 place-items-center rounded-full bg-gold px-1.5 text-[11px] font-bold text-[#1d1500] num">{fbNew}</span>}
         </NavLink>
       ))}
       {status === 'active' && (
@@ -555,6 +562,84 @@ function SubscriptionsPage() {
       </Card>
       {groups.map(([t, list]) => <Card key={t} title={`${t} (${list.length})`} className="mt-4"><RestaurantTable rows={list} /></Card>)}
     </>
+  );
+}
+
+/* ───────────── feedback ───────────── */
+
+type FbFilter = 'open' | FeedbackStatus | 'all';
+function FeedbackPage() {
+  const { load: reloadOverview } = useOwner();
+  const toast = useToast();
+  const [items, setItems] = useState<FeedbackItem[] | null>(null);
+  const [err, setErr] = useState('');
+  const [tab, setTab] = useState<FbFilter>('open');
+  const [kind, setKind] = useState<FeedbackKind | 'all'>('all');
+  const [q, setQ] = useState('');
+  const load = useCallback(() => { call<{ items: FeedbackItem[] }>('platformFeedback').then((r) => setItems(r.items)).catch((e) => setErr(errorMessage(e))); }, []);
+  useEffect(load, [load]);
+  const save = async (x: FeedbackItem, patch: { status?: FeedbackStatus; reply?: string }) => {
+    try {
+      const r = await call<{ notified: boolean }>('platformFeedbackSet', { id: x.id, ...patch });
+      toast('ok', r.notified ? 'اتحفظ — وصاحب الرسالة جاله إشعار' : 'اتحفظ');
+      load(); reloadOverview();
+    } catch (e) { toast('error', errorMessage(e)); }
+  };
+  if (err) return <Alert tone="error">{err}</Alert>;
+  if (!items) return <Spinner label="بنجيب الاقتراحات…" />;
+  const count = (f: FbFilter) => items.filter((x) => f === 'all' || (f === 'open' ? x.status === 'new' || x.status === 'doing' : x.status === f)).length;
+  const qq = q.trim();
+  const shown = items.filter((x) => (tab === 'all' || (tab === 'open' ? x.status === 'new' || x.status === 'doing' : x.status === tab))
+    && (kind === 'all' || x.kind === kind)
+    && (!qq || x.text.includes(qq) || x.restaurantName.includes(qq) || x.name.includes(qq)));
+  const tabs: [FbFilter, string][] = [['open', 'مفتوح'], ['new', 'جديد'], ['doing', 'بنشتغل عليه'], ['done', 'اتعمل'], ['declined', 'مش دلوقتي'], ['all', 'الكل']];
+  return (
+    <>
+      <Title title="الاقتراحات" sub="اللي بيكتبه الموظفين والمديرين من جوه التطبيق — مدير المطعم مش بيشوفها" actions={<Button variant="secondary" size="sm" onClick={load}><RefreshCw className="size-4" />تحديث</Button>} />
+      <div className="mb-3 flex flex-wrap gap-2">
+        {tabs.map(([k, l]) => (
+          <button key={k} onClick={() => setTab(k)} className={cx('rounded-full px-3 py-1.5 text-sm font-semibold', tab === k ? 'bg-teal text-white' : 'glass text-ink hover:bg-surface-2')}>{l} <span className="num opacity-80">({count(k)})</span></button>
+        ))}
+      </div>
+      <div className="mb-4 flex flex-wrap gap-2">
+        <select className="glass rounded-xl px-3 py-2 text-sm" value={kind} onChange={(e) => setKind(e.target.value as FeedbackKind | 'all')}>
+          <option value="all">كل الأنواع</option>
+          {(Object.keys(FEEDBACK_KINDS) as FeedbackKind[]).map((k) => <option key={k} value={k}>{FEEDBACK_KINDS[k].ar}</option>)}
+        </select>
+        <div className="relative min-w-48 flex-1"><Search className="absolute end-3 top-2.5 size-4 text-muted" /><Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="دوّر في الكلام أو المطعم أو الاسم" /></div>
+      </div>
+      {!shown.length ? <Card><p className="py-6 text-center text-sm text-muted">مفيش رسايل هنا.</p></Card> : (
+        <div className="grid gap-3 lg:grid-cols-2">{shown.map((x) => <FeedbackCard key={x.id} x={x} onSave={save} />)}</div>
+      )}
+    </>
+  );
+}
+
+function FeedbackCard({ x, onSave }: { x: FeedbackItem; onSave: (x: FeedbackItem, p: { status?: FeedbackStatus; reply?: string }) => Promise<void> }) {
+  const [reply, setReply] = useState(x.reply);
+  const [busy, setBusy] = useState(false);
+  const run = async (p: { status?: FeedbackStatus; reply?: string }) => { setBusy(true); await onSave(x, p); setBusy(false); };
+  const st = FEEDBACK_STATUS[x.status];
+  return (
+    <Card>
+      <div className="mb-2 flex flex-wrap items-center gap-2">
+        <Badge tone={st.tone}>{st.ar}</Badge>
+        <Badge tone={x.kind === 'bug' ? 'crimson' : x.kind === 'feature' ? 'teal' : 'neutral'}>{FEEDBACK_KINDS[x.kind]?.ar ?? x.kind}</Badge>
+        <span className="ms-auto text-xs text-muted">{fmtTime(x.createdAtMs)}</span>
+      </div>
+      <p className="whitespace-pre-wrap text-sm leading-relaxed">{x.text}</p>
+      <p className="mt-2 text-xs text-muted">
+        <b className="text-ink">{x.name || '—'}</b> · {roleLabel(x.role as AccessRole)}{x.position ? ` · ${x.position}` : ''} · <NavLink className="text-teal hover:underline" to={`/admin/restaurants/${x.rid}`}>{x.restaurantName}</NavLink>
+        {x.path ? <> · من صفحة <span dir="ltr">{x.path}</span></> : null}
+      </p>
+      <Textarea className="mt-3" rows={2} maxLength={FEEDBACK_REPLY_MAX} value={reply} onChange={(e) => setReply(e.target.value)} placeholder="ردك (اختياري) — بيوصله إشعار" />
+      <div className="mt-2 flex flex-wrap gap-2">
+        {reply !== x.reply && <Button size="sm" variant="secondary" loading={busy} onClick={() => run({ reply })}>ابعت الرد</Button>}
+        {x.status !== 'doing' && <Button size="sm" variant="secondary" disabled={busy} onClick={() => run({ status: 'doing', reply })}>بنشتغل عليه</Button>}
+        {x.status !== 'done' && <Button size="sm" disabled={busy} onClick={() => run({ status: 'done', reply })}><CheckCircle2 className="size-4" />اتعمل</Button>}
+        {x.status !== 'declined' && <Button size="sm" variant="ghost" disabled={busy} onClick={() => run({ status: 'declined', reply })}>مش دلوقتي</Button>}
+      </div>
+    </Card>
   );
 }
 

@@ -20,7 +20,7 @@ import { clearPublicConfigCache, publicConfig } from './publicConfig';
 
 const DAY = 86400000;
 
-function assertPlatformAdmin(r: CallableRequest<unknown>) {
+export function assertPlatformAdmin(r: CallableRequest<unknown>) {
   if (!r.auth) throw new HttpsError('unauthenticated', 'يجب تسجيل الدخول.');
   const t = r.auth.token;
   if (t.email_verified !== true || !isPlatformAdmin(t.email)) throw new HttpsError('permission-denied', 'الصفحة دي لصاحب المنصة بس.');
@@ -66,8 +66,10 @@ export const platformOverview = callable<void, unknown>(async (r) => {
   const log = logSnap.docs.map((d) => ({ id: d.id, rid: d.get('rid') ?? null, name: d.get('rid') ? names.get(d.get('rid')) ?? d.get('rid') : null, action: d.get('action'), details: d.get('details') ?? {}, byEmail: d.get('byEmail'), atMs: ms(d.get('at')) }));
   const errSnap = await gdb.collection('clientErrors').where('lastAtMs', '>=', Date.now() - 7 * 86400000).orderBy('lastAtMs', 'desc').limit(40).get().catch(() => null);
   const errors = (errSnap?.docs ?? []).map((d) => ({ id: d.id, message: d.get('message'), path: d.get('path'), kind: d.get('kind'), count: d.get('count') ?? 1, rid: d.get('rid') ?? null, name: d.get('rid') ? names.get(d.get('rid')) ?? d.get('rid') : null, lastAtMs: d.get('lastAtMs') }));
+  let feedbackNew = 0;
+  try { feedbackNew = (await meta.ref.collection('feedback').where('status', '==', 'new').count().get()).data().count; } catch { /* count unavailable */ }
   return {
-    restaurants, deleted, mrr, errors, signups: [...byMonth.entries()].map(([month, count]) => ({ month, count })), log,
+    restaurants, deleted, mrr, errors, feedbackNew, signups: [...byMonth.entries()].map(([month, count]) => ({ month, count })), log,
     settings: { requireApproval: meta.get('requireApproval') === true, signupsOpen: meta.get('signupsOpen') !== false, trialDays: Number(meta.get('trialDays')) || TRIAL_DAYS },
     requireApproval: meta.get('requireApproval') === true,
   };

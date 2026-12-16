@@ -63,6 +63,7 @@ const TeamSkills = lazy(() => import('./pages/TeamSkills'));
 const Impact = lazy(() => import('./pages/Impact'));
 const Penalties = lazy(() => import('./pages/Penalties'));
 const Advances = lazy(() => import('./pages/Advances'));
+const Feedback = lazy(() => import('./pages/Feedback'));
 const OffSchedule = lazy(() => import('./pages/OffSchedule'));
 const DailyRating = lazy(() => import('./pages/DailyRating'));
 const PromotionCertificates = lazy(() => import('./pages/PromotionCertificates'));
@@ -140,6 +141,7 @@ function Routed() {
             <Route path="certificates/:id" element={<PromotionCertificates />} />
             <Route path="advances" element={<Advances />} />
             <Route path="penalties" element={<Penalties />} />
+            <Route path="feedback" element={<Feedback />} />
             <Route path="*" element={<Navigate to="/daily-rating" replace />} />
           </Route>
         </Routes>
@@ -213,6 +215,7 @@ function Routed() {
           <Route path="requests/manage" element={<Guard min="supervisor"><Requests /></Guard>} />
           <Route path="join/*" element={<Navigate to="/" replace />} />
           <Route path="ai" element={<Assistant />} />
+          <Route path="feedback" element={<Feedback />} />
           <Route path="leaderboard" element={<Leaderboard />} />
           <Route path="audit" element={<Guard min="manager"><AuditLog /></Guard>} />
           <Route path="*" element={<Navigate to="/" replace />} />

@@ -57,6 +57,9 @@ describe('authentication & identity', () => {
     await assertSucceeds(getDoc(doc(env.unauthenticatedContext().firestore(), 'servioMeta/public')));
     await assertFails(setDoc(doc(ctx(GM), 'servioMeta/public'), { theme: null }));
     await assertFails(getDoc(doc(ctx(GM), 'servioMeta/keys')));
+    // feedback goes to the platform owner only: no restaurant user (even the GM) can read or write it directly
+    await assertFails(getDoc(doc(ctx(GM), 'servioMeta/platform/feedback/x')));
+    await assertFails(setDoc(doc(ctx(GM), 'servioMeta/platform/feedback/x'), { text: 'hi' }));
   });
   it('nobody can grant themselves a role by writing Firestore', async () => {
     await assertFails(setDoc(doc(ctx(W1), 'restaurants/r1/users/u_w1'), { role: 'gm' }));

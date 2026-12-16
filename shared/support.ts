@@ -1,6 +1,6 @@
 /** IVRA support contact: shown on the sign-in page, inside the site, in the policies, and given by the assistants. */
 export const SUPPORT = {
-  email: 'brigenza.support@gmail.com',
+  email: 'ivra.support@gmail.com',
   phone: '01120182765',
   /** wa.me needs the international form (Egypt = 20, without the leading 0). */
   whatsapp: 'https://wa.me/201120182765',

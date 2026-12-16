@@ -10,7 +10,7 @@ import { call, errorMessage } from '@/lib/firebase';
 import { usePlatformConfig } from '@/lib/platformConfig';
 import { Alert, Badge, Button, Card, Checkbox, Input, Select, Spinner, Tabs, Textarea, cx, useToast } from '@/components/ui';
 import {
-  DEFAULT_THEME, FEATURES, FONTS, RADII, THEME_PRESETS, cleanTheme,
+  DEFAULT_THEME, FEATURES, FONTS, RADII, THEME_PRESETS, cleanTheme, featureOn,
   type Announcement, type FeatureKey, type FontKey, type PlatformTheme, type PolicySection, type RadiusKey,
 } from '@shared/platformConfig';
 import { PLANS, EXTRA_BRANCH_EGP, basePlans, fmtEgp } from '@shared/plans';
@@ -199,7 +199,7 @@ export function FeaturesPage({ restaurants }: { restaurants: RestaurantLite[] })
       <Card className="mt-4">
         <ul className="divide-y divide-line">
           {FEATURES.map((f) => {
-            const on = g[f.key] !== false;
+            const on = featureOn(f.key, g, null);
             const openFor = restaurants.filter((r) => r.featureOverrides?.[f.key] === true);
             const closedFor = restaurants.filter((r) => r.featureOverrides?.[f.key] === false);
             return (
@@ -442,7 +442,7 @@ export function RestaurantControls({ rid, name, isSaada, theme, features, onChan
     catch (e) { toast('error', errorMessage(e)); return false; }
     finally { setBusy(false); }
   };
-  const globalOn = (k: FeatureKey) => cfg.features?.[k] !== false;
+  const globalOn = (k: FeatureKey) => featureOn(k, cfg.features, null);
   const changed = JSON.stringify(f) !== JSON.stringify(features);
   return (
     <>

@@ -2,9 +2,9 @@ import { useState } from 'react';
 import { where } from 'firebase/firestore';
 import { BarChart3, Calculator, Lock, Unlock, Sparkles } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
-import { useCollection, useKpiConfig } from '@/lib/hooks';
+import { useCollection, useKpiConfig, useRestaurantProfile } from '@/lib/hooks';
 import { call, errorMessage } from '@/lib/firebase';
-import { Alert, Badge, Button, Card, Field, Input, PageHeader, Select, SidePanel, Table, Textarea, useToast } from '@/components/ui';
+import { Alert, Badge, Button, Card, Empty, Field, Input, PageHeader, Select, SidePanel, Table, Textarea, useToast } from '@/components/ui';
 import { fmtDateTime, fmtNum, monthLabel } from '@/lib/format';
 import { localDate, monthKey, prevMonths } from '@shared/dates';
 import { positionById, isSaadaRules } from '@shared/roles';
@@ -52,6 +52,12 @@ function PracticalEntry({ month, max }: { month: string; max: number }) {
 type K = MonthlyKpiDoc & { id: string; employeeName: string; reopenHistory?: { by: string; at: string; reason: string }[]; lockedByName?: string; computedByName?: string };
 
 export default function Kpi() {
+  const { profile } = useRestaurantProfile();
+  if (profile.evalMode === 'none') return <Empty title="مطعمك شغال من غير KPI">غيّر نظام التقييم من الإعدادات ← مطعمي لو حابب تشغّله.</Empty>;
+  return <KpiPage />;
+}
+
+function KpiPage() {
   const { role, rid } = useAuth();
   const toast = useToast();
   const cfg = useKpiConfig();

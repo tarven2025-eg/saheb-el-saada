@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { Target, Timer, CheckCircle2, XCircle, BookOpen, Trophy, Lock, Wallet } from 'lucide-react';
 import { call, errorMessage } from '@/lib/firebase';
 import { usePrefs } from '@/lib/prefs';
+import { useRestaurantProfile } from '@/lib/hooks';
 import { useAuth } from '@/lib/auth';
 import { kpiTrackFor } from '@shared/sections';
 import { Alert, Button, Card, PageHeader, Progress, Spinner, cx } from '@/components/ui';
@@ -54,7 +55,9 @@ export default function Mission() {
   const study = params.get('study');
   const { play } = usePrefs();
   const { employee, rid } = useAuth();
-  const inKpi = kpiTrackFor(employee, rid) === 'standard';
+  const { profile } = useRestaurantProfile();
+  // The mission counts in the KPI only where the restaurant works with a KPI.
+  const inKpi = kpiTrackFor(employee, rid) === 'standard' && profile.evalMode !== 'none';
   const [v, setV] = useState<MissionView | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);

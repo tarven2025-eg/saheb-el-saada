@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react';
 import { Settings2 } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
 import { isSaadaRules } from '@shared/roles';
-import { useBillingPolicy, useCollection, useDocData, useKpiConfig } from '@/lib/hooks';
+import { useBillingPolicy, useCollection, useDocData, useKpiConfig, useRestaurantProfile } from '@/lib/hooks';
+import { ProfileForm } from './ProfileSetup';
 import { call, errorMessage } from '@/lib/firebase';
 import { Alert, Badge, Button, Card, Checkbox, Field, Input, PageHeader, Select, Tabs, Textarea, useToast } from '@/components/ui';
 import { computeBill, DEFAULT_BILLING_POLICY, type BillingPolicy } from '@shared/billing';
@@ -288,14 +289,16 @@ function PaySettings() {
 export default function Settings() {
   const { role } = useAuth();
   const [sp] = useSearchParams();
-  const [tab, setTab] = useState<'academy' | 'billing' | 'kpi' | 'templates' | 'system' | 'challenge' | 'pay'>(role === 'gm' ? (sp.get('tab') === 'pay' ? 'pay' : 'billing') : 'academy');
+  const { on: profileOn, profile } = useRestaurantProfile();
+  const [tab, setTab] = useState<'academy' | 'billing' | 'kpi' | 'templates' | 'system' | 'challenge' | 'pay' | 'profile'>(role === 'gm' ? (sp.get('tab') === 'pay' ? 'pay' : sp.get('tab') === 'profile' && profileOn ? 'profile' : 'billing') : 'academy');
   const tabs = role === 'gm'
-    ? [{ id: 'billing' as const, label: 'الفوترة' }, { id: 'kpi' as const, label: 'KPI' }, { id: 'pay' as const, label: 'المرتبات' }, { id: 'challenge' as const, label: 'تحدي الشهر' }, { id: 'templates' as const, label: 'نماذج التقييم' }, { id: 'system' as const, label: 'النظام والحضور' }, { id: 'academy' as const, label: 'اعتماد الأكاديمية' }]
+    ? [...(profileOn ? [{ id: 'profile' as const, label: 'مطعمي' }] : []), { id: 'billing' as const, label: 'الفوترة' }, ...(profile.evalMode === 'none' ? [] : [{ id: 'kpi' as const, label: 'KPI' }]), { id: 'pay' as const, label: 'المرتبات' }, { id: 'challenge' as const, label: 'تحدي الشهر' }, { id: 'templates' as const, label: 'نماذج التقييم' }, { id: 'system' as const, label: 'النظام والحضور' }, { id: 'academy' as const, label: 'اعتماد الأكاديمية' }]
     : [{ id: 'academy' as const, label: 'اعتماد الأكاديمية' }];
   return (
     <div>
       <PageHeader title="الإعدادات" subtitle={role === 'gm' ? 'كل تغيير يُسجَّل في سجل التدقيق مع القيم قبل وبعد' : 'إعدادات النظام متاحة للمدير العام فقط'} icon={<Settings2 className="size-6" />} />
       <Tabs tabs={tabs} value={tab} onChange={setTab} />
+      {tab === 'profile' && <ProfileForm flat />}
       {tab === 'billing' && <Billing />}
       {tab === 'kpi' && <KpiSettings />}
       {tab === 'challenge' && <ChallengeSettings />}

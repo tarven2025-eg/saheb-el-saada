@@ -12,6 +12,8 @@ import { sectionOf } from '../../shared/sections';
 import { nextStatus, type RequestAction, type StaffRequest, type StaffRequestType } from '../../shared/requests';
 import { loadShifts } from './attendanceSheet';
 import { payslipFor } from './payslips';
+import { activeProfile } from './profile';
+import { kpiPays } from '../../shared/profile';
 
 /** End of the employee's shift on `date` (no shift set → the restaurant's first shift, else midnight). */
 function endFor(emp: FirebaseFirestore.DocumentSnapshot, shifts: ShiftDef[]) {
@@ -36,7 +38,8 @@ async function payFor(emp: FirebaseFirestore.DocumentSnapshot, month: string, cf
   const offAllowance = left ? Math.round((kcfg.attendance.monthlyOffDays * left.worked) / left.total) : kcfg.attendance.monthlyOffDays;
   const s = att.length ? summarizeMonth(att, offAllowance) : null;
   const adjustments = adj.docs.map((d) => ({ id: d.id, amount: d.get('amount') as number, reasonAr: (d.get('reasonAr') as string) ?? '', kind: d.get('kind') as PayAdjustment['kind'], days: (d.get('days') as number | undefined) ?? undefined, source: (d.get('source') as string | undefined) ?? undefined, byName: (d.get('byName') as string | undefined) ?? undefined, atMs: (d.get('createdAt') as FirebaseFirestore.Timestamp | undefined)?.toMillis?.() ?? null }));
-  const rate = rateFor(cfg, emp.id, emp.get('positionId')) ?? previewRate ?? null;
+  const rate0 = rateFor(cfg, emp.id, emp.get('positionId')) ?? previewRate ?? null;
+  const rate = rate0 && (cfg as PayConfig & { kpiPays?: boolean }).kpiPays === false ? { ...rate0, kpiBonus: 0 } : rate0;
   const accrual = rate && cfg.accrueDaily ? accrue(rate.base, monthDays(month), Date.now(), endFor(emp, shifts ?? (await loadShifts()))) : null;
   const res = computePay({
     accrual,
@@ -56,8 +59,9 @@ async function payFor(emp: FirebaseFirestore.DocumentSnapshot, month: string, cf
 }
 
 async function loadCfg() {
-  const [cfg, kcfg] = await Promise.all([getSetting<Partial<PayConfig>>('pay', {}), getSetting<Partial<KpiConfig>>('kpi', {})]);
-  return { cfg: withPayDefaults(cfg), kcfg: withKpiDefaults(kcfg) };
+  const [cfg, kcfg, profile] = await Promise.all([getSetting<Partial<PayConfig>>('pay', {}), getSetting<Partial<KpiConfig>>('kpi', {}), activeProfile()]);
+  // A restaurant that doesn't link the KPI to money (or doesn't use the KPI) gets no KPI bonus line.
+  return { cfg: { ...withPayDefaults(cfg), kpiPays: kpiPays(profile) } as PayConfig & { kpiPays?: boolean }, kcfg: withKpiDefaults(kcfg) };
 }
 const lbOf = async (month: string) => ((await db.collection('leaderboard').doc(month).get()).get('rows') as { eid: string; won?: boolean }[] | undefined) ?? [];
 

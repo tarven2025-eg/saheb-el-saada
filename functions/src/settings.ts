@@ -18,8 +18,9 @@ import { propose, distribute, toolsFor, type AiScope } from './aiTools';
 import { loadShifts } from './attendanceSheet';
 import { isWeak, type CardState } from '../../shared/srs';
 import { localDate, monthKey } from '../../shared/dates';
+import { validateProfile, withProfileDefaults, type RestaurantProfile } from '../../shared/profile';
 
-type SettingKey = 'billing' | 'kpi' | 'attendance' | 'general' | 'practicalTemplates' | 'challenge' | 'pay';
+type SettingKey = 'billing' | 'kpi' | 'attendance' | 'general' | 'practicalTemplates' | 'challenge' | 'pay' | 'profile';
 
 function validateBilling(v: Partial<BillingPolicy>, c: Caller, prev: BillingPolicy): BillingPolicy {
   const n = (x: unknown, lo: number, hi: number, name: string) => {
@@ -95,6 +96,15 @@ export const updateSettings = callable<{ key: SettingKey; value: Record<string, 
     case 'pay':
       value = withPayDefaults(r.data.value as Partial<PayConfig>) as unknown as Record<string, unknown>;
       break;
+    case 'profile': {
+      // «ظبّط إيفرا على مطعمك» — built ahead of its launch, so it only saves where the owner switched it on.
+      await assertFeature(currentRid(), 'restaurantProfile', 'ظبّط إيفرا على مطعمك');
+      const v = r.data.value as Partial<RestaurantProfile>;
+      const errs = validateProfile(v);
+      if (errs.length) throw new HttpsError('invalid-argument', errs.join('، '));
+      value = { ...withProfileDefaults(v), setAtMs: Date.now(), setByName: c.name } as unknown as Record<string, unknown>;
+      break;
+    }
     default:
       throw new HttpsError('invalid-argument', 'إعداد غير معروف');
   }

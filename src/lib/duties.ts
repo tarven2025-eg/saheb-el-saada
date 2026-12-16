@@ -1,3 +1,4 @@
+import { useRestaurantProfile } from './hooks';
 import { useFeaturesOff } from './platformConfig';
 import { useAuth } from './auth';
 import { useDocData } from './hooks';
@@ -21,5 +22,6 @@ export function useNavExtra() {
   const { rid, employee } = useAuth();
   const { data: pay } = useDocData<{ visiblePositions?: string[] }>('systemSettings/payPublic');
   const off = useFeaturesOff();
-  return { off, duties: d.mine as string[], uploadAttendance: d.canUploadAttendance, viewAttendance: d.canViewAttendance, rid, payVisible: pay?.visiblePositions, managesSection: employee?.managesSection ?? null, uploadsSection: uploadSectionsOf(employee).length > 0 };
+  const { profile } = useRestaurantProfile();
+  return { off, noKpi: profile.evalMode === 'none', duties: d.mine as string[], uploadAttendance: d.canUploadAttendance, viewAttendance: d.canViewAttendance, rid, payVisible: pay?.visiblePositions, managesSection: employee?.managesSection ?? null, uploadsSection: uploadSectionsOf(employee).length > 0 };
 }

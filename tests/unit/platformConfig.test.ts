@@ -18,7 +18,7 @@ describe('feature switches', () => {
     expect(featureOn('ai', { ai: false }, undefined)).toBe(false);
     expect(featureOn('ai', { ai: false }, { ai: true })).toBe(true);
     expect(featureOn('ai', { ai: true }, { ai: false })).toBe(false);
-    expect(featuresOff({ hiring: false, ai: false }, { ai: true })).toEqual(['hiring']);
+    expect(featuresOff({ hiring: false, ai: false }, { ai: true })).toEqual(['hiring', 'restaurantProfile']);
   });
   it('keeps only known features with boolean values', () => {
     expect(cleanConfigPart('features', { ai: false, nope: false, hiring: 'x' })).toEqual({ ai: false });

@@ -7,7 +7,7 @@ import { Link } from 'react-router-dom';
 import { where } from 'firebase/firestore';
 import { BookOpen, GraduationCap, Trophy, Bell, ClipboardList, Zap, Sprout, BarChart3, Sparkles, Wrench, ListChecks, Swords, Ear, Award, Lock } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
-import { useCollection, useProgress } from '@/lib/hooks';
+import { useCollection, useProgress, useRestaurantProfile } from '@/lib/hooks';
 import { Badge, Button, Card, CountUp, Progress, Stat, cx } from '@/components/ui';
 import { fmtNum, fmtPct, monthLabel } from '@/lib/format';
 import { masteryPercent, isWeak, buildQueue } from '@shared/srs';
@@ -54,6 +54,7 @@ export default function Home() {
 function FullHome() {
   const { employee, eid, role, can } = useAuth();
   const { progress } = useProgress();
+  const { profile, needsSetup } = useRestaurantProfile();
   const today = localDate();
   const month = monthKey(today);
   const week = isoWeek(today);
@@ -90,6 +91,12 @@ function FullHome() {
 
   return (
     <div className="space-y-5 stagger">
+      {needsSetup && role === 'gm' && (
+        <Link to="/setup/profile" className="lift block rounded-3xl border-2 border-gold bg-gold/10 p-4">
+          <p className="text-lg font-extrabold">⚙️ ظبّط إيفرا على مطعمك</p>
+          <p className="text-sm text-muted">3 أسئلة: نوع المكان، نوع الخدمة، ونظام التقييم — والتدريب كله يتشكّل على طريقة شغلك.</p>
+        </Link>
+      )}
       <section className="hero-glass relative overflow-hidden rounded-3xl p-5 text-white shadow-[0_20px_40px_-24px_var(--teal)] sm:p-7">
         <span aria-hidden className="pointer-events-none absolute -top-16 -end-10 size-56 rounded-full bg-white/10 blur-2xl" />
         <span aria-hidden className="pointer-events-none absolute -bottom-20 start-10 size-64 rounded-full bg-[var(--gold-2)]/20 blur-3xl" />
@@ -149,7 +156,7 @@ function FullHome() {
               : { to: '/promotion', icon: <Lock className="size-7" />, title: 'امتحان الترقية 🔒', sub: 'بيتفتح لما المدير يسمحلك' },
           ]),
           ...(can('manager')
-            ? [{ to: '/kpi', icon: <BarChart3 className="size-7" />, title: 'الدرجات والتقييم', sub: 'إدخال العملي وحساب الشهر' }]
+            ? (profile.evalMode === 'none' ? [] : [{ to: '/kpi', icon: <BarChart3 className="size-7" />, title: 'الدرجات والتقييم', sub: 'إدخال العملي وحساب الشهر' }])
             : can('supervisor')
               ? [{ to: '/evaluate', icon: <ClipboardList className="size-7" />, title: 'قيّم فريقك', sub: `${pendingEval.length} بانتظار تقييم` }]
               : [{ to: '/academy', icon: <GraduationCap className="size-7" />, title: 'كمّل تعلمك', sub: `${lessonsDone}/${lessons.length} درس` }]),

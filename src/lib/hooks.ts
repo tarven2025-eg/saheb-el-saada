@@ -6,6 +6,8 @@ import { useAuth } from './auth';
 import { mergeMenu, type MenuOverride, type MergedMenuItem } from '@shared/menuInsights';
 import { DEFAULT_BILLING_POLICY, type BillingPolicy } from '@shared/billing';
 import { withKpiDefaults, type KpiConfig } from '@shared/kpi';
+import { DEFAULT_PROFILE, withProfileDefaults, type RestaurantProfile } from '@shared/profile';
+import { useFeaturesOff } from './platformConfig';
 import type { TrainingProgressDoc } from '@shared/types';
 import { applyXp } from '@shared/gamification';
 import { localDate, monthKey } from '@shared/dates';
@@ -61,6 +63,16 @@ export function useBillingPolicy(): BillingPolicy {
   const { data } = useDocData<BillingPolicy>('systemSettings/billing');
   return { ...DEFAULT_BILLING_POLICY, ...(data ?? {}) };
 }
+/**
+ * «ظبّط إيفرا على مطعمك»: the restaurant's profile while the feature is on for it, else the defaults
+ * (American service, KPI linked to the bonus). `needsSetup` = on but the manager never saved it.
+ */
+export function useRestaurantProfile(): { on: boolean; profile: RestaurantProfile; needsSetup: boolean; loading: boolean } {
+  const on = !useFeaturesOff().includes('restaurantProfile');
+  const { data, loading } = useDocData<Partial<RestaurantProfile>>(on ? 'systemSettings/profile' : null);
+  return { on, profile: on ? withProfileDefaults(data) : DEFAULT_PROFILE, needsSetup: on && !loading && !data?.setAtMs, loading: on && loading };
+}
+
 export function useKpiConfig(): KpiConfig {
   const { data } = useDocData<KpiConfig>('systemSettings/kpi');
   return withKpiDefaults(data);

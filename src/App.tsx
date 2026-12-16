@@ -43,6 +43,7 @@ const Sections = lazy(() => import('./pages/Sections'));
 const Attendance = lazy(() => import('./pages/Attendance'));
 const Reports = lazy(() => import('./pages/Reports'));
 const Settings = lazy(() => import('./pages/Settings'));
+const ProfileSetup = lazy(() => import('./pages/ProfileSetup'));
 const Assistant = lazy(() => import('./pages/Assistant'));
 const AuditLog = lazy(() => import('./pages/AuditLog'));
 const Leaderboard = lazy(() => import('./pages/Leaderboard'));
@@ -203,6 +204,7 @@ function Routed() {
           <Route path="attendance" element={<Attendance />} />
           <Route path="reports" element={<Guard min="manager"><Reports /></Guard>} />
           <Route path="settings" element={<Guard min="manager"><Settings /></Guard>} />
+          <Route path="setup/profile" element={<Guard min="gm"><ProfileSetup /></Guard>} />
           <Route path="setup" element={<Guard min="manager"><Restaurant /></Guard>} />
           <Route path="account" element={<Account />} />
           <Route path="pay" element={<Pay />} />

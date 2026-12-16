@@ -31,6 +31,7 @@ export const FEATURES = [
   { key: 'impact', ar: 'أثر التدريب', desc: 'صفحة أثر التدريب على التشغيل.', routes: ['/impact'] },
   { key: 'teamSkills', ar: 'مهارات الفريق', desc: 'خريطة مهارات الفريق.', routes: ['/team-skills'] },
   { key: 'weekly', ar: 'التقرير الأسبوعي', desc: 'تقرير الأسبوع للمشرف والمدير.', routes: ['/weekly'] },
+  { key: 'restaurantProfile', ar: 'ظبّط إيفرا على مطعمك', desc: 'المدير يختار نوع المكان ونوع الخدمة ونظام التقييم، والموقع يتشكّل عليهم. مقفولة لحد الإطلاق.', routes: ['/setup/profile'] },
 ] as const satisfies readonly FeatureDef[];
 export type FeatureKey = (typeof FEATURES)[number]['key'];
 export const FEATURE_KEYS = FEATURES.map((f) => f.key) as FeatureKey[];
@@ -45,12 +46,15 @@ export function featureOfPath(path: string): FeatureKey | null {
   return best?.key ?? null;
 }
 
-/** Is a feature on for this restaurant? The restaurant's own switch wins; else the platform switch; else on. */
+/** Features that stay off until the platform owner switches them on (built ahead of their launch). */
+export const DEFAULT_OFF_FEATURES: readonly FeatureKey[] = ['restaurantProfile'];
+
+/** Is a feature on for this restaurant? The restaurant's own switch wins; else the platform switch; else its default. */
 export function featureOn(key: FeatureKey, global: Partial<Record<string, boolean>> | null | undefined, local: Partial<Record<string, boolean>> | null | undefined): boolean {
   const l = local?.[key];
   if (typeof l === 'boolean') return l;
   const g = global?.[key];
-  return typeof g === 'boolean' ? g : true;
+  return typeof g === 'boolean' ? g : !DEFAULT_OFF_FEATURES.includes(key);
 }
 export function featuresOff(global: Partial<Record<string, boolean>> | null | undefined, local: Partial<Record<string, boolean>> | null | undefined): FeatureKey[] {
   return FEATURE_KEYS.filter((k) => !featureOn(k, global, local));

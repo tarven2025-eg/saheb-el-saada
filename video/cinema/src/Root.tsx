@@ -18,6 +18,7 @@ import { WHATIF_1 } from './data/whatif1';
 import { MS_FPS, Mistake, msDuration } from './Mistake';
 import { PT_DURATION, PT_FPS, Painted } from './Painted';
 import { SAT_DURATION, SAT_FPS, Sat1 } from './Sat';
+import { THU_DURATION, THU_FPS, Thu1 } from './Thu';
 import { MISTAKE_1 } from './data/mistake1';
 
 const MS1: React.FC = () => <Mistake d={MISTAKE_1} />;
@@ -49,6 +50,7 @@ export const Root: React.FC = () => (
     <Composition id="BrigenzaStoryV" component={BrigenzaStory} durationInFrames={BS_DURATION} fps={BS_FPS} width={1080} height={1920} />
     <Composition id="PaydayV" component={Payday} durationInFrames={PD_DURATION} fps={PD_FPS} width={1080} height={1920} />
     <Composition id="Painted1" component={Painted} durationInFrames={PT_DURATION} fps={PT_FPS} width={1080} height={1920} />
+    <Composition id="Thu1" component={Thu1} durationInFrames={THU_DURATION} fps={THU_FPS} width={1080} height={1920} />
     <Composition id="Sat1" component={Sat1} durationInFrames={SAT_DURATION} fps={SAT_FPS} width={1080} height={1920} />
     <Composition id="Mistake1" component={MS1} durationInFrames={msDuration(MISTAKE_1)} fps={MS_FPS} width={1080} height={1920} />
     <Composition id="WhatIf1Q" component={WI1Q} durationInFrames={qDuration(WHATIF_1)} fps={WI_FPS} width={1080} height={1920} />

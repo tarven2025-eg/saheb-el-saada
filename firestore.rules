@@ -9,7 +9,7 @@ service cloud.firestore {
 
     function signedIn() { return request.auth != null; }
 
-    // Brigenza: each account belongs to one restaurant (custom claim `rid`).
+    // IVRA: each account belongs to one restaurant (custom claim `rid`).
     match /memberships/{uid} { allow read: if signedIn() && request.auth.uid == uid; allow write: if false; }
     match /joinCodes/{code} { allow read, write: if false; }
     match /billingEvents/{id} { allow read, write: if false; }

@@ -1,5 +1,5 @@
 /**
- * Brigenza platform owner panel: every restaurant on the platform, its plan, and the owner's controls
+ * IVRA platform owner panel: every restaurant on the platform, its plan, and the owner's controls
  * (approve new restaurants, stop / reopen, extend the trial, grant a plan).
  */
 import type { CallableRequest } from 'firebase-functions/v2/https';

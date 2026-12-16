@@ -169,7 +169,7 @@ export async function pushTo(uid: string, titleAr: string, bodyAr: string, link 
       webpush: {
         headers: { Urgency: 'high', TTL: '86400' },
         fcmOptions: { link },
-        notification: { icon: '/brigenza-192.png', badge: '/badge-96.png', dir: 'rtl', lang: 'ar', vibrate: st.vibrate, requireInteraction: st.sticky, tag: `${type}-${Date.now() % 100000}`, renotify: true },
+        notification: { icon: '/ivra-192.png', badge: '/badge-96.png', dir: 'rtl', lang: 'ar', vibrate: st.vibrate, requireInteraction: st.sticky, tag: `${type}-${Date.now() % 100000}`, renotify: true },
       },
     });
     const bad = res.responses.map((x, i) => (!x.success && /registration-token-not-registered|invalid-argument|invalid-registration/.test(x.error?.code ?? '') ? tokens[i] : null)).filter(Boolean) as string[];

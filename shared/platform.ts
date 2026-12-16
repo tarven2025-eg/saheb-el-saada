@@ -1,4 +1,4 @@
-/** Brigenza platform owners: see and manage every restaurant on the platform. */
+/** IVRA platform owners: see and manage every restaurant on the platform. */
 export const PLATFORM_ADMINS = ['tarven2025@gmail.com'];
 export const isPlatformAdmin = (email: string | null | undefined) => !!email && PLATFORM_ADMINS.includes(email.trim().toLowerCase());
 

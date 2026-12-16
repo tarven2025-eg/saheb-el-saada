@@ -1,5 +1,5 @@
 /**
- * Brigenza tenants: a Google account creates a restaurant (14-day trial), managers add branches.
+ * IVRA tenants: a Google account creates a restaurant (14-day trial), managers add branches.
  * Every new restaurant starts with the shared training content from the first restaurant.
  */
 import { SIGNUP_CHOICES, cleanLink } from '../../shared/signup';

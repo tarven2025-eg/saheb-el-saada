@@ -1,7 +1,7 @@
 /**
  * One-time, automatic move of the original single-restaurant data (root collections) into
  * restaurants/saada (Saheb El Saada, lifetime plan). COPY only — root data is kept as a backup.
- * Runs on the first sign-in after the Brigenza release; concurrent callers wait for it.
+ * Runs on the first sign-in after the IVRA release; concurrent callers wait for it.
  */
 import { gdb, auth, FieldValue } from './common';
 import type { CollectionReference } from 'firebase-admin/firestore';
@@ -66,7 +66,7 @@ async function run() {
     await gdb.collection('memberships').doc(admin.uid).set({ rid: RID, status: 'active', role: 'gm', eid: eRef.id, updatedAt: FieldValue.serverTimestamp() });
     await auth.setCustomUserClaims(admin.uid, { role: 'gm', eid: eRef.id, rid: RID });
   } else if (!already?.get('uid')) {
-    await root.collection('invites').add({ email: ADMIN_EMAIL, employeeId: eRef.id, status: 'pending', createdBy: 'migration', createdByName: 'Brigenza', createdAt: FieldValue.serverTimestamp(), expiresAtMs: Date.now() + 365 * 86400000 });
+    await root.collection('invites').add({ email: ADMIN_EMAIL, employeeId: eRef.id, status: 'pending', createdBy: 'migration', createdByName: 'IVRA', createdAt: FieldValue.serverTimestamp(), expiresAtMs: Date.now() + 365 * 86400000 });
   }
   return total;
 }

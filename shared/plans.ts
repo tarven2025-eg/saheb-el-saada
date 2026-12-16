@@ -1,4 +1,4 @@
-/** Brigenza subscription plans. The restaurant manager pays; staff never see billing. */
+/** IVRA subscription plans. The restaurant manager pays; staff never see billing. */
 export type PlanTier = 'trial' | 'starter' | 'pro' | 'lifetime';
 export type PlanStatus = 'trial' | 'active' | 'past_due' | 'canceled' | 'lifetime';
 

@@ -16,7 +16,7 @@ export function PushSettings() {
       subtitle="رسايل المدير والتذكيرات توصلك إشعار حتى لو الموقع مقفول"
       actions={<Badge tone={on ? 'ok' : 'crimson'}>{on ? 'مفعّلة' : 'مش مفعّلة'}</Badge>}>
       {ios && !on ? (
-        <p className="text-sm leading-6">على الآيفون: دوس <Share className="inline size-4" /> مشاركة ← <b>Add to Home Screen</b>، وافتح Brigenza من الأيقونة اللي على الشاشة، وارجع هنا فعّلها.</p>
+        <p className="text-sm leading-6">على الآيفون: دوس <Share className="inline size-4" /> مشاركة ← <b>Add to Home Screen</b>، وافتح IVRA من الأيقونة اللي على الشاشة، وارجع هنا فعّلها.</p>
       ) : perm === 'denied' ? (
         <p className="text-sm leading-6">الإشعارات مقفولة من المتصفح. دوس على القفل 🔒 جنب عنوان الموقع ← الإشعارات ← سماح، وبعدين اعمل ريفريش.</p>
       ) : perm === 'unsupported' ? (

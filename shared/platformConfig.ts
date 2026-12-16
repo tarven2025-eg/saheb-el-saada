@@ -90,7 +90,7 @@ export interface PlatformTheme {
 }
 
 export const THEME_PRESETS: { id: string; ar: string; theme: PlatformTheme }[] = [
-  { id: 'servio', ar: 'Brigenza الأساسي', theme: { primary: '#0b4720', accent: '#c98c4b', canvas: '#f4eee8', surface: '#fcf9f6', ink: '#1d1f1c', headFont: 'cairo', bodyFont: 'cairo', radius: 'normal', solidHeader: false } },
+  { id: 'servio', ar: 'IVRA الأساسي', theme: { primary: '#0b4720', accent: '#c98c4b', canvas: '#f4eee8', surface: '#fcf9f6', ink: '#1d1f1c', headFont: 'cairo', bodyFont: 'cairo', radius: 'normal', solidHeader: false } },
   { id: 'emerald', ar: 'زمردي وذهبي', theme: { primary: '#0b4540', accent: '#e0a82e', canvas: '#f7f2e6', surface: '#fffdf8', ink: '#1b1712', headFont: 'reem', bodyFont: 'cairo', radius: 'normal', solidHeader: true } },
   { id: 'navy', ar: 'كحلي وبرتقالي', theme: { primary: '#1f3f78', accent: '#e8833a', canvas: '#f3f6fa', surface: '#ffffff', ink: '#16202e', headFont: 'cairo', bodyFont: 'cairo', radius: 'normal', solidHeader: true } },
   { id: 'wine', ar: 'نبيتي وذهبي', theme: { primary: '#7a1f2b', accent: '#c9922e', canvas: '#f8f1ec', surface: '#fffaf6', ink: '#2a1a17', headFont: 'reem', bodyFont: 'cairo', radius: 'normal', solidHeader: true } },

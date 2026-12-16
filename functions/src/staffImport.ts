@@ -1,5 +1,5 @@
 /**
- * Platform-side staff import (used by the Brigenza team when a restaurant sends its staff file).
+ * Platform-side staff import (used by the IVRA team when a restaurant sends its staff file).
  * Write servioMeta/staffImport_<anything> = { rid, rows: [{ code?, name, position, altCodes? }] } with the Firebase console/tools;
  * this function adds the employees inside that restaurant with the same rules as the in-app import, then writes the result back.
  * Rows with altCodes: the file wasn't sure which fingerprint code is theirs; the join page accepts any of them (the name decides).

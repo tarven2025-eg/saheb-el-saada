@@ -66,7 +66,7 @@ export function Landing() {
       <div className="ambient" aria-hidden />
       <header className="sticky top-0 z-30 border-b border-line bg-surface/90 backdrop-blur">
         <div className="mx-auto flex h-16 max-w-6xl items-center gap-4 px-4">
-          <a href="#top" aria-label="Brigenza"><BrandLogo className="h-10" /></a>
+          <a href="#top" aria-label="IVRA"><BrandLogo className="h-10" /></a>
           <nav className="ms-6 hidden items-center gap-5 text-sm font-semibold text-muted md:flex">
             {nav.map(([h, l]) => <a key={h} href={h} className="hover:text-teal">{l}</a>)}
           </nav>
@@ -87,7 +87,7 @@ export function Landing() {
         <section className="mx-auto grid max-w-6xl items-center gap-10 px-4 py-14 md:grid-cols-2 md:py-20">
           <div>
             <h1 className="mt-4 text-4xl font-black leading-tight md:text-5xl">{L.heroTitle ? <span className="text-teal">{L.heroTitle}</span> : <>فريق مطعمك متدرب<br /><span className="text-teal">كل يوم، من غير مجهود منك</span></>}</h1>
-            <p className="mt-4 text-lg text-muted">{L.heroSub || 'Brigenza بيدرّب الويترز والكباتن والمطبخ على منيو مطعمك إنت، ويتابع الحضور والأداء والترقيات — كله من الموبايل.'}</p>
+            <p className="mt-4 text-lg text-muted">{L.heroSub || 'IVRA بيدرّب الويترز والكباتن والمطبخ على منيو مطعمك إنت، ويتابع الحضور والأداء والترقيات — كله من الموبايل.'}</p>
             {IS_DEMO && <div className="mt-4"><Alert tone="info" title="نسخة تجريبية">دوس دخول وهتتفرج على الموقع من غير حساب.</Alert></div>}
             {error && <div className="mt-4"><Alert tone="error">{error}</Alert></div>}
             <div className="mt-6 flex flex-wrap gap-3">
@@ -134,7 +134,7 @@ export function Landing() {
         <section id="staff" className="border-y border-line bg-surface/60 py-16">
           <div className="mx-auto grid max-w-6xl items-center gap-8 px-4 md:grid-cols-2">
             <div>
-              <SectionTitle kicker="للموظفين" title="بتشتغل في مطعم بيستخدم Brigenza؟" start />
+              <SectionTitle kicker="للموظفين" title="بتشتغل في مطعم بيستخدم IVRA؟" start />
               <ol className="mt-6 space-y-3 text-sm">
                 {['خد كود المطعم أو لينك الانضمام من مديرك.', 'اعمل حساب بإيميلك أو ادخل بحساب Google.', 'اكتب كود المطعم — هيظهرلك اسم المطعم تتأكد منه.', 'اكتب كودك في كشف الموظفين واسمك، وابدأ تتدرب.'].map((t, i) => (
                   <li key={t} className="flex gap-3"><span className="grid size-6 shrink-0 place-items-center rounded-full bg-gold-soft text-xs font-black text-gold num">{i + 1}</span>{t}</li>
@@ -181,7 +181,7 @@ export function Landing() {
       </main>
 
       <footer className="border-t border-line py-6 text-center text-xs text-muted">
-        <span dir="ltr" className="font-bold text-teal">Brigenza</span> · نظام تدريب وأداء فرق المطاعم · <span className="inline-flex items-center gap-1"><Smartphone className="size-3" />يشتغل من أي موبايل</span>
+        <span dir="ltr" className="font-bold text-teal">IVRA</span> · نظام تدريب وأداء فرق المطاعم · <span className="inline-flex items-center gap-1"><Smartphone className="size-3" />يشتغل من أي موبايل</span>
         <SupportCard compact className="mt-3" />
       </footer>
     </div>
@@ -289,7 +289,7 @@ function JoinLanding({ code }: { code: string }) {
           <p className="mt-1 text-sm text-muted">كود المطعم: <b dir="ltr" className="tracking-widest">{code}</b>. ادخل بحساب Google بتاعك، وبعدها هتكتب كودك في المطعم.</p>
           {error && <div className="mt-3"><Alert tone="error">{error}</Alert></div>}
           <GoogleButton label="ادخل أو اعمل حساب" className="mt-5 w-full" />
-          <button className="mt-3 w-full text-xs text-muted underline" onClick={() => { try { sessionStorage.removeItem(JOIN_KEY); } catch { /* ignore */ } window.location.assign('/'); }}>مش موظف؟ اعرف أكتر عن Brigenza</button>
+          <button className="mt-3 w-full text-xs text-muted underline" onClick={() => { try { sessionStorage.removeItem(JOIN_KEY); } catch { /* ignore */ } window.location.assign('/'); }}>مش موظف؟ اعرف أكتر عن IVRA</button>
         </div>
       </div>
     </div>

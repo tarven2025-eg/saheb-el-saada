@@ -1,5 +1,5 @@
 /**
- * One-time Brigenza migration: COPY the current single-restaurant data (root collections)
+ * One-time IVRA migration: COPY the current single-restaurant data (root collections)
  * into restaurants/saada/…, create the restaurant doc, join code and memberships, and add `rid` to claims.
  * Root data is left untouched (copy, not move) so nothing is lost; delete it later by hand once verified.
  *
@@ -17,7 +17,7 @@ const project = args[args.indexOf('--project') + 1];
 const DRY = args.includes('--dry');
 const RID = 'saada';
 const JOIN = 'SAADA2026';
-/** Saheb El Saada's management account (restaurant owner inside Brigenza). */
+/** Saheb El Saada's management account (restaurant owner inside IVRA). */
 const ADMIN_EMAIL = 'tarven2025@gmail.com';
 const GLOBAL = new Set(['restaurants', 'memberships', 'joinCodes', 'billingEvents']);
 
@@ -80,7 +80,7 @@ if (!DRY) {
     await auth.setCustomUserClaims(adminUser.uid, { role: 'gm', eid: eRef.id, rid: RID });
     await root.update({ ownerUid: adminUser.uid });
   } else {
-    await root.collection('invites').add({ email: ADMIN_EMAIL, employeeId: eRef.id, status: 'pending', createdBy: 'migration', createdByName: 'Brigenza', createdAt: FieldValue.serverTimestamp(), expiresAtMs: Date.now() + 365 * 86400000 });
+    await root.collection('invites').add({ email: ADMIN_EMAIL, employeeId: eRef.id, status: 'pending', createdBy: 'migration', createdByName: 'IVRA', createdAt: FieldValue.serverTimestamp(), expiresAtMs: Date.now() + 365 * 86400000 });
   }
 }
 console.log(`admin ${ADMIN_EMAIL}: ${adminUser ? 'linked' : 'invited'}`);

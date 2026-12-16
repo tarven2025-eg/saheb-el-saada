@@ -1,4 +1,4 @@
-/** Brigenza support contact: shown on the sign-in page, inside the site, in the policies, and given by the assistants. */
+/** IVRA support contact: shown on the sign-in page, inside the site, in the policies, and given by the assistants. */
 export const SUPPORT = {
   email: 'brigenza.support@gmail.com',
   phone: '01120182765',
@@ -14,5 +14,5 @@ export function applySupportOverride(o: { email?: string; phone?: string } | nul
   SUPPORT.whatsapp = o?.phone ? `https://wa.me/${intl}` : BASE.whatsapp;
 }
 /** Opens the user's mail app with a ready subject. */
-export const supportMailto = () => `mailto:${SUPPORT.email}?subject=${encodeURIComponent('دعم Brigenza')}`;
-export const supportLineAr = () => `الدعم الفني لـ Brigenza: موبايل/واتساب ${SUPPORT.phone} — إيميل ${SUPPORT.email}`;
+export const supportMailto = () => `mailto:${SUPPORT.email}?subject=${encodeURIComponent('دعم IVRA')}`;
+export const supportLineAr = () => `الدعم الفني لـ IVRA: موبايل/واتساب ${SUPPORT.phone} — إيميل ${SUPPORT.email}`;

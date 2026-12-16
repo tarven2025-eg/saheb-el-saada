@@ -4,7 +4,7 @@ import { SUPPORT, supportMailto } from '@shared/support';
 import { cx } from './ui';
 import { usePlatformConfig } from '@/lib/platformConfig';
 
-/** Brigenza support contact (sign-in, onboarding, inside the site). `compact` = one line of links. */
+/** IVRA support contact (sign-in, onboarding, inside the site). `compact` = one line of links. */
 export function SupportCard({ compact, className }: { compact?: boolean; className?: string }) {
   usePlatformConfig(); // re-render when the owner changes the support contact
   if (compact) {
@@ -19,7 +19,7 @@ export function SupportCard({ compact, className }: { compact?: boolean; classNa
   }
   return (
     <div className={cx('rounded-2xl border border-line bg-surface p-4 text-sm', className)}>
-      <p className="font-bold">محتاج مساعدة؟ فريق Brigenza معاك</p>
+      <p className="font-bold">محتاج مساعدة؟ فريق IVRA معاك</p>
       <div className="mt-3 grid gap-2 sm:grid-cols-2">
         <a href={SUPPORT.whatsapp} target="_blank" rel="noreferrer" className="flex items-center gap-2 rounded-xl border border-line px-3 py-2 font-semibold hover:border-teal"><MessageCircle className="size-4 shrink-0 text-teal" />واتساب <span dir="ltr" className="text-muted">{SUPPORT.phone}</span></a>
         <a href={supportMailto()} className="flex min-w-0 items-center gap-2 rounded-xl border border-line px-3 py-2 font-semibold hover:border-teal"><Mail className="size-4 shrink-0 text-teal" /><span dir="ltr" className="truncate">{SUPPORT.email}</span></a>

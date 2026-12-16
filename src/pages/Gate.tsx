@@ -152,7 +152,7 @@ function CreateRestaurant({ onBack, onDone }: { onBack: () => void; onDone: () =
       <Field label="لينك صفحة المطعم (اختياري — بيخلّينا نفعّلك أسرع)"><Input value={info.link} onChange={(e) => setInfo({ ...info, link: e.target.value })} dir="ltr" inputMode="url" placeholder="فيسبوك أو إنستجرام أو جوجل ماب" /></Field>
       <label className="flex items-start gap-2 text-sm"><input type="checkbox" className="mt-1 size-4 accent-[var(--teal)]" checked={agree} onChange={(e) => setAgree(e.target.checked)} />
         <span>موافق على <a href="/policies" target="_blank" rel="noreferrer" className="font-semibold text-teal underline">شروط الاستخدام وسياسة الخصوصية</a>، والبيانات اللي كتبتها صحيحة.</span></label>
-      <p className="text-xs text-muted">كل الخانات مطلوبة ماعدا اللينك. فريق Brigenza بيراجع المطعم قبل ما يتفعل، وممكن نكلمك على رقمك.</p>
+      <p className="text-xs text-muted">كل الخانات مطلوبة ماعدا اللينك. فريق IVRA بيراجع المطعم قبل ما يتفعل، وممكن نكلمك على رقمك.</p>
       <Button className="w-full" loading={busy} onClick={submit} disabled={!ready}>اعمل المطعم وابدأ التجربة</Button>
       <Button variant="ghost" size="sm" onClick={onBack}>رجوع</Button>
     </div>
@@ -259,7 +259,7 @@ export function RestaurantClosed({ review }: { review: boolean }) {
     <Shell>
       <Card>
         <div className={`mb-2 flex items-center gap-2 ${review ? 'text-gold' : 'text-crimson'}`}>{review ? <Clock className="size-5" /> : <ShieldOff className="size-5" />}<p className="font-bold">{review ? 'مطعمك تحت المراجعة' : 'المطعم موقوف'}</p></div>
-        <p className="text-sm text-muted">{review ? 'سجلنا مطعمك ✔ — فريق Brigenza بيراجعه وهيتفعل قريب. عاوز نفعّلك أسرع؟ كلّمنا واتساب.' : 'الخدمة متوقفة للمطعم ده حاليًا. تواصل مع فريق Brigenza.'}</p>
+        <p className="text-sm text-muted">{review ? 'سجلنا مطعمك ✔ — فريق IVRA بيراجعه وهيتفعل قريب. عاوز نفعّلك أسرع؟ كلّمنا واتساب.' : 'الخدمة متوقفة للمطعم ده حاليًا. تواصل مع فريق IVRA.'}</p>
         <SupportCard className="mt-4" />
         <div className="mt-4 grid grid-cols-2 gap-2">
           <Button variant="secondary" onClick={refresh}>تحديث الحالة</Button>

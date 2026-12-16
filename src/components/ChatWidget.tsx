@@ -184,7 +184,7 @@ export function ChatPanel({ className, onClose }: { className?: string; onClose?
     <div className={cx('flex flex-col bg-surface', className)}>
       <div className="flex items-center gap-2 border-b border-line bg-teal px-4 py-3 text-white dark:text-[#14171a]">
         <Sparkles className="size-5" />
-        <div className="flex-1 leading-tight"><p className="font-bold">مساعد {restaurant?.isSaada ? 'صاحب السعادة' : 'Brigenza'}</p><p className="text-xs opacity-90">{mgmt ? 'اسأله أو اطلب منه ينفّذ — بيجهزلك وإنت تأكد' : 'بيرد من المنيو والأكاديمية ونتيجتك'}</p></div>
+        <div className="flex-1 leading-tight"><p className="font-bold">مساعد {restaurant?.isSaada ? 'صاحب السعادة' : 'IVRA'}</p><p className="text-xs opacity-90">{mgmt ? 'اسأله أو اطلب منه ينفّذ — بيجهزلك وإنت تأكد' : 'بيرد من المنيو والأكاديمية ونتيجتك'}</p></div>
         {turns.length > 0 && <button onClick={() => { setTurns([]); setFile(null); setPendingFile(null); }} className="rounded-lg p-1.5 hover:bg-white/15" aria-label="محادثة جديدة" title="محادثة جديدة"><RotateCcw className="size-4" /></button>}
         {onClose && <button onClick={onClose} className="rounded-lg p-1.5 hover:bg-white/15" aria-label="إغلاق"><X className="size-5" /></button>}
       </div>

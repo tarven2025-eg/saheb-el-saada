@@ -91,7 +91,7 @@ export function SignIn({ onAbout }: { onAbout?: () => void }) {
 
         <p className="mt-4 text-center text-xs text-muted">هتفضل داخل على الموبايل ده لحد ما تعمل خروج بنفسك.</p>
         {onAbout && !saada && (
-          <button type="button" onClick={onAbout} className="mx-auto mt-3 flex items-center gap-1 text-xs font-semibold text-muted hover:text-teal">صاحب مطعم؟ اعرف Brigenza بيعمل إيه <ChevronLeft className="size-3" /></button>
+          <button type="button" onClick={onAbout} className="mx-auto mt-3 flex items-center gap-1 text-xs font-semibold text-muted hover:text-teal">صاحب مطعم؟ اعرف IVRA بيعمل إيه <ChevronLeft className="size-3" /></button>
         )}
         <SupportCard compact className="mt-5" />
       </div>

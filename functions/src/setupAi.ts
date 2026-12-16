@@ -1,5 +1,5 @@
 /**
- * Brigenza AI setup: the manager uploads the menu PDF and describes how the restaurant works;
+ * IVRA AI setup: the manager uploads the menu PDF and describes how the restaurant works;
  * Gemini reads both and the restaurant is configured (menu, service/tax, profile) automatically.
  */
 import { geminiKey } from './keys';

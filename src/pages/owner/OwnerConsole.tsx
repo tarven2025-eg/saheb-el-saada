@@ -1,5 +1,5 @@
 /**
- * Brigenza owner console — a separate place for the platform owner only (like a store-platform admin):
+ * IVRA owner console — a separate place for the platform owner only (like a store-platform admin):
  * every restaurant, new sign-ups, subscriptions, activity log and platform settings.
  */
 import { choiceLabel } from '@shared/signup';
@@ -134,7 +134,7 @@ function Shell({ children }: { children: ReactNode }) {
   const side = (onClick?: () => void) => (
     <div className="flex h-full flex-col bg-gradient-to-b from-[#0b3d3a] to-[#082826] p-4 text-white">
       <div className="mb-6 flex items-center gap-2">
-        <div className="leading-tight"><img src="/brigenza-logo-white.png" alt="Brigenza" className="h-10 w-auto" /><p className="mt-1 text-[11px] text-white/70">لوحة صاحب المنصة</p></div>
+        <div className="leading-tight"><img src="/ivra-logo-white.png" alt="IVRA" className="h-10 w-auto" /><p className="mt-1 text-[11px] text-white/70">لوحة صاحب المنصة</p></div>
       </div>
       {nav(onClick)}
       <div className="mt-auto border-t border-white/15 pt-3 text-xs text-white/70">
@@ -295,7 +295,7 @@ function RestaurantsPage({ only }: { only?: Filter }) {
   const tabs: [Filter, string][] = [['all', 'الكل'], ['review', 'طلبات جديدة'], ['trial', 'تجربة'], ['paid', 'مشتركين'], ['expired', 'منتهي'], ['stopped', 'موقوف']];
   return (
     <>
-      <Title title={only === 'review' ? 'طلبات جديدة' : 'المطاعم'} sub={only === 'review' ? 'مطاعم سجلت ومستنية موافقتك (لو شرط الموافقة مفعّل من الإعدادات)' : 'كل المطاعم المشتركة في Brigenza — اضغط على أي مطعم لتفاصيله والتحكم فيه'} />
+      <Title title={only === 'review' ? 'طلبات جديدة' : 'المطاعم'} sub={only === 'review' ? 'مطاعم سجلت ومستنية موافقتك (لو شرط الموافقة مفعّل من الإعدادات)' : 'كل المطاعم المشتركة في IVRA — اضغط على أي مطعم لتفاصيله والتحكم فيه'} />
       {only === 'review' && !data!.settings.requireApproval && <div className="mb-4"><Alert tone="info">شرط الموافقة مقفول، فالمطاعم الجديدة بتشتغل علطول. تقدر تفعّله من <NavLink to="/admin/settings" className="underline">إعدادات المنصة</NavLink>.</Alert></div>}
       <div className="mb-3 flex flex-wrap items-center gap-2">
         {!only && tabs.map(([k, label]) => (

@@ -1,3 +1,4 @@
+import { STYLE_POSITIONS } from './serviceStyleContent';
 /**
  * What each position sees first: its own part of the menu and its own academy paths.
  * A bartender sees the drinks and bar desserts, a chef sees the food, a steward sees
@@ -163,6 +164,8 @@ export function myPaths(positionId?: string | null, isManager = false): { mine: 
 /** Can he open this academy path? (his own, his promotion, or everything for management) */
 export function canOpenPath(positionId: string | null | undefined, pathId: string, isManager = false): boolean {
   if (isManager) return true;
+  // Service-style tracks: open to the whole floor (posKey may carry a steward area suffix, so compare the base).
+  if (pathId.startsWith('style_')) return STYLE_POSITIONS.includes(basePos(positionId));
   const { mine, general, growth } = myPaths(positionId);
   return [...mine, ...general, ...growth].some((p) => p.id === pathId);
 }

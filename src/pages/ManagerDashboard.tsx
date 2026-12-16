@@ -7,7 +7,7 @@ import { where } from 'firebase/firestore';
 import { LayoutDashboard, Users, UserCheck, Clock3, UserX, ClipboardList, TrendingUp, LayoutGrid, Rows3, Zap, BellRing } from 'lucide-react';
 import { call, errorMessage } from '@/lib/firebase';
 import { useAuth } from '@/lib/auth';
-import { useCollection } from '@/lib/hooks';
+import { useCollection, useRestaurantProfile } from '@/lib/hooks';
 import { Badge, BarList, Button, Card, Input, PageHeader, Select, SidePanel, Stat, Table, Empty, Progress, cx, useToast } from '@/components/ui';
 import { fmtNum, monthLabel } from '@/lib/format';
 import { localDate, monthKey, prevMonths } from '@shared/dates';
@@ -20,7 +20,9 @@ import type { EmployeeDoc, MonthlyKpiDoc } from '@shared/types';
 interface Row { emp: EmployeeDoc & { id: string }; kpi?: MonthlyKpiDoc; prev?: MonthlyKpiDoc; assessments: number; late: number; absent: number; missing: number; weak: number | null; trend: ReturnType<typeof trendOf> }
 
 export default function ManagerDashboard() {
-  const { can, eid, rid } = useAuth();
+  const { can, eid, rid, role } = useAuth();
+  const { profile, needsSetup } = useRestaurantProfile();
+  const noKpi = profile.evalMode === 'none';
   const [month, setMonth] = useState(monthKey(localDate()));
   const months = prevMonths(month, 3);
   const scope = can('manager') ? [] : [where('supervisorId', '==', eid ?? '')];
@@ -59,7 +61,7 @@ export default function ManagerDashboard() {
     (!f.q.trim() || normName(r.emp.fullName).includes(normName(f.q)) || String(r.emp.employeeCode ?? '').includes(f.q.trim()) || String(r.emp.deviceUserId ?? '').includes(f.q.trim())));
   const active = rows.filter((r) => r.emp.status === 'active');
   const withKpi = rows.filter((r) => r.kpi);
-  const needTraining = rows.filter((r) => (r.kpi && r.kpi.result.total < 70) || (r.weak ?? 0) >= 10);
+  const needTraining = rows.filter((r) => (!noKpi && r.kpi && r.kpi.result.total < 70) || (r.weak ?? 0) >= 10);
   const improving = rows.filter((r) => r.trend.direction === 'up').sort((a, b) => b.trend.delta - a.trend.delta);
   const top = [...withKpi].sort((a, b) => b.kpi!.result.total - a.kpi!.result.total).slice(0, 5);
   const pendingEval = active.filter((r) => r.assessments === 0);
@@ -74,6 +76,12 @@ export default function ManagerDashboard() {
       <PageHeader title={can('manager') ? 'لوحة الأداء' : 'لوحة أداء فريقي'} subtitle={`${monthLabel(month)} · التقديرات توصيات لمراجعة الإدارة وليست قرارات وظيفية`} icon={<LayoutDashboard className="size-6" />}
         actions={<Input type="month" value={month} onChange={(e) => setMonth(e.target.value)} className="w-44" aria-label="الشهر" />} />
       {can('manager') && <ManagerToDo />}
+      {needsSetup && role === 'gm' && (
+        <Link to="/setup/profile" className="lift mb-4 block rounded-3xl border-2 border-gold bg-gold/10 p-4">
+          <span className="block text-lg font-extrabold">⚙️ ظبّط إيفرا على مطعمك</span>
+          <span className="block text-sm text-muted">3 أسئلة: نوع المكان، نوع الخدمة، ونظام التقييم — والتدريب كله يتشكّل على طريقة شغلك.</span>
+        </Link>
+      )}
       {can('manager') && <SetupChecklist />}
       <div className="grid gap-3 grid-cols-2 lg:grid-cols-6">
         <Stat label="عدد الموظفين" value={rows.length} icon={<Users className="size-4" />} />
@@ -93,11 +101,12 @@ export default function ManagerDashboard() {
             actions={<Button size="sm" loading={reminding} disabled={!notYet.length} onClick={async () => { setReminding(true); try { const r = await call<{ reminded: number; pushed: number }>('remindUntrained', {}); toast('ok', `اتبعت تذكير لـ ${r.reminded} موظف — وصل إشعار على موبايل ${r.pushed} منهم${r.reminded > r.pushed ? '، والباقي لسه مفعّلوش الإشعارات' : ''}`); } catch (e) { toast('error', errorMessage(e)); } setReminding(false); }}><BellRing className="size-4" />فكّر اللي متدربوش</Button>}>
             <div className="flex items-center gap-3"><span className="text-2xl font-extrabold num">{learners.length - notYet.length}<span className="text-base font-normal text-muted">/{learners.length}</span></span><div className="flex-1"><Progress value={learners.length ? ((learners.length - notYet.length) / learners.length) * 100 : 0} label="نسبة اللي اتدربوا النهارده" /></div></div>
             {notYet.length > 0 ? <p className="mt-2 text-sm text-muted">لسه متدربوش: {notYet.map((r) => r.emp.fullName.split(/\s–\s|–/).pop()?.trim() ?? r.emp.fullName).join('، ')}</p> : learners.length > 0 && <p className="mt-2 text-sm text-ok">الكل اتدرب النهارده 👏</p>}
-            <p className="mt-1 text-xs text-muted">الموقع بيبعت تذكير لوحده الساعة 1 الضهر و9:30 بالليل للي لسه متدربش، والالتزام بالتدريب داخل في الـKPI.</p>
+            <p className="mt-1 text-xs text-muted">الموقع بيبعت تذكير لوحده الساعة 1 الضهر و9:30 بالليل للي لسه متدربش{noKpi ? '.' : '، والالتزام بالتدريب داخل في الـKPI.'}</p>
           </Card>
         );
       })()}
       <div className="mt-4 grid gap-4 lg:grid-cols-3">
+        {!noKpi && <>
         <Card title="توزيع تقديرات KPI" subtitle={`${withKpi.length} موظف محسوب`}>
           <BarList rows={grades.map((g) => ({ label: GRADE_LABELS[g], value: withKpi.filter((r) => r.kpi!.result.grade === g).length }))} />
         </Card>
@@ -107,7 +116,8 @@ export default function ManagerDashboard() {
         <Card title="الأعلى أداءً">
           {top.length ? <ol className="space-y-2">{top.map((r, i) => <li key={r.emp.id} className="flex justify-between text-sm"><span><span className="num text-muted">{i + 1}.</span> {r.emp.fullName}</span><b className="num">{fmtNum(r.kpi!.result.total, 1)}</b></li>)}</ol> : <p className="text-sm text-muted">لا توجد بيانات</p>}
         </Card>
-        <Card title="يحتاجون تدريبًا إضافيًا" subtitle="KPI أقل من 70 أو 10+ أصناف منيو ضعيفة">
+        </>}
+        <Card title="يحتاجون تدريبًا إضافيًا" subtitle={noKpi ? '10+ أصناف منيو ضعيفة' : 'KPI أقل من 70 أو 10+ أصناف منيو ضعيفة'}>
           {needTraining.length ? <ul className="space-y-1 text-sm">{needTraining.slice(0, 8).map((r) => <li key={r.emp.id} className="flex justify-between"><button className="text-teal" onClick={() => setOpen(r)}>{r.emp.fullName}</button><span className="text-muted num">{r.kpi ? fmtNum(r.kpi.result.total, 1) : '—'} · ضعيف {r.weak ?? '—'}</span></li>)}</ul> : <p className="text-sm text-muted">لا يوجد</p>}
         </Card>
         <Card title="أداء في تحسن" subtitle="مقارنة بالشهر السابق">
@@ -127,14 +137,16 @@ export default function ManagerDashboard() {
           <Select value={f.grade} onChange={(e) => setF({ ...f, grade: e.target.value })}><option value="all">كل التقديرات</option>{grades.map((g) => <option key={g} value={g}>{GRADE_LABELS[g]}</option>)}<option value="none">غير محسوب</option></Select>
         </div>
         {filtered.length === 0 ? <Empty title="لا توجد نتائج" /> : view === 'table' ? (
-          <Table head={['الموظف', 'الوظيفة', 'KPI', 'التقدير', 'نظري/عملي', 'الاتجاه', 'أيام التدريب', 'تقييمات', 'تأخير', '']}>
+          <Table head={['الموظف', 'الوظيفة', ...(noKpi ? [] : ['KPI', 'التقدير', 'نظري/عملي']), 'الاتجاه', 'أيام التدريب', 'تقييمات', 'تأخير', '']}>
             {filtered.map((r) => (
               <tr key={r.emp.id} className="hover:bg-surface-2 cursor-pointer" onClick={() => setOpen(r)}>
                 <td className="px-3 py-2 font-semibold">{r.emp.fullName}<span className="block text-xs text-muted num">{r.emp.employeeCode}</span></td>
                 <td className="px-3 py-2">{positionById(r.emp.positionId)?.titleAr}</td>
+                {!noKpi && <>
                 <td className="px-3 py-2 num font-bold">{r.kpi ? fmtNum(r.kpi.result.total, 1) : '—'}{r.kpi?.locked && ' 🔒'}</td>
                 <td className="px-3 py-2">{r.kpi ? <Badge tone={r.kpi.result.total >= 80 ? 'ok' : r.kpi.result.total >= 70 ? 'gold' : 'crimson'}>{r.kpi.result.gradeAr}</Badge> : '—'}</td>
                 <td className="px-3 py-2 num text-xs">{r.kpi ? `${fmtNum(r.kpi.result.theoretical, 1)} / ${fmtNum(r.kpi.result.practical, 1)}` : '—'}</td>
+                </>}
                 <td className={cx('px-3 py-2 num', r.trend.direction === 'up' ? 'text-ok' : r.trend.direction === 'down' ? 'text-crimson' : 'text-muted')}>{r.trend.direction === 'none' ? '—' : `${r.trend.delta > 0 ? '+' : ''}${fmtNum(r.trend.delta, 1)}`}</td>
                 <td className="px-3 py-2 num">{dstats.data.find((x) => x.employeeId === r.emp.id)?.days ?? 0}</td>
                 <td className="px-3 py-2 num">{r.assessments}</td><td className="px-3 py-2 num">{r.late}</td>

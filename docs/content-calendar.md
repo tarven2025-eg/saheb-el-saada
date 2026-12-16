@@ -20,8 +20,10 @@ The captain (not the waiter) is the one who talks to guests.
 | الخميس | فيديو خفيف / ميم عن شغل المطاعم | موقف يعرفه كل مدير، ونهاية خفيفة |
 | الجمعة | عرض تجربة الـ14 يوم ببلاش + اللينك | ivra.web.app |
 
-## Brand presenter (the face of IVRA)
-Chosen: **صاحب المطعم الخبير** — Egyptian man in his early 40s, dark charcoal suit with no tie, light grey at the
-temples, standing in an elegant restaurant dining room. One master portrait is generated once, approved by the
-owner, and then reused as the source image for every talking-head video so the face never changes.
-Voice: Anas (ElevenLabs). Formal, calm, confident delivery.
+## Brand presenter (the face of IVRA) — FINAL
+Chosen and fixed: the **code-drawn cartoon host** (`ME_SUIT` in video/cinema/src/Toon.tsx): the owner as a cartoon in a
+black suit, black open-collar shirt, gold pocket square and silver watch. Same cast every episode: the guest and the
+captains (C1/C2/C3 looks in src/Thu.tsx). Places: the drawn restaurant set (series/kit.tsx: RestoBg, Table, Studio).
+Editing (as in «3 أنواع كابتن», src/Thu.tsx): shots 0.6–2 s, punch-in on every cut, whip pans, shakes on slams,
+word-by-word bouncing captions, a real IVRA screen in the solution, an easy comment prompt at the end. 20–40 s.
+Voice: Anas (ElevenLabs). The photo/illustrated host and the formal photo style were tried and dropped.

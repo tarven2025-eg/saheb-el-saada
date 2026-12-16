@@ -13,6 +13,7 @@ import { crossCheckOff, type OffCheck, type OffCheckRow, type PlannedOff } from 
 import { saturdayOf } from '../../shared/offSchedule';
 import { SECTIONS, isSectionId, sectionOf } from '../../shared/sections';
 import { withKpiDefaults, type KpiConfig } from '../../shared/kpi';
+import { activeLeaves, leaveFields } from './leaves';
 
 interface PreviewRow {
   line: number; code: string; name: string; employeeId: string | null; employeeName: string | null;
@@ -94,7 +95,7 @@ export const uploadDailyAttendance = callable<{ date: string; rows: unknown; dry
   if (date < addDays(today(), -62)) throw new HttpsError('invalid-argument', 'مينفعش ترفع حضور أقدم من شهرين');
   const month = monthKey(date);
   const rows = cleanRows(r.data.rows);
-  const [empSnap, shifts] = await Promise.all([db.collection('employees').where('status', 'in', ['active', 'invited', 'unlinked', 'suspended']).get(), loadShifts()]);
+  const [empSnap, shifts, leaves] = await Promise.all([db.collection('employees').where('status', 'in', ['active', 'invited', 'unlinked', 'suspended']).get(), loadShifts(), activeLeaves()]);
   // Someone who left is still matched (his days up to the last working day count), but nothing after it.
   const emps = empSnap.docs.filter((e) => e.get('accessRole') !== 'gm' && (e.get('status') !== 'suspended' || typeof e.get('leftOn') === 'string'));
   const find = employeeFinder(emps);
@@ -114,7 +115,8 @@ export const uploadDailyAttendance = callable<{ date: string; rows: unknown; dry
     seen.add(emp.id);
     const shift = pickShift(row.time, shiftById.get(emp.get('shiftId')) ?? null, shifts);
     const day = evaluateRow(date, row, shift);
-    preview.push({ ...base, employeeId: emp.id, employeeName: emp.get('fullName'), labelAr: day.labelAr, lateMinutes: day.lateMinutes, excused: day.excused, problem: null });
+    const lv = leaveFields(leaves, emp.id, date, day.status, day.excused);
+    preview.push({ ...base, employeeId: emp.id, employeeName: emp.get('fullName'), labelAr: lv.leaveId ? `غياب بإذن (${lv.leaveReason})` : day.labelAr, lateMinutes: day.lateMinutes, excused: day.excused || !!lv.leaveId, problem: null });
     checkRows.push({ line: row.line, employeeId: emp.id, code: String(emp.get('employeeCode') ?? ''), name: emp.get('fullName'), date, month, status: day.status, section: sectionOf(emp.data() ?? {}) });
     writes.push({
       id: `${emp.id}_${date}`,
@@ -123,7 +125,7 @@ export const uploadDailyAttendance = callable<{ date: string; rows: unknown; dry
         shiftId: day.shiftId, scheduledStart: day.scheduledStart, scheduledEnd: null, firstIn: day.firstIn, lastOut: null, punches: [],
         workedMinutes: 0, lateMinutes: day.lateMinutes, earlyLeaveMinutes: 0, overtimeMinutes: 0, status: day.status, flags: day.flags,
         excused: day.excused, corrected: false, correctionIds: [], note: row.note || null, source: 'daily_sheet',
-        uploadedBy: c.uid, uploadedByName: c.name, computedAt: FieldValue.serverTimestamp(),
+        uploadedBy: c.uid, uploadedByName: c.name, computedAt: FieldValue.serverTimestamp(), ...lv,
       },
     });
   }
@@ -164,7 +166,7 @@ export const uploadMonthAttendance = callable<{ rows: unknown; dryRun?: boolean;
 }>(async (r) => {
   const c = await uploaderOf(r);
   const rows = cleanRows(r.data.rows, 6000);
-  const [empSnap, shifts] = await Promise.all([db.collection('employees').where('status', 'in', ['active', 'invited', 'unlinked', 'suspended']).get(), loadShifts()]);
+  const [empSnap, shifts, leaves] = await Promise.all([db.collection('employees').where('status', 'in', ['active', 'invited', 'unlinked', 'suspended']).get(), loadShifts(), activeLeaves()]);
   // Someone who left is still matched (his days up to the last working day count), but nothing after it.
   const emps = empSnap.docs.filter((e) => e.get('accessRole') !== 'gm' && (e.get('status') !== 'suspended' || typeof e.get('leftOn') === 'string'));
   const find = employeeFinder(emps);
@@ -195,13 +197,16 @@ export const uploadMonthAttendance = callable<{ rows: unknown; dryRun?: boolean;
     if (!to || date > to) to = date;
     const shift = pickShift(row.time, shiftById.get(emp.get('shiftId')) ?? null, shifts);
     const day = evaluateRow(date, row, shift);
-    counts[day.labelAr] = (counts[day.labelAr] ?? 0) + 1;
+    const lv = leaveFields(leaves, emp.id, date, day.status, day.excused);
+    const excused = day.excused || !!lv.leaveId;
+    const label = lv.leaveId ? 'غياب بإذن (إذن متسجل)' : day.labelAr;
+    counts[label] = (counts[label] ?? 0) + 1;
     const s = per.get(emp.id) ?? { employeeId: emp.id, code: String(emp.get('employeeCode') ?? ''), name: emp.get('fullName'), days: 0, present: 0, late: 0, lateExcused: 0, off: 0, absentExcused: 0, absentUnexcused: 0, lateMinutes: 0 };
     s.days++;
     if (day.status === 'present') s.present++;
     if (day.lateMinutes) { if (day.excused) s.lateExcused++; else { s.late++; s.lateMinutes += day.lateMinutes; } }
     if (day.status === 'off') s.off++;
-    if (day.status === 'absent') { if (day.excused) s.absentExcused++; else s.absentUnexcused++; }
+    if (day.status === 'absent') { if (excused) s.absentExcused++; else s.absentUnexcused++; }
     per.set(emp.id, s);
     checkRows.push({ line: row.line, employeeId: emp.id, code: s.code, name: s.name, date, month: monthKey(date), status: day.status, section: sectionOf(emp.data() ?? {}) });
     writes.push({
@@ -211,7 +216,7 @@ export const uploadMonthAttendance = callable<{ rows: unknown; dryRun?: boolean;
         shiftId: day.shiftId, scheduledStart: day.scheduledStart, scheduledEnd: null, firstIn: day.firstIn, lastOut: null, punches: [],
         workedMinutes: 0, lateMinutes: day.lateMinutes, earlyLeaveMinutes: 0, overtimeMinutes: 0, status: day.status, flags: day.flags,
         excused: day.excused, corrected: false, correctionIds: [], note: row.note || null, source: 'month_sheet',
-        uploadedBy: c.uid, uploadedByName: c.name, computedAt: FieldValue.serverTimestamp(),
+        uploadedBy: c.uid, uploadedByName: c.name, computedAt: FieldValue.serverTimestamp(), ...lv,
       },
     });
   }
@@ -286,13 +291,14 @@ async function uploadOne(c: Caller, emp: FirebaseFirestore.DocumentSnapshot, d: 
   const shifts = await loadShifts();
   const shift = pickShift(row.time, shifts.find((s) => s.id === emp.get('shiftId')) ?? null, shifts);
   const day = evaluateRow(d.date, row, shift);
+  const lv = leaveFields(await activeLeaves(), emp.id, d.date, day.status, day.excused);
   const id = `${emp.id}_${d.date}`;
   await db.collection('attendanceDays').doc(id).set({
     employeeId: emp.id, employeeName: emp.get('fullName'), supervisorId: emp.get('supervisorId') ?? null, date: d.date, month,
     shiftId: day.shiftId, scheduledStart: day.scheduledStart, scheduledEnd: null, firstIn: day.firstIn, lastOut: null, punches: [],
     workedMinutes: 0, lateMinutes: day.lateMinutes, earlyLeaveMinutes: 0, overtimeMinutes: 0, status: day.status, flags: day.flags,
     excused: day.excused, corrected: true, correctionIds: [], note: row.note || null, source: 'daily_sheet',
-    uploadedBy: c.uid, uploadedByName: c.name, computedAt: FieldValue.serverTimestamp(),
+    uploadedBy: c.uid, uploadedByName: c.name, computedAt: FieldValue.serverTimestamp(), ...lv,
   }, { merge: true });
   return id;
 }

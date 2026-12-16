@@ -5,6 +5,7 @@ export { computeMonthlyKpi, lockMonthlyKpi, reopenMonthlyKpi, setPracticalScore,
 // The fingerprint device integration was removed: attendance now comes from a daily sheet uploaded by a supervisor.
 export { upsertShift } from './attendance';
 export { uploadDailyAttendance, uploadMonthAttendance, editAttendanceDay, setAbsencePenalty, attendanceTemplate, importEmployees, unlockXlsx } from './attendanceSheet';
+export { grantLeave, cancelLeave, listLeaves } from './leaves';
 export { updateSettings, setMenuOverride, approveLearningModule, aiAssistant, saveAiDraft, reviewAiDraft } from './settings';
 export { sendTestPush } from './engagement';
 export { registerPushToken, refreshLeaderboard, refreshLeaderboardNow, dailyNudges, morningNudge, eveningNudge, remindUntrained, sendTeamMessage, monthlyManagerReport, sendMonthlyReportNow } from './engagement';

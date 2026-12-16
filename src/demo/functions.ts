@@ -185,6 +185,9 @@ const handlers: Record<string, (d: any) => Promise<unknown>> = {
     const ids = listDocs('employees').filter(([, v]) => (v as any).accessRole !== 'gm').map(([p]) => p.split('/')[1]);
     return { month: d.month, rows: ids.map((id) => ({ ...demoPay(id, d.month), section: sectionOf((getDoc(`employees/${id}`) ?? {}) as any) })) };
   },
+  async listLeaves() { return { leaves: [], employees: [], all: true, section: null }; },
+  async grantLeave() { throw new Error('أذونات الغياب متاحة في حساب المطعم الحقيقي.'); },
+  async cancelLeave() { throw new Error('أذونات الغياب متاحة في حساب المطعم الحقيقي.'); },
   async getMission(d) {
     if (d?.start) throw new Error('المهمة الكاملة متاحة في حساب المطعم الحقيقي. هنا تقدر تذاكر الدروس.');
     const week = missionWeek(localDate());

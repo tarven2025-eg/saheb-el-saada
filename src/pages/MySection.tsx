@@ -4,6 +4,7 @@ import { Users, CheckCircle2, Gavel, Search, CalendarDays, Star, ListChecks } fr
 import { call, errorMessage } from '@/lib/firebase';
 import { Alert, Badge, Button, Card, Empty, Input, PageHeader, Select, Spinner, useToast } from '@/components/ui';
 import { StarScores, starsOf } from '@/components/StarScores';
+import { LeavePermits } from '@/components/LeavePermits';
 import { localDate } from '@shared/dates';
 import { addDays } from '@shared/srs';
 import { SECTION_RATING_CRITERIA, UPLOAD_SECTIONS, managerDuties, isSectionId, scorePercent, type SectionId } from '@shared/sections';
@@ -110,6 +111,7 @@ export default function MySection() {
               <ul className="mt-2 divide-y divide-line">{list.map((m) => <RateRow key={`${date}-${data.section}-${m.id}`} m={m} date={date} onSaved={load} standard={data.track === 'standard'} />)}</ul>
             )}
           </Card>
+          <LeavePermits section={data.section} />
           {data.track === 'section' && <Card>
             <h3 className="font-bold">التشييك المفاجئ على القسم الشهر ده</h3>
             <p className="mt-1 text-xs text-muted">الإدارة بتشيّك من غير ميعاد، والدرجة بتنزل على القسم كله — حافظ على قسمك نضيف ومظبوط كل يوم.</p>

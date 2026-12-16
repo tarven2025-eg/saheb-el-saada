@@ -214,13 +214,21 @@ export const absencePenaltyOf = (d: { penaltyDays?: number | null }) =>
 /** Each employee is entitled to this many days off per month (one per week). Unused days are paid. */
 export const DEFAULT_MONTHLY_OFF_DAYS = 4;
 
-export function summarizeMonth(days: (DayResult & { id?: string; excused?: boolean; corrected?: boolean; source?: string; penaltyDays?: number | null })[], offAllowance: number = DEFAULT_MONTHLY_OFF_DAYS): MonthSummary {
+export function summarizeMonth(days: (DayResult & { id?: string; excused?: boolean; corrected?: boolean; source?: string; penaltyDays?: number | null; leaveId?: string | null })[], offAllowance: number = DEFAULT_MONTHLY_OFF_DAYS): MonthSummary {
   const s: MonthSummary = { scheduledDays: 0, presentDays: 0, unexcusedAbsences: 0, lateArrivals: 0, earlyDepartures: 0, unresolvedMissingPunches: 0, lateMinutes: 0, workedMinutes: 0, overtimeMinutes: 0, dayIds: [], offDays: 0, offUnused: 0, offFromAbsenceIds: [], excusedAbsences: 0, absencePenaltyDays: 0 };
   const sorted = [...days].sort((a, b) => a.date.localeCompare(b.date));
   s.offDays = sorted.filter((d) => d.status === 'off').length;
   for (const d of sorted) {
     if (d.id) s.dayIds.push(d.id);
     if (['present', 'missing_out', 'missing_in', 'unscheduled_work'].includes(d.status)) s.presentDays++;
+    if (d.status === 'absent' && d.leaveId) {
+      // A leave given ahead by his section manager (exams, sickness…): it uses his monthly days off first,
+      // then each remaining day counts as an absence with permission (one day).
+      if (s.offDays < offAllowance) { s.offDays++; if (d.id) s.offFromAbsenceIds.push(d.id); }
+      else s.excusedAbsences++;
+      if (d.shiftId) s.scheduledDays++;
+      continue;
+    }
     if (d.status === 'absent' && !d.excused) {
       // The monthly day-off allowance covers absences first (flexible weekly day off).
       // Days written by a supervisor in the daily sheet are taken as written (he marks أجازة himself).

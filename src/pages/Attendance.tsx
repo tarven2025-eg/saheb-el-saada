@@ -15,6 +15,7 @@ import { parseSheet, SHEET_STATUS_AR, type SheetRow, type SheetStatus } from '@s
 import { toCsv } from '@shared/csv';
 import { positionById } from '@shared/roles';
 import type { OffCheck } from '@shared/offCheck';
+import { LeavePermits } from '@/components/LeavePermits';
 
 type Day = AttendanceDayDoc & { id: string; employeeName: string; note?: string | null; source?: string; uploadedByName?: string };
 type Tone = 'ok' | 'gold' | 'crimson' | 'neutral' | 'teal' | 'green' | 'black';
@@ -299,6 +300,7 @@ function PenaltyCell({ d, mgr }: { d: Day; mgr: boolean }) {
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   if (d.status !== 'absent') return null;
+  if (d.leaveId) return <span className="text-xs text-muted">📝 إذن: {d.leaveReason ?? 'إذن'}<br />من الأجازات أو خصم يوم</span>;
   if (d.excused) return <span className="text-xs text-muted">خصم يوم</span>;
   const p = absencePenaltyOf(d);
   const label = p === 0 ? 'من غير جزاء' : p === 1 ? 'جزاء يوم' : 'جزاء 3 أيام';
@@ -401,8 +403,8 @@ export default function Attendance() {
   const { can } = useAuth();
   const mgr = can('manager');
   const { canUploadAttendance: canUpload, canViewAttendance: canView } = useDuties();
-  const [tab, setTab] = useState<'upload' | 'month' | 'sheet' | 'records' | 'shifts'>(canUpload ? 'upload' : 'records');
-  const tabs = [...(canUpload ? [{ id: 'upload' as const, label: 'رفع حضور اليوم' }, { id: 'month' as const, label: 'رفع حضور الشهر' }] : []), ...(mgr ? [{ id: 'sheet' as const, label: 'كشف الشهر (Excel)' }] : []), ...(canView ? [{ id: 'records' as const, label: 'السجلات' }] : []), ...(mgr ? [{ id: 'shifts' as const, label: 'الورديات' }] : [])];
+  const [tab, setTab] = useState<'upload' | 'month' | 'sheet' | 'records' | 'leaves' | 'shifts'>(canUpload ? 'upload' : 'records');
+  const tabs = [...(canUpload ? [{ id: 'upload' as const, label: 'رفع حضور اليوم' }, { id: 'month' as const, label: 'رفع حضور الشهر' }] : []), ...(mgr ? [{ id: 'sheet' as const, label: 'كشف الشهر (Excel)' }] : []), ...(canView ? [{ id: 'records' as const, label: 'السجلات' }] : []), ...(mgr ? [{ id: 'leaves' as const, label: 'أذونات الغياب' }, { id: 'shifts' as const, label: 'الورديات' }] : [])];
   if (!canUpload && !canView) return <div><PageHeader title="الحضور" icon={<CalendarCheck className="size-6" />} /><Alert tone="info">حضور الموظفين مع المسؤولين اللي المدير العام عيّنهم بس. حضورك إنت بيظهر في «فلوسي» وفي إشعاراتك.</Alert></div>;
   return (
     <div>
@@ -412,6 +414,7 @@ export default function Attendance() {
       {tab === 'month' && canUpload && <UploadMonth />}
       {tab === 'sheet' && mgr && <Sheet />}
       {tab === 'records' && canView && <Records />}
+      {tab === 'leaves' && mgr && <div className="mt-4"><LeavePermits /></div>}
       {tab === 'shifts' && mgr && <Shifts />}
     </div>
   );

@@ -684,7 +684,7 @@ const End: React.FC<{ vt: number; f: number }> = ({ vt, f }) => {
         <div style={{ fontFamily: font, fontWeight: 800, fontSize: 50, color: '#fff', letterSpacing: 2, opacity: p(vt, 46.3, 0.35), padding: '6px 30px', borderRadius: 999, border: '3px solid rgba(255,255,255,.4)' }}>ivra.web.app</div>
       </div>
       <Bubble t={vt} at={47.3} until={60} x={420} y={830} w={620} text="إنت كنت هتعمل إيه مع الويتر ده؟ 💬" tail="left" size={50} />
-      <div style={{ position: 'absolute', left: 420, right: 40, top: 1200, textAlign: 'center', fontFamily: font, fontWeight: 900, fontSize: 44, color: AMBER, direction: 'rtl', opacity: p(vt, 48.4, 0.4) }}>اكتبها في الكومنت 👇</div>
+      <div style={{ position: 'absolute', left: 600, right: 30, top: 1330, textAlign: 'center', fontFamily: font, fontWeight: 900, fontSize: 44, color: AMBER, direction: 'rtl', opacity: p(vt, 48.4, 0.4) }}>اكتبها في الكومنت 👇</div>
       <div style={{ position: 'absolute', left: -150, top: 900 }}>
         <Toon look={ME} w={820} face={{ mouth: m, blink: blinkAt(vt, 3), brow: 'up', smile: 1, lookX: vt > 47.2 && vt < 50.4 ? 0.8 : 0 }} L={raw.L} R={R} tilt={Math.sin(vt * 1.6) * 2 + m * 2} bob={Math.sin(vt * 2.2) * 5} />
       </div>

@@ -13,7 +13,8 @@ import { familyOfPosition } from './roles';
 export const PROMOTION = { questions: 20, seconds: 15 * 60, passPercent: 80, attemptsPerMonth: 2 } as const;
 
 let all: Question[] | null = null;
-const generated = () => (all ??= [...factoryQuestions(), ...proQuestions(), ...jobQuestions(), ...scenarioQuestions()]);
+// Service-style questions of styles other than American depend on the restaurant profile, so the promotion exam leaves them out.
+const generated = () => (all ??= [...factoryQuestions(), ...proQuestions(), ...jobQuestions(), ...scenarioQuestions()].filter((q) => !q.serviceStyle || q.serviceStyle === 'american'));
 
 /** Every auto-gradable question that belongs to this position (his section's menu, his job, his department, his situations). */
 export function positionBank(positionId?: string | null): Question[] {

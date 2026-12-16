@@ -5,6 +5,7 @@
  */
 import { LEARNING_PATHS, type LearningPath } from './academy';
 import { PRO_TRACKS } from './proKnowledge';
+import { STYLE_TRACKS } from './serviceStyleContent';
 import type { Question } from './exam';
 import { mulberry32, shuffle } from './exam';
 import { JOB_DESCRIPTIONS, familyOfPosition, type JobDescription } from './roles';
@@ -86,5 +87,6 @@ export function findPath(id?: string | null): LearningPath | undefined {
   if (!id) return undefined;
   if (id.startsWith('job_')) return jobTrack(id.slice(4)) ?? undefined;
   if (id.startsWith('pro_')) return PRO_TRACKS.find((p) => p.id === id);
+  if (id.startsWith('style_')) return STYLE_TRACKS.find((p) => p.id === id);
   return LEARNING_PATHS.find((p) => p.id === id);
 }

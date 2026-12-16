@@ -11,6 +11,7 @@
 import type { Question, SessionQuestion, SessionKeyEntry } from './exam';
 import { shuffle } from './exam';
 import type { RoleFamily } from './roles';
+import type { ServiceStyle } from './profile';
 
 export const DAILY_QUESTIONS = 5;
 export const DAILY_SECONDS = 10;
@@ -50,6 +51,9 @@ export interface PickOptions {
   onlyCompetencies?: string[];
   /** A steward's area: only his area's steward questions (floor / kitchen / bar). */
   stewardArea?: string | null;
+  /** The restaurant's service styles (profile): styles it doesn't use are left out, and one question a day
+   *  comes from a style picked by weight (main style 70%, the others share 30%). */
+  styleWeights?: Partial<Record<ServiceStyle, number>>;
 }
 
 /**
@@ -63,7 +67,9 @@ export function pickDaily(bank: Question[], fam: RoleFamily, recent: Set<string>
   // Work situations are already limited to the sections they belong to.
   const compOk = (q: Question) => !opts.onlyCompetencies || opts.onlyCompetencies.includes(q.competency) || q.source === 'scenario';
   const areaOk = (q: Question) => !q.topic?.startsWith('steward_') || q.topic === `steward_${opts.stewardArea}`;
-  const ok = bank.filter((q) => isAutoGradable(q) && roleOk(q, fam, opts.positionId) && menuOk(q) && compOk(q) && areaOk(q));
+  const sw = opts.styleWeights;
+  const styleOk = (q: Question) => !q.serviceStyle || !sw || (sw[q.serviceStyle] ?? 0) > 0;
+  const ok = bank.filter((q) => isAutoGradable(q) && roleOk(q, fam, opts.positionId) && menuOk(q) && compOk(q) && areaOk(q) && styleOk(q));
   const level = (q: Question) => (opts.harder ? (q.difficulty >= 2 ? 0 : 1) : 0);
   const freshFirst = (arr: Question[]) => {
     const fresh = shuffle(arr.filter((q) => !recent.has(q.id)), rand).sort((x, y) => level(x) - level(y));
@@ -77,6 +83,14 @@ export function pickDaily(bank: Question[], fam: RoleFamily, recent: Set<string>
   for (const f of (opts.focus ?? []).slice(0, 2)) add(freshFirst(ok.filter((q) => q.competency === f))[0]);
   if (opts.themeTopic) add(freshFirst(ok.filter((q) => q.topic === opts.themeTopic))[0]);
   add(freshFirst(ok.filter((q) => q.competency === 'role'))[0]);
+  // One question of the restaurant's own service styles, the main style most often.
+  if (sw) {
+    const styles = (Object.entries(sw) as [ServiceStyle, number][]).filter(([s, w]) => w > 0 && ok.some((q) => q.serviceStyle === s));
+    const total = styles.reduce((a, [, w]) => a + w, 0);
+    let r = rand() * total;
+    const s = styles.find(([, w]) => (r -= w) < 0)?.[0] ?? styles[0]?.[0];
+    if (s) add(freshFirst(ok.filter((q) => q.serviceStyle === s))[0]);
+  }
   const pro = freshFirst(ok.filter((q) => q.source === 'pro_knowledge'));
   add(pro[0]);
   // Menu = what's inside each item (ingredients), not prices: two of them when he has a menu section.

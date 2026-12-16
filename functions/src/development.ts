@@ -4,6 +4,9 @@
  */
 import { randomInt } from 'node:crypto';
 import { callable, callerOf, db, FieldValue, HttpsError, audit, notify, getEmployee, assertCanManageEmployee, isMonthLocked, str, req, isDate, today, type Caller, scheduled } from './common';
+import { withStyleCompetencies } from '../../shared/serviceStyleContent';
+import { usedStyles } from '../../shared/profile';
+import { activeProfile } from './profile';
 import { templateById, scoreAssessment, weakCompetencies, type CompetencyRating, type Competency } from '../../shared/practical';
 import { tenantMenu, withMenuSync } from './menu';
 import { LEARNING_PATHS } from '../../shared/academy';
@@ -43,7 +46,8 @@ export const submitPracticalAssessment = callable<{
   if (!tpl) throw new HttpsError('invalid-argument', 'نموذج التقييم غير صحيح');
   // Managers may customize weights/competencies in systemSettings/practicalTemplates.
   const custom = await db.collection('systemSettings').doc('practicalTemplates').get();
-  const competencies: Competency[] = (custom.get(tpl.id)?.competencies as Competency[] | undefined) ?? tpl.competencies;
+  // Plus the items of the restaurant's service styles (restaurant profile), for the floor templates.
+  const competencies: Competency[] = withStyleCompetencies(tpl.id, (custom.get(tpl.id)?.competencies as Competency[] | undefined) ?? tpl.competencies, usedStyles(await activeProfile()));
   if (!TYPES.includes(d.type)) throw new HttpsError('invalid-argument', 'نوع التقييم غير صحيح');
   if (!isDate(d.date) || d.date > today()) throw new HttpsError('invalid-argument', 'تاريخ غير صحيح');
   const month = monthKey(d.date);

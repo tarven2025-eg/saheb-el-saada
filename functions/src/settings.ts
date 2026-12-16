@@ -18,7 +18,8 @@ import { propose, distribute, toolsFor, type AiScope } from './aiTools';
 import { loadShifts } from './attendanceSheet';
 import { isWeak, type CardState } from '../../shared/srs';
 import { localDate, monthKey } from '../../shared/dates';
-import { validateProfile, withProfileDefaults, type RestaurantProfile } from '../../shared/profile';
+import { validateProfile, withProfileDefaults, SERVICE_STYLES, DINING_TYPES, EVAL_MODES, type RestaurantProfile } from '../../shared/profile';
+import { activeProfile } from './profile';
 
 type SettingKey = 'billing' | 'kpi' | 'attendance' | 'general' | 'practicalTemplates' | 'challenge' | 'pay' | 'profile';
 
@@ -301,7 +302,10 @@ export const aiAssistant = callable<{ messages?: ChatTurn[]; prompt?: string; mo
   const { text: ctx, scope } = await contextFor(c, month, isDate(r.data.date) ? r.data.date : undefined);
   scope.hasFile = !!r.data.hasFile;
   const emp = await db.collection('employees').doc(c.eid).get();
-  const persona = `${PERSONA}\n${supportPersona()}\n${c.role === 'supervisor' ? 'المستخدم الحالي مشرف: البيانات المرفقة هي فريقه بس.' : 'المستخدم الحالي مدير: معاه كل الموظفين.'}`;
+  const prof = await activeProfile();
+  // Only once the manager set it (the feature is on): otherwise the defaults would describe the place wrongly.
+  const profileLine = !prof.setAtMs ? '' : `المطعم: ${DINING_TYPES[prof.diningType].ar} — نوع الخدمة الأساسي: ${SERVICE_STYLES[prof.primaryStyle].ar}${prof.otherStyles.length ? ` (وكمان: ${prof.otherStyles.map((x) => SERVICE_STYLES[x].ar).join('، ')})` : ''} — التقييم: ${EVAL_MODES[prof.evalMode].ar}. جاوب على أساس نوع الخدمة ده. الكابتن هو اللي بيكلم الضيف وبياخد الأوردر.`;
+  const persona = `${PERSONA}\n${supportPersona()}${profileLine ? `\n${profileLine}` : ''}\n${c.role === 'supervisor' ? 'المستخدم الحالي مشرف: البيانات المرفقة هي فريقه بس.' : 'المستخدم الحالي مدير: معاه كل الموظفين.'}`;
   const tools = toolsFor(c.role);
   const system = [persona, ctx, `المستخدم الحالي: ${emp.get('fullName') ?? ''} — الصلاحية: ${c.role} — النهارده: ${localDate()} — الشهر: ${month}${scope.hasFile ? ' — فيه ملف مرفق في المحادثة' : ''}`].join('\n\n');
   const contents: GContent[] = turns.map((t) => ({ role: t.role === 'assistant' ? 'model' : 'user', parts: [{ text: t.content }] }));

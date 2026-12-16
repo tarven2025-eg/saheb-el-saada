@@ -1,3 +1,4 @@
+import type { ServiceStyle } from './profile';
 /**
  * Question bank model + exam builder + grader (server-authoritative).
  */
@@ -55,6 +56,8 @@ export interface Question {
   source?: 'manual' | 'menu_generator' | 'academy_seed' | 'ai_draft' | 'job_description' | 'pro_knowledge' | 'scenario' | 'knowledge';
   /** Knowledge-bank topic (see data/knowledgeBank.ts). */
   topic?: string;
+  /** Service style it belongs to (restaurant profile): the daily drill weights it by the restaurant's styles. */
+  serviceStyle?: ServiceStyle;
   stats?: { attempts: number; correct: number; choiceCounts?: number[] | Record<string, number> };
 }
 

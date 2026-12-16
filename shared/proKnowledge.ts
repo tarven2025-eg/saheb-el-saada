@@ -719,11 +719,14 @@ export function proTrack(dept: ProDept): LearningPath {
 
 export const PRO_TRACKS: LearningPath[] = DEPTS.map((d) => proTrack(d.id));
 
+/** Floor questions that only hold for American (plated) service — weighted by the restaurant profile. */
+const AMERICAN_ONLY = new Set(['pro_flr_3', 'pro_flr_6', 'pro_flr_7', 'pro_flr_8', 'pro_flr_24']);
+
 /** Daily-training questions per department (shown only to that department's positions). */
 export function proQuestions(): Question[] {
   return DEPTS.flatMap((d) => d.questions.map(([id, difficulty, prompt, choices, correct, explanation]): Question => {
     const base = {
-      id, difficulty, prompt, explanation, roles: ['all'] as Question['roles'], positions: d.positions, competency: d.competency,
+      id, difficulty, prompt, explanation, roles: ['all'] as Question['roles'], positions: d.positions, competency: d.competency, ...(AMERICAN_ONLY.has(id) ? { serviceStyle: 'american' as const } : {}),
       reference: `الأكاديمية – ${d.titleAr}`, status: 'draft' as const, author: 'system:pro-knowledge', lastReviewedAt: null, source: 'pro_knowledge' as const,
     };
     return typeof choices === 'boolean'

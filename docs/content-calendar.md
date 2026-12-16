@@ -19,3 +19,9 @@ The captain (not the waiter) is the one who talks to guests.
 | الأربع | نصيحة لصاحب مطعم في إدارة الموظفين | «غلطة مدير» بشكل رسمي |
 | الخميس | فيديو خفيف / ميم عن شغل المطاعم | موقف يعرفه كل مدير، ونهاية خفيفة |
 | الجمعة | عرض تجربة الـ14 يوم ببلاش + اللينك | ivra.web.app |
+
+## Brand presenter (the face of IVRA)
+Chosen: **صاحب المطعم الخبير** — Egyptian man in his early 40s, dark charcoal suit with no tie, light grey at the
+temples, standing in an elegant restaurant dining room. One master portrait is generated once, approved by the
+owner, and then reused as the source image for every talking-head video so the face never changes.
+Voice: Anas (ElevenLabs). Formal, calm, confident delivery.

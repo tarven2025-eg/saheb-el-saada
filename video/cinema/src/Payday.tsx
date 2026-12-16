@@ -64,13 +64,14 @@ const Wordmark: React.FC<{ w: number; style?: React.CSSProperties }> = ({ w, sty
 const Shout: React.FC<{ t: number; f: number }> = ({ t, f }) => {
   const hit = Math.max(0, 1 - t / 0.45);
   const shake = t < 0.8 ? Math.sin(f * 8) * 18 * hit : Math.sin(f * 3.1) * 2;
-  const slip = p(t, 0, 0.4, 'out4');
-  const circle = p(t, 1.0, 0.35, 'back');
+  const slip = p(t, 1.3, 0.35, 'out4');
+  const circle = p(t, 1.75, 0.3, 'back');
   return (
     <AbsoluteFill style={{ background: 'radial-gradient(80% 60% at 50% 55%, #3a0b08 0%, #120302 70%, #000 100%)', transform: `translate(${shake}px, ${-shake * 0.4}px)` }}>
-      <Photo t={t} src="desk" a={0} d={3} zoom={[1.35, 1.25]} filter="brightness(.28) saturate(.6) contrast(1.2) blur(5px)" />
-      <AbsoluteFill style={{ background: 'rgba(120,10,5,.35)', mixBlendMode: 'multiply' }} />
-      <div style={{ position: 'absolute', left: 150, right: 150, top: 880, padding: '36px 46px', borderRadius: 14, background: '#f3eee2', boxShadow: '0 40px 100px rgba(0,0,0,.75)', transform: `translateY(${(1 - slip) * 700}px) rotate(${lerp(14, -4, slip)}deg)` }}>
+      <Photo t={t} src="fight" a={0} d={2.9} zoom={[1.18, 1.04]} pos="40% 40%" filter={`brightness(${lerp(0.85, 0.55, p(t, 1.3, 0.4))}) contrast(1.12) saturate(.95)`} />
+      <Shade top={0.75} bottom={0.8} />
+      <AbsoluteFill style={{ background: 'rgba(150,20,10,.22)', mixBlendMode: 'multiply' }} />
+      <div style={{ position: 'absolute', left: 170, right: 170, top: 1130, padding: '30px 40px', borderRadius: 14, background: '#f3eee2', boxShadow: '0 40px 100px rgba(0,0,0,.75)', opacity: slip > 0 ? 1 : 0, transform: `translateY(${(1 - slip) * 900}px) rotate(${lerp(14, -4, slip)}deg)` }}>
         <div style={{ fontFamily: font, fontWeight: 800, fontSize: 38, color: '#6b5a44', direction: 'rtl', borderBottom: '3px dashed #c9bba3', paddingBottom: 8, marginBottom: 12 }}>قبض شهر ديسمبر</div>
         {[['المرتب', '6,000'], ['خصم غياب يومين', '−400'], ['الصافي', '5,600']].map(([k, v], i) => (
           <div key={i} style={{ position: 'relative', display: 'flex', justifyContent: 'space-between', direction: 'rtl', fontFamily: font, fontWeight: 800, fontSize: 46, color: i === 1 ? RED : '#2b2418', padding: '6px 0' }}>
@@ -80,11 +81,11 @@ const Shout: React.FC<{ t: number; f: number }> = ({ t, f }) => {
           </div>
         ))}
       </div>
-      <Box top={230} o={win(t, 0, 2.8, 0.01, 0.15)}>
+      <Box top={110} o={win(t, 0, 2.8, 0.01, 0.15)}>
         <Rise t={t} at={0.0} text="«مين خصملي" size={124} stagger={0.05} />
         <Rise t={t} at={0.55} text="يومين؟!»" size={180} color={RED} glow="rgba(255,75,62,.6)" />
       </Box>
-      <Box top={1520} o={win(t, 1.4, 2.8, 0.15, 0.15)}>
+      <Box top={1660} o={win(t, 1.4, 2.8, 0.15, 0.15)}>
         <Rise t={t} at={1.4} text="«أنا جيت اليوم ده!»" size={88} weight={800} color="#ffd9d4" />
       </Box>
       <AbsoluteFill style={{ background: '#ff3b2e', opacity: hit * 0.35, mixBlendMode: 'screen' }} />

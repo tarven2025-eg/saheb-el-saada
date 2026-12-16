@@ -2,7 +2,7 @@ import React from 'react';
 import { AbsoluteFill, Audio, Img, Sequence, staticFile, useCurrentFrame } from 'remotion';
 import { lerp, p, win } from './lib';
 import { font } from './components';
-import { ME, POSES, Toon, WAITER, armsAt, blinkAt, type Look } from './Toon';
+import { ME, POSES, Toon, armsAt, blinkAt, type Look } from './Toon';
 import { AMBER, CREAM, Grain, Halftone, Kinetic, OK, OUTL, RED, RestoBg, Studio, Subs, TEAL, TEAL2, TXT, Table, Vig, makeChunks, mouthFromEnv, type W } from './series/kit';
 
 /* «غلطة مدير» — a ~25 s daily tip. The host names one common management habit, shows on a drawn scene why it
@@ -27,6 +27,8 @@ export type MistakeData = {
 
 export const MS_FPS = 30;
 const V = 0.3;
+/* the captain talks to the guests and takes the orders (white shirt, dark vest, red bow) */
+const CAPTAIN: Look = { skin: '#c98e66', skinShade: '#a8724f', hair: 'short', hairColor: '#1a1210', top: '#f2efe9', topShade: '#d6d0c6', inner: '#f2efe9', apron: '#1f2429', bow: '#9b1c1c' };
 const BOSS: Look = { skin: '#d29a74', skinShade: '#b07a56', hair: 'short', hairColor: '#3b3532', top: '#26324a', topShade: '#1a2335', inner: '#f2efe9', zip: true };
 
 const find = (ws: W[], start: string, after = -1) => ws.find((w) => w.start > after && w.text.startsWith(start))?.start ?? 0;
@@ -115,11 +117,11 @@ export const Mistake: React.FC<{ d: MistakeData }> = ({ d }) => {
               <Toon look={BOSS} w={600} face={{ mouth: vt < M.scene + 1.2 ? 0.5 + 0.3 * Math.sin(f * 1.7) : 0, blink: blinkAt(vt, 8), brow: 'angry', lookX: 0.8 }} L={POSES.rest} R={POSES.point} tilt={3} />
             </div>
             <div style={{ position: 'absolute', left: 560, top: 560 }}>
-              <Toon look={WAITER} w={560} face={{ mouth: 0, blink: blinkAt(vt, 3), brow: 'concern', lookX: Math.sin(vt * 2.5) * 0.8, sweat: p(vt, M.scene + 1, 0.5) }} L={POSES.shrug} R={POSES.shrug} tilt={Math.sin(vt * 2) * 3} />
+              <Toon look={CAPTAIN} w={560} face={{ mouth: 0, blink: blinkAt(vt, 3), brow: 'concern', lookX: Math.sin(vt * 2.5) * 0.8, sweat: p(vt, M.scene + 1, 0.5) }} L={POSES.shrug} R={POSES.shrug} tilt={Math.sin(vt * 2) * 3} />
             </div>
             <Table top={1250} t={vt} />
           </AbsoluteFill>
-          <SpeechBubble vt={vt} at={M.scene - 0.05} x={40} y={300} w={520} text={d.bossLine} tail="left" size={64} />
+          <SpeechBubble vt={vt} at={M.scene - 0.05} x={40} y={330} w={520} text={d.bossLine} tail="left" size={64} />
           <SpeechBubble vt={vt} at={M.scene + 1.1} x={520} y={380} w={520} text={d.thought} tail="right" think size={50} />
           {vt > loop && (
             <div style={{ position: 'absolute', left: 0, right: 0, top: 1000, display: 'flex', justifyContent: 'center', zIndex: 25 }}>
@@ -179,13 +181,6 @@ export const Mistake: React.FC<{ d: MistakeData }> = ({ d }) => {
         <AbsoluteFill key={c} style={{ background: '#fff', opacity: Math.max(0, 1 - Math.abs(vt - c) / 0.06) * 0.45, pointerEvents: 'none' }} />
       ))}
       <Tag d={d} o={Math.min(1, (vt + V) * 4)} />
-      {vt >= M.scene && vt < M.fix && (
-        <div style={{ position: 'absolute', left: 40, top: 200, width: 190, height: 190, borderRadius: '50%', overflow: 'hidden', border: `7px solid ${AMBER}`, background: `radial-gradient(circle at 50% 35%, ${TEAL2}, ${TEAL} 70%)`, zIndex: 35, opacity: win(vt, M.scene, M.fix, 0.3, 0.2) }}>
-          <div style={{ position: 'absolute', left: -30, top: -6 }}>
-            <Toon look={ME} w={250} face={{ mouth: mouthFromEnv(env, vt, f), blink: blinkAt(vt, 2), brow: 'concern' }} L={POSES.rest} R={POSES.rest} />
-          </div>
-        </div>
-      )}
       {vt < M.fix && <Subs vt={vt} chunks={chunks} until={M.fix} />}
       {vt >= M.cta && <Subs vt={vt} chunks={chunks} until={99} />}
       <Grain f={f} o={0.12} />

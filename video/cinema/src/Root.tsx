@@ -9,6 +9,7 @@ import { BZ_DURATION, BZ_FPS, BrigenzaAd } from './Brigenza';
 import { BS_DURATION, BS_FPS, BrigenzaStory } from './BrigenzaStory';
 import { NT_DURATION, NT_FPS, Night } from './Night';
 import { PD_DURATION, PD_FPS, Payday } from './Payday';
+import { FT_DURATION, FT_FPS, Features } from './Features';
 
 const amiri: [string, number][] = [['amiri-arabic-400-normal', 400], ['amiri-arabic-700-normal', 700]];
 const faces: [string, number][] = [
@@ -33,6 +34,7 @@ export const Root: React.FC = () => (
     <Composition id="BrigenzaH" component={BrigenzaAd} durationInFrames={BZ_DURATION} fps={BZ_FPS} width={1920} height={1080} />
     <Composition id="BrigenzaStoryV" component={BrigenzaStory} durationInFrames={BS_DURATION} fps={BS_FPS} width={1080} height={1920} />
     <Composition id="PaydayV" component={Payday} durationInFrames={PD_DURATION} fps={PD_FPS} width={1080} height={1920} />
+    <Composition id="FeaturesV" component={Features} durationInFrames={FT_DURATION} fps={FT_FPS} width={1080} height={1920} />
     <Composition id="NightV" component={Night} durationInFrames={NT_DURATION} fps={NT_FPS} width={1080} height={1920} />
     <Composition id="Owner" component={OwnerFilm} durationInFrames={OWNER_DURATION} fps={OWNER_FPS} width={1920} height={1080} />
   </>

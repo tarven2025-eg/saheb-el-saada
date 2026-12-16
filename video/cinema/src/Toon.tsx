@@ -31,9 +31,18 @@ export type Look = {
   bow?: string;
   pin?: boolean;
   hijab?: string;
+  /** Iris colour (default dark brown). */
+  eyeColor?: string;
+  /** A faint moustache and chin stubble. */
+  stache?: boolean;
+  /** A crew-neck t-shirt with a zig-zag print (the owner's own shirt). */
+  tee?: { print: string; print2: string };
 };
 
 export const ME: Look = { skin: '#e9b993', skinShade: '#cf9772', hair: 'curly', hairColor: '#24150f', top: '#1d2226', topShade: '#13171a', inner: '#0c0d0f', zip: true, pin: true };
+/** The owner as he looks now (photo of 16 Dec): curly top with short sides, hazel-brown eyes, faint moustache, printed white tee. */
+export const ME2: Look = { skin: '#e6b28f', skinShade: '#c88f6b', hair: 'curly', hairColor: '#1d120d', top: '#efeeea', topShade: '#d3d1ca', inner: '#efeeea', pin: true, eyeColor: '#7a5030', stache: true, tee: { print: '#1f2b3a', print2: '#2f7fa8' } };
+export const ME2_HOODIE: Look = { ...ME, eyeColor: '#7a5030', stache: true, skin: '#e6b28f', skinShade: '#c88f6b' };
 export const WAITER: Look = { skin: '#c98e66', skinShade: '#a8724f', hair: 'short', hairColor: '#1a1210', top: '#f2efe9', topShade: '#d6d0c6', inner: '#f2efe9', apron: '#0f3e3b', bow: '#14302e' };
 export const MOM: Look = { skin: '#e2ad88', skinShade: '#c48b66', hair: 'hijab', hairColor: '#000', hijab: '#8a3f55', top: '#3f4f6e', topShade: '#2f3c56', inner: '#3f4f6e' };
 export const KID: Look = { skin: '#eab995', skinShade: '#cf9874', hair: 'kid', hairColor: '#3a2416', top: '#f5a623', topShade: '#d48a12', inner: '#f5a623' };
@@ -159,6 +168,16 @@ export const Toon: React.FC<{
               <path d="M450,620 C430,560 410,520 386,500" fill="none" stroke={look.topShade} strokeWidth={10} opacity={0.7} />
             </>
           )}
+          {look.tee && (
+            <g>
+              {/* zig-zag print like the owner's shirt */}
+              {[[150, 520], [200, 600], [380, 520], [330, 640], [170, 700], [400, 690], [270, 560]].map(([x, y], i) => (
+                <path key={i} d={`M${x},${y} l18,-22 l10,26 l16,-24 l12,22 l16,-20`} fill="none" stroke={i % 3 === 1 ? look.tee!.print2 : look.tee!.print} strokeWidth={6} strokeLinecap="round" strokeLinejoin="round" opacity={0.9} />
+              ))}
+              <path d="M246,440 C262,470 338,470 354,440" fill="none" stroke={look.topShade} strokeWidth={12} strokeLinecap="round" />
+              <path d="M246,440 C262,470 338,470 354,440" fill="none" stroke={OUT} strokeWidth={4} strokeLinecap="round" />
+            </g>
+          )}
           {look.apron && (
             <>
               <path d="M262,436 L300,520 L338,436" fill={look.inner} {...st} />
@@ -232,7 +251,7 @@ export const Toon: React.FC<{
           {[262, 338].map((cx, i) => (
             <g key={i} transform={`translate(${cx} 262) scale(1 ${blink}) translate(${-cx} -262)`}>
               <path d={`M${cx - 26},262 Q${cx},238 ${cx + 26},262 Q${cx},280 ${cx - 26},262 Z`} fill="#fff" stroke={OUT} strokeWidth={4} />
-              <circle cx={cx + lx * 8} cy={262} r={11.5} fill="#3a2214" />
+              <circle cx={cx + lx * 8} cy={262} r={11.5} fill={look.eyeColor ?? '#3a2214'} />
               <circle cx={cx + lx * 8} cy={262} r={5.5} fill="#0b0605" />
               <circle cx={cx + lx * 8 + 4} cy={257} r={3.4} fill="#fff" />
               <path d={`M${cx - 28},261 Q${cx},234 ${cx + 28},261`} fill="none" stroke={OUT} strokeWidth={6} strokeLinecap="round" />
@@ -242,6 +261,12 @@ export const Toon: React.FC<{
           {/* nose */}
           <path d="M300,268 C296,290 286,302 294,308 C300,312 308,310 314,304" fill="none" stroke={look.skinShade} strokeWidth={6} strokeLinecap="round" />
 
+          {look.stache && (
+            <g opacity={0.32}>
+              <path d="M276,318 Q300,310 324,318" fill="none" stroke={look.hairColor} strokeWidth={5} strokeLinecap="round" />
+              {[-10, -3, 4, 11].map((x, i) => <circle key={i} cx={300 + x} cy={356 + (i % 2) * 3} r={2.4} fill={look.hairColor} />)}
+            </g>
+          )}
           {/* mouth */}
           <g transform="translate(300 330)">
             {m < 0.08 ? (

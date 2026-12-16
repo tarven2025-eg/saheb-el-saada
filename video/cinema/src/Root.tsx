@@ -11,6 +11,7 @@ import { NT_DURATION, NT_FPS, Night } from './Night';
 import { PD_DURATION, PD_FPS, Payday } from './Payday';
 import { FT_DURATION, FT_FPS, Features } from './Features';
 import { EP_DURATION, EP_FPS, Ep1 } from './Ep1';
+import { ToonTest } from './ToonTest';
 import { EP2_DURATION, EP2_FPS, Ep2 } from './Ep2';
 import { WI_FPS, WhatIfA, WhatIfQ, aDuration, qDuration } from './WhatIf';
 import { WHATIF_1 } from './data/whatif1';
@@ -51,6 +52,7 @@ export const Root: React.FC = () => (
     <Composition id="WhatIf1Q" component={WI1Q} durationInFrames={qDuration(WHATIF_1)} fps={WI_FPS} width={1080} height={1920} />
     <Composition id="WhatIf1A" component={WI1A} durationInFrames={aDuration(WHATIF_1)} fps={WI_FPS} width={1080} height={1920} />
     <Composition id="Ep2" component={Ep2} durationInFrames={EP2_DURATION} fps={EP2_FPS} width={1080} height={1920} />
+    <Composition id="ToonTest" component={ToonTest} durationInFrames={30} fps={30} width={1080} height={1920} />
     <Composition id="Ep1" component={Ep1} durationInFrames={EP_DURATION} fps={EP_FPS} width={1080} height={1920} />
     <Composition id="FeaturesV" component={Features} durationInFrames={FT_DURATION} fps={FT_FPS} width={1080} height={1920} />
     <Composition id="NightV" component={Night} durationInFrames={NT_DURATION} fps={NT_FPS} width={1080} height={1920} />

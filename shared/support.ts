@@ -16,3 +16,8 @@ export function applySupportOverride(o: { email?: string; phone?: string } | nul
 /** Opens the user's mail app with a ready subject. */
 export const supportMailto = () => `mailto:${SUPPORT.email}?subject=${encodeURIComponent('دعم IVRA')}`;
 export const supportLineAr = () => `الدعم الفني لـ IVRA: موبايل/واتساب ${SUPPORT.phone} — إيميل ${SUPPORT.email}`;
+/** IVRA social pages (shown next to the support contact). */
+export const SOCIAL = {
+  instagram: 'https://www.instagram.com/ivra.platform/',
+  tiktok: 'https://www.tiktok.com/@ivra.hq',
+};

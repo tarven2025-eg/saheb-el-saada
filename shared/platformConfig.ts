@@ -31,7 +31,7 @@ export const FEATURES = [
   { key: 'impact', ar: 'أثر التدريب', desc: 'صفحة أثر التدريب على التشغيل.', routes: ['/impact'] },
   { key: 'teamSkills', ar: 'مهارات الفريق', desc: 'خريطة مهارات الفريق.', routes: ['/team-skills'] },
   { key: 'weekly', ar: 'التقرير الأسبوعي', desc: 'تقرير الأسبوع للمشرف والمدير.', routes: ['/weekly'] },
-  { key: 'restaurantProfile', ar: 'ظبّط إيفرا على مطعمك', desc: 'المدير يختار نوع المكان ونوع الخدمة ونظام التقييم، والموقع يتشكّل عليهم. مقفولة لحد الإطلاق.', routes: ['/setup/profile'] },
+  { key: 'restaurantProfile', ar: 'ظبّط إيفرا على مطعمك', desc: 'المدير يختار نوع المكان ونوع الخدمة ونظام التقييم، والموقع يتشكّل عليهم. بتظهر في فورم تسجيل المطعم وفي الإعدادات (تاب «مطعمي»).', routes: ['/setup/profile'] },
 ] as const satisfies readonly FeatureDef[];
 export type FeatureKey = (typeof FEATURES)[number]['key'];
 export const FEATURE_KEYS = FEATURES.map((f) => f.key) as FeatureKey[];

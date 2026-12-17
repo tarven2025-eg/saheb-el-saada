@@ -165,7 +165,7 @@ export function myPaths(positionId?: string | null, isManager = false): { mine: 
 export function canOpenPath(positionId: string | null | undefined, pathId: string, isManager = false): boolean {
   if (isManager) return true;
   // Service-style tracks: open to the whole floor (posKey may carry a steward area suffix, so compare the base).
-  if (pathId.startsWith('style_')) return STYLE_POSITIONS.includes(basePos(positionId));
+  if (pathId.startsWith('style_')) { const b = basePos(positionId); return !!b && STYLE_POSITIONS.includes(b); }
   const { mine, general, growth } = myPaths(positionId);
   return [...mine, ...general, ...growth].some((p) => p.id === pathId);
 }

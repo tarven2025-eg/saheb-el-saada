@@ -11,6 +11,9 @@ import { assertJoinAllowed, recordJoinFail } from './joinGuard';
 import { DEFAULT_BRANCH } from '../../shared/roles';
 import { DEFAULT_SHIFTS } from '../../shared/attendance';
 import { TRIAL_DAYS, PLANS, paidExtraBranches, type RestaurantPlan } from '../../shared/plans';
+import { validateProfile, withProfileDefaults, type DiningType, type RestaurantProfile } from '../../shared/profile';
+import { featureOn } from '../../shared/platformConfig';
+import { publicConfig } from './publicConfig';
 
 /** Restaurant whose shared content (lessons, exams, general questions) seeds new restaurants. */
 export { TEMPLATE_RID } from './seed';
@@ -26,7 +29,7 @@ async function reserveJoinCode(rid: string, branchId: string): Promise<string> {
 }
 
 /** Copy general (not menu-specific) content from the template restaurant. */
-export const createRestaurant = callable<{ name: string; city?: string; address?: string; phone?: string; branchName?: string; managerName: string; ownerRole?: string; venueType?: string; staffCount?: string; branches?: string; whatsapp?: boolean; link?: string; agreedToPolicies?: boolean }, { rid: string; joinCode: string; approval: string }>(async (r) => {
+export const createRestaurant = callable<{ name: string; city?: string; address?: string; phone?: string; branchName?: string; managerName: string; ownerRole?: string; venueType?: string; staffCount?: string; branches?: string; whatsapp?: boolean; link?: string; agreedToPolicies?: boolean; profile?: Partial<RestaurantProfile> }, { rid: string; joinCode: string; approval: string }>(async (r) => {
   if (!r.auth) throw new HttpsError('unauthenticated', 'يجب تسجيل الدخول.');
   if (r.auth.token.email_verified !== true) throw new HttpsError('permission-denied', 'البريد غير موثّق.');
   const uid = r.auth.uid;
@@ -53,6 +56,15 @@ export const createRestaurant = callable<{ name: string; city?: string; address?
     agreedToPoliciesAtMs: Date.now(),
   };
   if (r.data.agreedToPolicies !== true) throw new HttpsError('invalid-argument', 'لازم توافق على شروط الاستخدام وسياسة الخصوصية.');
+  // «ظبّط إيفرا على مطعمك» picked in the signup form (only while the feature is on).
+  let profile: Record<string, unknown> | null = null;
+  if (r.data.profile && featureOn('restaurantProfile', (await publicConfig()).features, null)) {
+    const venueDining: Record<string, DiningType> = { restaurant: 'casual', cafe: 'cafe', both: 'casual', shisha_cafe: 'cafe', other: 'casual' };
+    const p = { ...r.data.profile, diningType: venueDining[signup.venueType] ?? 'casual' };
+    const errs = validateProfile(p);
+    if (errs.length) throw new HttpsError('invalid-argument', errs.join('، '));
+    profile = { ...withProfileDefaults(p), setAtMs: Date.now(), setByName: managerName };
+  }
   const m = await gdb.collection('memberships').doc(uid).get();
   if (m.exists && m.get('status') === 'active') throw new HttpsError('already-exists', 'الحساب ده مربوط بمطعم بالفعل.');
   const owned = await gdb.collection('restaurants').where('ownerUid', '==', uid).limit(1).get();
@@ -77,6 +89,7 @@ export const createRestaurant = callable<{ name: string; city?: string; address?
     batch.set(db.collection('branches').doc(branchId), { nameAr: str(r.data.branchName, 80) || `${name} – الفرع الرئيسي`, code: joinCode, active: true, createdAt: FieldValue.serverTimestamp() });
     for (const s of DEFAULT_SHIFTS) { const { id, ...rest } = s as typeof s & { id: string }; batch.set(db.collection('shifts').doc(id), rest); }
     batch.set(db.collection('counters').doc('employees'), { value: 1 });
+    if (profile) batch.set(db.collection('systemSettings').doc('profile'), { ...profile, updatedAt: FieldValue.serverTimestamp(), updatedBy: uid });
     const eRef = db.collection('employees').doc();
     batch.set(eRef, {
       employeeCode: 'E-0001', fullName: managerName, email: r.auth!.token.email ?? null, photoURL: null, positionId: 'general_manager', department: 'management', family: 'management',

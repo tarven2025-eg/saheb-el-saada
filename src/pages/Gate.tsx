@@ -8,6 +8,9 @@ import { Alert, Button, Card, Field, Input, useToast } from '@/components/ui';
 import { BrandLogo } from '@/components/BrandLogo';
 import { SupportCard } from '@/components/SupportCard';
 import { SIGNUP_CHOICES, type SignupInfo } from '@shared/signup';
+import { EVAL_MODES, SERVICE_STYLES, STYLE_KEYS, type EvalMode, type ServiceStyle } from '@shared/profile';
+import { featureOn } from '@shared/platformConfig';
+import { usePlatformConfig } from '@/lib/platformConfig';
 
 const JOIN_KEY = 'servio_join';
 /** A join link (/join/CODE or ?join=CODE) is remembered across the Google sign-in. */
@@ -124,13 +127,18 @@ function CreateRestaurant({ onBack, onDone }: { onBack: () => void; onDone: () =
   const [f, setF] = useState({ name: '', managerName: user?.displayName ?? '', city: '', address: '', phone: savedPhone });
   const [info, setInfo] = useState<{ [K in keyof SignupInfo]: SignupInfo[K] | '' } & { whatsapp: boolean; link: string }>({ ownerRole: '', venueType: '', staffCount: '', branches: '', whatsapp: true, link: '' });
   const [agree, setAgree] = useState(false);
-  const chosen = !!(info.ownerRole && info.venueType && info.staffCount && info.branches);
+  // «ظبّط إيفرا على مطعمك»: the service styles and the evaluation system are picked right here, when it is on.
+  const { cfg } = usePlatformConfig();
+  const profOn = featureOn('restaurantProfile', cfg.features, null);
+  const [prof, setProf] = useState<{ primaryStyle: ServiceStyle | ''; otherStyles: ServiceStyle[]; evalMode: EvalMode | '' }>({ primaryStyle: '', otherStyles: [], evalMode: '' });
+  const toggleOther = (s: ServiceStyle) => setProf((p) => ({ ...p, otherStyles: p.otherStyles.includes(s) ? p.otherStyles.filter((x) => x !== s) : p.otherStyles.length >= 4 ? p.otherStyles : [...p.otherStyles, s] }));
+  const chosen = !!(info.ownerRole && info.venueType && info.staffCount && info.branches) && (!profOn || !!(prof.primaryStyle && prof.evalMode));
   const ready = f.name.trim().length >= 2 && f.managerName.trim().length >= 2 && f.city.trim().length >= 2 && f.address.trim().length >= 5 && !!normPhone(f.phone) && chosen && agree;
   const [busy, setBusy] = useState(false);
   async function submit() {
     setBusy(true);
     try {
-      const r = await call<{ approval?: string }>('createRestaurant', { ...f, ...info, agreedToPolicies: agree });
+      const r = await call<{ approval?: string }>('createRestaurant', { ...f, ...info, agreedToPolicies: agree, ...(profOn ? { profile: { ...prof, otherStyles: prof.otherStyles.filter((s) => s !== prof.primaryStyle) } } : {}) });
       toast('ok', r?.approval === 'pending' ? 'اتسجل مطعمك ✔ — هنراجعه ونفعّلهولك قريب' : 'مطعمك جاهز 🎉 عندك 14 يوم تجربة مجانية');
       await onDone();
       window.location.assign('/setup');
@@ -142,6 +150,26 @@ function CreateRestaurant({ onBack, onDone }: { onBack: () => void; onDone: () =
       <Field label="إنت مين في المطعم؟"><Chips value={info.ownerRole} options={SIGNUP_CHOICES.ownerRole} onChange={(v) => setInfo({ ...info, ownerRole: v })} /></Field>
       <Field label="اسم المطعم"><Input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
       <Field label="نوع المكان"><Chips value={info.venueType} options={SIGNUP_CHOICES.venueType} onChange={(v) => setInfo({ ...info, venueType: v })} /></Field>
+      {profOn && (
+        <>
+          <Field label="نوع الخدمة الأساسي في مطعمك" hint={prof.primaryStyle ? SERVICE_STYLES[prof.primaryStyle].short : 'التدريب بيركّز على النوع ده.'}>
+            <Chips value={prof.primaryStyle} options={STYLE_KEYS.map((k) => [k, `${SERVICE_STYLES[k].icon} ${SERVICE_STYLES[k].ar}`] as const)} onChange={(v) => setProf({ ...prof, primaryStyle: v, otherStyles: prof.otherStyles.filter((x) => x !== v) })} />
+          </Field>
+          {prof.primaryStyle && (
+            <Field label="بتستخدم أنواع خدمة تانية كمان؟ (اختياري)" hint="اختار لحد 4 — تقدر تغيّرهم بعدين من الإعدادات.">
+              <div className="flex flex-wrap gap-2">
+                {STYLE_KEYS.filter((k) => k !== prof.primaryStyle).map((k) => (
+                  <button key={k} type="button" onClick={() => toggleOther(k)}
+                    className={`rounded-full border px-3 py-1.5 text-sm font-semibold ${prof.otherStyles.includes(k) ? 'border-teal bg-teal-soft text-teal' : 'border-line hover:border-teal'}`}>{SERVICE_STYLES[k].icon} {SERVICE_STYLES[k].ar}</button>
+                ))}
+              </div>
+            </Field>
+          )}
+          <Field label="عندك تقييم KPI في مطعمك؟" hint={prof.evalMode ? EVAL_MODES[prof.evalMode].desc : 'لو مفيش، صفحات الـKPI والحافز بتختفي.'}>
+            <Chips value={prof.evalMode} options={(Object.keys(EVAL_MODES) as EvalMode[]).map((k) => [k, EVAL_MODES[k].ar] as const)} onChange={(v) => setProf({ ...prof, evalMode: v })} />
+          </Field>
+        </>
+      )}
       <Field label="عدد الموظفين تقريبًا"><Chips value={info.staffCount} options={SIGNUP_CHOICES.staffCount} onChange={(v) => setInfo({ ...info, staffCount: v })} /></Field>
       <Field label="عدد الفروع"><Chips value={info.branches} options={SIGNUP_CHOICES.branches} onChange={(v) => setInfo({ ...info, branches: v })} /></Field>
       <Field label="اسمك"><Input value={f.managerName} onChange={(e) => setF({ ...f, managerName: e.target.value })} /></Field>

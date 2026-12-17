@@ -17,6 +17,8 @@ export interface ReadinessInputs {
   menuMasteryPercent: number; // practice indicator, shown separately
   leadershipAvg?: number | null; // from captain/management competencies
   openImprovementPlans: number;
+  /** false = the restaurant works without a KPI (ظبّط إيفرا على مطعمك): no KPI indicator. */
+  kpiOn?: boolean;
 }
 
 export interface Indicator { labelAr: string; value: string; met: boolean }
@@ -27,7 +29,7 @@ export function readinessIndicators(r: ReadinessInputs): { indicators: Indicator
   const comps = Object.values(r.practicalAvgByCompetency);
   const mastered = comps.length ? comps.filter((v) => v >= 80).length / comps.length : 0;
   const indicators: Indicator[] = [
-    { labelAr: 'متوسط KPI لآخر 3 أشهر ≥ 85', value: avg3 == null ? 'لا بيانات' : avg3.toFixed(1), met: avg3 != null && avg3 >= 85 && last3.length === 3 },
+    ...(r.kpiOn === false ? [] : [{ labelAr: 'متوسط KPI لآخر 3 أشهر ≥ 85', value: avg3 == null ? 'لا بيانات' : avg3.toFixed(1), met: avg3 != null && avg3 >= 85 && last3.length === 3 }]),
     { labelAr: 'إتقان ≥ 80% من الكفاءات العملية', value: comps.length ? `${Math.round(mastered * 100)}%` : 'لا بيانات', met: mastered >= 0.8 },
     { labelAr: 'إكمال التدريب المُسند ≥ 90%', value: `${Math.round(r.trainingCompletionPercent)}%`, met: r.trainingCompletionPercent >= 90 },
     { labelAr: 'إتقان المنيو (تدريب) ≥ 80%', value: `${Math.round(r.menuMasteryPercent)}%`, met: r.menuMasteryPercent >= 80 },
@@ -35,6 +37,7 @@ export function readinessIndicators(r: ReadinessInputs): { indicators: Indicator
     { labelAr: 'لا توجد خطط تحسين مفتوحة', value: String(r.openImprovementPlans), met: r.openImprovementPlans === 0 },
   ];
   const met = indicators.filter((i) => i.met).length;
-  const summaryAr = met >= 5 ? 'مؤشرات قوية للاستعداد لمسؤوليات إضافية — تتطلب قرار الإدارة.' : met >= 3 ? 'في الطريق — يحتاج تطوير في بعض الجوانب.' : 'يحتاج مزيدًا من التطوير قبل مسؤوليات إضافية.';
+  const n = indicators.length;
+  const summaryAr = met >= n - 1 ? 'مؤشرات قوية للاستعداد لمسؤوليات إضافية — تتطلب قرار الإدارة.' : met >= Math.ceil(n / 2) ? 'في الطريق — يحتاج تطوير في بعض الجوانب.' : 'يحتاج مزيدًا من التطوير قبل مسؤوليات إضافية.';
   return { indicators, summaryAr };
 }

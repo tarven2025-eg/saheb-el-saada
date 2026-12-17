@@ -64,7 +64,7 @@ export default function EmployeeProfile({ self }: { self?: boolean }) {
   const leadVals = Object.entries(compAvg).filter(([k]) => LEADERSHIP.includes(k)).map(([, v]) => v);
   const trainingCompletion = assignments.data.length ? (assignments.data.filter((a) => a.status === 'completed').length / assignments.data.length) * 100 : (lessonsDone / lessons.length) * 100;
   const readiness = readinessIndicators({
-    kpiHistory: kpiHist.map((k) => ({ month: k.month, total: k.result.total })), practicalAvgByCompetency: compAvg, trainingCompletionPercent: trainingCompletion,
+    kpiHistory: kpiHist.map((k) => ({ month: k.month, total: k.result.total })), kpiOn, practicalAvgByCompetency: compAvg, trainingCompletionPercent: trainingCompletion,
     menuMasteryPercent: mastery, leadershipAvg: leadVals.length ? leadVals.reduce((s, x) => s + x, 0) / leadVals.length : null, openImprovementPlans: plans.data.filter((x) => x.status === 'active').length,
   });
   const att = summarizeMonth(days.data);

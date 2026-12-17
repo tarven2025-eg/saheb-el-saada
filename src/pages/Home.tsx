@@ -229,7 +229,7 @@ function FullHome() {
         <div className="grid gap-4 lg:grid-cols-3">
           <Stat label={can('manager') ? 'الموظفون' : 'فريقي'} value={team.data.filter((e) => e.accessRole !== 'gm').length} icon={<ClipboardList className="size-4" />} />
           <Stat label="تقييمات عملية معلقة هذا الشهر" value={pendingEval.length} icon={<ClipboardList className="size-4" />} tone="gold" hint={pendingEval.slice(0, 3).map((e) => e.fullName).join('، ')} />
-          {profile.evalMode !== 'none' && <Stat label="متوسط KPI الشهر" value={teamKpi.data.length ? fmtNum(teamKpi.data.reduce((s, k) => s + k.result.total, 0) / teamKpi.data.length, 1) : '—'} icon={<Sparkles className="size-4" />}} hint={`${teamKpi.data.length} موظف محسوب`} />
+          {profile.evalMode !== 'none' && <Stat label="متوسط KPI الشهر" value={teamKpi.data.length ? fmtNum(teamKpi.data.reduce((s, k) => s + k.result.total, 0) / teamKpi.data.length, 1) : '—'} icon={<Sparkles className="size-4" />} hint={`${teamKpi.data.length} موظف محسوب`} />}
           {profile.evalMode !== 'none' && (
           <Card className="lg:col-span-3" title="لوحة مؤشرات الأداء" subtitle={`توزيع التقديرات – ${monthLabel(month)} (توصيات للمراجعة)`} actions={<Link to="/manager"><Button size="sm">فتح لوحة الأداء</Button></Link>}>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">

@@ -33,7 +33,7 @@ const shake = (t: number, a: number, amp = 16, d = 0.3) => {
   return t < a || e <= 0 ? { x: 0, y: 0 } : { x: Math.sin(t * 95) * amp * e, y: Math.cos(t * 71) * amp * 0.7 * e };
 };
 
-const Cam: React.FC<{ t: number; a: number; b: number; s0: number; s1: number; x: number; y: number; x1?: number; y1?: number; hit?: number; children: React.ReactNode }> = ({ t, a, b, s0, s1, x, y, x1, y1, hit, children }) => {
+export const Cam: React.FC<{ t: number; a: number; b: number; s0: number; s1: number; x: number; y: number; x1?: number; y1?: number; hit?: number; children: React.ReactNode }> = ({ t, a, b, s0, s1, x, y, x1, y1, hit, children }) => {
   const k = p(t, a, b - a, 'sine');
   const s = lerp(s0, s1, k) * punch(t, a);
   const cx = lerp(x, x1 ?? x, k), cy = lerp(y, y1 ?? y, k);
@@ -57,7 +57,7 @@ const Host: React.FC<{ t: number; f: number; x: number; y: number; w: number; ke
 };
 
 /* sparkles that pop around a point */
-const Sparkles: React.FC<{ t: number; at: number; cx: number; cy: number; r: number; n?: number }> = ({ t, at, cx, cy, r, n = 7 }) => (
+export const Sparkles: React.FC<{ t: number; at: number; cx: number; cy: number; r: number; n?: number }> = ({ t, at, cx, cy, r, n = 7 }) => (
   <>
     {Array.from({ length: n }).map((_, i) => {
       const a0 = at + i * 0.07;
@@ -76,7 +76,7 @@ const Sparkles: React.FC<{ t: number; at: number; cx: number; cy: number; r: num
   </>
 );
 
-const Label: React.FC<{ t: number; at: number; text: string; x: number; y: number; tone?: 'ok' | 'gold' }> = ({ t, at, text, x, y, tone = 'ok' }) => {
+export const Label: React.FC<{ t: number; at: number; text: string; x: number; y: number; tone?: 'ok' | 'gold' }> = ({ t, at, text, x, y, tone = 'ok' }) => {
   if (t < at) return null;
   const k = p(t, at, 0.35, 'back');
   return <div style={{ position: 'absolute', left: x, top: y, transform: `scale(${0.3 + 0.7 * k}) rotate(-3deg)`, padding: '12px 26px', borderRadius: 999, background: tone === 'ok' ? '#effaf3' : '#fff7e3', border: `5px solid ${tone === 'ok' ? OK : AMBER}`, color: TXT, fontFamily: font, fontWeight: 900, fontSize: 50, direction: 'rtl', boxShadow: '8px 10px 0 rgba(0,0,0,.35)', zIndex: 30 }}>{text}</div>;

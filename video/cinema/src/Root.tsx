@@ -20,6 +20,7 @@ import { PT_DURATION, PT_FPS, Painted } from './Painted';
 import { SAT_DURATION, SAT_FPS, Sat1 } from './Sat';
 import { THU_DURATION, THU_FPS, Thu1 } from './Thu';
 import { FUN_DURATION, FUN_FPS, Fun1 } from './Fun';
+import { FUN2_DURATION, FUN2_FPS, Fun2 } from './Fun2';
 import { MISTAKE_1 } from './data/mistake1';
 
 const MS1: React.FC = () => <Mistake d={MISTAKE_1} />;
@@ -52,6 +53,7 @@ export const Root: React.FC = () => (
     <Composition id="PaydayV" component={Payday} durationInFrames={PD_DURATION} fps={PD_FPS} width={1080} height={1920} />
     <Composition id="Painted1" component={Painted} durationInFrames={PT_DURATION} fps={PT_FPS} width={1080} height={1920} />
     <Composition id="Fun1" component={Fun1} durationInFrames={FUN_DURATION} fps={FUN_FPS} width={1080} height={1920} />
+    <Composition id="Fun2" component={Fun2} durationInFrames={FUN2_DURATION} fps={FUN2_FPS} width={1080} height={1920} />
     <Composition id="Thu1" component={Thu1} durationInFrames={THU_DURATION} fps={THU_FPS} width={1080} height={1920} />
     <Composition id="Sat1" component={Sat1} durationInFrames={SAT_DURATION} fps={SAT_FPS} width={1080} height={1920} />
     <Composition id="Mistake1" component={MS1} durationInFrames={msDuration(MISTAKE_1)} fps={MS_FPS} width={1080} height={1920} />

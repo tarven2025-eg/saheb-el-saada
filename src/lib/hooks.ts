@@ -73,6 +73,11 @@ export function useRestaurantProfile(): { on: boolean; profile: RestaurantProfil
   return { on, profile: on ? withProfileDefaults(data) : DEFAULT_PROFILE, needsSetup: on && !loading && !data?.setAtMs, loading: on && loading };
 }
 
+/** Does this restaurant work with a monthly KPI at all? (ظبّط إيفرا على مطعمك → «من غير تقييم» = no) */
+export function useKpiOn(): boolean {
+  return useRestaurantProfile().profile.evalMode !== 'none';
+}
+
 export function useKpiConfig(): KpiConfig {
   const { data } = useDocData<KpiConfig>('systemSettings/kpi');
   return withKpiDefaults(data);

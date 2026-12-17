@@ -2,7 +2,7 @@ import { useMemo, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { BookOpen, Zap, ClipboardCheck, Wallet, CalendarClock, UserRound, ChevronLeft, PartyPopper, History } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
-import { useProgress } from '@/lib/hooks';
+import { useProgress, useRestaurantProfile } from '@/lib/hooks';
 import { CountUp, cx } from '@/components/ui';
 import { PayTeaser } from '@/components/PayTeaser';
 import { MyOffDays } from '@/components/MyOffDays';
@@ -48,6 +48,7 @@ export function TileGrid({ tiles, big }: { tiles: Tile[]; big?: boolean }) {
 
 /** Staff home: one clear "do this now" button, then a few big sections. Everything else lives inside its section. */
 export function StaffHome() {
+  const kpiMoney = useRestaurantProfile().profile.evalMode === 'kpi_bonus';
   const { employee, restaurant } = useAuth();
   const { progress } = useProgress();
   const allowed = useAllowed();
@@ -70,7 +71,7 @@ export function StaffHome() {
     { to: '/menu', icon: <BookOpen className="size-8" />, title: 'حفظ المنيو', sub: items.length ? `حافظ ${mastery}%` : 'المنيو والأصناف', color: TILE_BG.teal },
     { to: '/section/training', icon: <Zap className="size-8" />, title: 'التدريبات', sub: 'دروس ومواقف وتحديات', color: TILE_BG.coral },
     { to: '/section/tests', icon: <ClipboardCheck className="size-8" />, title: 'الاختبارات', sub: 'امتحانات وتقييمي وشهاداتي', color: TILE_BG.purple },
-    { to: '/pay', icon: <Wallet className="size-8" />, title: 'فلوسي', sub: 'مرتبي وحافزي', color: TILE_BG.gold },
+    { to: '/pay', icon: <Wallet className="size-8" />, title: 'فلوسي', sub: kpiMoney ? 'مرتبي وحافزي' : 'مرتبي بالتفصيل', color: TILE_BG.gold },
     { to: '/requests', icon: <CalendarClock className="size-8" />, title: 'أجازاتي وطلباتي', sub: 'أجازة · تبديل شيفت', color: TILE_BG.blue },
     limited
       ? { to: '/daily/history', icon: <History className="size-8" />, title: 'سجل تدريبي', sub: 'اللي خلصته', color: TILE_BG.green }

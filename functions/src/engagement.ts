@@ -9,6 +9,7 @@ import { positionById, atLeast } from '../../shared/roles';
 import { buildDeptCup } from './growth';
 import { GRADE_LABELS, type KpiResult } from '../../shared/kpi';
 import { challengeProgress, themeOf, withChallengeDefaults } from '../../shared/challenge';
+import { activeProfile } from './profile';
 
 
 export const registerPushToken = callable<{ token: string; enabled?: boolean }, { ok: true }>(async (r) => {
@@ -92,6 +93,13 @@ export const dailyNudges = scheduled({ schedule: '0 13 * * *', timeZone: 'Africa
 
 /** Builds the monthly management summary and queues it as an e-mail (Firebase "Trigger Email" extension, `mail` collection). */
 async function sendMonthlyReport(actor: Caller | 'system', month: string) {
+  // Without a KPI there is no score table: the managers are pointed to the attendance and training reports instead.
+  if ((await activeProfile()).evalMode === 'none') {
+    const ms = await db.collection('employees').where('accessRole', 'in', ['gm', 'manager']).where('status', '==', 'active').get();
+    for (const m of ms.docs) await notify(m.get('uid'), 'تقرير الشهر جاهز 📊', `تقارير الحضور والتدريب لشهر ${monthLabel(month)} جاهزة في صفحة التقارير.`, '/reports', 'report');
+    await audit(actor, 'report.monthly_email', 'mail', month, { recipients: 0, employees: 0, noKpi: true });
+    return { recipients: 0, employees: 0 };
+  }
   const [kpis, emps] = await Promise.all([db.collection('monthlyKPI').where('month', '==', month).get(), db.collection('employees').select().get()]);
   const here = new Set(emps.docs.map((d) => d.id));
   const rows = kpis.docs.filter((d) => here.has(d.get('employeeId'))).map((d) => ({ name: d.get('employeeName'), pos: positionById(d.get('positionId'))?.titleAr ?? '', r: d.get('result') as KpiResult, locked: d.get('locked') }))

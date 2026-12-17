@@ -3,13 +3,14 @@ import { Link } from 'react-router-dom';
 import { where } from 'firebase/firestore';
 import { History, CheckCircle2, XCircle, Timer, RotateCcw, Dumbbell, ChevronDown } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
-import { useCollection } from '@/lib/hooks';
+import { useCollection, useRestaurantProfile } from '@/lib/hooks';
 import { usePrefs } from '@/lib/prefs';
 import { Alert, Badge, Button, Card, Empty, PageHeader, Tabs, cx } from '@/components/ui';
 import type { ReviewItem } from '@shared/daily';
 import type { Question } from '@shared/exam';
 import { shuffle } from '@shared/exam';
 import { positionBank } from '@shared/promotion';
+import { usedStyles } from '@shared/profile';
 
 interface Drill { date: string; status: string; correct?: number; total: number; review?: ReviewItem[] }
 
@@ -74,7 +75,9 @@ export default function DailyHistory() {
     return days.flatMap((d) => d.review ?? []).filter((r) => !r.correct && !seen.has(r.qid) && (seen.add(r.qid), true));
   }, [days]);
   // His own bank: same filters as the daily training (his section + his job), thousands of questions.
-  const myBank = useMemo(() => positionBank(employee?.positionId), [employee?.positionId]);
+  const { profile } = useRestaurantProfile();
+  const styles = useMemo(() => usedStyles(profile), [profile]);
+  const myBank = useMemo(() => positionBank(employee?.positionId, styles, profile.diningType), [employee?.positionId, styles, profile.diningType]);
 
   if (mode === 'mistakes') return <div className="max-w-3xl mx-auto"><Practice title="ذاكر غلطاتك" deck={() => shuffle(mistakes, Math.random).slice(0, 15).map(fromReview)} onExit={() => setMode(null)} /></div>;
   if (mode === 'free') return <div className="max-w-3xl mx-auto"><Practice title="تمرّن براحتك" deck={() => shuffle(myBank, Math.random).slice(0, 10).map(fromQuestion)} onExit={() => setMode(null)} /></div>;

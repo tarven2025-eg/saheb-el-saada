@@ -15,6 +15,7 @@ import { monthKey, monthDays } from '../../shared/dates';
 import { addDays } from '../../shared/srs';
 import { withKpiDefaults, validateKpiConfig, type KpiConfig } from '../../shared/kpi';
 import { computeOne, tracksOn } from './kpi';
+import { activeProfile } from './profile';
 
 const ACTIVE = ['active', 'invited', 'unlinked'];
 
@@ -129,7 +130,7 @@ export const saveSectionRating = callable<{ employeeId: string; date?: string; s
   await ref.set({ employeeId: emp.id, employeeName: emp.get('fullName'), section, kind, date, month, scores, percent, note, byUid: s.c.uid, byEid: s.c.eid, byName: s.c.name, updatedAt: FieldValue.serverTimestamp() });
   await audit(s.c, 'section.rating', 'sectionRating', id, { employeeId: emp.id, section, kind, percent, before: before ? { percent: before.percent, byName: before.byName } : null });
   const stars = Math.round((1 + (percent / 100) * 4) * 10) / 10;
-  await tellEmployee(emp, s.c, 'section_rating', kind === 'daily' ? `تقييمك يوم ${date} ⭐ ${stars} من 5` : `تقييم الشهر من مدير القسم ⭐ ${stars} من 5`, note ? `ملاحظة: ${note}` : 'التقييم ده داخل في الـKPI بتاعك.', '/profile', 'info');
+  await tellEmployee(emp, s.c, 'section_rating', kind === 'daily' ? `تقييمك يوم ${date} ⭐ ${stars} من 5` : `تقييم الشهر من مدير القسم ⭐ ${stars} من 5`, note ? `ملاحظة: ${note}` : (await activeProfile()).evalMode !== 'none' ? 'التقييم ده داخل في الـKPI بتاعك.' : 'شكرًا على شغلك — كمّل كده.', '/profile', 'info');
   await recompute(s.c, [emp.id], month);
   return { percent, kind };
 });

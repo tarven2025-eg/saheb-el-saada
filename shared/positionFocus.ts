@@ -1,4 +1,5 @@
 import { STYLE_POSITIONS } from './serviceStyleContent';
+import { diningOfTrack, diningPositions } from './diningContent';
 /**
  * What each position sees first: its own part of the menu and its own academy paths.
  * A bartender sees the drinks and bar desserts, a chef sees the food, a steward sees
@@ -166,6 +167,8 @@ export function canOpenPath(positionId: string | null | undefined, pathId: strin
   if (isManager) return true;
   // Service-style tracks: open to the whole floor (posKey may carry a steward area suffix, so compare the base).
   if (pathId.startsWith('style_')) { const b = basePos(positionId); return !!b && STYLE_POSITIONS.includes(b); }
+  const dining = diningOfTrack(pathId);
+  if (dining) { const b = basePos(positionId); return !!b && diningPositions(dining).includes(b); }
   const { mine, general, growth } = myPaths(positionId);
   return [...mine, ...general, ...growth].some((p) => p.id === pathId);
 }

@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { Wallet, ChevronLeft, CheckCircle2, Circle, Zap, Target } from 'lucide-react';
 import { call } from '@/lib/firebase';
 import { useAuth } from '@/lib/auth';
-import { useDocData } from '@/lib/hooks';
+import { useDocData, useRestaurantProfile } from '@/lib/hooks';
 import { CountUp, cx } from '@/components/ui';
 import { fmtNum } from '@/lib/format';
 import { localDate } from '@shared/dates';
@@ -17,6 +17,8 @@ type MyPay = PayResult & { enabled: boolean };
  * Framed as "keep what is already yours" (loss aversion) with a clear, short to-do (goal gradient).
  */
 export function TodayPlan({ light }: { light?: boolean }) {
+  // The plan protects the incentive only where the KPI pays; elsewhere it is just the day's training.
+  const money = useRestaurantProfile().profile.evalMode === 'kpi_bonus';
   const { eid } = useAuth();
   const today = localDate();
   const drill = useDocData<{ status: string }>(eid ? `dailyDrills/${eid}_${today}` : null);
@@ -32,7 +34,7 @@ export function TodayPlan({ light }: { light?: boolean }) {
   const n = items.filter((i) => i.done).length;
   return (
     <div className={cx('rounded-xl p-3', light ? 'bg-white/15' : 'glass')}>
-      <div className="mb-2 flex items-center justify-between text-xs font-bold"><span>عشان حافزك يفضل كامل</span><span className="num">{n}/{items.length}</span></div>
+      <div className="mb-2 flex items-center justify-between text-xs font-bold"><span>{money ? 'عشان حافزك يفضل كامل' : 'تدريبك النهارده'}</span><span className="num">{n}/{items.length}</span></div>
       <div className="grid gap-1.5 sm:grid-cols-2">
         {items.map((i) => (
           <Link key={i.to} to={i.to} onClick={(e) => e.stopPropagation()} className={cx('press flex items-center gap-2 rounded-lg px-2.5 py-2 text-sm font-semibold', light ? 'bg-white/15 hover:bg-white/25' : 'bg-surface-2/60 hover:bg-surface-2', i.done && 'opacity-80')}>

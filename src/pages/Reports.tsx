@@ -1,9 +1,9 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { where } from 'firebase/firestore';
 import { FileSpreadsheet, FileText, Printer, Download, Mail } from 'lucide-react';
 import { call, errorMessage } from '@/lib/firebase';
 import { useAuth } from '@/lib/auth';
-import { useCollection, useKpiConfig } from '@/lib/hooks';
+import { useCollection, useKpiConfig, useKpiOn } from '@/lib/hooks';
 import { Button, Card, Field, Input, PageHeader, Select, Table, useToast } from '@/components/ui';
 import { monthLabel } from '@/lib/format';
 import { localDate, monthKey, prevMonths } from '@shared/dates';
@@ -39,6 +39,10 @@ export default function Reports() {
   const toast = useToast();
   const cfg = useKpiConfig();
   const [report, setReport] = useState<ReportId>('performance');
+  // Without a KPI the monthly-score reports have nothing to show: only attendance and training stay.
+  const kpiOn = useKpiOn();
+  const KPI_REPORTS: ReportId[] = ['performance', 'department', 'trend'];
+  useEffect(() => { if (!kpiOn && KPI_REPORTS.includes(report)) setReport('attendance'); }, [kpiOn, report]); // eslint-disable-line react-hooks/exhaustive-deps
   const [month, setMonth] = useState(monthKey(localDate()));
   const months = prevMonths(month, 3).reverse();
   const emps = useCollection<EmployeeDoc>('employees', [], 'e');
@@ -104,7 +108,7 @@ export default function Reports() {
         <PageHeader title="التقارير والتصدير" subtitle="نفس البيانات المعروضة في لوحات النظام — CSV بترميز UTF-8 BOM، TXT، وطباعة PDF (A4 أفقي)" icon={<FileSpreadsheet className="size-6" />} />
         <Card>
           <div className="grid gap-3 sm:grid-cols-[1fr_200px_auto]">
-            <Field label="نوع التقرير"><Select value={report} onChange={(e) => setReport(e.target.value as ReportId)}>{Object.entries(REPORTS).map(([k2, v]) => <option key={k2} value={k2}>{v}</option>)}</Select></Field>
+            <Field label="نوع التقرير"><Select value={report} onChange={(e) => setReport(e.target.value as ReportId)}>{Object.entries(REPORTS).filter(([k2]) => kpiOn || !KPI_REPORTS.includes(k2 as ReportId)).map(([k2, v]) => <option key={k2} value={k2}>{v}</option>)}</Select></Field>
             <Field label="الشهر"><Input type="month" value={month} onChange={(e) => setMonth(e.target.value)} /></Field>
             <div className="flex flex-wrap items-end gap-2"><Button onClick={exportCsv}><Download className="size-4" />CSV</Button><Button variant="secondary" onClick={exportTxt}><FileText className="size-4" />TXT</Button><Button variant="secondary" onClick={() => window.print()}><Printer className="size-4" />طباعة / PDF</Button><Button variant="secondary" onClick={async () => { try { const r = await call<{ recipients: number }>('sendMonthlyReportNow', { month }); toast('ok', `اتبعت التقرير لـ ${r.recipients} مدير`); } catch (e) { toast('error', errorMessage(e)); } }}><Mail className="size-4" />ابعت بالإيميل للإدارة</Button></div>
           </div>

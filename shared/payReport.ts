@@ -42,12 +42,25 @@ export function slipOf(r: PayRow): Slip {
   return { earnings, deductions, totalEarnings, totalDeductions, net: totalEarnings - totalDeductions, byKey };
 }
 
+/** How the restaurant uses the KPI (see shared/profile kpiPayMode): 'pay' bonus, 'score' grade only, 'off' none. */
+export type SheetMode = 'pay' | 'score' | 'off';
+const KPI_COLS = ['تقييم الـ KPI %', 'التقدير', 'حافز الـ KPI'];
+/** Columns dropped for a mode: no bonus column without a KPI bonus; no KPI columns at all without a KPI. */
+const dropped = (mode: SheetMode) => (mode === 'off' ? KPI_COLS : mode === 'score' ? ['حافز الـ KPI'] : []);
+/** The sheet's columns for the restaurant's evaluation system. */
+export const sheetHead = (mode: SheetMode = 'pay') => SHEET_HEAD.filter((h) => !dropped(mode).includes(h));
+
 /** The full sheet: every number in its own column. */
 export const SHEET_HEAD = ['الكود', 'الاسم', 'الوظيفة', 'أيام الدورة', 'أيام الشغل الفعلية', 'الأجازات', 'غياب بإذن', 'غياب بدون إذن', 'مرات التأخير', 'دقايق التأخير',
   'المرتب الأساسي', 'تقييم الـ KPI %', 'التقدير', 'حافز الـ KPI', 'أيام أجازة ماخدهاش', 'مكافأة الالتزام', 'مكافأة التحدي', 'مكافآت وإضافات',
   'إجمالي المستحقات', 'الجزاءات', 'السلف', 'الخصومات', 'خصم الغياب', 'إجمالي الاستقطاعات', 'صافي المرتب', 'الحالة'];
 
-export function sheetRow(r: PayRow, cycleDays?: number): (string | number)[] {
+export function sheetRow(r: PayRow, cycleDays?: number, mode: SheetMode = 'pay'): (string | number)[] {
+  const full = fullRow(r, cycleDays);
+  const drop = dropped(mode);
+  return drop.length ? full.filter((_, i) => !drop.includes(SHEET_HEAD[i])) : full;
+}
+function fullRow(r: PayRow, cycleDays?: number): (string | number)[] {
   const s = slipOf(r), k = s.byKey, d = r.days;
   const cyc = d?.cycleDays ?? cycleDays ?? '';
   const n = (x: number | undefined) => x ?? 0;

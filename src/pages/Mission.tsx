@@ -138,7 +138,7 @@ export default function Mission() {
           <span className="rounded-full bg-white/20 px-3 py-1">محاولات فاضلة: {attemptsLeft}</span>
           {best != null && <span className="rounded-full bg-gold px-3 py-1 text-ink">أحسن درجة: {best}%</span>}
         </div>
-        <p className="mt-3 flex items-center gap-1 text-sm"><Wallet className="size-4" />{inKpi ? <>المهمة جزء من الـ KPI يعني جزء من حافز آخر الشهر. {best == null ? 'لو مدخلتهاش بتتحسب صفر.' : best >= 90 ? 'ممتاز، حافظت على نقطها 👏' : 'تقدر تعلّي درجتك في المحاولة التانية.'}</> : 'المهمة للتعلم — مش داخلة في الـ KPI بتاع قسمك.'}</p>
+        <p className="mt-3 flex items-center gap-1 text-sm"><Wallet className="size-4" />{inKpi ? <>{profile.evalMode === 'kpi_bonus' ? 'المهمة جزء من الـ KPI يعني جزء من حافز آخر الشهر.' : 'المهمة جزء من تقييمك الشهري.'} {best == null ? 'لو مدخلتهاش بتتحسب صفر.' : best >= 90 ? 'ممتاز، حافظت على نقطها 👏' : 'تقدر تعلّي درجتك في المحاولة التانية.'}</> : profile.evalMode === 'none' ? 'المهمة للتعلم — ذاكر وجرّب نفسك.' : 'المهمة للتعلم — مش داخلة في الـ KPI بتاع قسمك.'}</p>
       </div>
 
       {err && <Alert tone="error">{err}</Alert>}

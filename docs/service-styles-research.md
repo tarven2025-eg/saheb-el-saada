@@ -86,3 +86,16 @@ and the content follows the most widely taught standard.
 
 ## House rule in IVRA
 - The captain (الكابتن) talks to the guest and takes the order in every style; waiters/commis run and clear.
+
+## نوع المطعم (shared/diningContent.ts)
+Training by the kind of place: one lesson and 8 hand-written questions each. The restaurant's own kind shows first in
+the academy and one of its questions joins the daily drill; the promotion exam takes 2 from it.
+
+| Kind | Main points | Sources |
+|---|---|---|
+| فاين داينينج | course pacing set by the chef, whole table served together, crumbing before dessert, guest by name, quiet floor | [Toast – Fine Dining Training Manual](https://pos.toasttab.com/blog/on-the-line/fine-dining-training-manual), [Toast – How to serve in fine dining](https://pos.toasttab.com/blog/on-the-line/how-to-serve-in-a-fine-dining-restaurant), [KaTom – Steps of fine dining service](https://www.katom.com/learning-center/the-steps-of-service-for-fine-dining.html), Federation of Dining Room Professionals handbook |
+| مطعم كاجوال | greet in the first minute, drinks first, one smart suggestion, check back after two bites, fast table reset | Lillicrap & Cousins – Food and Beverage Service; [The Waiter's Academy – Steps of service](https://www.thewaitersacademy.com/2019/07/steps-of-service-as-a-waiter/) |
+| كافيه | cappuccino vs latte (foam), espresso served at once, milk not boiled, confirm size/milk/sugar, quiet service for long stays | [Perfect Daily Grind](https://perfectdailygrind.com/2026/09/what-makes-an-excellent-coffee-shop/), [illy – barista course](https://blog.illy.com/en-gb/hospitality/improve-customer-satisfaction-with-a-professional-barista-course), Specialty Coffee Association – Barista Skills |
+| وجبات سريعة | repeat the order before payment, check the bag against the receipt, the line runs at its slowest station, kitchen hears the order | [QSR Magazine – drive-thru reports](https://www.qsrmagazine.com/reports/mcdonalds-drive-thru-success-tips/), [NetSuite – speed of service](https://www.netsuite.com/portal/resource/articles/ecommerce/restaurant-speed-of-service.shtml), [Global Payments – QSR study](https://www.globalpayments.com/insights/qsr-drive-thru-study) |
+| مطعم فندق | room check at breakfast, explain the buffet and egg station, hot drinks first, buffet refilled before empty, one spoon per dish, brand standards | [Hilton Garden Inn F&B playbook](https://issuu.com/stirbyhilton/docs/hgi_aus_f_b_playbook), [SafetyCulture – buffet breakfast checklist](https://safetyculture.com/library/hospitality/ph-fandb-services-buffet-breakfast), ISO 22483:2020 |
+| قاعة مناسبات | briefing (numbers, menu, allergies, programme, stations), serve and clear together on a signal, head table first, food timed to the programme | Lillicrap & Cousins – Functions and banqueting; [F&B standard procedures (FB18)](https://www.slideshare.net/slideshow/food-and-beverage-standard-procedures/50523273) |

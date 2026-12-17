@@ -6,7 +6,8 @@ import { useAuth } from '@/lib/auth';
 import { Alert, Button, Spinner } from '@/components/ui';
 import { fmtNum, monthLabel } from '@/lib/format';
 import { cycleRangeAr, localDate, monthDays, monthKey } from '@shared/dates';
-import { slipOf, sheetRow, SHEET_HEAD, amountInWords, GRADE_AR, type PayRow } from '@shared/payReport';
+import { slipOf, sheetRow, sheetHead, amountInWords, GRADE_AR, type PayRow } from '@shared/payReport';
+import { kpiPayMode, type EvalMode } from '@shared/profile';
 import { downloadXlsx } from '@/lib/xlsxWrite';
 import { useFeaturesOff } from '@/lib/platformConfig';
 import { FeatureOff } from '@/components/PlatformAnnouncement';
@@ -26,8 +27,11 @@ export default function PayPrint() {
   const go = (p: Record<string, string | null>) => { const n: Record<string, string | null> = { month, mode, id: only, sec, ...p }; setSp(Object.fromEntries(Object.entries(n).filter(([, v]) => v)) as Record<string, string>); };
   const { restaurant } = useAuth();
   const [rows, setRows] = useState<PayRow[] | null>(null);
+  const [evalMode, setEvalMode] = useState<EvalMode>('kpi_bonus');
+  const kmode = kpiPayMode({ evalMode });
+  const head = useMemo(() => sheetHead(kmode), [kmode]);
   const [err, setErr] = useState('');
-  useEffect(() => { setRows(null); call<{ rows: PayRow[] }>('paySheet', { month }).then((r) => setRows(r.rows)).catch((e) => setErr(errorMessage(e))); }, [month]);
+  useEffect(() => { setRows(null); call<{ rows: PayRow[]; evalMode?: EvalMode }>('paySheet', { month }).then((r) => { setRows(r.rows); if (r.evalMode) setEvalMode(r.evalMode); }).catch((e) => setErr(errorMessage(e))); }, [month]);
 
   const secsHere = useMemo(() => { const have = new Set((rows ?? []).map((r) => (isSectionId(r.section) ? r.section : 'none'))); return [...SECTION_IDS.filter((x) => have.has(x)), ...(have.has('none') ? ['none'] : [])]; }, [rows]);
   const secLabel = (x: string) => (isSectionId(x) ? `${SECTIONS[x].icon} ${SECTIONS[x].ar}` : 'بدون قسم');
@@ -38,11 +42,11 @@ export default function PayPrint() {
   const range = cycleRangeAr(month);
   const printedOn = new Date().toLocaleDateString('ar-EG-u-nu-latn');
   const sheet = useMemo(() => {
-    const body = list.map((r) => sheetRow(r, monthDays(month).length));
-    const totals = SHEET_HEAD.map((h, i) => (i === 1 ? 'الإجمالي' : i < 10 || h === 'تقييم الـ KPI %' || h === 'التقدير' || h === 'الحالة' ? '' : body.reduce((s, r) => s + (typeof r[i] === 'number' ? (r[i] as number) : 0), 0)));
+    const body = list.map((r) => sheetRow(r, monthDays(month).length, kmode));
+    const totals = head.map((h, i) => (i === 1 ? 'الإجمالي' : i < 10 || h === 'تقييم الـ KPI %' || h === 'التقدير' || h === 'الحالة' ? '' : body.reduce((s, r) => s + (typeof r[i] === 'number' ? (r[i] as number) : 0), 0)));
     return { body, totals };
-  }, [list]);
-  const excel = () => downloadXlsx(`كشف-مرتبات-${month}${sec ? `-${isSectionId(sec) ? SECTIONS[sec].ar : 'بدون-قسم'}` : ''}.xlsx`, `مرتبات ${month}`, [SHEET_HEAD, ...sheet.body, sheet.totals], { boldLast: true });
+  }, [list, kmode, head, month]);
+  const excel = () => downloadXlsx(`كشف-مرتبات-${month}${sec ? `-${isSectionId(sec) ? SECTIONS[sec].ar : 'بدون-قسم'}` : ''}.xlsx`, `مرتبات ${month}`, [head, ...sheet.body, sheet.totals], { boldLast: true });
 
   if (payrollOff) return <FeatureOff />;
   return (
@@ -166,7 +170,7 @@ export default function PayPrint() {
             {r.kpiInfo && (() => { const k = Math.max(0, Math.min(100, Math.round(r.kpiInfo.total))); return (
               <div className="pp-kpi">
                 <div className="pp-ring" style={{ background: `conic-gradient(#0b4540 ${k * 3.6}deg, #eadfc2 0)` }}><span>{k}%</span></div>
-                <b>تقييم الـ KPI: {GRADE_AR[r.kpiInfo.grade] ?? ''}</b>
+                <b>{kmode === 'pay' ? 'تقييم الـ KPI' : 'تقييم الأداء الشهري (مش مرتبط بالمرتب)'}: {GRADE_AR[r.kpiInfo.grade] ?? ''}</b>
                 {r.kpiInfo.components.length > 0 ? <ul>{r.kpiInfo.components.map((c, i) => <li key={i}>{c.labelAr.replace(/\s*\(.*\)$/, '')}: {c.rawPercent == null ? '—' : `${Math.round(c.rawPercent)}%`}</li>)}</ul> : <span />}
               </div>); })()}
             <div className="pp-net">
@@ -174,10 +178,10 @@ export default function PayPrint() {
               <div className="v">{egp(s.net)}</div>
             </div>
             <div className="pp-words">فقط: {amountInWords(s.net).replace(/^فقط\s*/, '')}</div>
-            {!r.final && <div className="pp-muted" style={{ marginTop: 4 }}>⚠️ تقديري — الـ KPI بتاع الشهر لسه ما اتقفلش.</div>}
+            {!r.final && <div className="pp-muted" style={{ marginTop: 4 }}>{kmode === 'pay' ? '⚠️ تقديري — الـ KPI بتاع الشهر لسه ما اتقفلش.' : '⚠️ تقديري — الشهر لسه ما خلصش.'}</div>}
             <div className="pp-ack">أقر أنا الموقّع أدناه إني استلمت صافي مرتبي الموضح أعلاه كاملًا.</div>
             <div className="pp-sign"><div>توقيع المستلم<small>التاريخ: ____ / ____ / ________</small></div><div>المحاسب</div><div>المدير العام</div></div>
-            <div className="pp-foot">اتطبعت من نظام {name} · {printedOn} · الأرقام محسوبة تلقائي من الحضور والـ KPI والجزاءات والسلف</div>
+            <div className="pp-foot">اتطبعت من نظام {name} · {printedOn} · الأرقام محسوبة تلقائي من الحضور{kmode === 'pay' ? ' والـ KPI' : ''} والجزاءات والسلف</div>
           </section>
         );
       })}
@@ -189,7 +193,7 @@ export default function PayPrint() {
             <div className="pp-title"><b>شهر {monthLabel(month)}</b><span className="pp-muted">{range} · اتطبع {printedOn}</span></div>
           </div>
           <table className="pp-grid">
-            <thead><tr>{SHEET_HEAD.map((h) => <th key={h}>{h}</th>)}</tr></thead>
+            <thead><tr>{head.map((h) => <th key={h}>{h}</th>)}</tr></thead>
             <tbody>
               {sheet.body.map((r, i) => <tr key={i}>{r.map((v, j) => <td key={j}>{typeof v === 'number' ? fmtNum(v) : v}</td>)}</tr>)}
               <tr className="pp-total">{sheet.totals.map((v, j) => <td key={j}>{typeof v === 'number' ? fmtNum(v) : v}</td>)}</tr>

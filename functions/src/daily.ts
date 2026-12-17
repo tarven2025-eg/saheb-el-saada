@@ -13,6 +13,7 @@ import { jobQuestions } from '../../shared/jobTrack';
 import { proQuestions } from '../../shared/proKnowledge';
 import { factoryQuestions } from '../../shared/questionFactory';
 import { styleQuestions } from '../../shared/serviceStyleContent';
+import { diningQuestions } from '../../shared/diningContent';
 import { styleWeights } from '../../shared/profile';
 import { activeProfile } from './profile';
 import { focusMenuIds, sectionCompetencies } from '../../shared/positionFocus';
@@ -41,7 +42,7 @@ const STREAK_PASS = 0.6;
 let generatedCache: Question[] | null = null;
 /** Thousands of questions generated from the menu and the academy (built once per server instance). */
 function generatedBank(): Question[] {
-  if (!generatedCache) generatedCache = [...generateMenuQuestions(), ...academySeedQuestions(), ...jobQuestions(), ...proQuestions(), ...styleQuestions(), ...factoryQuestions(), ...scenarioQuestions()].filter(isAutoGradable);
+  if (!generatedCache) generatedCache = [...generateMenuQuestions(), ...academySeedQuestions(), ...jobQuestions(), ...proQuestions(), ...styleQuestions(), ...diningQuestions(), ...factoryQuestions(), ...scenarioQuestions()].filter(isAutoGradable);
   return generatedCache;
 }
 
@@ -142,7 +143,7 @@ export const getDailyDrill = callable<{ peek?: boolean }, DrillView | { drillId:
     const focus = weakestSkills(skillMap(skillSnap.get('skills') as SkillStats | undefined, withFloor(practicalBySkill(pa.docs.map((d) => d.data() as Parameters<typeof practicalBySkill>[0][number])), skillSnap.get('floor') as Record<string, number> | undefined), skillsForFamily(fam, emp.positionId)), 2).map((x) => x.skill);
     // Each section is drilled only on its own work; if its bank is still too small, fall back to the whole bank.
     // Service styles: the restaurant's own (main 70% / others 30%); American only until the profile feature is on.
-    const opts = { positionId: emp.positionId, retry, harder, menuIds, themeTopic, focus, stewardArea: (emp as { stewardArea?: string }).stewardArea ?? null, styleWeights: styleWeights(await activeProfile()) };
+    const opts = { positionId: emp.positionId, retry, harder, menuIds, themeTopic, focus, stewardArea: (emp as { stewardArea?: string }).stewardArea ?? null, ...(await (async () => { const p = await activeProfile(); return { styleWeights: styleWeights(p), diningType: p.diningType }; })()) };
     const only = sectionCompetencies(emp.positionId) ?? undefined;
     let { questions, key } = pickDaily(bank, fam, recent, mulberry32(randomInt(2 ** 31)), DAILY_QUESTIONS, { ...opts, onlyCompetencies: only });
     if (questions.length < DAILY_QUESTIONS && only) ({ questions, key } = pickDaily(bank, fam, recent, mulberry32(randomInt(2 ** 31)), DAILY_QUESTIONS, opts));

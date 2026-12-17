@@ -3,7 +3,7 @@ import { Link, Navigate, useParams } from 'react-router-dom';
 import { where } from 'firebase/firestore';
 import { Zap, Target, GraduationCap, Wrench, Swords, Ear, ListChecks, Brain, Bell, History, FileCheck2, Award, Lock, ScrollText, BarChart3, ArrowRight } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
-import { useCollection, useProgress } from '@/lib/hooks';
+import { useCollection, useKpiOn, useProgress } from '@/lib/hooks';
 import { Badge, Button, Card, PageHeader } from '@/components/ui';
 import { fmtNum, monthLabel } from '@/lib/format';
 import { DailyChallenge } from '@/components/DailyChallenge';
@@ -25,6 +25,7 @@ export default function Section() {
   const { id } = useParams();
   const { employee, eid, rid } = useAuth();
   const kpiTrack = kpiTrackFor(employee, rid);
+  const kpiOn = useKpiOn();
   const { progress } = useProgress();
   const allowed = useAllowed();
   const today = localDate();
@@ -83,6 +84,7 @@ export default function Section() {
     <div className="space-y-5">
       <PageHeader title="الاختبارات" icon={<FileCheck2 className="size-6" />} subtitle="امتحاناتك وتقييمك وشهاداتك" actions={back} />
       <TileGrid tiles={tiles} />
+      {kpiOn && (
       <Card title={<span className="flex items-center gap-2"><BarChart3 className="size-4 text-teal" />تقييمي الشهر ده (KPI)</span>} subtitle={monthLabel(month)}>
         {current ? (
           <div className="flex items-end justify-between">
@@ -91,6 +93,7 @@ export default function Section() {
           </div>
         ) : <p className="text-sm text-muted">{kpiTrack === 'standard' ? 'التقييم بيتحسب آخر الشهر. كل تدريب بتعمله بيرفعه.' : TRACK_NOTE[kpiTrack]}</p>}
       </Card>
+      )}
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import type { ServiceStyle } from './profile';
+import type { DiningType, ServiceStyle } from './profile';
 /**
  * Question bank model + exam builder + grader (server-authoritative).
  */
@@ -58,6 +58,8 @@ export interface Question {
   topic?: string;
   /** Service style it belongs to (restaurant profile): the daily drill weights it by the restaurant's styles. */
   serviceStyle?: ServiceStyle;
+  /** Kind of place (ظبّط إيفرا على مطعمك): only restaurants of this kind get it. */
+  diningType?: DiningType;
   stats?: { attempts: number; correct: number; choiceCounts?: number[] | Record<string, number> };
 }
 

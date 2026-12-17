@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Timer, Play } from 'lucide-react';
-import { useProgress } from '@/lib/hooks';
+import { useKpiOn, useProgress } from '@/lib/hooks';
 import { usePrefs } from '@/lib/prefs';
 import { Alert, Button, Card, Empty, PageHeader, cx } from '@/components/ui';
 import { MENU_ITEMS } from '@shared/data/menu2026';
@@ -12,6 +12,7 @@ import { useSection } from '@/lib/section';
 const DURATION = 60;
 
 export default function RushHour() {
+  const kpiOn = useKpiOn();
   const [state, setState] = useState<'idle' | 'run' | 'end'>('idle');
   const [left, setLeft] = useState(DURATION);
   const { allowedItems } = useSection();
@@ -68,7 +69,7 @@ export default function RushHour() {
   return (
     <div className="max-w-2xl mx-auto">
       <PageHeader title="تحدي ساعة الذروة" subtitle="60 ثانية: أسعار وأقسام المنيو بأسرع ما يمكن" icon={<Timer className="size-6" />} actions={<Link to="/menu"><Button variant="secondary" size="sm">رجوع</Button></Link>} />
-      <Alert tone="info">هذا وضع تدريب. المحاولة الرسمية المحتسبة في KPI تتم من صفحة الاختبارات (أول محاولة رسمية فقط تُحتسب).</Alert>
+      <Alert tone="info">{kpiOn ? 'هذا وضع تدريب. المحاولة الرسمية المحتسبة في KPI تتم من صفحة الاختبارات (أول محاولة رسمية فقط تُحتسب).' : 'هذا وضع تدريب — العب براحتك وزوّد سرعتك.'}</Alert>
       <Card className="mt-4">
         <div className="flex items-center justify-between">
           <p className={cx('text-5xl font-extrabold num', left <= 10 && state === 'run' ? 'text-crimson' : 'text-teal')}>{left}</p>

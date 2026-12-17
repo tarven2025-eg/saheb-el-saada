@@ -85,7 +85,7 @@ export default function Evaluate() {
               <Field label="ملاحظات داعمة"><Textarea value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} /></Field>
               <Field label="توصية للتحسين"><Textarea value={f.recommendation} onChange={(e) => setF({ ...f, recommendation: e.target.value })} /></Field>
             </div>
-            <div className="mt-3"><Checkbox checked={f.countsTowardKpi} onChange={(v) => setF({ ...f, countsTowardKpi: v })} label="يُحتسب في KPI الشهري (التقييمات المتعددة تُحسب بالمتوسط لا بالجمع)" /></div>
+            {profile.evalMode !== 'none' && <div className="mt-3"><Checkbox checked={f.countsTowardKpi} onChange={(v) => setF({ ...f, countsTowardKpi: v })} label="يُحتسب في KPI الشهري (التقييمات المتعددة تُحسب بالمتوسط لا بالجمع)" /></div>}
             <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
               <p className="text-sm">النتيجة الحالية: <b className="num text-xl">{fmtPct(score.percent)}</b> <span className="text-muted text-xs">(المتوسط الموزون للكفاءات المقيمة؛ التقييم ÷ 5)</span></p>
               <Button loading={busy} disabled={!f.observedSkill || !f.specificBehavior || score.percent == null || (f.type === 'surprise' && !f.surpriseId)} onClick={submit}>حفظ التقييم</Button>

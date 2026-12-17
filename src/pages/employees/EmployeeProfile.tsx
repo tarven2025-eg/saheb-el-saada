@@ -8,7 +8,7 @@ import { DutiesCard } from '@/components/DutiesCard';
 import { AdjustModal } from '@/components/PayAdjustModal';
 import { PromotionCertsCard } from '@/pages/PromotionCertificates';
 import { dutiesOf, dutyAr } from '@shared/duties';
-import { useCollection, useDocData } from '@/lib/hooks';
+import { useCollection, useDocData, useKpiOn, useRestaurantProfile } from '@/lib/hooks';
 import { call, errorMessage } from '@/lib/firebase';
 import { Badge, BarList, Button, Card, Empty, PageHeader, Progress, Select, Spinner, Table, cx, useToast } from '@/components/ui';
 import { fmtDate, fmtDateTime, fmtNum, fmtPct, monthLabel } from '@/lib/format';
@@ -31,6 +31,7 @@ export default function EmployeeProfile({ self }: { self?: boolean }) {
   const { id: paramId } = useParams();
   const { eid, can, user } = useAuth();
   const toast = useToast();
+  const kpiOn = useKpiOn();
   const [bonus, setBonus] = useState(false);
   const id = self ? eid : paramId;
   const { data: emp, loading } = useDocData<EmployeeDoc>(id ? `employees/${id}` : null);
@@ -212,6 +213,7 @@ export default function EmployeeProfile({ self }: { self?: boolean }) {
         ) : <p className="text-sm text-muted">مفيش حضور متسجل للشهر ده لسه.</p>}
       </Card>
 
+      {kpiOn && (
       <Card title="سجل KPI الشهري" subtitle="آخر 3 أشهر للاتجاه">
         {kpiHist.length ? (
           <>
@@ -222,6 +224,7 @@ export default function EmployeeProfile({ self }: { self?: boolean }) {
           </>
         ) : <p className="text-sm text-muted">لا توجد نتائج شهرية بعد.</p>}
       </Card>
+      )}
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Card title="الاختبارات الشهرية والرسمية">
@@ -303,6 +306,7 @@ function StewardAreaCard({ area, editable }: { area: StewardArea | null; editabl
 /** Manager: confirm the salary the employee typed (it becomes his pay rate; KPI = 12%). */
 function SelfPayReview({ emp, id }: { emp: EmployeeDoc; id: string }) {
   const toast = useToast();
+  const kpiMoney = useRestaurantProfile().profile.evalMode === 'kpi_bonus';
   const sp = emp.selfPay!;
   const [base, setBase] = useState(String(sp.base));
   const [note, setNote] = useState('');
@@ -313,10 +317,10 @@ function SelfPayReview({ emp, id }: { emp: EmployeeDoc; id: string }) {
   };
   const n = Math.round(Number(base)) || 0;
   return (
-    <Card className={sp.status === 'pending' ? 'border-gold' : ''} title="المرتب اللي الموظف كتبه" subtitle="الموظف كتب مرتبه بنفسه — الـ KPI بيبقى 12٪ منه. مبيدخلش في الجزاءات والمرتبات غير بعد تأكيدك.">
+    <Card className={sp.status === 'pending' ? 'border-gold' : ''} title="المرتب اللي الموظف كتبه" subtitle={kpiMoney ? 'الموظف كتب مرتبه بنفسه — الـ KPI بيبقى 12٪ منه. مبيدخلش في الجزاءات والمرتبات غير بعد تأكيدك.' : 'الموظف كتب مرتبه بنفسه — مبيدخلش في الجزاءات والمرتبات غير بعد تأكيدك.'}>
       <div className="flex flex-wrap items-end gap-2">
         <label className="text-sm"><span className="mb-1 block text-muted">المرتب (ج)</span><input value={base} onChange={(e) => setBase(e.target.value.replace(/[^\d]/g, ''))} inputMode="numeric" className="h-10 w-32 rounded-lg border border-line bg-canvas px-2" /></label>
-        <span className="pb-2 text-sm">KPI: <b className="num text-teal">{Math.round(n * 0.12)} ج</b></span>
+        {kpiMoney && <span className="pb-2 text-sm">KPI: <b className="num text-teal">{Math.round(n * 0.12)} ج</b></span>}
         <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="ملاحظة (اختياري)" className="h-10 min-w-40 flex-1 rounded-lg border border-line bg-canvas px-2 text-sm" />
         <Button disabled={busy || n < 1000} onClick={() => go(true)}>{sp.status === 'confirmed' ? 'حدّث' : 'أكّد'}</Button>
         {sp.status !== 'confirmed' && <Button variant="secondary" disabled={busy} onClick={() => go(false)}>ارفض</Button>}

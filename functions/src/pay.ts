@@ -13,7 +13,7 @@ import { nextStatus, type RequestAction, type StaffRequest, type StaffRequestTyp
 import { loadShifts } from './attendanceSheet';
 import { payslipFor } from './payslips';
 import { activeProfile } from './profile';
-import { kpiPays } from '../../shared/profile';
+import { kpiPayMode, type EvalMode } from '../../shared/profile';
 
 /** End of the employee's shift on `date` (no shift set → the restaurant's first shift, else midnight). */
 function endFor(emp: FirebaseFirestore.DocumentSnapshot, shifts: ShiftDef[]) {
@@ -38,8 +38,9 @@ async function payFor(emp: FirebaseFirestore.DocumentSnapshot, month: string, cf
   const offAllowance = left ? Math.round((kcfg.attendance.monthlyOffDays * left.worked) / left.total) : kcfg.attendance.monthlyOffDays;
   const s = att.length ? summarizeMonth(att, offAllowance) : null;
   const adjustments = adj.docs.map((d) => ({ id: d.id, amount: d.get('amount') as number, reasonAr: (d.get('reasonAr') as string) ?? '', kind: d.get('kind') as PayAdjustment['kind'], days: (d.get('days') as number | undefined) ?? undefined, source: (d.get('source') as string | undefined) ?? undefined, byName: (d.get('byName') as string | undefined) ?? undefined, atMs: (d.get('createdAt') as FirebaseFirestore.Timestamp | undefined)?.toMillis?.() ?? null }));
-  const rate0 = rateFor(cfg, emp.id, emp.get('positionId')) ?? previewRate ?? null;
-  const rate = rate0 && (cfg as PayConfig & { kpiPays?: boolean }).kpiPays === false ? { ...rate0, kpiBonus: 0 } : rate0;
+  const rate = rateFor(cfg, emp.id, emp.get('positionId')) ?? previewRate ?? null;
+  const mode = (cfg as PayCfg).kpiMode ?? 'pay';
+  const cycleOver = today() > monthDays(month).at(-1)!;
   const accrual = rate && cfg.accrueDaily ? accrue(rate.base, monthDays(month), Date.now(), endFor(emp, shifts ?? (await loadShifts()))) : null;
   const res = computePay({
     accrual,
@@ -51,17 +52,21 @@ async function payFor(emp: FirebaseFirestore.DocumentSnapshot, month: string, cf
     challengeWon: !!lbRows.find((r) => r.eid === emp.id)?.won,
     adjustments,
     left,
+    kpiMode: mode,
+    cycleOver,
   }, cfg, { excellent: kcfg.grades.excellent, very_good: kcfg.grades.veryGood, good: kcfg.grades.good });
   const dayInfo: PayDays | null = s ? { cycleDays: left?.worked ?? monthDays(month).length, presentDays: s.presentDays, offDays: s.offDays, offUnused: s.offUnused, excusedAbsences: s.excusedAbsences, unexcusedAbsences: s.unexcusedAbsences, lateArrivals: s.lateArrivals, lateMinutes: s.lateMinutes } : null;
   const comps = (kpi.exists ? (kpi.get('result.components') as { labelAr: string; rawPercent: number | null }[] | undefined) : undefined) ?? [];
-  const kpiInfo: PayKpi | null = kpiOk ? { total: kpi.get('result.total') as number, grade: kpi.get('result.grade') as GradeKey, components: comps.map((x) => ({ labelAr: x.labelAr, rawPercent: x.rawPercent ?? null })) } : null;
+  // No KPI in this restaurant: the payslip shows no grade at all.
+  const kpiInfo: PayKpi | null = kpiOk && mode !== 'off' ? { total: kpi.get('result.total') as number, grade: kpi.get('result.grade') as GradeKey, components: comps.map((x) => ({ labelAr: x.labelAr, rawPercent: x.rawPercent ?? null })) } : null;
   return { ...res, adjustments, days: dayInfo, kpiInfo };
 }
 
+type PayCfg = PayConfig & { kpiMode?: 'pay' | 'score' | 'off' };
 async function loadCfg() {
   const [cfg, kcfg, profile] = await Promise.all([getSetting<Partial<PayConfig>>('pay', {}), getSetting<Partial<KpiConfig>>('kpi', {}), activeProfile()]);
   // A restaurant that doesn't link the KPI to money (or doesn't use the KPI) gets no KPI bonus line.
-  return { cfg: { ...withPayDefaults(cfg), kpiPays: kpiPays(profile) } as PayConfig & { kpiPays?: boolean }, kcfg: withKpiDefaults(kcfg) };
+  return { cfg: { ...withPayDefaults(cfg), kpiMode: kpiPayMode(profile) } as PayCfg, kcfg: withKpiDefaults(kcfg), evalMode: profile.evalMode as EvalMode };
 }
 const lbOf = async (month: string) => ((await db.collection('leaderboard').doc(month).get()).get('rows') as { eid: string; won?: boolean }[] | undefined) ?? [];
 
@@ -75,7 +80,7 @@ export const myPay = callable<{ month?: string; employeeId?: string }, unknown>(
   const emp = await db.collection('employees').doc(r.data.employeeId || c.eid).get();
   if (!emp.exists) throw new HttpsError('not-found', 'الموظف غير موجود');
   if (!canSee(c, emp)) throw new HttpsError('permission-denied', 'مرتبات الزملاء مش متاحة.');
-  const { cfg, kcfg } = await loadCfg();
+  const { cfg, kcfg, evalMode } = await loadCfg();
   const pos = emp.get('positionId') as string;
   const rid = currentRid();
   if (isTrainingOnly(pos, rid)) return { enabled: false, hidden: true, month };
@@ -93,7 +98,7 @@ export const myPay = callable<{ month?: string; employeeId?: string }, unknown>(
   // Until a manager confirms it, his own number is shown to him as a preview only.
   const preview = selfMode && !confirmed && self && self.status !== 'rejected' ? { base: self.base, kpiBonus: self.kpiBonus } : null;
   const res = await payFor(emp, month, cfg, kcfg, await lbOf(month), undefined, preview);
-  return { enabled: true, month, name: emp.get('fullName'), position: positionById(pos)?.titleAr ?? '', ...res, ...slip,
+  return { enabled: true, month, evalMode, name: emp.get('fullName'), position: positionById(pos)?.titleAr ?? '', ...res, ...slip,
     selfPay: selfMode ? { canSet: true, base: self?.base ?? null, kpiBonus: self?.kpiBonus ?? null, status: confirmed ? 'confirmed' : self?.status ?? null, note: self?.note ?? null } : null };
 });
 
@@ -133,7 +138,8 @@ export const reviewSelfPay = callable<{ employeeId: string; approve: boolean; ba
     await pay.set({ employeeRates: { [emp.id]: { base, kpiBonus } } }, { merge: true });
     await ref.update({ selfPay: { base, kpiBonus, status: 'confirmed', atMs: Date.now(), note }, updatedAt: FieldValue.serverTimestamp() });
     await audit(c, 'pay.self_confirm', 'employee', emp.id, { base, kpiBonus });
-    if (emp.get('uid')) await notify(emp.get('uid'), 'مرتبك اتأكد ✅', `المدير أكّد مرتبك ${base} ج — والـ KPI الكامل ${kpiBonus} ج.`, '/pay');
+    const { cfg: pc } = await loadCfg();
+    if (emp.get('uid')) await notify(emp.get('uid'), 'مرتبك اتأكد ✅', pc.kpiMode === 'pay' ? `المدير أكّد مرتبك ${base} ج — والـ KPI الكامل ${kpiBonus} ج.` : `المدير أكّد مرتبك ${base} ج.`, '/pay');
   } else {
     await ref.update({ 'selfPay.status': 'rejected', 'selfPay.note': note, updatedAt: FieldValue.serverTimestamp() });
     await audit(c, 'pay.self_reject', 'employee', emp.id, { note });
@@ -145,7 +151,7 @@ export const reviewSelfPay = callable<{ employeeId: string; approve: boolean; ba
 export const paySheet = callable<{ month: string }, unknown>(async (r) => {
   const c = callerOf(r, 'manager');
   if (!isMonth(r.data.month)) throw new HttpsError('invalid-argument', 'الشهر غير صحيح');
-  const { cfg, kcfg } = await loadCfg();
+  const { cfg, kcfg, evalMode } = await loadCfg();
   const lb = await lbOf(r.data.month);
   const shifts = await loadShifts();
   // People who left during this cycle stay on its sheet (they're paid up to their last working day).
@@ -160,7 +166,7 @@ export const paySheet = callable<{ month: string }, unknown>(async (r) => {
     rows.push({ employeeId: e.id, code: e.get('employeeCode') ?? '', name: leftOn ? `${e.get('fullName')} (ساب — آخر يوم ${leftOn})` : e.get('fullName'), leftOn, positionId: e.get('positionId'), section: sectionOf(e.data()), position: positionById(e.get('positionId'))?.titleAr ?? '', shift: shifts.find((x) => x.id === e.get('shiftId'))?.nameAr ?? null, ...p });
   }
   await audit(c, 'pay.sheet_view', 'payroll', r.data.month, { rows: rows.length });
-  return { month: r.data.month, rows };
+  return { month: r.data.month, evalMode, rows };
 });
 
 export const addPayAdjustment = callable<{ employeeId: string; month: string; kind: PayAdjustment['kind']; amount: number; reasonAr: string }, { id: string }>(async (r) => {

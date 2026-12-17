@@ -11,7 +11,7 @@
 import type { Question, SessionQuestion, SessionKeyEntry } from './exam';
 import { shuffle } from './exam';
 import type { RoleFamily } from './roles';
-import type { ServiceStyle } from './profile';
+import type { ServiceStyle, DiningType } from './profile';
 
 export const DAILY_QUESTIONS = 5;
 export const DAILY_SECONDS = 10;
@@ -54,6 +54,8 @@ export interface PickOptions {
   /** The restaurant's service styles (profile): styles it doesn't use are left out, and one question a day
    *  comes from a style picked by weight (main style 70%, the others share 30%). */
   styleWeights?: Partial<Record<ServiceStyle, number>>;
+  /** The kind of place (profile): only its own place-type questions, one of them a day. Unset = none of them. */
+  diningType?: DiningType;
 }
 
 /**
@@ -69,7 +71,8 @@ export function pickDaily(bank: Question[], fam: RoleFamily, recent: Set<string>
   const areaOk = (q: Question) => !q.topic?.startsWith('steward_') || q.topic === `steward_${opts.stewardArea}`;
   const sw = opts.styleWeights;
   const styleOk = (q: Question) => !q.serviceStyle || !sw || (sw[q.serviceStyle] ?? 0) > 0;
-  const ok = bank.filter((q) => isAutoGradable(q) && roleOk(q, fam, opts.positionId) && menuOk(q) && compOk(q) && areaOk(q) && styleOk(q));
+  const diningOk = (q: Question) => !q.diningType || q.diningType === opts.diningType;
+  const ok = bank.filter((q) => isAutoGradable(q) && roleOk(q, fam, opts.positionId) && menuOk(q) && compOk(q) && areaOk(q) && styleOk(q) && diningOk(q));
   const level = (q: Question) => (opts.harder ? (q.difficulty >= 2 ? 0 : 1) : 0);
   const freshFirst = (arr: Question[]) => {
     const fresh = shuffle(arr.filter((q) => !recent.has(q.id)), rand).sort((x, y) => level(x) - level(y));
@@ -91,6 +94,8 @@ export function pickDaily(bank: Question[], fam: RoleFamily, recent: Set<string>
     const s = styles.find(([, w]) => (r -= w) < 0)?.[0] ?? styles[0]?.[0];
     if (s) add(freshFirst(ok.filter((q) => q.serviceStyle === s))[0]);
   }
+  // One question about the restaurant's own kind of place (fine dining, café, quick service…).
+  if (opts.diningType) add(freshFirst(ok.filter((q) => q.diningType === opts.diningType))[0]);
   const pro = freshFirst(ok.filter((q) => q.source === 'pro_knowledge'));
   add(pro[0]);
   // Menu = what's inside each item (ingredients), not prices: two of them when he has a menu section.

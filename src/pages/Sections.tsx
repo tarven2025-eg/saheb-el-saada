@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Layers, Search as SearchIcon, ClipboardCheck, Download, ChevronDown, AlertTriangle, CalendarClock, Upload } from 'lucide-react';
 import { call, errorMessage } from '@/lib/firebase';
+import { useKpiOn } from '@/lib/hooks';
 import { Alert, Badge, Button, Card, Empty, Field, Input, Modal, PageHeader, Select, Spinner, Textarea, cx, useToast } from '@/components/ui';
 import { StarScores } from '@/components/StarScores';
 import { localDate } from '@shared/dates';
@@ -61,6 +62,7 @@ function InspectModal({ sec, onClose, onSaved }: { sec: Sec; onClose: () => void
 }
 
 function SectionCard({ sec, emps, onChanged }: { sec: Sec; emps: Emp[]; onChanged: () => void }) {
+  const kpiOn = useKpiOn();
   const toast = useToast();
   const [open, setOpen] = useState(false);
   const [inspect, setInspect] = useState(false);
@@ -78,17 +80,17 @@ function SectionCard({ sec, emps, onChanged }: { sec: Sec; emps: Emp[]; onChange
     if (!reason?.trim()) return;
     act(`v${i.id}`, () => call('voidInspection', { id: i.id, reason }), 'اتلغى التشييك واتحسب التقييم من جديد');
   };
-  const csv = () => downloadCsv(`قسم-${sec.ar}.csv`, toCsv([['الاسم', 'الوظيفة', 'استيورد', 'اتقيّم الشهر ده', 'KPI'], ...sec.members.map((m) => [m.name, m.position, m.steward ? 'نعم' : '', m.rated ? 'نعم' : 'لأ', m.kpi ?? ''])]));
+  const csv = () => downloadCsv(`قسم-${sec.ar}.csv`, toCsv([['الاسم', 'الوظيفة', 'استيورد', 'اتقيّم الشهر ده', ...(kpiOn ? ['KPI'] : [])], ...sec.members.map((m) => [m.name, m.position, m.steward ? 'نعم' : '', m.rated ? 'نعم' : 'لأ', ...(kpiOn ? [m.kpi ?? ''] : [])])]));
   const candidates = emps.filter((e) => !e.managesSection && (e.section === sec.id || !e.section || (sec.id === 'floor' && e.section === 'management')));
   return (
     <Card>
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <h3 className="text-lg font-black">{sec.icon} {sec.ar} <span className="text-sm font-semibold text-muted">· {sec.members.length} موظف</span></h3>
-          <p className="text-xs text-muted">{TRACK[sec.track]}</p>
+          {kpiOn && <p className="text-xs text-muted">{TRACK[sec.track]}</p>}
         </div>
         <div className="flex flex-wrap gap-1.5">
-          {sec.avgKpi != null && <Badge tone="teal">متوسط KPI {sec.avgKpi}%</Badge>}
+          {kpiOn && sec.avgKpi != null && <Badge tone="teal">متوسط KPI {sec.avgKpi}%</Badge>}
           {sec.track !== 'standard' && <Badge tone={sec.ratedCount === sec.members.length ? 'ok' : 'gold'}>اتقيّم {sec.ratedCount} من {sec.members.length}</Badge>}
           {inspected && <Badge tone={sec.inspectionAvg == null ? 'neutral' : sec.inspectionAvg >= 80 ? 'ok' : sec.inspectionAvg >= 60 ? 'gold' : 'crimson'}>التشييك {sec.inspectionAvg == null ? 'لسه' : `${sec.inspectionAvg}%`}</Badge>}
         </div>
@@ -160,7 +162,7 @@ function SectionCard({ sec, emps, onChanged }: { sec: Sec; emps: Emp[]; onChange
                   <span><Link to={`/employees/${m.id}`} className="font-semibold hover:underline">{m.name}</Link> <span className="text-xs text-muted">{m.position}{m.steward ? ' · استيورد' : ''}</span></span>
                   <span className="flex items-center gap-1.5">
                     {sec.track !== 'standard' && <Badge tone={m.rated ? 'ok' : 'gold'}>{m.rated ? 'اتقيّم' : 'لسه'}</Badge>}
-                    {m.kpi != null && <Badge tone="teal">{m.kpi}%</Badge>}
+                    {kpiOn && m.kpi != null && <Badge tone="teal">{m.kpi}%</Badge>}
                     <MoveSection id={m.id} name={m.name} current={sec.id} onDone={onChanged} />
                   </span>
                 </li>
@@ -246,6 +248,7 @@ function UploadsCard({ emps }: { emps: Emp[] }) {
 
 /** Management: every section — its managers, people, ratings done, and the surprise inspections. */
 export default function Sections() {
+  const kpiOn = useKpiOn();
   const [data, setData] = useState<Overview | null>(null);
   const [err, setErr] = useState('');
   const [q, setQ] = useState('');
@@ -264,7 +267,7 @@ export default function Sections() {
           <UploadsCard emps={data.employees} />
           {data.unplaced.length > 0 && (
             <Card className="border-crimson/40">
-              <p className="flex items-center gap-1 font-bold text-crimson"><AlertTriangle className="size-4" /> {data.unplaced.length} استيورد لسه مالهمش قسم — تقييمهم وحافزهم مستنيين تحددهم</p>
+              <p className="flex items-center gap-1 font-bold text-crimson"><AlertTriangle className="size-4" /> {data.unplaced.length} استيورد لسه مالهمش قسم — {kpiOn ? 'تقييمهم وحافزهم مستنيين تحددهم' : 'حدد قسم كل واحد'}</p>
               <ul className="mt-2 divide-y divide-line text-sm">
                 {data.unplaced.map((u) => <li key={u.id} className="flex items-center justify-between gap-2 py-2"><span>{u.name} <span className="text-xs text-muted">{u.position}</span></span><MoveSection id={u.id} name={u.name} current={null} onDone={load} /></li>)}
               </ul>

@@ -138,7 +138,12 @@ export interface PayInputs {
   accrual?: Accrual | null;
   /** The employee left during this cycle: pay only the days up to his last working day (تصفية). */
   left?: { worked: number; total: number; lastDay: string } | null;
+  /** How the restaurant uses the KPI: 'pay' = a bonus line from the grade (default), 'score' = graded but no money, 'off' = no KPI. */
+  kpiMode?: KpiPayMode;
+  /** The cycle's last day is over: without a KPI bonus to wait for, the month is final then. */
+  cycleOver?: boolean;
 }
+export type KpiPayMode = 'pay' | 'score' | 'off';
 
 /** Days of the cycle up to (and including) the last working day; null when he worked the whole cycle. */
 export function leftPart(cycleDays: string[], lastDay: string | null | undefined): { worked: number; total: number; lastDay: string } | null {
@@ -168,7 +173,8 @@ export function computePay(i: PayInputs, cfg: PayConfig, gradeMins: Partial<Reco
   const mins = { ...GRADE_MIN, ...gradeMins };
   const lines: PayLine[] = [];
   const rate = i.rate;
-  const base = rate?.base ?? 0, maxBonus = rate?.kpiBonus ?? 0;
+  const pays = (i.kpiMode ?? 'pay') === 'pay';
+  const base = rate?.base ?? 0, maxBonus = pays ? rate?.kpiBonus ?? 0 : 0;
   const left = rate && i.left ? i.left : null;
   const part = (n: number) => (left ? Math.round((n * left.worked) / left.total) : n);
   const acc = rate && i.accrual && !left ? i.accrual : null;
@@ -215,7 +221,8 @@ export function computePay(i: PayInputs, cfg: PayConfig, gradeMins: Partial<Reco
     hasRate: !!rate,
     lines,
     total: lines.reduce((s, l) => s + l.amount, 0),
-    final: !!i.kpi?.locked,
+    // With a KPI bonus the month is final once its KPI is locked; without one, once the cycle is over.
+    final: pays ? !!i.kpi?.locked : !!(i.kpi?.locked || i.cycleOver),
     kpiBonusEarned: earned,
     kpiBonusMax: maxBonus,
     nextTier,

@@ -13,6 +13,7 @@ import { MENU_ITEMS, MENU_CATEGORIES, categoryById, type MenuItem } from './data
 import { LEARNING_PATHS, type Block, type LearningPath } from './academy';
 import { PRO_TRACKS, proDeptsFor } from './proKnowledge';
 import { STYLE_POSITIONS, STYLE_TRACKS, styleOfTrack } from './serviceStyleContent';
+import { DINING_TRACKS, diningOfTrack, diningPositions } from './diningContent';
 import { JOB_DESCRIPTIONS } from './roles';
 import { focusOf } from './positionFocus';
 import { mulberry32, shuffle, type Question } from './exam';
@@ -72,12 +73,14 @@ function menuQuestions(): Question[] {
 }
 
 // ───────────────────────────── LESSONS ─────────────────────────────
-interface Owner { roles: Question['roles']; positions?: string[]; competency: string; reference: string; source: Question['source']; serviceStyle?: Question['serviceStyle'] }
+interface Owner { roles: Question['roles']; positions?: string[]; competency: string; reference: string; source: Question['source']; serviceStyle?: Question['serviceStyle']; diningType?: Question['diningType'] }
 
 function ownerOf(path: LearningPath): Owner {
   const ref = `الأكاديمية – ${path.titleAr}`;
   const style = styleOfTrack(path.id);
   if (style) return { roles: ['all'], positions: STYLE_POSITIONS, competency: path.competency, reference: ref, source: 'pro_knowledge', serviceStyle: style };
+  const dining = diningOfTrack(path.id);
+  if (dining) return { roles: ['all'], positions: diningPositions(dining), competency: path.competency, reference: ref, source: 'pro_knowledge', diningType: dining };
   if (path.id.startsWith('pro_')) {
     const dept = path.id.slice(4);
     const positions = JOB_DESCRIPTIONS.map((j) => j.id).filter((p) => proDeptsFor(p).includes(dept as never));
@@ -95,7 +98,7 @@ function lessonQuestions(paths: LearningPath[]): Question[] {
     const owner = ownerOf(path);
     const base: Base = { roles: owner.roles, competency: owner.competency, reference: owner.reference, source: owner.source, ...(owner.positions ? { positions: owner.positions } : {}) };
     for (const lesson of path.lessons) {
-      lesson.blocks.forEach((b, bi) => blockQuestions(`${path.id}_${lesson.id}_${bi}`, b, base).forEach((q) => push(owner.serviceStyle ? { ...q, serviceStyle: owner.serviceStyle } : q)));
+      lesson.blocks.forEach((b, bi) => blockQuestions(`${path.id}_${lesson.id}_${bi}`, b, base).forEach((q) => push(owner.serviceStyle ? { ...q, serviceStyle: owner.serviceStyle } : owner.diningType ? { ...q, diningType: owner.diningType } : q)));
     }
   }
   return out;
@@ -146,7 +149,7 @@ let cache: Question[] | null = null;
 /** All generated questions (computed once). */
 export function factoryQuestions(): Question[] {
   if (!cache) {
-    const all = [...knowledgeQuestions(), ...ingredientQuestions(), ...menuQuestions(), ...lessonQuestions([...LEARNING_PATHS, ...PRO_TRACKS, ...STYLE_TRACKS])];
+    const all = [...knowledgeQuestions(), ...ingredientQuestions(), ...menuQuestions(), ...lessonQuestions([...LEARNING_PATHS, ...PRO_TRACKS, ...STYLE_TRACKS, ...DINING_TRACKS])];
     const seen = new Set<string>();
     cache = all.filter((q) => (seen.has(q.id) ? false : (seen.add(q.id), true)));
   }

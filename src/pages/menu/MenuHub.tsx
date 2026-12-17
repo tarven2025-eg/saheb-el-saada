@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useSection } from '@/lib/section';
 import { Layers, Crown, Timer, Split, Calculator, BookMarked, BookOpen, Ear } from 'lucide-react';
-import { useProgress } from '@/lib/hooks';
+import { useKpiOn, useProgress } from '@/lib/hooks';
 import { Button, Card, PageHeader, Progress, Badge, Alert } from '@/components/ui';
 import { MENU_CATEGORIES, MENU_ITEMS, MENU_STATS, MENU_SOURCE } from '@shared/data/menu2026';
 import { usesBuiltInMenu } from '@/lib/tenantMenu';
@@ -19,6 +19,7 @@ const SECTIONS = [
 ];
 
 export default function MenuHub() {
+  const kpiOn = useKpiOn();
   const { progress } = useProgress();
   const sec = useSection();
   const { focus, hasMine, hasGrowth } = sec;
@@ -44,12 +45,12 @@ export default function MenuHub() {
       <div className="mt-5"><Alert tone="info">بيانات المنيو منقولة من ملف المنيو الرسمي. المكونات الكاملة والحساسية الغذائية غير مذكورة في المنيو وتظهر "تحتاج تحقق" حتى تعتمدها الإدارة.</Alert></div>
       {sec.own !== null && !hasMine && <div className="mt-5"><Alert tone="info">شغلك في {focus.labelAr} مالوش أصناف منيو تحفظها — ركّز على "احتراف قسمك" في الأكاديمية.{hasGrowth && ` ولو عاوز تترقّى لـ${sec.growthLabel}، ذاكر منيو ترقيتك هنا.`}</Alert></div>}
       {(hasMine || hasGrowth) && sec.own !== null && (
-        <Card className="mt-5" title={view === 'mine' ? `أصناف قسمك: ${focus.menuLabelAr}` : `منيو ترقيتك: ${sec.growthLabel}`} subtitle="بيانات التدريب الشخصية (لا تدخل في KPI الرسمي)"
+        <Card className="mt-5" title={view === 'mine' ? `أصناف قسمك: ${focus.menuLabelAr}` : `منيو ترقيتك: ${sec.growthLabel}`} subtitle={kpiOn ? 'بيانات التدريب الشخصية (لا تدخل في KPI الرسمي)' : 'بيانات التدريب الشخصية'}
           actions={hasMine && hasGrowth ? <Button size="sm" variant="secondary" onClick={() => setView((v) => (v === 'mine' ? 'growth' : 'mine'))}>{view === 'mine' ? `منيو ترقيتك (${sec.growthLabel})` : 'أصناف قسمي'}</Button> : undefined}>
           <CategoryProgress cats={cats} cards={cards} />
         </Card>
       )}
-      {sec.own === null && <Card className="mt-5" title="التقدم حسب القسم" subtitle="بيانات التدريب الشخصية (لا تدخل في KPI الرسمي)">
+      {sec.own === null && <Card className="mt-5" title="التقدم حسب القسم" subtitle={kpiOn ? 'بيانات التدريب الشخصية (لا تدخل في KPI الرسمي)' : 'بيانات التدريب الشخصية'}>
         <CategoryProgress cats={cats} cards={cards} />
       </Card>}
     </div>

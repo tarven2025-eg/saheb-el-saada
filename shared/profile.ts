@@ -83,6 +83,8 @@ export function validateProfile(p: Partial<RestaurantProfile>): string[] {
 export const kpiOn = (p: Pick<RestaurantProfile, 'evalMode'>) => p.evalMode !== 'none';
 /** The KPI moves money (the bonus line on the payslip). */
 export const kpiPays = (p: Pick<RestaurantProfile, 'evalMode'>) => p.evalMode === 'kpi_bonus';
+/** The evaluation system as the pay calculation sees it. */
+export const kpiPayMode = (p: Pick<RestaurantProfile, 'evalMode'>): 'pay' | 'score' | 'off' => (p.evalMode === 'kpi_bonus' ? 'pay' : p.evalMode === 'kpi_score' ? 'score' : 'off');
 
 /**
  * How much of the floor training goes to each service style: the main style gets 70%, the other chosen styles

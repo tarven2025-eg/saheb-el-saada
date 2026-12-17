@@ -221,7 +221,7 @@ async function contextFor(c: Caller, month: string, date?: string): Promise<{ te
   const supNames = stats.filter((x) => ['supervisor', 'manager'].includes(String(scopeEmployees.find((e) => e.id === x.id)?.get('accessRole'))));
   lines.push(
     '\n# ملخصات محسوبة بالموقع (أرقام دقيقة — استخدمها هي في أي عدّ أو ترتيب)',
-    `- ترتيب الـKPI (${month}): ${stats.filter((x) => x.kpi != null).sort((a, b) => b.kpi! - a.kpi!).map((x) => `${x.name}: ${x.kpi}`).join('، ') || 'لسه متحسبش'}`,
+    ...((await activeProfile()).evalMode !== 'none' ? [`- ترتيب الـKPI (${month}): ${stats.filter((x) => x.kpi != null).sort((a, b) => b.kpi! - a.kpi!).map((x) => `${x.name}: ${x.kpi}`).join('، ') || 'لسه متحسبش'}`] : []),
     `- أيام التأخير (${month}): ${ranked((x) => x.late)}`,
     `- غياب بدون إذن (${month}): ${ranked((x) => x.absent)}`,
     `- اتدربوا النهارده (${today}) — ${stats.filter((x) => x.staff && x.trainedToday).length} من ${stats.filter((x) => x.staff).length}. لسه متدربوش: ${stats.filter((x) => x.staff && !x.trainedToday).map((x) => x.name).join('، ') || 'كله اتدرب'}`,

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Star, CheckCircle2 } from 'lucide-react';
 import { call, errorMessage } from '@/lib/firebase';
+import { useKpiOn } from '@/lib/hooks';
 import { Alert, Badge, Button, Card, Empty, Input, PageHeader, Spinner, cx, useToast } from '@/components/ui';
 import { localDate } from '@shared/dates';
 import { addDays } from '@shared/srs';
@@ -63,9 +64,10 @@ export default function DailyRating() {
   useEffect(() => { setData(null); load(); }, [load]);
   const list = (data?.employees ?? []).filter((e) => (!shift || e.shiftId === shift) && (!q.trim() || e.name.includes(q.trim()) || e.code.includes(q.trim())));
   const done = data?.employees.filter((e) => e.rated).length ?? 0;
+  const kpiOn = useKpiOn();
   return (
     <div className="space-y-5">
-      <PageHeader title="التقييم اليومي" icon={<Star className="size-6" />} subtitle="قيّم الويترز والكباتن اللي شغالين معاك النهارده — متوسط الشهر بيدخل في الـKPI بتاعهم لوحده" />
+      <PageHeader title="التقييم اليومي" icon={<Star className="size-6" />} subtitle={kpiOn ? 'قيّم الويترز والكباتن اللي شغالين معاك النهارده — متوسط الشهر بيدخل في الـKPI بتاعهم لوحده' : 'قيّم الويترز والكباتن اللي شغالين معاك النهارده — الموظف بيشوف تقييمه وملاحظتك، والمتوسط بيبان في ملفه'} />
       {err && <Alert tone="error">{err}</Alert>}
       <Card>
         <div className="flex flex-wrap gap-2">

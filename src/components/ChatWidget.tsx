@@ -6,6 +6,7 @@ import { collection, doc, getDoc, getDocs } from 'firebase/firestore';
 import { Send, X, Sparkles, RotateCcw, Paperclip, FileSpreadsheet, Check, Ban, Loader2, Zap } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
 import { call, db, errorMessage, tp } from '@/lib/firebase';
+import { useKpiOn } from '@/lib/hooks';
 import { readRows } from '@/lib/sheetFile';
 import { previewFileAction, runAiAction, undoAiAction, type ChatFile, type UndoInfo } from '@/lib/aiActions';
 import { AI_ACTION_LABEL, AI_ACTION_SENSITIVE, sheetToText, type ActionState, type ProposedAction } from '@shared/aiActions';
@@ -178,7 +179,8 @@ export function ChatPanel({ className, onClose }: { className?: string; onClose?
   }
 
   const first = employee?.fullName?.split(/\s|–/)[0] ?? '';
-  const suggestions = can('manager') ? SUGGEST_MGR : mgmt ? SUGGEST_SUP : STAFF_SUGGESTIONS;
+  const kpiOn = useKpiOn();
+  const suggestions = can('manager') ? (kpiOn ? SUGGEST_MGR : [...SUGGEST_MGR.slice(0, 3), 'لخّصلي الحضور والتدريب الشهر ده']) : mgmt ? SUGGEST_SUP : STAFF_SUGGESTIONS;
 
   return (
     <div className={cx('flex flex-col bg-surface', className)}>

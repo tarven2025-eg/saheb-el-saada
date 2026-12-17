@@ -191,6 +191,7 @@ function FullHome() {
         </Card>
         <DailyChallenge positionId={employee?.positionId} />
 
+        {profile.evalMode !== 'none' && (
         <Card title={<span className="flex items-center gap-2"><BarChart3 className="size-4 text-teal" />ملخص أدائي الشهري</span>} subtitle={monthLabel(month)}>
           {current ? (
             <>
@@ -201,6 +202,7 @@ function FullHome() {
           {history.length > 0 && <ul className="mt-3 space-y-1 text-sm">{history.map((h) => <li key={h.month} className="flex justify-between"><span className="text-muted">{monthLabel(h.month)}</span><span className="num font-semibold">{fmtNum(h.result.total, 1)}</span></li>)}</ul>}
           <Link to="/profile"><Button variant="ghost" size="sm" className="mt-2">تفاصيل الحساب</Button></Link>
         </Card>
+        )}
 
         <Card title={<span className="flex items-center gap-2"><Bell className="size-4 text-teal" />تدريب هذا الأسبوع</span>} subtitle={`${weekDone} من ${weekItems.length} مكتمل`}>
           {weekItems.length ? (
@@ -227,7 +229,8 @@ function FullHome() {
         <div className="grid gap-4 lg:grid-cols-3">
           <Stat label={can('manager') ? 'الموظفون' : 'فريقي'} value={team.data.filter((e) => e.accessRole !== 'gm').length} icon={<ClipboardList className="size-4" />} />
           <Stat label="تقييمات عملية معلقة هذا الشهر" value={pendingEval.length} icon={<ClipboardList className="size-4" />} tone="gold" hint={pendingEval.slice(0, 3).map((e) => e.fullName).join('، ')} />
-          <Stat label="متوسط KPI الشهر" value={teamKpi.data.length ? fmtNum(teamKpi.data.reduce((s, k) => s + k.result.total, 0) / teamKpi.data.length, 1) : '—'} icon={<Sparkles className="size-4" />} hint={`${teamKpi.data.length} موظف محسوب`} />
+          {profile.evalMode !== 'none' && <Stat label="متوسط KPI الشهر" value={teamKpi.data.length ? fmtNum(teamKpi.data.reduce((s, k) => s + k.result.total, 0) / teamKpi.data.length, 1) : '—'} icon={<Sparkles className="size-4" />}} hint={`${teamKpi.data.length} موظف محسوب`} />
+          {profile.evalMode !== 'none' && (
           <Card className="lg:col-span-3" title="لوحة مؤشرات الأداء" subtitle={`توزيع التقديرات – ${monthLabel(month)} (توصيات للمراجعة)`} actions={<Link to="/manager"><Button size="sm">فتح لوحة الأداء</Button></Link>}>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
               {dist.map((d) => (
@@ -241,6 +244,7 @@ function FullHome() {
             {pendingEval.length > 0 && <p className="mt-3 text-sm">بانتظار تقييم عملي: {pendingEval.slice(0, 8).map((e) => <Link key={e.id} to={`/evaluate?employee=${e.id}`} className="ms-1 text-teal underline">{e.fullName}</Link>)}</p>}
             <p className="mt-2 text-xs text-muted">{fmtPct(teamKpi.data.length ? (dist[0].n + dist[1].n) / teamKpi.data.length * 100 : null)} بتقدير جيد جدًا فأعلى.</p>
           </Card>
+          )}
         </div>
       )}
     </div>

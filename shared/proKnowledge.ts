@@ -564,7 +564,7 @@ const STORE: DeptDef = {
 // ─────────────────────────────── FLOOR ───────────────────────────────
 const FLOOR: DeptDef = {
   id: 'floor', titleAr: 'احتراف الصالة', competency: 'service',
-  descAr: 'الخدمة الأمريكية خطوة بخطوة، الشغل تحت الضغط، مصطلحات الصالة، وخبرة من مدارس الخدمة التانية.',
+  descAr: 'خطوات الخدمة على الترابيزة خطوة بخطوة، الشغل تحت الضغط، مصطلحات الصالة، ومدارس الخدمة المختلفة.',
   positions: ['waiter', 'captain', 'supervisor', 'host', 'food_runner', 'restaurant_manager', 'assistant_manager', 'general_manager'],
   lessons: [
     {

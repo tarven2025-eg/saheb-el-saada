@@ -8,7 +8,7 @@ import { Alert, Button, Card, Field, Input, useToast } from '@/components/ui';
 import { BrandLogo } from '@/components/BrandLogo';
 import { SupportCard } from '@/components/SupportCard';
 import { SIGNUP_CHOICES, type SignupInfo } from '@shared/signup';
-import { EVAL_MODES, SERVICE_STYLES, STYLE_KEYS, type EvalMode, type ServiceStyle } from '@shared/profile';
+import { DINING_TYPES, EVAL_MODES, SERVICE_STYLES, STYLE_KEYS, type DiningType, type EvalMode, type ServiceStyle } from '@shared/profile';
 import { featureOn } from '@shared/platformConfig';
 import { usePlatformConfig } from '@/lib/platformConfig';
 
@@ -130,9 +130,9 @@ function CreateRestaurant({ onBack, onDone }: { onBack: () => void; onDone: () =
   // «ظبّط إيفرا على مطعمك»: the service styles and the evaluation system are picked right here, when it is on.
   const { cfg } = usePlatformConfig();
   const profOn = featureOn('restaurantProfile', cfg.features, null);
-  const [prof, setProf] = useState<{ primaryStyle: ServiceStyle | ''; otherStyles: ServiceStyle[]; evalMode: EvalMode | '' }>({ primaryStyle: '', otherStyles: [], evalMode: '' });
+  const [prof, setProf] = useState<{ diningType: DiningType | ''; primaryStyle: ServiceStyle | ''; otherStyles: ServiceStyle[]; evalMode: EvalMode | '' }>({ diningType: '', primaryStyle: '', otherStyles: [], evalMode: '' });
   const toggleOther = (s: ServiceStyle) => setProf((p) => ({ ...p, otherStyles: p.otherStyles.includes(s) ? p.otherStyles.filter((x) => x !== s) : p.otherStyles.length >= 4 ? p.otherStyles : [...p.otherStyles, s] }));
-  const chosen = !!(info.ownerRole && info.venueType && info.staffCount && info.branches) && (!profOn || !!(prof.primaryStyle && prof.evalMode));
+  const chosen = !!(info.ownerRole && info.venueType && info.staffCount && info.branches) && (!profOn || !!(prof.diningType && prof.primaryStyle && prof.evalMode));
   const ready = f.name.trim().length >= 2 && f.managerName.trim().length >= 2 && f.city.trim().length >= 2 && f.address.trim().length >= 5 && !!normPhone(f.phone) && chosen && agree;
   const [busy, setBusy] = useState(false);
   async function submit() {
@@ -152,6 +152,9 @@ function CreateRestaurant({ onBack, onDone }: { onBack: () => void; onDone: () =
       <Field label="نوع المكان"><Chips value={info.venueType} options={SIGNUP_CHOICES.venueType} onChange={(v) => setInfo({ ...info, venueType: v })} /></Field>
       {profOn && (
         <>
+          <Field label="نوع مطعمك بالظبط" hint={prof.diningType ? `الأنسب ليه غالبًا: ${DINING_TYPES[prof.diningType].suggest.map((s) => SERVICE_STYLES[s].ar).join(' أو ')}` : 'التدريب بيتظبط على طبيعة شغل مكانك.'}>
+            <Chips value={prof.diningType} options={(Object.keys(DINING_TYPES) as DiningType[]).map((k) => [k, `${DINING_TYPES[k].icon} ${DINING_TYPES[k].ar}`] as const)} onChange={(v) => setProf({ ...prof, diningType: v, primaryStyle: prof.primaryStyle || DINING_TYPES[v].suggest[0] })} />
+          </Field>
           <Field label="نوع الخدمة الأساسي في مطعمك" hint={prof.primaryStyle ? SERVICE_STYLES[prof.primaryStyle].short : 'التدريب بيركّز على النوع ده.'}>
             <Chips value={prof.primaryStyle} options={STYLE_KEYS.map((k) => [k, `${SERVICE_STYLES[k].icon} ${SERVICE_STYLES[k].ar}`] as const)} onChange={(v) => setProf({ ...prof, primaryStyle: v, otherStyles: prof.otherStyles.filter((x) => x !== v) })} />
           </Field>

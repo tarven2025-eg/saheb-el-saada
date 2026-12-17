@@ -8,6 +8,7 @@ import { localDate, monthKey, monthDays, dayInMonth, prevMonthKey } from '../../
 import { expectedTrainingDays } from '../../shared/daily';
 import { addDays } from '../../shared/srs';
 import { expectedMissionWeeks } from '../../shared/mission';
+import { activeProfile } from './profile';
 
 export async function gatherInputs(employeeId: string, month: string, cfg: KpiConfig): Promise<KpiInputs> {
   const [sessions, assessments, days, assignments, manual, daily, ratings] = await Promise.all([
@@ -111,6 +112,7 @@ export async function computeOne(c: Caller, employeeId: string, month: string, c
 }
 
 export const computeMonthlyKpi = callable<{ month: string; employeeId?: string }, { computed: number; skippedLocked: number }>(async (r) => {
+  if ((await activeProfile()).evalMode === 'none') throw new HttpsError('failed-precondition', 'مطعمك شغال من غير KPI — تقدر تغيّر ده من الإعدادات › مطعمي.');
   const c = callerOf(r, 'manager');
   if (!isMonth(r.data.month)) throw new HttpsError('invalid-argument', 'الشهر غير صحيح');
   const cfg = withKpiDefaults(await getSetting<Partial<KpiConfig>>('kpi', {}));
@@ -199,6 +201,8 @@ async function computeAll(month: string) {
 
 /** KPI computes itself every morning (after the attendance day closes) — no button needed. */
 export const autoComputeKpi = scheduled({ schedule: '0 7 * * *', timeZone: 'Africa/Cairo' }, async () => {
+  // A restaurant that works without a KPI (ظبّط إيفرا على مطعمك → «من غير تقييم») has nothing to compute.
+  if ((await activeProfile()).evalMode === 'none') return;
   const today = localDate();
   const months = [monthKey(today)];
   // First days of a new month: keep finishing last month too (until the manager locks it).

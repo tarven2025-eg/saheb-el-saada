@@ -11,7 +11,7 @@ import { assertJoinAllowed, recordJoinFail } from './joinGuard';
 import { DEFAULT_BRANCH } from '../../shared/roles';
 import { DEFAULT_SHIFTS } from '../../shared/attendance';
 import { TRIAL_DAYS, PLANS, paidExtraBranches, type RestaurantPlan } from '../../shared/plans';
-import { validateProfile, withProfileDefaults, type DiningType, type RestaurantProfile } from '../../shared/profile';
+import { isDiningType, validateProfile, withProfileDefaults, type DiningType, type RestaurantProfile } from '../../shared/profile';
 import { featureOn } from '../../shared/platformConfig';
 import { publicConfig } from './publicConfig';
 
@@ -59,8 +59,9 @@ export const createRestaurant = callable<{ name: string; city?: string; address?
   // «ظبّط إيفرا على مطعمك» picked in the signup form (only while the feature is on).
   let profile: Record<string, unknown> | null = null;
   if (r.data.profile && featureOn('restaurantProfile', (await publicConfig()).features, null)) {
-    const venueDining: Record<string, DiningType> = { restaurant: 'casual', cafe: 'cafe', both: 'casual', shisha_cafe: 'cafe', other: 'casual' };
-    const p = { ...r.data.profile, diningType: venueDining[signup.venueType] ?? 'casual' };
+    // The exact kind of place comes from the form; older clients only sent the venue type.
+    const venueDining: Record<string, DiningType> = { restaurant: 'casual', cafe: 'cafe', both: 'casual', other: 'casual' };
+    const p = { ...r.data.profile, diningType: isDiningType(r.data.profile.diningType) ? r.data.profile.diningType : venueDining[signup.venueType] ?? 'casual' };
     const errs = validateProfile(p);
     if (errs.length) throw new HttpsError('invalid-argument', errs.join('، '));
     profile = { ...withProfileDefaults(p), setAtMs: Date.now(), setByName: managerName };

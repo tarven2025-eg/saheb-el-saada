@@ -3,7 +3,7 @@ import { where } from 'firebase/firestore';
 import { CalendarCheck, FileSpreadsheet, Download, Pencil, Sparkles, CheckCircle2, Plus } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
 import { useDuties } from '@/lib/duties';
-import { useCollection, useDocData, useKpiConfig } from '@/lib/hooks';
+import { useCollection, useDocData, useKpiConfig, useKpiOn } from '@/lib/hooks';
 import { call, errorMessage } from '@/lib/firebase';
 import { readRowsWithFills, downloadCsv } from '@/lib/sheetFile';
 import { Alert, Badge, Button, Card, Field, Input, Modal, PageHeader, Select, Table, Tabs, Textarea, useToast } from '@/components/ui';
@@ -185,6 +185,7 @@ function periodDates(end25: string) {
 /** Whole month at once (uploaded on the 25th): one row per employee per day. */
 function UploadMonth() {
   const toast = useToast();
+  const kpiOn = useKpiOn();
   const [month, setMonth] = useState(monthKey(localDate()));
   const [file, setFile] = useState('');
   const [rows, setRows] = useState<SheetRow[] | null>(null);
@@ -250,7 +251,7 @@ function UploadMonth() {
           <li>• <b>وقت الحضور:</b> زي 8:30 أو 5:10 م. فاضي = مجاش.</li>
           <li>• <b>الحالة:</b> فاضية = عادي · إذن (تأخير أو غياب بإذن، مفيش خصم) · أجازة · غياب (بدون إذن).</li>
           <li>• <b>أو بالألوان:</b> ملف فيه صف لكل موظف وعمود لكل يوم (26…25): <span className="font-bold text-crimson">أحمر = متأخر</span> · <span className="font-bold text-ok">أخضر فاتح = استأذن</span> · <b>OF = أجازة</b> · <b>أسود = غياب بدون إذن</b>. لو في الخانة وقت بيتحسب منه التأخير.</li>
-          <li>• التأخير بيتحسب لوحده من ميعاد الوردية بعد دقايق السماح وبينزل من الـKPI. الغياب بدون إذن بيتخصم من المرتب على طول. لو رفعت نفس الأيام تاني، بتتحدث.</li>
+          <li>• التأخير بيتحسب لوحده من ميعاد الوردية بعد دقايق السماح{kpiOn ? ' وبينزل من الـKPI' : ''}. الغياب بدون إذن بيتخصم من المرتب على طول. لو رفعت نفس الأيام تاني، بتتحدث.</li>
           <li>• الأسامي المختصرة في الملف (زي «محمد سعيد») بتتعرف لوحدها، ولو اسمين شبه بعض عمود الوظيفة بيفرق بينهم.</li>
         </ul>
         {busy === 'read' && <p className="mt-3 text-sm text-muted">بنقرا الملف…</p>}
@@ -273,7 +274,7 @@ function UploadMonth() {
               </tr>
             ))}
           </Table>
-          {saved && <p className="mt-3 text-sm text-muted">الأيام اتسجلت في «السجلات» و«كشف الشهر»، والـKPI هيتحسب منها لوحده.</p>}
+          {saved && <p className="mt-3 text-sm text-muted">الأيام اتسجلت في «السجلات» و«كشف الشهر»{kpiOn ? '، والـKPI هيتحسب منها لوحده' : ''}.</p>}
         </Card>
       )}
     </div>
@@ -381,17 +382,18 @@ function Sheet() {
   const days = useCollection<Day>('attendanceDays', [where('month', '==', month)], `sheet-d${month}`);
   const kpis = useCollection<MonthlyKpiDoc>('monthlyKPI', [where('month', '==', month)], `sheet-k${month}`);
   const cfg = useKpiConfig();
+  const kpiOn = useKpiOn();
   const allow = cfg.attendance.monthlyOffDays;
-  const head = ['الكود', 'الموظف', 'الوظيفة', 'أيام الحضور', 'أيام التأخير', 'تأخير بإذن', `الأجازات (من ${allow})`, 'أجازات مش مأخوذة (بتتحسب في المرتب)', 'غياب بإذن', 'غياب بدون إذن', 'KPI من 100', 'التقدير'];
+  const head = ['الكود', 'الموظف', 'الوظيفة', 'أيام الحضور', 'أيام التأخير', 'تأخير بإذن', `الأجازات (من ${allow})`, 'أجازات مش مأخوذة (بتتحسب في المرتب)', 'غياب بإذن', 'غياب بدون إذن', ...(kpiOn ? ['KPI من 100', 'التقدير'] : [])];
   const rows = emps.data.filter((e) => e.accessRole !== 'gm' && e.status !== 'suspended').map((e) => {
     const ds = days.data.filter((d) => d.employeeId === e.id);
     const s = summarizeMonth(ds, allow);
     const k = kpis.data.find((x) => x.employeeId === e.id);
-    return [e.employeeCode, e.fullName, positionById(e.positionId)?.titleAr ?? '', s.presentDays, s.lateArrivals, ds.filter((d) => d.lateMinutes > 0 && d.excused).length, s.offDays, s.offUnused, ds.filter((d) => d.status === 'absent' && d.excused).length, s.unexcusedAbsences, k ? k.result.total : '—', k ? k.result.gradeAr : 'لسه بيتحسب'];
+    return [e.employeeCode, e.fullName, positionById(e.positionId)?.titleAr ?? '', s.presentDays, s.lateArrivals, ds.filter((d) => d.lateMinutes > 0 && d.excused).length, s.offDays, s.offUnused, ds.filter((d) => d.status === 'absent' && d.excused).length, s.unexcusedAbsences, ...(kpiOn ? [k ? k.result.total : '—', k ? k.result.gradeAr : 'لسه بيتحسب'] : [])];
   });
   const exportFile = () => downloadCsv(`كشف-الحضور-${month}.csv`, toCsv([[`كشف الحضور والأجازات — ${monthLabel(month)}`], [restaurant?.isSaada ? 'صاحب السعادة – مسرح ومطعم' : (restaurant?.name ?? '')], [], head, ...rows]));
   return (
-    <Card title={`كشف ${monthLabel(month)}`} subtitle={`لكل موظف ${allow} أيام أجازة في الشهر (يوم كل أسبوع)، واللي مياخدهاش بتتحسبله في المرتب. الـKPI بيتحسب لوحده كل يوم الصبح.`} actions={<><Input type="month" value={month} onChange={(e) => setMonth(e.target.value)} className="w-44" /><Button onClick={exportFile} disabled={!rows.length}><FileSpreadsheet className="size-4" />تصدير Excel</Button></>}>
+    <Card title={`كشف ${monthLabel(month)}`} subtitle={`لكل موظف ${allow} أيام أجازة في الشهر (يوم كل أسبوع)، واللي مياخدهاش بتتحسبله في المرتب.${kpiOn ? ' الـKPI بيتحسب لوحده كل يوم الصبح.' : ''}`} actions={<><Input type="month" value={month} onChange={(e) => setMonth(e.target.value)} className="w-44" /><Button onClick={exportFile} disabled={!rows.length}><FileSpreadsheet className="size-4" />تصدير Excel</Button></>}>
       <Table head={head} empty={!rows.length}>
         {rows.map((r) => <tr key={String(r[0]) + r[1]}>{r.map((c, j) => <td key={j} className={`px-3 py-2 num whitespace-nowrap ${j === 1 ? 'font-semibold' : ''}`}>{c}</td>)}</tr>)}
       </Table>
@@ -402,13 +404,14 @@ function Sheet() {
 export default function Attendance() {
   const { can } = useAuth();
   const mgr = can('manager');
+  const kpiOn = useKpiOn();
   const { canUploadAttendance: canUpload, canViewAttendance: canView } = useDuties();
   const [tab, setTab] = useState<'upload' | 'month' | 'sheet' | 'records' | 'leaves' | 'shifts'>(canUpload ? 'upload' : 'records');
   const tabs = [...(canUpload ? [{ id: 'upload' as const, label: 'رفع حضور اليوم' }, { id: 'month' as const, label: 'رفع حضور الشهر' }] : []), ...(mgr ? [{ id: 'sheet' as const, label: 'كشف الشهر (Excel)' }] : []), ...(canView ? [{ id: 'records' as const, label: 'السجلات' }] : []), ...(mgr ? [{ id: 'leaves' as const, label: 'أذونات الغياب' }, { id: 'shifts' as const, label: 'الورديات' }] : [])];
   if (!canUpload && !canView) return <div><PageHeader title="الحضور" icon={<CalendarCheck className="size-6" />} /><Alert tone="info">حضور الموظفين مع المسؤولين اللي المدير العام عيّنهم بس. حضورك إنت بيظهر في «فلوسي» وفي إشعاراتك.</Alert></div>;
   return (
     <div>
-      <PageHeader title="الحضور" subtitle="المشرف بيرفع ملف حضور كل يوم، والموقع بيحسب التأخير والغياب والأجازات والـKPI لوحده" icon={<CalendarCheck className="size-6" />} />
+      <PageHeader title="الحضور" subtitle={`المشرف بيرفع ملف حضور كل يوم، والموقع بيحسب التأخير والغياب والأجازات${kpiOn ? ' والـKPI' : ''} لوحده`} icon={<CalendarCheck className="size-6" />} />
       <Tabs tabs={tabs} value={tab} onChange={setTab} />
       {tab === 'upload' && canUpload && <UploadDay />}
       {tab === 'month' && canUpload && <UploadMonth />}

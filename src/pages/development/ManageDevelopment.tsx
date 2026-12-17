@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { where } from 'firebase/firestore';
 import { Workflow, Plus, Zap } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
-import { useCollection } from '@/lib/hooks';
+import { useCollection, useKpiOn } from '@/lib/hooks';
 import { call, errorMessage } from '@/lib/firebase';
 import { Alert, Badge, Button, Card, Checkbox, Empty, Field, Input, Modal, PageHeader, Select, Table, Tabs, Textarea, useToast } from '@/components/ui';
 import { fmtPct } from '@/lib/format';
@@ -140,6 +140,7 @@ function Surprise() {
 }
 
 function Assign() {
+  const kpiOn = useKpiOn();
   const { can } = useAuth();
   const toast = useToast();
   const team = useTeam();
@@ -149,7 +150,7 @@ function Assign() {
     : f.kind === 'menu_category' ? MENU_CATEGORIES.filter((c) => c.group !== 'addons').map((c) => ({ id: c.id, label: c.nameAr }))
       : f.kind === 'exam' ? tpls.data.map((t) => ({ id: t.id, label: t.titleAr })) : [], [f.kind, tpls.data]);
   return (
-    <Card title="إسناد تدريب" subtitle="الاختبارات الأكاديمية المُسندة هي ما يدخل مكوّن الأكاديمية في KPI (أول محاولة فقط)" actions={can('manager') && <Button size="sm" variant="secondary" onClick={async () => { try { const r = await call<{ created: number; week: string }>('runWeeklyTrainingNow'); toast('ok', `تم توليد ${r.created} نشاطًا للأسبوع ${r.week}`); } catch (e) { toast('error', errorMessage(e)); } }}><Zap className="size-4" />توليد التدريب الأسبوعي الآن</Button>}>
+    <Card title="إسناد تدريب" subtitle={kpiOn ? 'الاختبارات الأكاديمية المُسندة هي ما يدخل مكوّن الأكاديمية في KPI (أول محاولة فقط)' : 'اختار درس أو قسم منيو أو اختبار وأسنده للموظف'} actions={can('manager') && <Button size="sm" variant="secondary" onClick={async () => { try { const r = await call<{ created: number; week: string }>('runWeeklyTrainingNow'); toast('ok', `تم توليد ${r.created} نشاطًا للأسبوع ${r.week}`); } catch (e) { toast('error', errorMessage(e)); } }}><Zap className="size-4" />توليد التدريب الأسبوعي الآن</Button>}>
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="نوع التدريب"><Select value={f.kind} onChange={(e) => setF({ ...f, kind: e.target.value, refId: '' })}><option value="lesson">درس من الأكاديمية</option><option value="menu_category">قسم من المنيو</option><option value="exam">اختبار</option><option value="custom">نشاط مخصص</option></Select></Field>
         {f.kind !== 'custom' && <Field label="المحتوى"><Select value={f.refId} onChange={(e) => setF({ ...f, refId: e.target.value, titleAr: refs.find((r) => r.id === e.target.value)?.label ?? f.titleAr })}><option value="">اختر…</option>{refs.map((r) => <option key={r.id} value={r.id}>{r.label}</option>)}</Select></Field>}
@@ -166,6 +167,7 @@ function Assign() {
 }
 
 function Assessments() {
+  const kpiOn = useKpiOn();
   const { can, eid, role, user } = useAuth();
   const toast = useToast();
   const month = monthKey(localDate());
@@ -174,13 +176,13 @@ function Assessments() {
   const [voiding, setVoiding] = useState<{ id: string; reason: string } | null>(null);
   return (
     <Card title="التقييمات العملية" actions={<Input type="month" value={m} onChange={(e) => setM(e.target.value)} className="w-44" />}>
-      <Table head={['الموظف', 'النموذج', 'النوع', 'التاريخ', 'النتيجة', 'المقيم', 'KPI', '']} empty={!list.data.length}>
+      <Table head={['الموظف', 'النموذج', 'النوع', 'التاريخ', 'النتيجة', 'المقيم', ...(kpiOn ? ['KPI'] : []), '']} empty={!list.data.length}>
         {list.data.map((a) => (
           <tr key={a.id} className={a.status === 'voided' ? 'opacity-50' : ''}>
             <td className="px-3 py-2 font-semibold">{a.employeeName}</td><td className="px-3 py-2">{a.templateTitle}</td>
             <td className="px-3 py-2">{{ observation: 'ملاحظة', monthly: 'شهري', surprise: 'مفاجئ', final_practical: 'نهائي' }[a.type]}</td>
             <td className="px-3 py-2 num">{a.date}</td><td className="px-3 py-2 num font-bold">{fmtPct(a.percent)}</td><td className="px-3 py-2">{a.evaluatorName}</td>
-            <td className="px-3 py-2">{a.countsTowardKpi ? '✔' : '—'}</td>
+            {kpiOn && <td className="px-3 py-2">{a.countsTowardKpi ? '✔' : '—'}</td>}
             <td className="px-3 py-2">{a.status !== 'voided' && (a.evaluatorUid === user?.uid || role === 'gm') && <Button size="sm" variant="ghost" onClick={() => setVoiding({ id: a.id, reason: '' })}>إلغاء</Button>}{(a.amendments?.length ?? 0) > 0 && <Badge tone="gold">معدّل</Badge>}</td>
           </tr>
         ))}

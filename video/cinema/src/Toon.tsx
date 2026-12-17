@@ -45,6 +45,10 @@ export type Look = {
   suit?: { shirt: string; shirtShade: string; square?: string; watch?: boolean };
   /** Refined face: defined jaw and chin, thicker arched brows, fuller lips. */
   sharp?: boolean;
+  /** Crisp shirt (top = shirt) with a long tie and a gold tie clip, chest pocket. */
+  shirtTie?: { tie: string; tieShade: string; vest?: string; vestShade?: string };
+  /** Silver watch on the left wrist (any outfit). */
+  watch?: boolean;
 };
 
 export const ME: Look = { skin: '#e9b993', skinShade: '#cf9772', hair: 'curly', hairColor: '#24150f', top: '#1d2226', topShade: '#13171a', inner: '#0c0d0f', zip: true, pin: true };
@@ -54,6 +58,8 @@ export const ME2: Look = { skin: '#e6b28f', skinShade: '#c88f6b', hair: 'curly',
 export const ME_WAITER: Look = { skin: '#e6b28f', skinShade: '#c88f6b', hair: 'curly', hairColor: '#1d120d', top: '#fbfaf7', topShade: '#dcdad4', inner: '#fbfaf7', eyeColor: '#7a5030', stache: true, rich: true, uniform: { vest: '#23272d', vestShade: '#15181c', tie: '#00524F', badge: 'IVRA' } };
 /** The host in his black suit and black shirt with a silver watch (photo of 16 Dec, restaurant). */
 export const ME_SUIT: Look = { skin: '#e8b691', skinShade: '#c98f6a', hair: 'curly', hairColor: '#1a0f0b', top: '#2c3038', topShade: '#191b20', inner: '#0e0f12', eyeColor: '#6e4526', rich: true, sharp: true, suit: { shirt: '#101114', shirtShade: '#26282d', square: '#e9c27a', watch: true } };
+/** The host in a crisp white shirt and tie (the "new look"). */
+export const ME_TIE: Look = { skin: '#e8b691', skinShade: '#c98f6a', hair: 'curly', hairColor: '#1a0f0b', top: '#fbfbf9', topShade: '#dcdcd6', inner: '#fbfbf9', eyeColor: '#6e4526', rich: true, sharp: true, watch: true, shirtTie: { tie: '#0f3d5c', tieShade: '#0a2a40', vest: '#353b44', vestShade: '#22272e' } };
 export const ME2_HOODIE: Look = { ...ME, eyeColor: '#7a5030', stache: true, skin: '#e6b28f', skinShade: '#c88f6b' };
 export const WAITER: Look = { skin: '#c98e66', skinShade: '#a8724f', hair: 'short', hairColor: '#1a1210', top: '#f2efe9', topShade: '#d6d0c6', inner: '#f2efe9', apron: '#0f3e3b', bow: '#14302e' };
 export const MOM: Look = { skin: '#e2ad88', skinShade: '#c48b66', hair: 'hijab', hairColor: '#000', hijab: '#8a3f55', top: '#3f4f6e', topShade: '#2f3c56', inner: '#3f4f6e' };
@@ -119,7 +125,7 @@ const ArmRig: React.FC<{ arm: Arm; look: Look; sx: number; sy: number; mirror?: 
           <circle r={24} fill={sleeve} />
           <rect x={-27} y={L2 - 18} width={54} height={20} rx={8} fill={look.topShade} {...st} />
           {look.suit && <rect x={-25} y={L2 - 2} width={50} height={12} rx={5} fill={look.suit.shirt} {...st} />}
-          {look.suit?.watch && !mirror && (
+          {(look.suit?.watch || look.watch) && !mirror && (
             <g transform={`translate(0 ${L2 - 34})`}>
               <rect x={-26} y={-8} width={52} height={16} rx={5} fill="#c8ccd2" stroke={OUT} strokeWidth={3.5} />
               <path d="M-16,-8 V8 M-6,-8 V8 M6,-8 V8 M16,-8 V8" stroke="#8d939b" strokeWidth={2} />
@@ -200,6 +206,37 @@ export const Toon: React.FC<{
               <path d="M246,440 C262,470 338,470 354,440" fill="none" stroke={OUT} strokeWidth={4} strokeLinecap="round" />
             </g>
           )}
+          {look.shirtTie && (() => {
+            const t = look.shirtTie!;
+            return (
+              <g>
+                {/* shirt folds and placket */}
+                <path d="M190,560 C205,640 200,720 206,820 M410,560 C395,640 400,720 394,820" fill="none" stroke={look.topShade} strokeWidth={7} opacity={0.7} />
+                <path d="M300,470 L300,820" stroke={look.topShade} strokeWidth={4} />
+                {[700, 750, 800].map((y) => <circle key={y} cx={300} cy={y} r={4.5} fill={look.topShade} />)}
+                {/* chest pocket */}
+                {!t.vest && <path d="M356,560 L414,560 L412,618 Q385,628 358,618 Z" fill={look.top} stroke={look.topShade} strokeWidth={4} strokeLinejoin="round" />}
+                {/* collar */}
+                <path d="M256,430 L300,474 L272,494 L240,446 Z M344,430 L300,474 L328,494 L360,446 Z" fill={look.top} {...st} />
+                {/* tie: knot, blade, stripe, gold clip */}
+                <path d="M286,466 L314,466 L308,492 L292,492 Z" fill={t.tie} {...st} />
+                <path d="M292,492 L308,492 L324,664 L300,694 L276,664 Z" fill={t.tie} {...st} />
+                <path d="M296,520 L318,560 M290,570 L320,620" stroke={t.tieShade} strokeWidth={6} opacity={0.8} />
+                <rect x={266} y={596} width={68} height={9} rx={3} fill="#d9b25c" stroke={OUT} strokeWidth={2.5} />
+                {t.vest && (
+                  <g>
+                    {/* fitted waistcoat over the shirt: two panels, gold buttons, welt pockets */}
+                    <path d="M150,560 C150,500 190,462 240,454 L294,590 L294,820 L132,820 C130,700 140,620 150,560 Z" fill={t.vest} {...st} />
+                    <path d="M450,560 C450,500 410,462 360,454 L306,590 L306,820 L468,820 C470,700 460,620 450,560 Z" fill={t.vest} {...st} />
+                    <path d="M190,610 C200,670 200,745 196,820 M410,610 C400,670 400,745 404,820" fill="none" stroke={t.vestShade ?? t.vest} strokeWidth={10} opacity={0.8} />
+                    <path d="M240,454 L294,590 M360,454 L306,590" stroke="rgba(255,255,255,.12)" strokeWidth={5} />
+                    {[630, 680, 730, 780].map((y) => <circle key={y} cx={300} cy={y} r={7} fill="#c9a24a" stroke={OUT} strokeWidth={2.5} />)}
+                    <path d="M188,700 L250,694 M350,694 L412,700" stroke={t.vestShade ?? t.vest} strokeWidth={6} strokeLinecap="round" />
+                  </g>
+                )}
+              </g>
+            );
+          })()}
           {look.suit && (() => {
             const u = look.suit!;
             return (

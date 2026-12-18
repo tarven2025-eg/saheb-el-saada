@@ -11,7 +11,7 @@ import { geminiGenerate, GEMINI_SECRET, type GTool } from './gemini';
 import { rateFor, withPayDefaults, penaltyAmount, daysAr, seesPay, type PayConfig } from '../../shared/pay';
 import { monthKey } from '../../shared/dates';
 import { dutiesOf } from '../../shared/duties';
-import { positionById, isTrainingOnly } from '../../shared/roles';
+import { positionById, isTrainingOnly, givesPenaltiesToAll } from '../../shared/roles';
 import { isDeductionType, validDiscount, MAX_DEDUCTION, orderBill, deductionReason, type DeductionLine } from '../../shared/deductions';
 import { tenantMenu } from './menu';
 import { sectionScope, refuseOn, type Scope } from './sections';
@@ -28,10 +28,20 @@ async function payActor(r: Parameters<typeof callerOf>[0], kind: 'penalty' | 'de
     const c = kind === 'penalty' ? await callerFor(r, 'penalties', 'manager') : callerOf(r, 'manager');
     return { c, scope: null };
   } catch (e) {
+    if (kind === 'penalty') {
+      // Any supervisor or management job gives penalties to everyone (a section manager stays on his section).
+      const c = callerOf(r);
+      const me = c.eid ? await db.collection('employees').doc(c.eid).get() : null;
+      if (me?.exists && givesPenaltiesToAll(c.role, me.get('positionId'), me.get('managesSection'))) return { c, scope: null };
+    }
     let s: Scope;
     try { s = await sectionScope(r); } catch { throw e; }
     return { c: s.c, scope: s };
   }
+}
+/** True when this caller gives penalties to everyone (management, the penalties duty, a supervisor or a management job). */
+export async function wholePenaltyGiver(r: Parameters<typeof callerOf>[0]): Promise<Caller | null> {
+  try { const a = await payActor(r, 'penalty'); return a.scope ? null : a.c; } catch { return null; }
 }
 const inScope = (scope: Scope | null, d: FirebaseFirestore.DocumentSnapshot) => !scope || (sectionOf(d.data() ?? {}) === scope.section && !refuseOn(scope, d));
 

@@ -11,7 +11,9 @@ export function useDuties() {
   const mine = dutiesOf(employee as never);
   const has = (d: DutyId) => mine.includes(d);
   const assigned = (d: DutyId) => (restaurant?.dutyHolders?.[d]?.length ?? 0) > 0;
-  const canUploadAttendance = can('gm') || has('attendance_upload') || (!assigned('attendance_upload') && can('supervisor'));
+  // A section manager sees his team's attendance in "قسمي" but doesn't upload the file.
+  const sectionManager = !can('manager') && !!employee?.managesSection;
+  const canUploadAttendance = can('gm') || has('attendance_upload') || (!assigned('attendance_upload') && can('supervisor') && !sectionManager);
   const canViewAttendance = can('manager') || has('attendance_view') || has('attendance_upload');
   return { mine, has, assigned, canUploadAttendance, canViewAttendance };
 }

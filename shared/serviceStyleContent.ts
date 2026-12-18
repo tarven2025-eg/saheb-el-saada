@@ -23,7 +23,7 @@ type Q = [id: string, difficulty: 1 | 2 | 3, prompt: string, choices: string[] |
 interface StyleDef { style: ServiceStyle; descAr: string; sources: string; lessons: Lesson[]; questions: Q[] }
 
 /** Floor positions that get the service-style content. */
-export const STYLE_POSITIONS = ['waiter', 'captain', 'supervisor', 'host', 'food_runner', 'restaurant_manager', 'assistant_manager', 'general_manager'];
+export const STYLE_POSITIONS = ['waiter', 'captain', 'supervisor', 'host', 'food_runner', 'branch_manager', 'restaurant_manager', 'assistant_manager', 'general_manager'];
 
 const AMERICAN: StyleDef = {
   style: 'american',

@@ -38,7 +38,7 @@ function EmployeeForm({ init, preset, emps, onClose }: { init?: Emp; preset?: { 
     phone: init?.phone ?? '', notes: init?.notes ?? '', employeeCode: init?.employeeCode ?? '', weeklyOffDays: init?.weeklyOffDays ?? [] as number[], invite: true, photoURL: init?.photoURL ?? '',
   });
   const [busy, setBusy] = useState(false);
-  const roles = (Object.keys(ACCESS_ROLES) as AccessRole[]).filter((r) => role === 'gm' || r === 'staff' || r === 'supervisor');
+  const roles = (Object.keys(ACCESS_ROLES) as AccessRole[]).filter((r) => role === 'gm' || r === 'staff' || r === 'supervisor' || r === init?.accessRole);
   async function save() {
     setBusy(true);
     try {

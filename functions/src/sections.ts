@@ -5,7 +5,7 @@
  */
 import { randomInt } from 'node:crypto';
 import type { DocumentSnapshot, DocumentData } from 'firebase-admin/firestore';
-import { callable, callerOf, db, FieldValue, HttpsError, audit, notify, notifyRole, tellEmployee, str, isDate, today, getSetting, scheduled, type Caller } from './common';
+import { callable, callerOf, db, FieldValue, HttpsError, audit, notify, notifyRole, tellEmployee, str, isDate, isMonth, today, getSetting, scheduled, type Caller } from './common';
 import { atLeast, positionById } from '../../shared/roles';
 import {
   SECTIONS, MANAGED_SECTIONS, managerDuties, INSPECTED_SECTIONS, SECTION_RATING_CRITERIA, INSPECTION_CRITERIA,
@@ -133,6 +133,39 @@ export const saveSectionRating = callable<{ employeeId: string; date?: string; s
   await tellEmployee(emp, s.c, 'section_rating', kind === 'daily' ? `تقييمك يوم ${date} ⭐ ${stars} من 5` : `تقييم الشهر من مدير القسم ⭐ ${stars} من 5`, note ? `ملاحظة: ${note}` : (await activeProfile()).evalMode !== 'none' ? 'التقييم ده داخل في الـKPI بتاعك.' : 'شكرًا على شغلك — كمّل كده.', '/profile', 'info');
   await recompute(s.c, [emp.id], month);
   return { percent, kind };
+});
+
+/* ───────── His team's attendance (section manager: his section; management: any section) ───────── */
+
+/**
+ * The attendance of a section's people for one month, read on the server so a section manager sees his own
+ * team only (Firestore rules keep attendance to management). Uploading the attendance file stays with whoever
+ * the GM named for it; a section manager only sees his team and can fix one day (permission, leave…).
+ */
+export const sectionAttendance = callable<{ section?: string; month?: string }, unknown>(async (r) => {
+  const s = await sectionScope(r);
+  const section: SectionId = s.all ? (isSectionId(r.data.section) ? r.data.section : 'floor') : s.section!;
+  const month = isMonth(r.data.month) ? r.data.month : monthKey(today());
+  const members = membersOf(await activeEmployees(), section).filter((d) => !refuseOn(s, d));
+  const ids = members.map((d) => d.id);
+  const days: DocumentData[] = [];
+  for (let i = 0; i < ids.length; i += 30) {
+    const snap = await db.collection('attendanceDays').where('employeeId', 'in', ids.slice(i, i + 30)).where('month', '==', month).get();
+    snap.docs.forEach((d) => days.push({ id: d.id, ...d.data() }));
+  }
+  const byEmp = new Map<string, DocumentData[]>();
+  for (const d of days) byEmp.set(d.employeeId, [...(byEmp.get(d.employeeId) ?? []), d]);
+  return {
+    section, month, all: s.all,
+    sections: s.all ? (Object.keys(SECTIONS) as SectionId[]).map((id) => ({ id, ar: SECTIONS[id].ar })) : [{ id: section, ar: SECTIONS[section].ar }],
+    members: members.map((d) => ({
+      id: d.id, name: d.get('fullName'), code: d.get('employeeCode') ?? '', position: posAr(d),
+      days: (byEmp.get(d.id) ?? []).map((x) => ({
+        id: x.id, employeeId: d.id, employeeName: d.get('fullName'), date: x.date, status: x.status, firstIn: x.firstIn ?? null,
+        lateMinutes: Number(x.lateMinutes ?? 0), excused: !!x.excused, note: x.note ?? null,
+      })).sort((a, b) => String(a.date).localeCompare(String(b.date))),
+    })).sort((a, b) => String(a.name).localeCompare(String(b.name), 'ar')),
+  };
 });
 
 /* ───────── Surprise inspections (GM / branch manager) ───────── */

@@ -565,7 +565,7 @@ const STORE: DeptDef = {
 const FLOOR: DeptDef = {
   id: 'floor', titleAr: 'احتراف الصالة', competency: 'service',
   descAr: 'خطوات الخدمة على الترابيزة خطوة بخطوة، الشغل تحت الضغط، مصطلحات الصالة، ومدارس الخدمة المختلفة.',
-  positions: ['waiter', 'captain', 'supervisor', 'host', 'food_runner', 'restaurant_manager', 'assistant_manager', 'general_manager'],
+  positions: ['waiter', 'captain', 'supervisor', 'host', 'food_runner', 'branch_manager', 'restaurant_manager', 'assistant_manager', 'general_manager'],
   lessons: [
     {
       id: 'floor_terms', titleAr: 'مصطلحات الصالة', minutes: 6, blocks: [

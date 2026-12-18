@@ -35,4 +35,4 @@ export { listPromotionCerts, getPromotionCert, issueCurrentPromotionCert } from 
 export { managerToDo } from './todo';
 export { createCandidate, renewCandidateLink, listCandidates, getCandidate, saveInterview, decideCandidate, candidateTest } from './hiring';
 export { uploadPayslips } from './payslips';
-export { sectionBoard, saveSectionRating, saveInspection, voidInspection, setEmployeeSection, setSectionManager, sectionsOverview, inspectionReminders } from './sections';
+export { sectionBoard, sectionAttendance, saveSectionRating, saveInspection, voidInspection, setEmployeeSection, setSectionManager, sectionsOverview, inspectionReminders } from './sections';

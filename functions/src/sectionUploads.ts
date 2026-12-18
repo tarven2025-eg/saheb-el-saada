@@ -39,7 +39,10 @@ export async function uploadScope(r: Parameters<typeof callerOf>[0], kind: Uploa
   const me = c.eid ? await db.collection('employees').doc(c.eid).get() : null;
   const data = (me?.exists ? me.data() : undefined) as Record<string, unknown> | undefined;
   const duties = dutiesOf(data as never);
-  const whole = c.role === 'gm' || (kind === 'off' ? duties.includes('off_schedule') : data?.positionId === 'control' || duties.includes('advances'));
+  // The control desk uploads the advances sheet — but not a control-desk person who manages a section
+  // (advances stay off a section manager's hands unless the GM names him for them).
+  const controlDesk = data?.positionId === 'control' && (atLeast(c.role, 'manager') || !isSectionId(data?.managesSection));
+  const whole = c.role === 'gm' || (kind === 'off' ? duties.includes('off_schedule') : controlDesk || duties.includes('advances'));
   const mine = kind === 'off' && sectionsOn() && data && ACTIVE.includes(String(data.status)) ? uploadSectionsOf(data) : [];
   if (!whole && !mine.length) {
     throw new HttpsError('permission-denied', kind === 'off' ? 'رفع جدول الإجازات مش متعيّنلك. اطلبه من المدير العام.' : 'ورقة السلف بيرفعها الكنترول بس.');

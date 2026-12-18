@@ -20,6 +20,18 @@ export const isAccessRole = (r: unknown): r is AccessRole => typeof r === 'strin
 export const roleRank = (r?: string | null) => (r && isAccessRole(r) ? ACCESS_ROLES[r].rank : 0);
 export const atLeast = (r: string | null | undefined, min: AccessRole) => roleRank(r) >= ACCESS_ROLES[min].rank;
 
+/**
+ * Who gives penalties to anyone (not only one section): management (manager+), any supervisor, and anyone whose
+ * job is a management / floor-supervisor job. A section manager below manager level gives penalties in his own
+ * section only (see functions/src/sections.ts), and the GM can still name anyone with the "penalties" duty.
+ */
+export const PENALTY_POSITIONS = ['general_manager', 'branch_manager', 'restaurant_manager', 'assistant_manager', 'supervisor'];
+export const givesPenaltiesToAll = (role: string | null | undefined, positionId: string | null | undefined, managesSection: unknown) =>
+  atLeast(role, 'manager') || (!managesSection && (atLeast(role, 'supervisor') || (!!positionId && PENALTY_POSITIONS.includes(positionId))));
+
+/** The general manager (top management, or the person whose job is المدير العام) — he may edit anyone's job and file. */
+export const isGeneralManager = (role: string | null | undefined, positionId: string | null | undefined) => role === 'gm' || positionId === 'general_manager';
+
 /** Job-role families used for practical templates, question banks and training targeting. */
 export type RoleFamily =
   | 'management' | 'captain' | 'waiter' | 'busboy' | 'cashier' | 'hospitality' | 'kitchen' | 'bar' | 'support';
@@ -74,6 +86,7 @@ export const JOB_DESCRIPTIONS = jobDescriptions as JobDescription[];
 
 const FAMILY_BY_POSITION: Record<string, RoleFamily> = {
   general_manager: 'management',
+  branch_manager: 'management',
   restaurant_manager: 'management',
   assistant_manager: 'management',
   bar_manager: 'management',
@@ -109,6 +122,7 @@ const FAMILY_BY_POSITION: Record<string, RoleFamily> = {
 /** Suggested (not enforced) access role when inviting someone into a position. */
 const DEFAULT_ACCESS: Record<string, AccessRole> = {
   general_manager: 'gm',
+  branch_manager: 'manager',
   restaurant_manager: 'manager',
   assistant_manager: 'manager',
   bar_manager: 'manager',
@@ -132,6 +146,11 @@ export const POSITIONS: Position[] = [
   {
     id: 'general_manager', titleAr: 'المدير العام', titleEn: 'General Manager', department: 'management',
     family: 'management', defaultAccess: 'gm', hasJobDescription: false,
+  },
+  {
+    // The branch manager: runs the whole branch (every section), above the restaurant manager.
+    id: 'branch_manager', titleAr: 'مدير الفرع', titleEn: 'Branch Manager', department: 'management',
+    family: 'management', defaultAccess: 'manager', hasJobDescription: false,
   },
   ...JOB_DESCRIPTIONS.map((j) => ({
     id: j.id,
@@ -197,7 +216,7 @@ export const BOOTSTRAP_ADMIN_EMAIL = 'tarven1900@gmail.com';
  * Keys are compared after Arabic normalisation (أ/إ/آ → ا، ة → ه، ى → ي) and without spaces.
  */
 const TITLE_SYNONYMS: Record<string, string> = {
-  'مدير فرع': 'restaurant_manager', 'مدير الفرع': 'restaurant_manager', 'مدير مطعم': 'restaurant_manager', 'مدير': 'assistant_manager', 'مساعد مدير': 'assistant_manager', 'نائب مدير': 'assistant_manager',
+  'مدير فرع': 'branch_manager', 'مدير الفرع': 'branch_manager', 'مدير مطعم': 'restaurant_manager', 'مدير': 'assistant_manager', 'مساعد مدير': 'assistant_manager', 'نائب مدير': 'assistant_manager',
   'سوبر فايزر': 'supervisor', 'سوبرفايزر': 'supervisor', 'مشرف': 'supervisor', 'مشرف صاله': 'supervisor',
   'كابتن': 'captain', 'كابتن صاله': 'captain', 'ويتر': 'waiter', 'جرسون': 'waiter', 'رانر': 'food_runner', 'فود رنر': 'food_runner', 'باسر': 'busser',
   'هوست': 'host', 'هوستس': 'host', 'استقبال': 'host', 'كاشير': 'cashier', 'كول سنتر': 'cashier', 'خدمه عملاء': 'cashier',

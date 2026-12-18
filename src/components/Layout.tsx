@@ -17,7 +17,7 @@ import { usePrefs } from '@/lib/prefs';
 import { useCollection } from '@/lib/hooks';
 import { call, IS_DEMO } from '@/lib/firebase';
 import { fmtDateTime } from '@/lib/format';
-import { positionById, roleLabel, isTrainingOnly, isSaadaRules, type AccessRole } from '@shared/roles';
+import { positionById, roleLabel, isTrainingOnly, isSaadaRules, PENALTY_POSITIONS, type AccessRole } from '@shared/roles';
 import { cx } from './ui';
 import { isPlatformAdmin } from '@shared/platform';
 import { trialDaysLeft, planActive } from '@shared/plans';
@@ -87,7 +87,7 @@ export const NAV: NavItem[] = [
   { to: '/my-section', label: 'قسمي', icon: <Users className="size-4" />, min: 'staff', group: 'team', only: (_p, can, x) => !can('manager') && !!x.managesSection },
   { to: '/daily-rating', label: 'التقييم اليومي', icon: <Star className="size-4" />, min: 'staff', group: 'team', only: (pos, can, x) => can('supervisor') || pos === 'supervisor' || x.managesSection === 'floor' },
   { to: '/off-schedule', label: 'جدول الإجازات', icon: <CalendarDays className="size-4" />, min: 'staff', group: 'more', only: (_p, can, x) => hasD(x, 'off_schedule') || can('gm') || !!x.uploadsSection },
-  { to: '/advances', label: 'ورقة السلف', icon: <HandCoins className="size-4" />, min: 'staff', group: 'more', only: (pos, can, x) => pos === 'control' || hasD(x, 'advances') || can('gm') },
+  { to: '/advances', label: 'ورقة السلف', icon: <HandCoins className="size-4" />, min: 'staff', group: 'more', only: (pos, can, x) => (pos === 'control' && (can('manager') || !x.managesSection)) || hasD(x, 'advances') || can('gm') },
   { to: '/requests', label: 'الشيفتات والطلبات', icon: <CalendarClock className="size-4" />, min: 'staff', group: 'more', learnerOnly: true },
   { to: '/leaderboard', label: 'لوحة الأبطال', icon: <Trophy className="size-4" />, min: 'supervisor', group: 'team' },
   { to: '/profile', label: 'ملفي', icon: <UserRound className="size-4" />, min: 'staff', group: 'learn', learnerOnly: true },
@@ -111,7 +111,7 @@ export const NAV: NavItem[] = [
   { to: '/kpi', label: 'مؤشرات الأداء KPI', icon: <BarChart3 className="size-4" />, min: 'manager', group: 'admin' },
 
   { to: '/payroll', label: 'المرتبات', icon: <Wallet className="size-4" />, min: 'manager', group: 'admin' },
-  { to: '/penalties', label: 'الجزاءات والخصومات', icon: <Gavel className="size-4" />, min: 'staff', group: 'admin', only: (_p, can, x) => can('manager') || hasD(x, 'penalties') || !!x.managesSection },
+  { to: '/penalties', label: 'الجزاءات والخصومات', icon: <Gavel className="size-4" />, min: 'staff', group: 'admin', only: (pos, can, x) => can('manager') || hasD(x, 'penalties') || !!x.managesSection || can('supervisor') || (!!pos && PENALTY_POSITIONS.includes(pos)) },
   { to: '/reports', label: 'التقارير والتصدير', icon: <FileSpreadsheet className="size-4" />, min: 'manager', group: 'admin' },
   { to: '/audit', label: 'سجل التدقيق', icon: <ScrollText className="size-4" />, min: 'manager', group: 'admin' },
   { to: '/account', label: 'حسابي والأمان', icon: <ShieldCheck className="size-4" />, min: 'manager', group: 'admin' },

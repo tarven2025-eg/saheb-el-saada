@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Users, CheckCircle2, Gavel, Search, CalendarDays, Star, ListChecks } from 'lucide-react';
+import { Users, CheckCircle2, Gavel, Search, CalendarDays, Star, ListChecks, CalendarCheck, Pencil } from 'lucide-react';
 import { call, errorMessage } from '@/lib/firebase';
 import { Alert, Badge, Button, Card, Empty, Input, PageHeader, Select, Spinner, useToast } from '@/components/ui';
 import { StarScores, starsOf } from '@/components/StarScores';
 import { LeavePermits } from '@/components/LeavePermits';
-import { localDate } from '@shared/dates';
+import { localDate, monthKey } from '@shared/dates';
+import { monthLabel } from '@/lib/format';
+import { dayLabel, EditDay, type Day } from './Attendance';
 import { addDays } from '@shared/srs';
 import { SECTION_RATING_CRITERIA, UPLOAD_SECTIONS, managerDuties, isSectionId, scorePercent, type SectionId } from '@shared/sections';
 
@@ -59,6 +61,82 @@ function RateRow({ m, date, onSaved, standard }: { m: Member; date: string; onSa
 }
 
 /** The section manager's page: his people only — daily rating for stewards, a monthly rating for the rest. */
+type AttMember = { id: string; name: string; code: string; position: string; days: Day[] };
+
+/** The team's attendance for a month: the section manager sees and fixes his people's days (uploading the file isn't his). */
+function SectionAttendance({ section }: { section: string }) {
+  const thisMonth = monthKey(localDate());
+  const [y, mo] = thisMonth.split('-').map(Number);
+  const lastMonth = mo === 1 ? `${y - 1}-12` : `${y}-${String(mo - 1).padStart(2, '0')}`;
+  const [month, setMonth] = useState(thisMonth);
+  const [rows, setRows] = useState<AttMember[] | null>(null);
+  const [err, setErr] = useState('');
+  const [open, setOpen] = useState<string | null>(null);
+  const [edit, setEdit] = useState<Day | null>(null);
+  const load = useCallback(() => {
+    setErr('');
+    call<{ members: AttMember[] }>('sectionAttendance', { section, month }).then((r) => setRows(r.members)).catch((e) => setErr(errorMessage(e)));
+  }, [section, month]);
+  useEffect(() => { setRows(null); load(); }, [load]);
+  const count = (d: Day[]) => ({
+    late: d.filter((x) => x.status !== 'absent' && x.status !== 'off' && x.lateMinutes > 0 && !x.excused).length,
+    absent: d.filter((x) => x.status === 'absent' && !x.excused).length,
+    off: d.filter((x) => x.status === 'off').length,
+  });
+  return (
+    <Card>
+      <div className="flex flex-wrap items-center gap-2">
+        <h3 className="flex items-center gap-1.5 font-bold"><CalendarCheck className="size-4 text-teal" /> حضور فريقك</h3>
+        <Select value={month} onChange={(e) => setMonth(e.target.value)} className="ms-auto w-auto">
+          <option value={thisMonth}>{monthLabel(thisMonth)}</option>
+          <option value={lastMonth}>{monthLabel(lastMonth)}</option>
+        </Select>
+      </div>
+      <p className="mt-1 text-xs text-muted">تقدر تعدّل يوم لحد من قسمك (إذن، أجازة، غياب). رفع ملف الحضور للمسؤول اللي المدير العام عيّنه.</p>
+      {err && <Alert tone="error">{err}</Alert>}
+      {!rows && !err ? <Spinner /> : rows && (!rows.length ? <Empty title="مفيش حضور متسجل للقسم الشهر ده" /> : (
+        <ul className="mt-2 divide-y divide-line">
+          {rows.map((m) => {
+            const c = count(m.days);
+            return (
+              <li key={m.id} className="py-2">
+                <button className="flex w-full flex-wrap items-center gap-2 text-start" onClick={() => setOpen(open === m.id ? null : m.id)}>
+                  <span className="font-semibold">{m.name}</span><span className="text-xs text-muted">{m.position}</span>
+                  <span className="ms-auto flex gap-1">
+                    <Badge tone="ok">{m.days.length} يوم</Badge>
+                    {c.late > 0 && <Badge tone="crimson">تأخير {c.late}</Badge>}
+                    {c.absent > 0 && <Badge tone="black">غياب {c.absent}</Badge>}
+                    {c.off > 0 && <Badge tone="neutral">أجازة {c.off}</Badge>}
+                  </span>
+                </button>
+                {open === m.id && (
+                  !m.days.length ? <p className="mt-2 text-sm text-muted">مفيش أيام متسجلة.</p> : (
+                    <ul className="mt-2 space-y-1 text-sm">
+                      {m.days.map((d) => {
+                        const [label, tone] = dayLabel(d);
+                        return (
+                          <li key={d.id} className="flex items-center gap-2 rounded-lg bg-surface-2 px-2 py-1">
+                            <span className="num">{d.date}</span>
+                            {d.firstIn && <span className="num text-xs text-muted">{d.firstIn.slice(11, 16)}</span>}
+                            <Badge tone={tone}>{label}</Badge>
+                            {d.note && <span className="truncate text-xs text-muted">{d.note}</span>}
+                            <Button size="sm" variant="ghost" className="ms-auto" onClick={() => setEdit(d)} aria-label="تعديل"><Pencil className="size-4" /></Button>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      ))}
+      {edit && <EditDay day={edit} onClose={() => { setEdit(null); load(); }} />}
+    </Card>
+  );
+}
+
 export default function MySection() {
   const [date, setDate] = useState(localDate());
   const [sp] = useSearchParams();
@@ -112,6 +190,7 @@ export default function MySection() {
             )}
           </Card>
           <LeavePermits section={data.section} />
+          <SectionAttendance section={data.section} />
           {data.track === 'section' && <Card>
             <h3 className="font-bold">التشييك المفاجئ على القسم الشهر ده</h3>
             <p className="mt-1 text-xs text-muted">الإدارة بتشيّك من غير ميعاد، والدرجة بتنزل على القسم كله — حافظ على قسمك نضيف ومظبوط كل يوم.</p>

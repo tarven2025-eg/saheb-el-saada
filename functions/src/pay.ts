@@ -190,9 +190,14 @@ export const deletePayAdjustment = callable<{ id: string }, { ok: true }>(async 
   let c: Caller;
   let sectionOnly = false;
   try { c = await callerFor(r, 'penalties', 'manager'); } catch (e) {
-    // A section manager may lift only the penalties / deductions he gave himself.
-    const { sectionScope } = await import('./sections');
-    try { c = (await sectionScope(r)).c; sectionOnly = true; } catch { throw e; }
+    // A supervisor / management job lifts penalties like the penalties duty does.
+    const whole = await (await import('./deductions')).wholePenaltyGiver(r);
+    if (whole) c = whole;
+    else {
+      // A section manager may lift only the penalties / deductions he gave himself.
+      const { sectionScope } = await import('./sections');
+      try { c = (await sectionScope(r)).c; sectionOnly = true; } catch { throw e; }
+    }
   }
   const ref = db.collection('payAdjustments').doc(req(r.data.id, 'المعرف مطلوب'));
   const s = await ref.get();

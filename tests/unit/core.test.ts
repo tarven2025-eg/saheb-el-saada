@@ -339,7 +339,7 @@ describe('Exam builder & grader', () => {
 describe('Roles, templates & misc', () => {
   it('loads all 30 job descriptions + GM + kitchen (training only) positions', () => {
     expect(JOB_DESCRIPTIONS.length).toBe(30);
-    expect(POSITIONS.length).toBe(33);
+    expect(POSITIONS.length).toBe(34);
     expect(JOB_DESCRIPTIONS.every((j) => j.duties.length > 0 && j.kpisList.length > 0)).toBe(true);
     expect(isTrainingOnly('kitchen', 'saada') && !isTrainingOnly('kitchen', 'other') && !isTrainingOnly('feteer_maker', 'saada')).toBe(true);
   });

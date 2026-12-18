@@ -6,7 +6,7 @@ import { isPositionUp, isLevelUp } from '../../shared/promotionCert';
  * Roles are ONLY assigned here (custom claims) — never from client writes.
  */
 import { callable, callerOf, db, gdb, auth, currentRid, tenantRoot, withTenant, FieldValue, HttpsError, audit, notify, notifyRole, getEmployee, addHistory, str, req, type Caller } from './common';
-import { DEFAULT_BRANCH, positionById, isSaadaRules, isAccessRole, atLeast, isStewardSection, isStewardArea, STEWARD_AREAS, type AccessRole } from '../../shared/roles';
+import { DEFAULT_BRANCH, positionById, isSaadaRules, isAccessRole, atLeast, isStewardSection, isStewardArea, STEWARD_AREAS, isGeneralManager, type AccessRole } from '../../shared/roles';
 import { CAREER_LEVELS } from '../../shared/career';
 import { DEFAULT_SHIFTS } from '../../shared/attendance';
 import { namesMatch, normCode, normName } from '../../shared/dailySheet';
@@ -302,6 +302,13 @@ async function findByCode(code: string, fullName = ''): Promise<{ doc: FirebaseF
   return { doc: ranked[0], ambiguous: false, viaAlt: true };
 }
 
+/** True for top management and for the person whose job is المدير العام. */
+async function isGeneralManagerCaller(c: Caller) {
+  if (c.role === 'gm') return true;
+  const me = c.eid ? await db.collection('employees').doc(c.eid).get() : null;
+  return isGeneralManager(c.role, me?.get('positionId'));
+}
+
 function assertRoleGrant(c: Caller, role: AccessRole) {
   if (role === 'gm' && c.role !== 'gm') throw new HttpsError('permission-denied', 'فقط الإدارة العليا يمنح صلاحية الإدارة العليا.');
   if (role === 'manager' && c.role !== 'gm') throw new HttpsError('permission-denied', 'فقط الإدارة العليا يمنح صلاحية مدير.');
@@ -463,7 +470,11 @@ export const reviewAccessRequest = callable<{ uid: string; approve: boolean; pos
 export const updateEmployee = callable<{ id: string; patch: Partial<EmployeeInput> }, { ok: true }>(async (r) => {
   const c = callerOf(r, 'manager');
   const emp = await getEmployee(req(r.data.id, 'الموظف مطلوب'));
-  if (c.role !== 'gm' && (emp.accessRole === 'gm' || emp.accessRole === 'manager') && emp.id !== c.eid) throw new HttpsError('permission-denied', 'فقط الإدارة العليا يعدل سجلات المديرين.');
+  // The general manager (top management, or whoever's job is المدير العام) edits anyone's job and file;
+  // only top management touches a top-management record.
+  if (emp.id !== c.eid && c.role !== 'gm' && (emp.accessRole === 'gm' || (emp.accessRole === 'manager' && !(await isGeneralManagerCaller(c))))) {
+    throw new HttpsError('permission-denied', 'فقط المدير العام يعدل سجلات المديرين.');
+  }
   const patch = cleanEmployee(r.data.patch ?? {});
   delete patch.careerLevel; // career level only through setCareerLevel (audited, with reason)
   if (patch.accessRole && patch.accessRole !== emp.accessRole) {

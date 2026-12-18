@@ -40,6 +40,10 @@ async function uploaderOf(r: Parameters<typeof callerOf>[0]): Promise<Caller> {
   if (c.role === 'gm' || (await dutiesOfCaller(c)).includes('attendance_upload')) return c;
   if (await dutyAssigned('attendance_upload')) throw new HttpsError('permission-denied', 'رفع ملف الحضور للمسؤول اللي المدير العام عيّنه بس.');
   if (!atLeast(c.role, 'supervisor')) throw new HttpsError('permission-denied', 'ليست لديك صلاحية لهذا الإجراء.');
+  // A section manager handles his team's attendance day by day, but uploading the file isn't his.
+  if (!atLeast(c.role, 'manager') && c.eid && isSectionId((await db.collection('employees').doc(c.eid).get()).get('managesSection'))) {
+    throw new HttpsError('permission-denied', 'رفع ملف الحضور مش من صلاحيات مدير القسم.');
+  }
   return c;
 }
 
@@ -274,9 +278,18 @@ async function offScheduleChecks(rows: OffCheckRow[], from: string, to: string, 
 /** Changes one employee's day (time / status / note), e.g. a permission told verbally. */
 export const editAttendanceDay = callable<{ employeeId: string; date: string; time: string | null; status: SheetStatus; note?: string }, { ok: true }>(async (r) => {
   // Management, the attendance duties, or whoever may upload the file (supervisors while nobody is named).
-  const c = await callerFor(r, ['attendance_view', 'attendance_upload'], 'manager').catch(() => uploaderOf(r));
+  // A section manager fixes a day for the people of his own section only.
+  const { c, inSection } = await callerFor(r, ['attendance_view', 'attendance_upload'], 'manager').catch(() => uploaderOf(r))
+    .then((c) => ({ c: c as Caller, inSection: null as null | ((e: FirebaseFirestore.DocumentSnapshot) => string | null) }))
+    .catch(async (e) => {
+      const m = await import('./sections');
+      const s = await m.sectionScope(r).catch(() => { throw e; });
+      return { c: s.c, inSection: (emp: FirebaseFirestore.DocumentSnapshot) => m.refuseOn(s, emp) };
+    });
   const emp = await db.collection('employees').doc(str(r.data.employeeId, 60)).get();
   if (!emp.exists) throw new HttpsError('not-found', 'الموظف مش موجود');
+  const why = inSection?.(emp);
+  if (why) throw new HttpsError('permission-denied', why);
   // The supervisor (المشرف) handles attendance for the whole restaurant.
   const res = await uploadOne(c, emp, r.data);
   await audit(c, 'attendance.day_edit', 'attendanceDay', res, { status: r.data.status, time: r.data.time ?? null });

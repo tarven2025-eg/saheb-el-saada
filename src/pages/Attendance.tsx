@@ -17,11 +17,11 @@ import { positionById } from '@shared/roles';
 import type { OffCheck } from '@shared/offCheck';
 import { LeavePermits } from '@/components/LeavePermits';
 
-type Day = AttendanceDayDoc & { id: string; employeeName: string; note?: string | null; source?: string; uploadedByName?: string };
+export type Day = AttendanceDayDoc & { id: string; employeeName: string; note?: string | null; source?: string; uploadedByName?: string };
 type Tone = 'ok' | 'gold' | 'crimson' | 'neutral' | 'teal' | 'green' | 'black';
 
 /** One label for a day, the same everywhere. */
-function dayLabel(d: Pick<Day, 'status' | 'lateMinutes' | 'excused'>): [string, Tone] {
+export function dayLabel(d: Pick<Day, 'status' | 'lateMinutes' | 'excused'>): [string, Tone] {
   if (d.status === 'off') return ['أجازة', 'neutral'];
   if (d.status === 'absent') return d.excused ? ['غياب بإذن', 'green'] : ['غياب بدون إذن', 'black'];
   if (d.lateMinutes > 0) return d.excused ? [`متأخر ${d.lateMinutes} د بإذن`, 'green'] : [`متأخر ${d.lateMinutes} د`, 'crimson'];
@@ -281,7 +281,7 @@ function UploadMonth() {
   );
 }
 
-function EditDay({ day, onClose }: { day: Day; onClose: () => void }) {
+export function EditDay({ day, onClose }: { day: Day; onClose: () => void }) {
   const toast = useToast();
   const [f, setF] = useState({ time: day.firstIn ? day.firstIn.slice(11, 16) : '', status: statusOf(day), note: day.note ?? '' });
   const [busy, setBusy] = useState(false);

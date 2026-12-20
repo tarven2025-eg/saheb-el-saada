@@ -35,7 +35,9 @@ Already good before this work: least-privilege Firestore/Storage rules with a fi
 - Production build: pass.
 - Emulator probes: hosting returns all new headers; demo login blocked on the 11th call; public endpoint blocked after 30 calls/min; denied calls logged.
 - Secret scan of src, functions and dist: only placeholders and the public Firebase web key.
-- Not verifiable locally: CORS (the functions emulator always allows every origin) and the real client IP header. Check after deploy.
+- Not verifiable locally: CORS (the functions emulator always allows every origin) and the real client IP header.
+- Live, after deploy on 2026-12-20: all new headers served (HSTS, X-Frame-Options DENY, CSP frame-ancestors, COOP, report-only CSP). CORS preflight from ivra.web.app is allowed; from another site it gets no allow-origin header, so the browser blocks it.
+- Live per-IP limit could not be tested from the test machine: its outgoing address changes on every request (about 30 different IPs in 70 calls, seen in Google's request logs), so no single IP reached the limit.
 
 ## Manual steps (cannot be done from code)
 1. App Check: create a reCAPTCHA Enterprise key, put it in `VITE_APPCHECK_SITE_KEY`, then set `ENFORCE_APP_CHECK=true` for functions.

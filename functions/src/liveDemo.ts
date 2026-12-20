@@ -1,10 +1,11 @@
 /** Live demo restaurant: hands out a one-time sign-in for one fake position account. Only accounts that belong to the demo restaurant. */
 import { randomBytes } from 'node:crypto';
 import { getAuth } from 'firebase-admin/auth';
-import { callable, gdb, HttpsError, str } from './common';
+import { callable, gdb, HttpsError, str, assertRate } from './common';
 import { LIVE_DEMO_ACCOUNTS, LIVE_DEMO_RID } from '../../shared/liveDemo';
 
 export const liveDemoLogin = callable<{ key: string }, { email: string; password: string }>(async (r) => {
+  assertRate(r, 'liveDemoLogin', 10, 10 * 60_000);
   const a = LIVE_DEMO_ACCOUNTS.find((x) => x.key === str(r.data?.key, 40));
   if (!a) throw new HttpsError('invalid-argument', 'بوزيشن غير معروف.');
   const auth = getAuth();

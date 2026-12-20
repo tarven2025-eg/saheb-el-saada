@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { callable, callerOf, db, gdb, tenantRoot, currentRid, getEmployee, isMonth, audit, FieldValue, HttpsError, str, today } from './common';
+import { callable, callerOf, db, gdb, tenantRoot, currentRid, getEmployee, isMonth, audit, FieldValue, HttpsError, str, today, assertRate } from './common';
 import { tenantMenu } from './menu';
 import { prevMonths } from '../../shared/dates';
 import { familyOfPosition } from '../../shared/roles';
@@ -115,6 +115,7 @@ export const issueCertificate = callable<Record<string, never>, { code: string }
 
 /** Public check of a certificate link (no sign-in). Shows only what is printed on the certificate. */
 export const getCertificate = callable<{ code: string }, { name: string; restaurant: string; issued: string; days: number; accuracy: number | null; skills: string[] }>(async (r) => {
+  assertRate(r, 'getCertificate', 30, 60_000);
   const code = str(r.data?.code, 20);
   if (!/^[A-Za-z0-9_-]{6,20}$/.test(code)) throw new HttpsError('not-found', 'الشهادة مش موجودة.');
   const d = await gdb.collection('certificates').doc(code).get();

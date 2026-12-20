@@ -3,7 +3,7 @@
  * Keys (client id / secret / mode) are entered by the owner in his console. Plans are created in PayPal on first use.
  */
 import { onSchedule } from 'firebase-functions/v2/scheduler';
-import { callable, callerOf, gdb, tenantRoot, currentRid, HttpsError, FieldValue, audit } from './common';
+import { callable, callerOf, gdb, tenantRoot, currentRid, HttpsError, FieldValue, audit, securityEvent } from './common';
 import { platformKeys } from './keys';
 import { PLANS, EXTRA_BRANCH_EGP, usdOf, type RestaurantPlan } from '../../shared/plans';
 import { publicConfig } from './publicConfig';
@@ -95,6 +95,12 @@ export const paypalSubscribe = callable<{ tier: Tier; extraBranches?: number; or
   });
   const approveUrl = sub.links?.find((l) => l.rel === 'approve')?.href;
   if (!approveUrl) throw new HttpsError('unavailable', 'PayPal مردش بلينك الدفع، جرب تاني.');
+  let host = '';
+  try { const u = new URL(approveUrl); host = u.protocol === 'https:' ? u.hostname : ''; } catch { /* not a URL */ }
+  if (host !== 'www.paypal.com' && host !== 'www.sandbox.paypal.com') {
+    securityEvent('paypal_bad_approve_url', { rid, host });
+    throw new HttpsError('unavailable', 'PayPal مردش بلينك الدفع، جرب تاني.');
+  }
   await tenantRoot().set({ paypalPending: { id: sub.id, tier, extraBranches: extra, at: Date.now() } }, { merge: true });
   await audit(c, 'billing.subscribe_start', 'restaurant', rid, { tier, extra, subscriptionId: sub.id });
   return { approveUrl, subscriptionId: sub.id };
@@ -102,8 +108,30 @@ export const paypalSubscribe = callable<{ tier: Tier; extraBranches?: number; or
 
 type PPSub = { id: string; status: string; custom_id?: string; plan_id: string; billing_info?: { next_billing_time?: string; last_payment?: { time?: string } } };
 
-/** Writes the PayPal subscription state onto the restaurant's plan. */
-async function applySub(rid: string, s: PPSub, tier: Tier, extra: number) {
+/** What was actually bought: the tier and extra branches of the PayPal plan the subscription is on (from the plans we created). */
+async function boughtOf(planIdValue: string): Promise<{ tier: Tier; extra: number } | null> {
+  const doc = (await gdb.collection('servioMeta').doc('paypal').get()).data() ?? {};
+  for (const scope of Object.values(doc)) {
+    const plans = (scope as { plans?: Record<string, string> } | null)?.plans ?? {};
+    for (const [k, v] of Object.entries(plans)) {
+      if (v !== planIdValue) continue;
+      const [t, e] = k.split('_');
+      if (t === 'starter' || t === 'pro' || t === 'branches') return { tier: t, extra: Math.max(0, Math.round(Number(e) || 0)) };
+    }
+  }
+  return null;
+}
+
+/** Writes the PayPal subscription state onto the restaurant's plan. The tier always comes from the PayPal plan that was paid, never from the caller. */
+async function applySub(rid: string, s: PPSub, claimedTier: Tier, claimedExtra: number) {
+  const bought = await boughtOf(s.plan_id);
+  if (!bought && s.status === 'ACTIVE') {
+    securityEvent('paypal_unknown_plan', { rid, subscriptionId: s.id, planId: s.plan_id });
+    return 'pending';
+  }
+  if (bought && (bought.tier !== claimedTier || bought.extra !== claimedExtra)) securityEvent('paypal_plan_mismatch', { rid, subscriptionId: s.id, claimed: `${claimedTier}_${claimedExtra}`, paid: `${bought.tier}_${bought.extra}` });
+  const tier = bought?.tier ?? claimedTier;
+  const extra = bought?.extra ?? claimedExtra;
   const ref = gdb.collection('restaurants').doc(rid);
   const cur = ((await ref.get()).get('plan') ?? {}) as RestaurantPlan;
   const next = s.billing_info?.next_billing_time ? Date.parse(s.billing_info.next_billing_time) : Date.now() + 31 * DAY;

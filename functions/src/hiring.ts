@@ -3,7 +3,7 @@
  * and HR records a structured interview. Grading and the timer are enforced here, never in the browser.
  */
 import { randomBytes, randomInt } from 'node:crypto';
-import { callable, callerOf, db, gdb, withTenant, tenantRoot, FieldValue, HttpsError, audit, notifyRole, str, req } from './common';
+import { callable, callerOf, db, gdb, withTenant, tenantRoot, FieldValue, HttpsError, audit, notifyRole, str, req, assertRate } from './common';
 import { positionById } from '../../shared/roles';
 import { gradeOne, mulberry32, type Answer, type SessionKeyEntry, type SessionQuestion } from '../../shared/exam';
 import { knowledgeQuestions } from '../../shared/questionFactory';
@@ -138,6 +138,7 @@ type View =
   | { state: 'done'; restaurantName: string; candidateName: string };
 
 export const candidateTest = callable<{ token: string; action: 'state' | 'start' | 'answer'; index?: number; answer?: Answer }, View>(async (r) => {
+  assertRate(r, 'candidateTest', 60, 60_000);
   const token = str(r.data.token, 80);
   const t = token.length >= 16 ? await tokens().doc(token).get() : null;
   if (!t?.exists) throw new HttpsError('not-found', 'اللينك ده مش صحيح. اطلب لينك جديد من المطعم.');

@@ -5,7 +5,7 @@
 import { geminiKey } from './keys';
 import { geminiGenerate, GEMINI_SECRET, type GPart, type GTool } from './gemini';
 import { getStorage } from 'firebase-admin/storage';
-import { callable, callerOf, db, tenantRoot, currentRid, FieldValue, HttpsError, audit, str } from './common';
+import { callable, callerOf, db, tenantRoot, currentRid, FieldValue, HttpsError, audit, str, assertFileMatches } from './common';
 
 
 const bil = { type: 'object', properties: { ar: { type: 'string' }, en: { type: 'string' } }, required: ['ar', 'en'] };
@@ -87,7 +87,7 @@ export const setupRestaurantAI = callable<{ menuPath?: string; files?: MenuFile[
     const type = String(meta.contentType ?? 'application/pdf');
     if (type === 'application/pdf' || /^image\/(png|jpeg|webp)$/.test(type)) content.push({ inlineData: { mimeType: type, data: buf.toString('base64') } });
   }
-  for (const f of files) content.push({ inlineData: { mimeType: f.mimeType, data: f.data } });
+  for (const f of files) content.push({ inlineData: { mimeType: assertFileMatches(f.mimeType, f.data), data: f.data } });
   const rest = await tenantRoot().get();
   content.push({ text: `اسم المطعم: ${rest.get('name')}\nوصف المدير لطريقة الشغل:\n${description || '(مفيش وصف)'}\n\nاستخرج المنيو كامل كما هو مطبوع (الأسعار بالظبط، صفحة كل صنف)، وملف تعريف المطعم من الوصف. لو مفيش منيو مرفق رجّع categories و items فاضيين. سجّل النتيجة بأداة save_restaurant_setup.` });
 

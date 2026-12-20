@@ -3,7 +3,7 @@
  * (approve new restaurants, stop / reopen, extend the trial, grant a plan).
  */
 import type { CallableRequest } from 'firebase-functions/v2/https';
-import { callable, gdb, FieldValue, HttpsError, str } from './common';
+import { callable, gdb, FieldValue, HttpsError, str, assertRate, assertRecentLogin } from './common';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
 import { isPlatformAdmin } from '../../shared/platform';
 import { planActive, PLANS, EXTRA_BRANCH_EGP, TRIAL_DAYS, paidExtraBranches, type RestaurantPlan } from '../../shared/plans';
@@ -159,6 +159,7 @@ export const platformAction = callable<Action, { ok: true }>(async (r) => {
   let patch: Record<string, unknown>;
 
   // Delete: the restaurant disappears from the console, nobody of it can sign in or join, the data is kept so it can be restored.
+  if (a.action === 'delete' || a.action === 'grant') assertRecentLogin(r, 60);
   if (a.action === 'delete') {
     if (str(a.confirmName, 200).trim() !== String(cur.get('name') ?? '').trim()) throw new HttpsError('invalid-argument', 'اكتب اسم المطعم بالظبط علشان تأكد الحذف.');
     await ref.set({ deleted: true, deletedAtMs: now, deletedBy: admin.email, suspended: true, platformReason: 'المطعم اتحذف من المنصة' }, { merge: true });
@@ -298,6 +299,7 @@ export const platformKeysGet = callable<void, unknown>(async (r) => {
 
 export const platformKeysSet = callable<{ claudeKey?: string; geminiKey?: string; paypalClientId?: string; paypalSecret?: string; paypalMode?: 'sandbox' | 'live'; elevenKey?: string; elevenVoiceId?: string; elevenModel?: string }, { ok: true }>(async (r) => {
   const admin = assertPlatformAdmin(r);
+  assertRecentLogin(r, 60);
   const patch: Record<string, unknown> = {};
   const ck = str(r.data.claudeKey, 300);
   if (ck) {
@@ -347,6 +349,7 @@ export const platformKeysTest = callable<{ which: 'claude' | 'gemini' | 'paypal'
 /** Unexpected errors from people's browsers. Same error on the same page is counted on one doc per day, so a broken page can't flood the database. */
 export const logClientError = callable<{ kind?: string; message?: string; stack?: string; path?: string; ua?: string }, { ok: true }>(async (r) => {
   if (!r.auth) return { ok: true };
+  assertRate(r, 'logClientError', 20, 60_000);
   const message = str(r.data?.message, 300);
   if (!message) return { ok: true };
   const path = str(r.data?.path, 120).replace(/[0-9A-Za-z]{18,}/g, ':id');

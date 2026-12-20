@@ -3,7 +3,7 @@
  * upload it. The client reads the Excel; a photo is read by the AI. Names are matched to the staff (short names,
  * saved aliases, job column) and each employee gets his day(s) off for that week plus a notification.
  */
-import { callable, callerOf, db, FieldValue, HttpsError, audit, tellEmployee, str, isDate, today, currentRid } from './common';
+import { callable, callerOf, db, FieldValue, HttpsError, audit, tellEmployee, str, isDate, today, currentRid, assertFileMatches } from './common';
 import { uploadScope, sectionMembers, secAr, sectionsOn } from './sectionUploads';
 import { sectionOf } from '../../shared/sections';
 import { geminiGenerate, GEMINI_SECRET, type GTool } from './gemini';
@@ -37,6 +37,7 @@ export const readOffSchedulePhoto = callable<{ weekStart: string; image: { mimeT
   const weekStart = okWeek(r.data.weekStart);
   const img = r.data.image;
   if (!img || !/^(image\/(jpeg|png|webp)|application\/pdf)$/.test(String(img.mimeType)) || typeof img.data !== 'string' || img.data.length > 12_000_000) throw new HttpsError('invalid-argument', 'ارفع صورة واضحة (JPG أو PNG) أو ملف PDF.');
+  img.mimeType = assertFileMatches(img.mimeType, img.data);
   const res = await geminiGenerate({
     system: 'You read an Egyptian restaurant weekly off-days table (جدول الإجازات). For every employee copy the name exactly as written in Arabic, the job if written, and the day(s) he is off (cells marked OFF / off / أجازة). Shift cells like "OPEN--6" or "4--CLOSE" are working days, not days off. Include only employees who have at least one day off. Never invent rows.',
     contents: [{ role: 'user', parts: [{ inlineData: { mimeType: img.mimeType, data: img.data } }, { text: 'استخرج كل موظف وأيام أجازته من الجدول ده وسجّلها بأداة save_off_days.' }] }],

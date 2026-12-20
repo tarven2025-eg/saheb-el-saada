@@ -6,7 +6,7 @@
  *   The AI reads names + amounts; they are matched to the waiters/captains (the positions that see فلوسي)
  *   and, after a review, saved as advances that come off their pay.
  */
-import { callable, callerOf, callerFor, db, FieldValue, HttpsError, audit, notify, tellEmployee, getSetting, str, req, isMonth, today, type Caller, currentRid } from './common';
+import { callable, callerOf, callerFor, db, FieldValue, HttpsError, audit, notify, tellEmployee, getSetting, str, req, isMonth, today, type Caller, currentRid, assertFileMatches } from './common';
 import { geminiGenerate, GEMINI_SECRET, type GTool } from './gemini';
 import { rateFor, withPayDefaults, penaltyAmount, daysAr, seesPay, type PayConfig } from '../../shared/pay';
 import { monthKey } from '../../shared/dates';
@@ -217,6 +217,7 @@ export const readAdvancesSheet = callable<{ image: { mimeType: string; data: str
   if (!sc.anyDay && !advancesDay()) throw new HttpsError('failed-precondition', DAY_MSG);
   const img = r.data.image;
   if (!img || !/^(image\/(jpeg|png|webp)|application\/pdf)$/.test(String(img.mimeType)) || typeof img.data !== 'string' || img.data.length > 12_000_000) throw new HttpsError('invalid-argument', 'ارفع صورة واضحة (JPG أو PNG) أو ملف PDF.');
+  img.mimeType = assertFileMatches(img.mimeType, img.data);
   const res = await geminiGenerate({
     system: 'You read a handwritten or printed Egyptian restaurant advances sheet (كشف السلف). Copy each name exactly as written in Arabic and its amount as a number. Skip totals, headers and signatures. Never invent rows.',
     contents: [{ role: 'user', parts: [{ inlineData: { mimeType: img.mimeType, data: img.data } }, { text: 'استخرج كل الأسامي والمبالغ من ورقة السلف دي، وسجّلها بأداة save_advances.' }] }],

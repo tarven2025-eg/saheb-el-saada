@@ -3,6 +3,7 @@ import { platformBlock } from '../../shared/platform';
 import { initializeApp, getApps } from 'firebase-admin/app';
 import { getFirestore, FieldValue, type DocumentReference, type DocumentSnapshot, type Transaction, type Firestore } from 'firebase-admin/firestore';
 import { AsyncLocalStorage } from 'node:async_hooks';
+import { createHash } from 'node:crypto';
 import { getAuth } from 'firebase-admin/auth';
 import { getMessaging } from 'firebase-admin/messaging';
 import { onCall, HttpsError, type CallableRequest } from 'firebase-functions/v2/https';
@@ -105,18 +106,110 @@ async function serviceOn(rid: string) {
   return on;
 }
 
+/** Only IVRA's own sites (and local development) may call the functions from a browser. */
+export const TRUSTED_ORIGINS: (string | RegExp)[] = [
+  /^https:\/\/(ivra|brigenza|servioapp|saheb-el-saada)\.(web\.app|firebaseapp\.com)$/,
+  /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/,
+];
+
+/**
+ * A security event for Cloud Logging (log-based alerts can watch `securityEvent`).
+ * Never pass passwords, tokens, emails or file contents here: ids are hashed.
+ */
+export function securityEvent(kind: string, details: Record<string, string | number | boolean | null> = {}) {
+  console.warn(JSON.stringify({ securityEvent: kind, ...details }));
+}
+const hashId = (v: string) => createHash('sha256').update(v).digest('hex').slice(0, 12);
+
+/**
+ * Request rate limiting, per signed-in account (or per IP address when signed out), per function instance.
+ * The functions run on at most 2 instances (setGlobalOptions), so the real ceiling is at most twice these numbers.
+ * Generous enough that no person working normally ever meets it; it stops scripts hammering an endpoint.
+ */
+const RATE = { user: { n: 240, ms: 60_000 }, anon: { n: 40, ms: 60_000 } };
+const hits = new Map<string, number[]>();
+let lastSweep = Date.now();
+export function rateLimited(key: string, n: number, ms: number): boolean {
+  const now = Date.now();
+  if (now - lastSweep > 5 * 60_000) {
+    lastSweep = now;
+    for (const [k, v] of hits) if (!v.length || v[v.length - 1] < now - 10 * 60_000) hits.delete(k);
+  }
+  const list = (hits.get(key) ?? []).filter((t) => t > now - ms);
+  list.push(now);
+  hits.set(key, list.slice(-(n + 1)));
+  return list.length > n;
+}
+export function clientIp(req: CallableRequest<unknown>): string {
+  const raw = req.rawRequest as unknown as { ip?: string; headers?: Record<string, string | string[] | undefined> } | undefined;
+  const fwd = raw?.headers?.['x-forwarded-for'];
+  // Google's front end appends the real client address last; earlier entries can be faked by the caller.
+  const last = (Array.isArray(fwd) ? fwd.join(',') : fwd)?.split(',').map((x) => x.trim()).filter(Boolean).pop();
+  return last || raw?.ip || 'unknown';
+}
+/** Throws `resource-exhausted` when this caller went over `n` calls of `name` in `ms`. */
+export function assertRate(req: CallableRequest<unknown>, name: string, n: number, ms: number) {
+  const who = req.auth?.uid ? `u:${req.auth.uid}` : `ip:${clientIp(req)}`;
+  if (rateLimited(`${name}|${who}`, n, ms)) {
+    securityEvent('rate_limited', { fn: name, who: hashId(who) });
+    throw new HttpsError('resource-exhausted', 'طلبات كتير ورا بعض. استنى دقيقة وجرّب تاني.');
+  }
+}
+
+/** Critical actions need a fresh sign-in (not only a long-lived session on some device). */
+export function assertRecentLogin(req: CallableRequest<unknown>, maxAgeMin = 60) {
+  const at = Number((req.auth?.token as Record<string, unknown> | undefined)?.auth_time ?? 0) * 1000;
+  if (!at || Date.now() - at > maxAgeMin * 60_000) {
+    securityEvent('stale_login_for_critical_action', { uid: req.auth?.uid ? hashId(req.auth.uid) : null });
+    throw new HttpsError('unauthenticated', 'للأمان: الخطوة دي محتاجة دخول جديد. اعمل خروج وادخل تاني وكرّرها.');
+  }
+}
+
+/** Uploaded files arrive as base64: read the real type from the first bytes (the browser's claim is not trusted).
+ *  Returns the real type; throws when the file is not a real JPG/PNG/WEBP/PDF. A wrongly named but real image passes with its real type. */
+export function assertFileMatches(mimeType: string, b64: string): string {
+  const head = Buffer.from(String(b64).slice(0, 24), 'base64');
+  const is = (...bytes: number[]) => bytes.every((b, i) => head[i] === b);
+  const real =
+    is(0xff, 0xd8, 0xff) ? 'image/jpeg'
+    : is(0x89, 0x50, 0x4e, 0x47) ? 'image/png'
+    : is(0x52, 0x49, 0x46, 0x46) && head.subarray(8, 12).toString('latin1') === 'WEBP' ? 'image/webp'
+    : head.subarray(0, 5).toString('latin1') === '%PDF-' ? 'application/pdf'
+    : '';
+  if (!real) {
+    securityEvent('upload_type_mismatch', { claimed: String(mimeType).slice(0, 40) });
+    throw new HttpsError('invalid-argument', 'الملف ده مش صورة أو PDF حقيقي. ارفع JPG أو PNG أو PDF.');
+  }
+  return real;
+}
+
 /** Callable wrapper: region, optional App Check, restaurant context + subscription check, uniform error handling.
  *  `always`: keeps working after the trial/subscription ends (sign-in, billing). */
 export function callable<T, R>(handler: (req: CallableRequest<T>) => Promise<R>, extra: { secrets?: string[]; timeoutSeconds?: number; memory?: '256MiB' | '512MiB' | '1GiB'; always?: boolean } = {}) {
   const { always, ...opts } = extra;
-  return onCall<T>({ enforceAppCheck: ENFORCE_APP_CHECK, cors: true, invoker: 'public', memory: '256MiB', timeoutSeconds: 120, ...opts }, async (req) => {
+  return onCall<T>({ enforceAppCheck: ENFORCE_APP_CHECK, cors: TRUSTED_ORIGINS, invoker: 'public', memory: '256MiB', timeoutSeconds: 120, ...opts }, async (req) => {
     try {
+      if (req.auth) {
+        if (rateLimited(`all|u:${req.auth.uid}`, RATE.user.n, RATE.user.ms)) {
+          securityEvent('rate_limited', { fn: 'all', who: hashId(req.auth.uid) });
+          throw new HttpsError('resource-exhausted', 'طلبات كتير ورا بعض. استنى دقيقة وجرّب تاني.');
+        }
+      } else {
+        const ip = clientIp(req);
+        if (rateLimited(`all|ip:${ip}`, RATE.anon.n, RATE.anon.ms)) {
+          securityEvent('rate_limited', { fn: 'all', who: hashId(ip), anon: true });
+          throw new HttpsError('resource-exhausted', 'طلبات كتير ورا بعض. استنى دقيقة وجرّب تاني.');
+        }
+      }
       const rid = (req.auth?.token as Record<string, unknown> | undefined)?.rid;
       if (typeof rid !== 'string' || !rid) return await handler(req);
       if (!always && !(await serviceOn(rid))) throw new HttpsError('failed-precondition', 'اشتراك المطعم انتهى. المدير يقدر يجدده من صفحة الاشتراك.');
       return await withTenant(rid, () => handler(req));
     } catch (e) {
-      if (e instanceof HttpsError) throw e;
+      if (e instanceof HttpsError) {
+        if (e.code === 'permission-denied' || e.code === 'unauthenticated') securityEvent('denied', { code: e.code, who: req.auth?.uid ? hashId(req.auth.uid) : hashId(clientIp(req)) });
+        throw e;
+      }
       console.error(e);
       throw new HttpsError('internal', 'حدث خطأ غير متوقع في الخادم.');
     }

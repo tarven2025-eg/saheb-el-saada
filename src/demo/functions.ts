@@ -168,8 +168,9 @@ function demoPay(eid: string, month: string) {
   const k = getDoc(`monthlyKPI/${eid}_${month}`) as any;
   const days = listDocs('attendanceDays').map(([, v]) => v as any).filter((d) => d.employeeId === eid && d.month === month);
   const s = days.length ? summarizeMonth(days, DEFAULT_KPI_CONFIG.attendance.monthlyOffDays) : null;
-  const res = computePay({ rate: rateFor(cfg, eid, e?.positionId), kpi: k ? { total: k.result.total, grade: k.result.grade, locked: !!k.locked } : null, attendance: s ? { offUnused: s.offUnused, unexcusedAbsences: s.unexcusedAbsences, absencePenaltyDays: s.absencePenaltyDays, excusedAbsences: s.excusedAbsences } : null, challengeWon: false, adjustments: [] }, cfg);
-  return { enabled: cfg.enabled, month, name: e?.fullName ?? '', position: positionById(e?.positionId)?.titleAr ?? '', code: e?.employeeCode ?? '', employeeId: eid, ...res, adjustments: [] };
+  const adj = listDocs('payAdjustments').map(([p, v]) => ({ id: p.split('/')[1], ...(v as any) })).filter((a) => a.employeeId === eid && a.month === month).map((a) => ({ id: a.id, amount: a.amount, reasonAr: a.reasonAr, kind: a.kind, byName: a.byName }));
+  const res = computePay({ rate: rateFor(cfg, eid, e?.positionId), kpi: k ? { total: k.result.total, grade: k.result.grade, locked: !!k.locked } : null, attendance: s ? { offUnused: s.offUnused, unexcusedAbsences: s.unexcusedAbsences, absencePenaltyDays: s.absencePenaltyDays, excusedAbsences: s.excusedAbsences } : null, challengeWon: false, adjustments: adj }, cfg);
+  return { enabled: cfg.enabled, month, name: e?.fullName ?? '', position: positionById(e?.positionId)?.titleAr ?? '', code: e?.employeeCode ?? '', employeeId: eid, ...res, adjustments: adj };
 }
 
 const handlers: Record<string, (d: any) => Promise<unknown>> = {
@@ -186,6 +187,33 @@ const handlers: Record<string, (d: any) => Promise<unknown>> = {
     return { month: d.month, rows: ids.map((id) => ({ ...demoPay(id, d.month), section: sectionOf((getDoc(`employees/${id}`) ?? {}) as any) })) };
   },
   async listLeaves() { return { leaves: [], employees: [], all: true, section: null }; },
+  // Advances sheet (preview): the reading step returns a fixed sample sheet; the real site reads the uploaded photo.
+  async listAdvances() {
+    const month = monthKey(localDate());
+    const rows = listDocs('payAdjustments').map(([p, v]) => ({ id: p.split('/')[1], ...(v as any) })).filter((a) => a.kind === 'advance' && a.month === month).map((a) => {
+      const e = (getDoc(`employees/${a.employeeId}`) ?? {}) as any;
+      return { id: a.id, employeeId: a.employeeId, name: e.fullName ?? '', position: positionById(e.positionId)?.titleAr ?? '', amount: a.amount, reasonAr: a.reasonAr };
+    });
+    return { month, canUpload: true, rows, section: null, whole: true, mine: [], sectionsOn: false, none: false };
+  },
+  async readAdvancesSheet() {
+    const staff = listDocs('employees').map(([p, v]) => ({ id: p.split('/')[1], ...(v as any) })).filter((e) => e.accessRole !== 'gm' && e.accessRole !== 'manager');
+    const options = staff.map((e) => ({ id: e.id, name: e.fullName, position: positionById(e.positionId)?.titleAr ?? '' }));
+    const find = (part: string) => staff.filter((e) => String(e.fullName).includes(part)).map((e) => e.id);
+    const row = (nameRead: string, amount: number, part: string | null) => {
+      const ids = part ? find(part) : [];
+      return { nameRead, amount, employeeId: ids[0] ?? null, sure: ids.length === 1, candidates: ids.slice(0, 4), problem: ids.length ? null : 'الاسم ده مش متسجل في الموقع' };
+    };
+    return { month: monthKey(localDate()), section: null, options, rows: [row('أحمد كابتن', 300, 'أحمد'), row('محمود', 500, 'محمود'), row('سارة', 400, 'سارة'), row('كريم', 250, 'كريم'), row('عصام', 350, null)] };
+  },
+  async saveAdvances(d) {
+    const month = monthKey(localDate());
+    for (const [p, v] of listDocs('payAdjustments')) if ((v as any).source === 'advancesSheet' && (v as any).month === month) setDocData(p, { ...(v as any), month: 'void' });
+    const me = demoCurrent();
+    const rows = (d?.rows ?? []) as { employeeId: string; amount: number; nameRead?: string }[];
+    for (const x of rows) setDocData(`payAdjustments/${newId()}`, { employeeId: x.employeeId, month, kind: 'advance', amount: x.amount, reasonAr: `سلفة يوم 15${x.nameRead ? ` (${x.nameRead})` : ''}`, source: 'advancesSheet', byName: me?.displayName ?? 'الكنترول' });
+    return { saved: rows.length, total: rows.reduce((s, x) => s + x.amount, 0) };
+  },
   async grantLeave() { throw new Error('أذونات الغياب متاحة في حساب المطعم الحقيقي.'); },
   async cancelLeave() { throw new Error('أذونات الغياب متاحة في حساب المطعم الحقيقي.'); },
   async getMission(d) {

@@ -78,8 +78,8 @@ const Captions: React.FC<{ t: number; top: number }> = ({ t, top }) => {
 
 /* ── a real IVRA screen inside a device frame, with a moving camera and highlight boxes (image pixels) ── */
 type SK = { at: number; x: number; y: number; s: number };
-type Box = { at: number; until: number; x: number; y: number; w: number; h: number; color?: string };
-const Screen: React.FC<{ t: number; src: string; iw: number; ih: number; keys: SK[]; boxes?: Box[]; fw?: number; fh?: number; top?: number; enter?: number; children?: React.ReactNode }> = ({ t, src, iw, ih, keys, boxes = [], fw = 980, fh = 1060, top = 250, enter = 0, children }) => {
+export type Box = { at: number; until: number; x: number; y: number; w: number; h: number; color?: string };
+export const Screen: React.FC<{ t: number; src: string; iw: number; ih: number; keys: SK[]; boxes?: Box[]; fw?: number; fh?: number; top?: number; enter?: number; children?: React.ReactNode }> = ({ t, src, iw, ih, keys, boxes = [], fw = 980, fh = 1060, top = 250, enter = 0, children }) => {
   let i = 0;
   while (i + 1 < keys.length && keys[i + 1].at <= t) i++;
   const a = keys[i], b = keys[Math.min(keys.length - 1, i + 1)];
@@ -124,7 +124,7 @@ const PenaltyMenu: React.FC<{ t: number; at: number; pick: number; x: number; y:
 };
 
 /* B-roll still with a slow push (Higgsfield art) */
-const Still: React.FC<{ t: number; a: number; b: number; src: string; s0?: number; s1?: number; y0?: number; y1?: number }> = ({ t, a, b, src, s0 = 1.04, s1 = 1.16, y0 = 0, y1 = -40 }) => {
+export const Still: React.FC<{ t: number; a: number; b: number; src: string; s0?: number; s1?: number; y0?: number; y1?: number }> = ({ t, a, b, src, s0 = 1.04, s1 = 1.16, y0 = 0, y1 = -40 }) => {
   const k = p(t, a, b - a, 'sine');
   return <AbsoluteFill style={{ overflow: 'hidden' }}><Img src={staticFile(src)} style={{ width: '100%', height: '100%', objectFit: 'cover', transform: `translateY(${lerp(y0, y1, k)}px) scale(${lerp(s0, s1, k)})` }} /></AbsoluteFill>;
 };
@@ -141,7 +141,7 @@ const NameTag: React.FC<{ t: number; at: number; name: string; note: string; col
 };
 
 /* manager's desk with a paper pile and a calculator; papers keep falling */
-const Desk: React.FC<{ t: number; a: number }> = ({ t, a }) => (
+export const Desk: React.FC<{ t: number; a: number }> = ({ t, a }) => (
   <>
     {Array.from({ length: 9 }).map((_, i) => {
       const s = a + 0.4 + i * 0.45;
@@ -178,7 +178,7 @@ const Tip: React.FC<{ t: number }> = ({ t }) => {
   );
 };
 
-const Chip: React.FC<{ text: string; o: number }> = ({ text, o }) => (
+export const Chip: React.FC<{ text: string; o: number }> = ({ text, o }) => (
   <div style={{ position: 'absolute', top: 70, right: 40, opacity: o, zIndex: 50, padding: '8px 24px', borderRadius: 999, background: TEAL, color: '#fff', fontFamily: font, fontWeight: 900, fontSize: 32, border: `4px solid ${OUTL}`, direction: 'rtl' }}>{text}</div>
 );
 

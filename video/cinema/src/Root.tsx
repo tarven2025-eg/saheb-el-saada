@@ -24,6 +24,7 @@ import { FUN2_DURATION, FUN2_FPS, Fun2 } from './Fun2';
 import { SheetCap, SheetGM } from './CharSheet';
 import { IB_DURATION, IB_FPS, IvraBrandH, IvraDesk, BRAND_LEN } from './IvraBrand';
 import { MISTAKE_1 } from './data/mistake1';
+import { SUN1_DURATION, SUN1_FPS, Sun1 } from './Sun1';
 
 const MS1: React.FC = () => <Mistake d={MISTAKE_1} />;
 
@@ -58,6 +59,7 @@ export const Root: React.FC = () => (
     <Composition id="SheetGM" component={SheetGM} durationInFrames={1} fps={30} width={1920} height={1080} />
     <Composition id="SheetCap" component={SheetCap} durationInFrames={1} fps={30} width={1920} height={1080} />
     <Composition id="IvraDesk" component={IvraDesk} durationInFrames={IB_DURATION} fps={IB_FPS} width={1080} height={1920} />
+    <Composition id="Sun1" component={Sun1} durationInFrames={SUN1_DURATION} fps={SUN1_FPS} width={1080} height={1920} />
     <Composition id="IvraBrandH" component={IvraBrandH} durationInFrames={Math.round(BRAND_LEN * IB_FPS)} fps={IB_FPS} width={1440} height={1050} />
     <Composition id="Fun2" component={Fun2} durationInFrames={FUN2_DURATION} fps={FUN2_FPS} width={1080} height={1920} />
     <Composition id="Thu1" component={Thu1} durationInFrames={THU_DURATION} fps={THU_FPS} width={1080} height={1920} />

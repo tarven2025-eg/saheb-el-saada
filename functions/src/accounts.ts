@@ -308,6 +308,12 @@ async function isGeneralManagerCaller(c: Caller) {
   const me = c.eid ? await db.collection('employees').doc(c.eid).get() : null;
   return isGeneralManager(c.role, me?.get('positionId'));
 }
+/** The general manager and the branch manager may change the job of anyone in the place (not top management's). */
+async function canEditAnyJob(c: Caller) {
+  if (await isGeneralManagerCaller(c)) return true;
+  const me = c.eid ? await db.collection('employees').doc(c.eid).get() : null;
+  return me?.get('positionId') === 'branch_manager';
+}
 
 function assertRoleGrant(c: Caller, role: AccessRole) {
   if (role === 'gm' && c.role !== 'gm') throw new HttpsError('permission-denied', 'فقط الإدارة العليا يمنح صلاحية الإدارة العليا.');
@@ -472,10 +478,16 @@ export const updateEmployee = callable<{ id: string; patch: Partial<EmployeeInpu
   const emp = await getEmployee(req(r.data.id, 'الموظف مطلوب'));
   // The general manager (top management, or whoever's job is المدير العام) edits anyone's job and file;
   // only top management touches a top-management record.
-  if (emp.id !== c.eid && c.role !== 'gm' && (emp.accessRole === 'gm' || (emp.accessRole === 'manager' && !(await isGeneralManagerCaller(c))))) {
+  // The branch manager may change another manager's job only (not the rest of his file).
+  const otherManager = emp.id !== c.eid && c.role !== 'gm' && emp.accessRole === 'manager';
+  const gmLike = otherManager ? await isGeneralManagerCaller(c) : true;
+  if (emp.id !== c.eid && c.role !== 'gm' && (emp.accessRole === 'gm' || (otherManager && !gmLike && !(await canEditAnyJob(c))))) {
     throw new HttpsError('permission-denied', 'فقط المدير العام يعدل سجلات المديرين.');
   }
   const patch = cleanEmployee(r.data.patch ?? {});
+  if (otherManager && !gmLike) {
+    for (const k of Object.keys(patch)) if (k !== 'positionId' && JSON.stringify(patch[k as keyof typeof patch] ?? null) !== JSON.stringify(emp[k] ?? null)) throw new HttpsError('permission-denied', 'مدير الفرع يغيّر وظيفة المديرين بس — باقي بياناتهم للمدير العام.');
+  }
   delete patch.careerLevel; // career level only through setCareerLevel (audited, with reason)
   if (patch.accessRole && patch.accessRole !== emp.accessRole) {
     assertRoleGrant(c, patch.accessRole as AccessRole);

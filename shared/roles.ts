@@ -225,7 +225,7 @@ const TITLE_SYNONYMS: Record<string, string> = {
   'شيف عمومي': 'executive_chef', 'شيف تنفيذي': 'executive_chef', 'اكزكتيف شيف': 'executive_chef', 'مدير مطبخ': 'kitchen_manager', 'مدير المطبخ': 'kitchen_manager', 'سو شيف': 'sous_chef', 'سوشيف': 'sous_chef',
   'شيف': 'chef_de_partie', 'شيف سخن': 'chef_de_partie', 'شيف شوايه': 'chef_de_partie', 'شيف شواية': 'chef_de_partie', 'شواي': 'chef_de_partie', 'جزار': 'chef_de_partie', 'شيف بارد': 'chef_de_partie',
   'مساعد شيف': 'commis_chef', 'مساعد شيف مطبخ': 'commis_chef', 'مساعد': 'commis_chef', 'سنتر كيتشن': 'commis_chef', 'كوميس': 'commis_chef',
-  'شيف حلويات': 'pastry_chef', 'حلواني': 'pastry_chef', 'فطاطري': 'feteer_maker', 'شيف فطير': 'feteer_maker', 'هيد فطير': 'feteer_maker', 'فطير': 'feteer_maker',
+  'شيف حلويات': 'pastry_chef', 'حلواني': 'pastry_chef', 'فطاطري': 'feteer_maker', 'مساعد باريستا': 'bar_back', 'شيف فطير': 'feteer_maker', 'هيد فطير': 'feteer_maker', 'فطير': 'feteer_maker',
   'ستيوارد': 'steward', 'استيوارد': 'steward', 'ستيورد': 'steward', 'ستيوارد مطبخ': 'steward', 'ستيوارد بار': 'steward', 'هيد ستيوارد': 'chief_steward', 'عامل نظافه': 'housekeeping', 'نظافه': 'housekeeping',
   'امين مخزن': 'storekeeper', 'مخزن': 'storekeeper', 'امن': 'security', 'الامن': 'security', 'سكيوريتي': 'security', 'كاميرا': 'security', 'كنترول': 'control', 'الكنترول': 'control', 'مشتريات': 'purchasing_officer', 'جوده': 'food_safety_officer',
 };

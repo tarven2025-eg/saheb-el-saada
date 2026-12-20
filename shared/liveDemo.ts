@@ -15,6 +15,6 @@ export const LIVE_DEMO_ACCOUNTS: { key: string; label: string; email: string; na
   { key: 'bar_back', label: 'بار باك', email: 'saada-demo.barback@example.com', name: 'بار باك – كريم (تجريبي)', positionId: 'bar_back', accessRole: 'staff' },
   { key: 'steward', label: 'ستيورد', email: 'saada-demo.steward@example.com', name: 'ستيورد – سيد (تجريبي)', positionId: 'steward', accessRole: 'staff' },
   { key: 'kitchen', label: 'مطبخ', email: 'saada-demo.kitchen@example.com', name: 'مطبخ – حسن (تجريبي)', positionId: 'kitchen', accessRole: 'staff' },
-  { key: 'feteer', label: 'فطاطري', email: 'saada-demo.feteer@example.com', name: 'فطاطري – سامي (تجريبي)', positionId: 'feteer_maker', accessRole: 'staff' },
+  { key: 'feteer', label: 'شيف فطير', email: 'saada-demo.feteer@example.com', name: 'شيف فطير – سامي (تجريبي)', positionId: 'feteer_maker', accessRole: 'staff' },
   { key: 'shisha', label: 'شيشة', email: 'saada-demo.shisha@example.com', name: 'شيشة – عادل (تجريبي)', positionId: 'shisha', accessRole: 'staff' },
 ];

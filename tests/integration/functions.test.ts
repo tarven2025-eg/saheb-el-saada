@@ -109,6 +109,19 @@ describe('backend end-to-end (emulators)', () => {
     expect(wt.claims.eid).toBe(waiterId);
   }, 60000);
 
+  it('the branch manager changes anyone\'s job (another manager: the job only); a plain manager cannot touch managers', async () => {
+    const bm = await gm.call<{ id: string }>('createEmployee', { fullName: 'مدير فرع تجريبي', email: 'branch.mgr@gmail.com', positionId: 'branch_manager', accessRole: 'manager', invite: true });
+    const other = await gm.call<{ id: string }>('createEmployee', { fullName: 'مدير مساعد تجريبي', email: 'asst.mgr@gmail.com', positionId: 'assistant_manager', accessRole: 'manager', invite: true });
+    const bmc = await login('branch.mgr@gmail.com', 'مدير فرع');
+    const asst = await login('asst.mgr@gmail.com', 'مدير مساعد');
+    expect(await errCode(bmc.call('updateEmployee', { id: waiterId, patch: { positionId: 'captain' } }))).toBe('ok');
+    expect(await errCode(bmc.call('updateEmployee', { id: other.id, patch: { positionId: 'restaurant_manager' } }))).toBe('ok');
+    expect(await errCode(bmc.call('updateEmployee', { id: other.id, patch: { phone: '01009999999' } }))).toContain('permission-denied');
+    expect(await errCode(asst.call('updateEmployee', { id: bm.id, patch: { positionId: 'waiter' } }))).toContain('permission-denied');
+    expect(await errCode(bmc.call('updateEmployee', { id: 'E-gm-does-not-matter', patch: { positionId: 'waiter' } }))).not.toBe('ok');
+    await gm.call('updateEmployee', { id: waiterId, patch: { positionId: 'waiter' } });
+  }, 60000);
+
   it('enforces role limits on privileged operations', async () => {
     expect(await errCode(waiter.call('createEmployee', { fullName: 'x', positionId: 'waiter', accessRole: 'staff' }))).toContain('permission-denied');
     expect(await errCode(cap.call('updateSettings', { key: 'billing', value: {} }))).toContain('permission-denied');

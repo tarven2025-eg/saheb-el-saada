@@ -580,7 +580,7 @@
   {
     "id": "bar_back",
     "number": 13,
-    "titleAr": "مساعد بار",
+    "titleAr": "مساعد باريستا",
     "titleEn": "Bar Back",
     "department": "bar",
     "duties": [
@@ -1287,7 +1287,7 @@
   {
     "id": "feteer_maker",
     "number": 28,
-    "titleAr": "الفطاطري",
+    "titleAr": "شيف فطير",
     "titleEn": "Feteer Maker",
     "department": "kitchen",
     "duties": [
@@ -1303,7 +1303,7 @@
       "شهادة صحية سارية."
     ],
     "reportsTo": "السو شيف (أو مدير المطبخ)",
-    "supervises": "مساعد الفطاطري",
+    "supervises": "مساعد شيف الفطير",
     "summary": "مسؤول عن ركن الفطير: العجين والحشو والتسوية، وإن كل فطيرة تطلع بنفس الطعم والشكل.",
     "skills": "سرعة وخفة إيد، ثبات في المقادير، تحكم في حرارة الفرن، نظافة.",
     "environment": "قدام الفرن أغلب الوقت، حر وضغط في أوقات الذروة.",

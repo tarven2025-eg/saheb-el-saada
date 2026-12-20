@@ -21,6 +21,7 @@ import { SAT_DURATION, SAT_FPS, Sat1 } from './Sat';
 import { THU_DURATION, THU_FPS, Thu1 } from './Thu';
 import { FUN_DURATION, FUN_FPS, Fun1 } from './Fun';
 import { FUN2_DURATION, FUN2_FPS, Fun2 } from './Fun2';
+import { SheetCap, SheetGM } from './CharSheet';
 import { IB_DURATION, IB_FPS, IvraBrandH, IvraDesk, BRAND_LEN } from './IvraBrand';
 import { MISTAKE_1 } from './data/mistake1';
 
@@ -54,6 +55,8 @@ export const Root: React.FC = () => (
     <Composition id="PaydayV" component={Payday} durationInFrames={PD_DURATION} fps={PD_FPS} width={1080} height={1920} />
     <Composition id="Painted1" component={Painted} durationInFrames={PT_DURATION} fps={PT_FPS} width={1080} height={1920} />
     <Composition id="Fun1" component={Fun1} durationInFrames={FUN_DURATION} fps={FUN_FPS} width={1080} height={1920} />
+    <Composition id="SheetGM" component={SheetGM} durationInFrames={1} fps={30} width={1920} height={1080} />
+    <Composition id="SheetCap" component={SheetCap} durationInFrames={1} fps={30} width={1920} height={1080} />
     <Composition id="IvraDesk" component={IvraDesk} durationInFrames={IB_DURATION} fps={IB_FPS} width={1080} height={1920} />
     <Composition id="IvraBrandH" component={IvraBrandH} durationInFrames={Math.round(BRAND_LEN * IB_FPS)} fps={IB_FPS} width={1440} height={1050} />
     <Composition id="Fun2" component={Fun2} durationInFrames={FUN2_DURATION} fps={FUN2_FPS} width={1080} height={1920} />

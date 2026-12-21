@@ -24,6 +24,6 @@ export const Fri2 = makeEp({
     { at: A(5) - 0.05, bg: 'warm', screens: [
       { from: A(5) - 0.05, src: 'fri2/pay.png', iw: 1098, ih: 2150, keys: [{ at: 0, x: 549, y: 980, s: 1 }, { at: W(5, 3), x: 549, y: 1450, s: 1 }], boxes: [{ at: W(5, 1), until: W(5, 3), x: 30, y: 900, w: 1040, h: 120, color: OK }, { at: W(5, 3), x: 30, y: 1785, w: 1040, h: 270, color: OK }] },
     ], side: { who: 'C', arms: [{ at: -1, L: 'rest', R: 'thumb' }], face: { brow: 'up', smile: 0.9, lookX: -0.4 } },
-      big: [{ at: W(5, 2) - 0.05, text: 'شايف درجتي ✅', color: OK, top: 150, size: 84 }] },
+      labels: [{ at: W(5, 2) - 0.05, text: '✅ شايف درجتي', x: 60, y: 1380 }] },
   ],
 });

@@ -31,6 +31,7 @@ import { TUE1_DURATION, TUE1_FPS, Tue1 } from './week/Tue1';
 import { WED1_DURATION, WED1_FPS, Wed1 } from './week/Wed1';
 import { THU2_DURATION, THU2_FPS, Thu2 } from './week/Thu2';
 import { FRI1_DURATION, FRI1_FPS, Fri1 } from './week/Fri1';
+import { ST2_DURATION, ST2_FPS, Story2 } from './week/Story2';
 
 const MS1: React.FC = () => <Mistake d={MISTAKE_1} />;
 
@@ -71,6 +72,7 @@ export const Root: React.FC = () => (
     <Composition id="Wed1" component={Wed1} durationInFrames={WED1_DURATION} fps={WED1_FPS} width={1080} height={1920} />
     <Composition id="Thu2" component={Thu2} durationInFrames={THU2_DURATION} fps={THU2_FPS} width={1080} height={1920} />
     <Composition id="Fri1" component={Fri1} durationInFrames={FRI1_DURATION} fps={FRI1_FPS} width={1080} height={1920} />
+    <Composition id="Story2" component={Story2} durationInFrames={ST2_DURATION} fps={ST2_FPS} width={1080} height={1920} />
     <Composition id="Mon1" component={Mon1} durationInFrames={MON1_DURATION} fps={MON1_FPS} width={1080} height={1920} />
     <Composition id="IvraBrandH" component={IvraBrandH} durationInFrames={Math.round(BRAND_LEN * IB_FPS)} fps={IB_FPS} width={1440} height={1050} />
     <Composition id="Fun2" component={Fun2} durationInFrames={FUN2_DURATION} fps={FUN2_FPS} width={1080} height={1920} />

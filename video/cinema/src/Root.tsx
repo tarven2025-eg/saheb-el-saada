@@ -26,6 +26,11 @@ import { IB_DURATION, IB_FPS, IvraBrandH, IvraDesk, BRAND_LEN } from './IvraBran
 import { MISTAKE_1 } from './data/mistake1';
 import { SUN1_DURATION, SUN1_FPS, Sun1 } from './Sun1';
 import { MON1_DURATION, MON1_FPS, Mon1 } from './Mon1';
+import { SAT2_DURATION, SAT2_FPS, Sat2 } from './week/Sat2';
+import { TUE1_DURATION, TUE1_FPS, Tue1 } from './week/Tue1';
+import { WED1_DURATION, WED1_FPS, Wed1 } from './week/Wed1';
+import { THU2_DURATION, THU2_FPS, Thu2 } from './week/Thu2';
+import { FRI1_DURATION, FRI1_FPS, Fri1 } from './week/Fri1';
 
 const MS1: React.FC = () => <Mistake d={MISTAKE_1} />;
 
@@ -61,6 +66,11 @@ export const Root: React.FC = () => (
     <Composition id="SheetCap" component={SheetCap} durationInFrames={1} fps={30} width={1920} height={1080} />
     <Composition id="IvraDesk" component={IvraDesk} durationInFrames={IB_DURATION} fps={IB_FPS} width={1080} height={1920} />
     <Composition id="Sun1" component={Sun1} durationInFrames={SUN1_DURATION} fps={SUN1_FPS} width={1080} height={1920} />
+    <Composition id="Sat2" component={Sat2} durationInFrames={SAT2_DURATION} fps={SAT2_FPS} width={1080} height={1920} />
+    <Composition id="Tue1" component={Tue1} durationInFrames={TUE1_DURATION} fps={TUE1_FPS} width={1080} height={1920} />
+    <Composition id="Wed1" component={Wed1} durationInFrames={WED1_DURATION} fps={WED1_FPS} width={1080} height={1920} />
+    <Composition id="Thu2" component={Thu2} durationInFrames={THU2_DURATION} fps={THU2_FPS} width={1080} height={1920} />
+    <Composition id="Fri1" component={Fri1} durationInFrames={FRI1_DURATION} fps={FRI1_FPS} width={1080} height={1920} />
     <Composition id="Mon1" component={Mon1} durationInFrames={MON1_DURATION} fps={MON1_FPS} width={1080} height={1920} />
     <Composition id="IvraBrandH" component={IvraBrandH} durationInFrames={Math.round(BRAND_LEN * IB_FPS)} fps={IB_FPS} width={1440} height={1050} />
     <Composition id="Fun2" component={Fun2} durationInFrames={FUN2_DURATION} fps={FUN2_FPS} width={1080} height={1920} />

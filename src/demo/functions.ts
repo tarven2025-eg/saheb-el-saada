@@ -25,7 +25,7 @@ import { focusMenuIds } from '@shared/positionFocus';
 import { evaluateRow, pickShift, normCode, normName, type SheetRow } from '@shared/dailySheet';
 import { DEFAULT_SHIFTS, type ShiftDef } from '@shared/attendance';
 import { POSITIONS, positionById } from '@shared/roles';
-import { computePay, rateFor, withPayDefaults } from '@shared/pay';
+import { computePay, rateFor, withPayDefaults, daysAr } from '@shared/pay';
 import { familyOfPosition } from '@shared/roles';
 import { nextStreak } from '@shared/nudges';
 import { addDays } from '@shared/srs';
@@ -168,7 +168,7 @@ function demoPay(eid: string, month: string) {
   const k = getDoc(`monthlyKPI/${eid}_${month}`) as any;
   const days = listDocs('attendanceDays').map(([, v]) => v as any).filter((d) => d.employeeId === eid && d.month === month);
   const s = days.length ? summarizeMonth(days, DEFAULT_KPI_CONFIG.attendance.monthlyOffDays) : null;
-  const adj = listDocs('payAdjustments').map(([p, v]) => ({ id: p.split('/')[1], ...(v as any) })).filter((a) => a.employeeId === eid && a.month === month).map((a) => ({ id: a.id, amount: a.amount, reasonAr: a.reasonAr, kind: a.kind, byName: a.byName }));
+  const adj = listDocs('payAdjustments').map(([p, v]) => ({ id: p.split('/')[1], ...(v as any) })).filter((a) => a.employeeId === eid && a.month === month).map((a) => ({ id: a.id, amount: a.amount, reasonAr: a.reasonAr, kind: a.kind, byName: a.byName, days: a.days }));
   const res = computePay({ rate: rateFor(cfg, eid, e?.positionId), kpi: k ? { total: k.result.total, grade: k.result.grade, locked: !!k.locked } : null, attendance: s ? { offUnused: s.offUnused, unexcusedAbsences: s.unexcusedAbsences, absencePenaltyDays: s.absencePenaltyDays, excusedAbsences: s.excusedAbsences } : null, challengeWon: false, adjustments: adj }, cfg);
   return { enabled: cfg.enabled, month, name: e?.fullName ?? '', position: positionById(e?.positionId)?.titleAr ?? '', code: e?.employeeCode ?? '', employeeId: eid, ...res, adjustments: adj };
 }
@@ -214,6 +214,32 @@ const handlers: Record<string, (d: any) => Promise<unknown>> = {
     for (const x of rows) setDocData(`payAdjustments/${newId()}`, { employeeId: x.employeeId, month, kind: 'advance', amount: x.amount, reasonAr: `سلفة يوم 15${x.nameRead ? ` (${x.nameRead})` : ''}`, source: 'advancesSheet', byName: me?.displayName ?? 'الكنترول' });
     return { saved: rows.length, total: rows.reduce((s, x) => s + x.amount, 0) };
   },
+  // Penalties (preview): the same rules shown on the real site — who gave it, the reason, and the employee is told at once.
+  async penaltyTargets() {
+    const cfg = withPayDefaults(getDoc('systemSettings/pay') as never);
+    const staff = listDocs('employees').map(([p, v]) => ({ id: p.split('/')[1], ...(v as any) })).filter((e) => e.accessRole !== 'gm' && e.accessRole !== 'manager');
+    return { month: monthKey(localDate()), section: null, employees: staff.map((e) => ({ id: e.id, name: e.fullName, code: e.employeeCode ?? '', position: positionById(e.positionId)?.titleAr ?? '', base: rateFor(cfg, e.id, e.positionId)?.base ?? 0 })) };
+  },
+  async listPenalties() {
+    const month = monthKey(localDate());
+    const rows = listDocs('payAdjustments').map(([p, v]) => ({ id: p.split('/')[1], ...(v as any) })).filter((a) => a.kind === 'penalty' && a.month === month).map((a) => ({ id: a.id, employeeId: a.employeeId, name: ((getDoc(`employees/${a.employeeId}`) ?? {}) as any).fullName ?? '', days: a.days ?? 1, amount: a.amount, reasonAr: a.reasonAr, byName: a.byName ?? '', at: a.at ?? Date.now() }));
+    return { month, rows };
+  },
+  async addPenalty(d) {
+    const days = Math.round(Number(d?.days) * 4) / 4;
+    if (!(days >= 0.25 && days <= 30)) throw new Error('عدد الأيام من ربع يوم لحد 30 يوم.');
+    const reasonAr = String(d?.reasonAr ?? '').trim();
+    if (!reasonAr) throw new Error('اكتب سبب الجزاء');
+    const e = getDoc(`employees/${d?.employeeId}`) as any;
+    if (!e) throw new Error('اختار الموظف');
+    const cfg = withPayDefaults(getDoc('systemSettings/pay') as never);
+    const amount = Math.round(((rateFor(cfg, d.employeeId, e.positionId)?.base ?? 0) / 30) * days);
+    const me = demoCurrent();
+    setDocData(`payAdjustments/${newId()}`, { employeeId: d.employeeId, month: monthKey(localDate()), kind: 'penalty', days, amount, reasonAr, byName: me?.displayName ?? 'المدير', at: Date.now() });
+    if (e.uid) setDocData(`notifications/${newId()}`, { uid: e.uid, type: 'penalty', titleAr: `نازل عليك جزاء ${daysAr(days)} ⚠️`, bodyAr: `اتخصم ${amount} جنيه من مرتبك — السبب: ${reasonAr}`, link: '/pay', read: false, createdAt: new Date() });
+    return { id: 'x', amount };
+  },
+  async deletePayAdjustment(d) { const p = `payAdjustments/${d?.id}`; const v = getDoc(p) as any; if (v) setDocData(p, { ...v, month: 'void' }); return { ok: true }; },
   async grantLeave() { throw new Error('أذونات الغياب متاحة في حساب المطعم الحقيقي.'); },
   async cancelLeave() { throw new Error('أذونات الغياب متاحة في حساب المطعم الحقيقي.'); },
   async getMission(d) {

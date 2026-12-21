@@ -103,9 +103,9 @@ export default function EmployeeProfile({ self }: { self?: boolean }) {
             { to: '/leaderboard', icon: <Trophy className="size-6" />, title: 'لوحة الأبطال', sub: 'ترتيبك' },
             { to: '/development', icon: <Sprout className="size-6" />, title: 'تدريب الأسبوع', sub: 'أنشطتك' },
           ].map((t) => (
-            <Link key={t.to} to={t.to} className="flex items-center gap-3 rounded-2xl border border-line bg-surface p-4 hover:border-teal active:scale-[0.98] transition">
-              <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-teal-soft text-teal">{t.icon}</span>
-              <span className="min-w-0 flex-1"><span className="block font-bold">{t.title}</span><span className="block truncate text-xs text-muted">{t.sub}</span></span>
+            <Link key={t.to} to={t.to} className="flex items-center gap-2 sm:gap-3 rounded-2xl border border-line bg-surface p-3 sm:p-4 hover:border-teal active:scale-[0.98] transition">
+              <span className="grid size-9 sm:size-11 shrink-0 place-items-center rounded-xl bg-teal-soft text-teal">{t.icon}</span>
+              <span className="min-w-0 flex-1"><span className="block text-sm sm:text-base font-bold leading-tight">{t.title}</span><span className="block truncate text-xs text-muted">{t.sub}</span></span>
               <ChevronLeft className="size-4 shrink-0 text-muted" />
             </Link>
           ))}

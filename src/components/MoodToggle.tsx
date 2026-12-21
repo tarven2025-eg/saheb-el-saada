@@ -45,6 +45,8 @@ export function MoodToggle({ className = '' }: { className?: string }) {
           <circle className="star" cx="20.5" cy="9" r="0.7" fill="currentColor" />
         </svg>
       </span>
+      {/* phones: the pill folds to its knob; one tap moves to the next mood */}
+      <button type="button" className="mood-cycle" aria-label={`المود: ${LABEL[mood]} — اضغط للتغيير`} title={LABEL[mood]} onClick={(e) => pick(MOODS[(MOODS.indexOf(mood) + 1) % 3], e)} />
       {MOODS.map((m) => {
         return (
           <button key={m} type="button" role="radio" data-m={m} aria-checked={mood === m} tabIndex={mood === m ? 0 : -1} aria-label={LABEL[m]} title={LABEL[m]} onClick={(e) => pick(m, e)}>

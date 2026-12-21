@@ -433,7 +433,7 @@ export function Layout() {
             <button onClick={() => setStyles(true)} className="rounded-lg p-2 hover:bg-surface-2" aria-label="شكل الموقع" title="شكل الموقع"><Palette className="size-5" /></button>
             <MoodToggle className="mx-1" />
             <Notifications />
-            <Link to="/account" title="حسابي" className="hidden md:flex items-center gap-2 border-s border-line ps-3 ms-1 rounded-lg hover:bg-surface-2">
+            <Link to="/account" title="حسابي" className="hidden lg:flex items-center gap-2 border-s border-line ps-3 ms-1 rounded-lg hover:bg-surface-2">
               {user?.photoURL ? <img src={user.photoURL} alt="" className="size-8 rounded-full" referrerPolicy="no-referrer" /> : <div className="size-8 rounded-full bg-teal-soft" />}
               <div className="leading-tight">
                 <p className="text-sm font-semibold max-w-40 truncate">{employee?.fullName ?? user?.displayName}</p>

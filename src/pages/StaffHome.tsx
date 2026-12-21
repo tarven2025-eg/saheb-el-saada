@@ -96,7 +96,7 @@ export function StaffHome() {
         </div>
 
         {mission ? (
-          <Link to={mission.to} className="press relative mt-4 flex items-center gap-4 rounded-2xl bg-white p-4 text-[#1d1f1c] shadow-lg">
+          <Link to={mission.to} className="press relative mt-4 flex items-center gap-4 rounded-2xl bg-white dark:bg-[#efe6d4] p-4 text-[#1d1f1c] shadow-lg">
             <span className="grid size-14 shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-gold to-gold-2 text-white">{mission.icon}</span>
             <span className="min-w-0 flex-1">
               <span className="block text-xs font-bold text-teal">مهمتك النهارده 👇</span>

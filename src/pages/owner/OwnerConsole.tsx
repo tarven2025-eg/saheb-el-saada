@@ -3,18 +3,18 @@
  * every restaurant, new sign-ups, subscriptions, activity log and platform settings.
  */
 import { choiceLabel } from '@shared/signup';
+import { MoodToggle } from '../../components/MoodToggle';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { NavLink, Navigate, Route, Routes, useNavigate, useParams } from 'react-router-dom';
 import {
   LayoutDashboard, Store, Clock, CreditCard, ScrollText, Settings2, ArrowRightLeft, LogOut, RefreshCw, Search, Ban, CheckCircle2,
-  Users, Gift, CalendarPlus, Menu as MenuIcon, TrendingUp, GraduationCap, Building2, ChevronLeft, Moon, Sun, Trash2, RotateCcw,
+  Users, Gift, CalendarPlus, Menu as MenuIcon, TrendingUp, GraduationCap, Building2, ChevronLeft, Trash2, RotateCcw,
   Palette, ToggleRight, Megaphone, FileText, Lightbulb,
 } from 'lucide-react';
 import { FEEDBACK_KINDS, FEEDBACK_REPLY_MAX, FEEDBACK_STATUS, type FeedbackItem, type FeedbackKind, type FeedbackStatus } from '@shared/feedback';
 import { roleLabel, type AccessRole } from '@shared/roles';
 import { AnnouncementsPage, ContentPage, FeaturesPage, RestaurantControls, ThemePage } from './OwnerControls';
 import { useAuth } from '@/lib/auth';
-import { usePrefs } from '@/lib/prefs';
 import { call, errorMessage } from '@/lib/firebase';
 import { Alert, Badge, Button, Card, Checkbox, Input, Spinner, Stat, Textarea, cx, useToast } from '@/components/ui';
 import { PLANS, EXTRA_BRANCH_EGP, fmtEgp, trialDaysLeft, type RestaurantPlan } from '@shared/plans';
@@ -116,7 +116,6 @@ export default function OwnerConsole() {
 
 function Shell({ children }: { children: ReactNode }) {
   const { user, signOut, status } = useAuth();
-  const { dark, toggleDark } = usePrefs();
   const { data, load } = useOwner();
   const [drawer, setDrawer] = useState(false);
   const review = data?.restaurants.filter((r) => r.approval === 'pending').length ?? 0;
@@ -161,7 +160,7 @@ function Shell({ children }: { children: ReactNode }) {
           <BrandLogo className="h-7 lg:hidden" />
           <div className="ms-auto flex items-center gap-1">
             <button onClick={load} className="rounded-lg p-2 hover:bg-surface-2" aria-label="تحديث" title="تحديث"><RefreshCw className="size-5" /></button>
-            <button onClick={toggleDark} className="rounded-lg p-2 hover:bg-surface-2" aria-label="تبديل المظهر">{dark ? <Sun className="size-5" /> : <Moon className="size-5" />}</button>
+            <MoodToggle className="mx-1" />
           </div>
         </header>
         <main className="mx-auto max-w-6xl px-3 py-6 sm:px-6">{children}</main>

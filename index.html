@@ -16,7 +16,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&family=Cairo:wght@400;500;600;700;800&family=Reem+Kufi:wght@600;700&display=swap" rel="stylesheet" />
     <title>IVRA – نظام تدريب وأداء فريق المطعم</title>
     <script>
-      try { var u = localStorage.getItem('saada.ui.last'); if (u === 'play' || u === 'minimal' || u === 'focus' || u === 'calm') document.documentElement.classList.add('ui-' + u); if (localStorage.getItem('saada.brand') === 'saada') document.documentElement.classList.add('brand-saada'); var t = localStorage.getItem('saada.theme'); if (t === 'dark' || (!t && matchMedia('(prefers-color-scheme: dark)').matches)) document.documentElement.classList.add('dark'); var pt = localStorage.getItem('servio.pt.css'); if (pt) { var st = document.createElement('style'); st.id = 'pt-style'; st.textContent = pt; document.head.appendChild(st); document.documentElement.classList.add('pt'); } } catch (e) {}
+      try { var u = localStorage.getItem('saada.ui.last'); if (u === 'play' || u === 'minimal' || u === 'focus' || u === 'calm') document.documentElement.classList.add('ui-' + u); if (localStorage.getItem('saada.brand') === 'saada') document.documentElement.classList.add('brand-saada'); var t = localStorage.getItem('saada.theme'); if (t === 'dark' || (!t && matchMedia('(prefers-color-scheme: dark)').matches)) document.documentElement.classList.add('dark'); else if (t === 'dusk') document.documentElement.classList.add('dusk'); var pt = localStorage.getItem('servio.pt.css'); if (pt) { var st = document.createElement('style'); st.id = 'pt-style'; st.textContent = pt; document.head.appendChild(st); document.documentElement.classList.add('pt'); } } catch (e) {}
     </script>
   </head>
   <body>

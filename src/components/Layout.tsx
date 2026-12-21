@@ -1,4 +1,5 @@
 import { PushPrompt } from './PushPrompt';
+import { MoodToggle } from './MoodToggle';
 import { ErrorBoundary } from './ErrorBoundary';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
@@ -7,7 +8,7 @@ import { where, orderBy, limit } from 'firebase/firestore';
 import {
   Wallet, CalendarClock,
   Home, Zap, ShieldCheck, BookOpen, GraduationCap, Sprout, FileCheck2, UserRound, Bot, ClipboardCheck, LayoutDashboard, Users, Library, Settings2,
-  BarChart3, CalendarCheck, FileSpreadsheet, ScrollText, Moon, Sun, Trophy, Volume2, VolumeX, Search, Bell, LogOut, Menu as MenuIcon, X, Workflow, ListChecks,
+  BarChart3, CalendarCheck, FileSpreadsheet, ScrollText, Trophy, Volume2, VolumeX, Search, Bell, LogOut, Menu as MenuIcon, X, Workflow, ListChecks,
   History, ClipboardList, Award, CalendarRange,
   Store,
 } from 'lucide-react';
@@ -372,7 +373,7 @@ export function Layout() {
   const { employee, role, user, signOut, can, restaurant } = useAuth();
   const navX = useNavExtra();
   const navKey = JSON.stringify(navX);
-  const { dark, toggleDark, sound, toggleSound } = usePrefs();
+  const { sound, toggleSound } = usePrefs();
   const [drawer, setDrawer] = useState(false);
   const [search, setSearch] = useState(false);
   const [styles, setStyles] = useState(false);
@@ -430,7 +431,7 @@ export function Layout() {
             {loc.pathname !== '/ai' && !isSupervisorOnly(can) && !aiOff && <button onClick={openChat} className="lg:hidden rounded-lg p-2 text-teal hover:bg-surface-2" aria-label="اسأل المساعد"><MessageCircle className="size-5" /></button>}
             <button onClick={toggleSound} className="rounded-lg p-2 hover:bg-surface-2" aria-label={sound ? 'كتم الأصوات' : 'تشغيل الأصوات'}>{sound ? <Volume2 className="size-5" /> : <VolumeX className="size-5" />}</button>
             <button onClick={() => setStyles(true)} className="rounded-lg p-2 hover:bg-surface-2" aria-label="شكل الموقع" title="شكل الموقع"><Palette className="size-5" /></button>
-            <button onClick={toggleDark} className="rounded-lg p-2 hover:bg-surface-2" aria-label="تبديل المظهر">{dark ? <Sun className="size-5" /> : <Moon className="size-5" />}</button>
+            <MoodToggle className="mx-1" />
             <Notifications />
             <Link to="/account" title="حسابي" className="hidden md:flex items-center gap-2 border-s border-line ps-3 ms-1 rounded-lg hover:bg-surface-2">
               {user?.photoURL ? <img src={user.photoURL} alt="" className="size-8 rounded-full" referrerPolicy="no-referrer" /> : <div className="size-8 rounded-full bg-teal-soft" />}

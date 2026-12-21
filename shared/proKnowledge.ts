@@ -9,8 +9,9 @@
  */
 import type { Block, LearningPath, Lesson } from './academy';
 import type { Question } from './exam';
+import { FOOD_LESSONS, FOOD_QUESTIONS, BAR_LESSONS, BAR_QUESTIONS, type GlossaryLesson } from './data/glossary';
 
-export type ProDept = 'bar' | 'barista' | 'kitchen' | 'pastry' | 'steward' | 'store' | 'floor' | 'cashier';
+export type ProDept = 'bar' | 'barista' | 'kitchen' | 'pastry' | 'steward' | 'store' | 'floor' | 'cashier' | 'gl_food' | 'gl_bar';
 
 type Term = [ar: string, en: string, def: string];
 const terms = (titleAr: string, list: Term[]): Block[] => [
@@ -703,7 +704,25 @@ const CASHIER: DeptDef = {
   ],
 };
 
-const DEPTS: DeptDef[] = [BAR, BARISTA, KITCHEN, PASTRY, STEWARD, STORE, FLOOR, CASHIER];
+// ─────────────────────────────── GLOSSARY ───────────────────────────────
+// "قاموس الخامات": what each ingredient is. Kept after the departments so a position's own department stays first.
+const glLesson = (l: GlossaryLesson): Lesson => ({ id: l.id, titleAr: l.titleAr, minutes: l.minutes, blocks: [...terms(l.introAr, l.terms), { kind: 'tip', ar: l.tipAr }] });
+const MGMT = ['restaurant_manager', 'assistant_manager', 'branch_manager', 'general_manager'];
+const FLOOR_FRONT = ['captain', 'waiter', 'supervisor', 'host', 'food_runner', 'cashier'];
+const GL_FOOD: DeptDef = {
+  id: 'gl_food', titleAr: 'قاموس خامات الأكل والحلويات', competency: 'menu',
+  descAr: 'كل خامة في الأكل والحلو: هي إيه، وتوصفها للضيف إزاي، وفيها حساسية ولا لأ.',
+  positions: [...FLOOR_FRONT, ...MGMT, 'executive_chef', 'kitchen_manager', 'sous_chef', 'chef_de_partie', 'pastry_chef', 'commis_chef', 'feteer_maker'],
+  lessons: FOOD_LESSONS.map(glLesson), questions: FOOD_QUESTIONS,
+};
+const GL_BAR: DeptDef = {
+  id: 'gl_bar', titleAr: 'قاموس خامات البار والمشروبات', competency: 'menu',
+  descAr: 'أنواع البن والشاي والسيروبات والبيوريه والفواكه: هي إيه وتوصفها للضيف إزاي.',
+  positions: [...FLOOR_FRONT, ...MGMT, 'bar_manager', 'head_bartender', 'bartender', 'bar_back', 'head_barista', 'barista'],
+  lessons: BAR_LESSONS.map(glLesson), questions: BAR_QUESTIONS,
+};
+
+const DEPTS: DeptDef[] = [BAR, BARISTA, KITCHEN, PASTRY, STEWARD, STORE, FLOOR, CASHIER, GL_FOOD, GL_BAR];
 
 /** Department(s) whose pro content a position sees. */
 export function proDeptsFor(positionId?: string | null): ProDept[] {

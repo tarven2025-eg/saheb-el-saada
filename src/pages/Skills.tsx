@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Brain, Zap, Award, CheckCircle2, Circle, Lock } from 'lucide-react';
+import { Brain, Zap, Award, CheckCircle2, Circle, Lock, RefreshCw } from 'lucide-react';
 import { call, errorMessage } from '@/lib/firebase';
 import { Alert, Badge, Button, Card, PageHeader, Progress, Spinner, cx } from '@/components/ui';
 import { STAGES, type SkillRow } from '@shared/skills';
-import type { Onboarding } from '@shared/onboarding';
+import { RENEW_PRACTICAL_DAYS, type Onboarding, type Renewal } from '@shared/onboarding';
 
-export interface MySkills { rows: SkillRow[]; weakest: string[]; onboarding: Onboarding; name: string }
+export interface MySkills { rows: SkillRow[]; weakest: string[]; onboarding: Onboarding; renewal?: Renewal | null; name: string }
 
 const RUNGS: { key: 'knowPct' | 'understandPct' | 'applyPct'; ar: string; src: string }[] = [
   { key: 'knowPct', ar: 'عارف', src: 'إجابات التدريب' },
@@ -50,6 +50,27 @@ export function OnboardingPath({ o, compact }: { o: Onboarding; compact?: boolea
   );
 }
 
+/** Keeping the certificate: checked continuously after the first weeks, from the same data. */
+export function RenewalCard({ r }: { r: Renewal }) {
+  return (
+    <Card title={<span className="flex items-center gap-2"><RefreshCw className="size-4 text-teal" />تجديد شهادتك</span>}
+      subtitle={r.valid ? 'شهادتك سارية — مستواك ثابت' : 'شهادتك محتاجة تجديد — كمّل الناقص وهتتجدد لوحدها'}>
+      <ul className="space-y-2">
+        {r.steps.map((s) => (
+          <li key={s.id}>
+            <Link to={s.link} className="flex items-center gap-2 rounded-xl border border-line px-3 py-2 text-sm hover:border-teal">
+              {s.done ? <CheckCircle2 className="size-4 shrink-0 text-ok" /> : <Circle className="size-4 shrink-0 text-crimson" />}
+              <span className="min-w-0 flex-1">{s.titleAr}</span>
+              <span className="num text-xs font-bold">{s.progress}</span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+      <p className="mt-2 text-[11px] text-muted">زي الفنادق الكبيرة: الشهادة مش مرة وخلاص. بتتشيك كل يوم من تدريبك، والمشرف بيقيّمك عمليًا كل {RENEW_PRACTICAL_DAYS} يوم على الأقل.</p>
+    </Card>
+  );
+}
+
 export default function Skills() {
   const [d, setD] = useState<MySkills | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -84,7 +105,7 @@ export default function Skills() {
           </Card>
         ))}
       </div>
-      {d.onboarding.isNew || d.onboarding.certified ? <OnboardingPath o={d.onboarding} /> : null}
+      {d.renewal?.due ? <RenewalCard r={d.renewal} /> : d.onboarding.isNew || d.onboarding.certified ? <OnboardingPath o={d.onboarding} /> : null}
       <p className="text-xs text-muted">الأرقام دي من السيرفر بس (إجاباتك المتصححة وتقييم المشرف) — مفيش ذكاء اصطناعي بيحكم عليك.</p>
     </div>
   );

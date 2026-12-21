@@ -1,16 +1,17 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Grid3x3, Check, X, AlertTriangle, ClipboardCheck, Zap, HelpCircle } from 'lucide-react';
+import { Grid3x3, Check, X, AlertTriangle, ClipboardCheck, Zap, HelpCircle, Megaphone, RefreshCw } from 'lucide-react';
 import { call, errorMessage } from '@/lib/firebase';
 import { Alert, Badge, Button, Card, Input, PageHeader, Spinner, cx, useToast } from '@/components/ui';
 import { STAGES, type SkillRow, type Stage } from '@shared/skills';
 import { COMPETENCIES } from '@shared/exam';
 import { addDays } from '@shared/srs';
 
-interface Member { id: string; name: string; rows: SkillRow[]; trainedToday: boolean; lastPractical: string | null }
+interface Member { id: string; name: string; rows: SkillRow[]; trainedToday: boolean; lastPractical: string | null; renewal?: { due: boolean; valid: boolean; steps: { id: string; titleAr: string; done: boolean }[] } | null }
 interface Team {
   members: Member[]; mostMissed: { qid: string; prompt: string; correctText: string; wrong: number; people: number }[];
   pending: { id: string; employeeName: string; textAr: string; howAr: string; skill: string; week: string }[]; week: string; date: string;
+  dayTopic?: { qid: string; topicAr: string; prompt: string; answer: string; explanation: string } | null;
 }
 
 const CELL: Record<Stage, string> = {
@@ -60,11 +61,26 @@ export default function TeamSkills() {
     <div className="space-y-4">
       <PageHeader icon={<Grid3x3 className="size-5" />} title="مهارات الفريق" subtitle="مين عارف، ومين بيطبّق فعلًا — من إجابات التدريب وتقييمك العملي، مش من الحفظ." />
 
-      <Card title="ملخص النهارده في 3 سطور">
+      {t.dayTopic && (
+        <Card title="موضوع اليوم لاجتماع الوردية" subtitle={`نفس السؤال جاي النهارده في تدريب الفريق كله · موضوع الشهر: ${t.dayTopic.topicAr}`}>
+          <div className="flex gap-3">
+            <Megaphone className="mt-0.5 size-5 shrink-0 text-gold" />
+            <div className="space-y-1.5 text-sm">
+              <p className="font-bold">{t.dayTopic.prompt}</p>
+              <p>الإجابة: <b className="text-teal">{t.dayTopic.answer}</b></p>
+              {t.dayTopic.explanation && <p className="text-muted">ليه: {t.dayTopic.explanation}</p>}
+              <p className="text-xs text-muted">قولها للفريق في دقيقة قبل الوردية، وبكرة موضوع جديد.</p>
+            </div>
+          </div>
+        </Card>
+      )}
+
+      <Card title="ملخص النهارده">
         <ol className="space-y-2 text-sm">
           <li className="flex gap-2"><Zap className="size-4 shrink-0 text-gold" /><span><b className="num">{untrained.length}</b> من <span className="num">{t.members.length}</span> لسه ما اتدربوش النهارده{untrained.length ? `: ${untrained.slice(0, 6).map((m) => m.name).join('، ')}${untrained.length > 6 ? '…' : ''}` : ' — الفريق كله اتدرّب 👏'}</span></li>
           <li className="flex gap-2"><HelpCircle className="size-4 shrink-0 text-crimson" /><span>{t.mostMissed[0] ? <>أكتر سؤال بيغلطوا فيه: «{t.mostMissed[0].prompt}» — الصح: <b>{t.mostMissed[0].correctText}</b> (<span className="num">{t.mostMissed[0].people}</span> موظف). قولها في اجتماع الوردية.</> : 'مفيش غلطات متكررة آخر 7 أيام.'}</span></li>
           <li className="flex gap-2"><ClipboardCheck className="size-4 shrink-0 text-teal" /><span>{needPractical.length ? <>محتاجين تقييم عملي: {needPractical.slice(0, 5).map((m) => <Link key={m.id} to={`/evaluate?employee=${m.id}`} className="ms-1 text-teal underline">{m.name}</Link>)}</> : 'كل الفريق متقيّم عمليًا آخر 30 يوم.'}</span></li>
+          {(() => { const lapsed = t.members.filter((m) => m.renewal?.due && !m.renewal.valid); return <li className="flex gap-2"><RefreshCw className="size-4 shrink-0 text-crimson" /><span>{lapsed.length ? <>شهادات محتاجة تجديد (<span className="num">{lapsed.length}</span>): {lapsed.slice(0, 5).map((m) => `${m.name} (${m.renewal!.steps.filter((s) => !s.done).map((s) => s.id === 'r_practical' ? 'تقييم عملي' : s.id === 'r_train' ? 'تدريب قليل' : 'دقة').join(' + ')})`).join('، ')}{lapsed.length > 5 ? '…' : ''}</> : 'كل شهادات الفريق سارية 👏'}</span></li>; })()}
         </ol>
       </Card>
 

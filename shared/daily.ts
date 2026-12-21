@@ -47,6 +47,8 @@ export interface PickOptions {
   focus?: string[];
   /** This month's challenge topic: one question of it comes every day. */
   themeTopic?: string;
+  /** «موضوع اليوم»: the question the whole team gets today (it replaces the theme question). */
+  dayQid?: string;
   /** Only these competencies (e.g. stewards: hygiene, safety, their own job — no floor service). */
   onlyCompetencies?: string[];
   /** A steward's area: only his area's steward questions (floor / kitchen / bar). */
@@ -65,7 +67,8 @@ export interface PickOptions {
  * Once his accuracy is high, harder questions come first — the training keeps up with him.
  */
 export function pickDaily(bank: Question[], fam: RoleFamily, recent: Set<string>, rand: () => number, n = DAILY_QUESTIONS, opts: PickOptions = {}): { questions: SessionQuestion[]; key: SessionKeyEntry[] } {
-  const menuOk = (q: Question) => q.competency !== 'menu' || !opts.menuIds || (!!q.menuItemId && opts.menuIds.has(q.menuItemId));
+  // Glossary questions (menu skill, no single item) are already limited to the positions they belong to.
+  const menuOk = (q: Question) => q.competency !== 'menu' || !opts.menuIds || (q.menuItemId ? opts.menuIds.has(q.menuItemId) : q.source === 'pro_knowledge');
   // Work situations are already limited to the sections they belong to.
   const compOk = (q: Question) => !opts.onlyCompetencies || opts.onlyCompetencies.includes(q.competency) || q.source === 'scenario';
   const areaOk = (q: Question) => !q.topic?.startsWith('steward_') || q.topic === `steward_${opts.stewardArea}`;
@@ -82,9 +85,11 @@ export function pickDaily(bank: Question[], fam: RoleFamily, recent: Set<string>
   const picked: Question[] = [];
   const add = (q?: Question) => { if (q && picked.length < n && !picked.some((p) => p.id === q.id)) picked.push(q); };
   const byId = new Map(ok.map((q) => [q.id, q]));
+  const dayQ = opts.dayQid ? byId.get(opts.dayQid) : undefined;
+  add(dayQ);
   shuffle(opts.retry ?? [], rand).slice(0, 2).forEach((id) => add(byId.get(id)));
   for (const f of (opts.focus ?? []).slice(0, 2)) add(freshFirst(ok.filter((q) => q.competency === f))[0]);
-  if (opts.themeTopic) add(freshFirst(ok.filter((q) => q.topic === opts.themeTopic))[0]);
+  if (opts.themeTopic && !dayQ) add(freshFirst(ok.filter((q) => q.topic === opts.themeTopic))[0]);
   add(freshFirst(ok.filter((q) => q.competency === 'role'))[0]);
   // One question of the restaurant's own service styles, the main style most often.
   if (sw) {

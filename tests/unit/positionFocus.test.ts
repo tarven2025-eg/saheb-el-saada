@@ -28,11 +28,11 @@ describe('position focus', () => {
     expect(focusGroup(undefined)).toBe('floor');
   });
   it('each position gets its own pro path, reachable by id', () => {
-    expect(proDeptsFor('bartender')).toEqual(['bar']);
+    expect(proDeptsFor('bartender')).toEqual(['bar', 'gl_bar']);
     expect(proDeptsFor('barista')).toContain('barista');
     for (const p of PRO_TRACKS) expect(findPath(p.id)?.id).toBe(p.id);
     const { mine } = myPaths('bartender');
-    expect(mine.map((p) => p.id)).toEqual(['job_bartender', 'pro_bar']);
+    expect(mine.map((p) => p.id)).toEqual(['job_bartender', 'pro_bar', 'pro_gl_bar']);
   });
   it('pro questions are gradable, unique and restricted to their positions', () => {
     const qs = proQuestions();

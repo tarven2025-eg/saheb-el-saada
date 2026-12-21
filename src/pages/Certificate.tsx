@@ -40,6 +40,7 @@ export default function Certificate() {
   return (
     <div className="space-y-4">
       <div className="no-print flex flex-wrap justify-end gap-2"><Button loading={sharing} onClick={share}><Share2 className="size-4" />شارك الشهادة</Button><Button variant="secondary" onClick={() => window.print()}><Printer className="size-4" />اطبع / احفظ PDF</Button></div>
+      {d.renewal?.due && !d.renewal.valid && <div className="no-print"><Alert tone="warn" title="شهادتك محتاجة تجديد">{d.renewal.steps.filter((s) => !s.done).map((s) => s.titleAr).join('، ')}. <Link to="/skills" className="underline">التفاصيل</Link></Alert></div>}
       <FloorCertSheet restaurantName={restaurant?.name ?? ''} name={d.name} days={d.onboarding.steps[0].progress.split('/')[0]} accuracy={d.onboarding.accuracy ?? null}
         strong={strong.map((r) => `${r.labelAr} (${STAGES[r.stage].ar})`)} date={localDate()} />
     </div>

@@ -1,3 +1,4 @@
+import { dayTopic } from '@shared/dayTopic';
 import { getDoc, listDocs, setDocData, newId, loadStore } from './store';
 import { demoCurrent } from './auth';
 import { buildExam, gradeSession, mulberry32, type Question, type SessionKeyEntry, type SessionQuestion } from '@shared/exam';
@@ -348,7 +349,7 @@ const handlers: Record<string, (d: any) => Promise<unknown>> = {
         const notes = Object.fromEntries(listDocs('menuOverrides').map(([p, v]) => [p.split('/')[1], (v as any).ingredientsNoteAr]).filter(([, n]) => typeof n === 'string' && n.trim()));
         const recipeQs = ingredientQuestions(allIngredients(notes)).filter((q) => !!q.menuItemId && q.menuItemId in notes);
         const gen = factoryQuestions().filter((q) => !(q.id.startsWith('ing_') && q.menuItemId && q.menuItemId in notes));
-        drillKeys.set(id, pickDaily([...bank, ...jobQuestions(), ...proQuestions(), ...gen, ...recipeQs, ...academySeedQuestions(), ...scenarioQuestions()], familyOfPosition(emp?.positionId), new Set(), mulberry32(Date.now() % 2 ** 31), 5, { positionId: emp?.positionId, menuIds: focusMenuIds(emp?.positionId), themeTopic: themeOf(monthKey(date), withChallengeDefaults(getDoc('systemSettings/challenge') as never)).id, styleWeights: { american: 1 } }));
+        drillKeys.set(id, pickDaily([...bank, ...jobQuestions(), ...proQuestions(), ...gen, ...recipeQs, ...academySeedQuestions(), ...scenarioQuestions()], familyOfPosition(emp?.positionId), new Set(), mulberry32(Date.now() % 2 ** 31), 5, { positionId: emp?.positionId, menuIds: focusMenuIds(emp?.positionId), themeTopic: themeOf(monthKey(date), withChallengeDefaults(getDoc('systemSettings/challenge') as never)).id, dayQid: dayTopic(date, themeOf(monthKey(date), withChallengeDefaults(getDoc('systemSettings/challenge') as never)).id)?.qid, styleWeights: { american: 1 } }));
         setDocData(`dailyDrills/${id}`, { employeeId: c.eid, supervisorId: emp?.supervisorId ?? null, date, month: monthKey(date), status: 'in_progress', total: drillKeys.get(id)!.questions.length, served: [], results: [], servedAtMs: null });
       }
       cur = getDoc(`dailyDrills/${id}`);

@@ -9,7 +9,7 @@ import { MyOffDays } from '@/components/MyOffDays';
 import { TRAINING_ONLY_PAGES } from '@/components/Layout';
 import { localDate } from '@shared/dates';
 import { buildQueue, masteryPercent } from '@shared/srs';
-import { focusMenuItems } from '@shared/positionFocus';
+import { focusMenuItems, hasMenuToLearn } from '@shared/positionFocus';
 import { levelOf } from '@shared/gamification';
 import { positionById, isTrainingOnly } from '@shared/roles';
 
@@ -76,7 +76,7 @@ export function StaffHome() {
     limited
       ? { to: '/daily/history', icon: <History className="size-8" />, title: 'سجل تدريبي', sub: 'اللي خلصته', color: TILE_BG.green }
       : { to: '/profile', icon: <UserRound className="size-8" />, title: 'ملفي', sub: 'بياناتي ومستوايا', color: TILE_BG.green },
-  ].filter((t) => allowed(t.to));
+  ].filter((t) => allowed(t.to) && (t.to !== '/menu' || hasMenuToLearn(employee?.positionId)));
 
   return (
     <div className="space-y-5 stagger">

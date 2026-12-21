@@ -11,7 +11,7 @@ import { jobTrack } from './jobTrack';
 import { proDeptsFor, proTrack, PRO_TRACKS } from './proKnowledge';
 import { positionById, basePos, areaOf } from './roles';
 
-export type FocusGroup = 'floor' | 'cashier' | 'bar' | 'barista' | 'kitchen' | 'pastry' | 'steward' | 'support';
+export type FocusGroup = 'floor' | 'cashier' | 'bar' | 'barista' | 'kitchen' | 'pastry' | 'steward' | 'support' | 'shisha';
 
 const DRINKS = ['winter_drinks', 'coffee', 'herbal', 'fresh_juices', 'smoothies', 'cocktails', 'iced_coffee', 'milkshakes', 'mocktails', 'soft_drinks'];
 const FOOD = ['breakfast', 'breakfast_sides', 'omelette', 'soups', 'appetizers', 'salads', 'tajins', 'traditional_oven', 'grills', 'chicken', 'meat', 'pizza', 'savory_feteer', 'sweet_feteer', 'sweet_feteer_addons', 'meshaltet', 'meshaltet_addons', 'desserts'];
@@ -23,7 +23,9 @@ const GROUP_BY_POSITION: Record<string, FocusGroup> = {
   pastry_chef: 'pastry', feteer_maker: 'pastry',
   steward: 'steward', chief_steward: 'steward', housekeeping: 'steward',
   storekeeper: 'support', security: 'support', purchasing_officer: 'support', food_safety_officer: 'support',
-  cashier: 'cashier',
+  cashier: 'cashier', control: 'cashier',
+  kitchen: 'kitchen',
+  shisha: 'shisha',
 };
 
 interface FocusDef { labelAr: string; menuLabelAr: string; categories: string[] | null; generalPaths: string[] }
@@ -37,6 +39,7 @@ const FOCUS: Record<FocusGroup, FocusDef> = {
   pastry: { labelAr: 'الحلويات', menuLabelAr: 'الحلويات والفطير', categories: ['desserts', 'sweet_feteer', 'sweet_feteer_addons', 'meshaltet', 'meshaltet_addons', 'savory_feteer'], generalPaths: ['path_haccp'] },
   steward: { labelAr: 'الستيوارد والنضافة', menuLabelAr: '', categories: [], generalPaths: ['path_haccp'] },
   support: { labelAr: 'المخازن والجودة', menuLabelAr: '', categories: [], generalPaths: ['path_haccp'] },
+  shisha: { labelAr: 'الشيشة', menuLabelAr: '', categories: [], generalPaths: ['path_guest', 'path_haccp'] },
 };
 
 export function focusGroup(positionId?: string | null): FocusGroup {
@@ -58,6 +61,7 @@ const SECTION_COMPETENCIES: Record<FocusGroup, string[] | null> = {
   pastry: ['menu', 'kitchen', 'haccp', 'operations', 'role'],
   steward: ['haccp', 'operations', 'role'],
   support: ['haccp', 'operations', 'role'],
+  shisha: ['haccp', 'operations', 'role'],
 };
 export const sectionCompetencies = (positionId?: string | null): string[] | null => SECTION_COMPETENCIES[focusGroup(positionId)];
 
@@ -71,6 +75,7 @@ const SECTION_TOPICS: Record<FocusGroup, string[] | null> = {
   pastry: ['kitchen', 'egyptian', 'haccp', 'safety', 'team'],
   steward: ['steward', 'haccp', 'safety', 'team'],
   support: ['haccp', 'safety', 'team'],
+  shisha: ['guest', 'haccp', 'safety', 'team'],
 };
 export function sectionTopics(positionId?: string | null): string[] | null {
   const t = SECTION_TOPICS[focusGroup(positionId)];
@@ -183,5 +188,11 @@ export function myLessons(positionId?: string | null) {
   const { mine, general } = myPaths(positionId);
   return [...mine, ...general].flatMap((p) => p.lessons.map((l) => ({ ...l, pathId: p.id })));
 }
+
+/** Does he have any menu to learn (his own or his promotion's)? Shisha, stewards and stores don't. */
+export const hasMenuToLearn = (positionId?: string | null, isManager = false): boolean => {
+  const c = allowedCategories(positionId, isManager);
+  return c === null || c.length > 0;
+};
 
 export const groupLabel = (g: FocusGroup) => FOCUS[g].labelAr;

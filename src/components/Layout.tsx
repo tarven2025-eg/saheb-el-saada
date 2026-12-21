@@ -29,6 +29,7 @@ import { ChatWidget, openChat } from './ChatLauncher';
 import { SupportCard } from './SupportCard';
 import { FeatureOff, PlatformAnnouncement } from './PlatformAnnouncement';
 import { featureOfPath } from '@shared/platformConfig';
+import { hasMenuToLearn } from '@shared/positionFocus';
 import { LIVE_DEMO_ACCOUNTS } from '@shared/liveDemo';
 import { saveLastLogin } from '@/lib/lastLogin';
 import { applyStyle, useUiChoice } from '@/lib/uiStyle';
@@ -71,7 +72,7 @@ export function RestaurantMark({ className }: { className?: string }) {
 
 export const NAV: NavItem[] = [
   { to: '/', label: 'الرئيسية', icon: <Home className="size-4" />, min: 'staff', group: 'learn', learnerOnly: true },
-  { to: '/menu', label: 'المنيو', icon: <BookOpen className="size-4" />, min: 'staff', group: 'learn', learnerOnly: true },
+  { to: '/menu', label: 'المنيو', icon: <BookOpen className="size-4" />, min: 'staff', group: 'learn', learnerOnly: true, only: (p, can) => hasMenuToLearn(p, can('supervisor')) },
   { to: '/section/training', label: 'التدريبات', icon: <Zap className="size-4" />, min: 'staff', group: 'learn', learnerOnly: true, only: (_p, can) => !can('supervisor') },
   { to: '/section/tests', label: 'الاختبارات', icon: <FileCheck2 className="size-4" />, min: 'staff', group: 'learn', learnerOnly: true, only: (_p, can) => !can('supervisor') },
   { to: '/academy', label: 'الأكاديمية', icon: <GraduationCap className="size-4" />, min: 'staff', group: 'learn', learnerOnly: true },

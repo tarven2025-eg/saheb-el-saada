@@ -26,6 +26,7 @@ export function DailyChallenge({ positionId }: { positionId?: string | null }) {
     const order = shuffle(p.choices!.map((_, i) => i), rand);
     return { prompt: p.prompt, choices: order.map((i) => p.choices![i]), correctIndex: order.indexOf(p.correct as number) };
   }, [seed, positionId]);
+  const hasMenu = useMemo(() => focusMenuItems(positionId).length > 0, [positionId]);
   const done = progress.exercisesDone?.[`daily_${today}`];
   const [picked, setPicked] = useState<number | null>(null);
   async function answer(i: number) {
@@ -37,7 +38,7 @@ export function DailyChallenge({ positionId }: { positionId?: string | null }) {
   }
   const shown = done ? (done.score ? q.correctIndex : -1) : picked;
   return (
-    <Card title={<span className="flex items-center gap-2"><Target className="size-4 text-gold" />تحدي الوردية اليومي</span>} subtitle="سؤال واحد يوميًا من المنيو الرسمي — تدريب تحفيزي لا يدخل في التقييم الرسمي">
+    <Card title={<span className="flex items-center gap-2"><Target className="size-4 text-gold" />تحدي الوردية اليومي</span>} subtitle={`سؤال واحد يوميًا ${hasMenu ? 'من المنيو الرسمي' : 'من شغل قسمك'} — تدريب تحفيزي لا يدخل في التقييم الرسمي`}>
       <p className="mb-3 font-semibold">{q.prompt}</p>
       <div className="grid grid-cols-2 gap-2">
         {q.choices.map((c, i) => (

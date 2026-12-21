@@ -1,3 +1,11 @@
+import { Fri2, FRI2_DURATION } from './week/Fri2';
+import { Fri3, FRI3_DURATION } from './week/Fri3';
+import { Thu4, THU4_DURATION } from './week/Thu4';
+import { Thu3, THU3_DURATION } from './week/Thu3';
+import { Tue2, TUE2_DURATION } from './week/Tue2';
+import { Tue3, TUE3_DURATION } from './week/Tue3';
+import { Wed2, WED2_DURATION } from './week/Wed2';
+import { Wed3, WED3_DURATION } from './week/Wed3';
 import React from 'react';
 import { JoinTutorial, JT_DURATION, JT_FPS } from './JoinTutorial';
 import { JoinShort, JS_DURATION, JS_FPS } from './JoinShort';
@@ -69,6 +77,14 @@ export const Root: React.FC = () => (
     <Composition id="Sun1" component={Sun1} durationInFrames={SUN1_DURATION} fps={SUN1_FPS} width={1080} height={1920} />
     <Composition id="Sat2" component={Sat2} durationInFrames={SAT2_DURATION} fps={SAT2_FPS} width={1080} height={1920} />
     <Composition id="Tue1" component={Tue1} durationInFrames={TUE1_DURATION} fps={TUE1_FPS} width={1080} height={1920} />
+      <Composition id="Tue2" component={Tue2} durationInFrames={TUE2_DURATION} fps={30} width={1080} height={1920} />
+      <Composition id="Thu4" component={Thu4} durationInFrames={THU4_DURATION} fps={30} width={1080} height={1920} />
+      <Composition id="Fri2" component={Fri2} durationInFrames={FRI2_DURATION} fps={30} width={1080} height={1920} />
+      <Composition id="Fri3" component={Fri3} durationInFrames={FRI3_DURATION} fps={30} width={1080} height={1920} />
+      <Composition id="Thu3" component={Thu3} durationInFrames={THU3_DURATION} fps={30} width={1080} height={1920} />
+      <Composition id="Tue3" component={Tue3} durationInFrames={TUE3_DURATION} fps={30} width={1080} height={1920} />
+      <Composition id="Wed2" component={Wed2} durationInFrames={WED2_DURATION} fps={30} width={1080} height={1920} />
+      <Composition id="Wed3" component={Wed3} durationInFrames={WED3_DURATION} fps={30} width={1080} height={1920} />
     <Composition id="Wed1" component={Wed1} durationInFrames={WED1_DURATION} fps={WED1_FPS} width={1080} height={1920} />
     <Composition id="Thu2" component={Thu2} durationInFrames={THU2_DURATION} fps={THU2_FPS} width={1080} height={1920} />
     <Composition id="Fri1" component={Fri1} durationInFrames={FRI1_DURATION} fps={FRI1_FPS} width={1080} height={1920} />

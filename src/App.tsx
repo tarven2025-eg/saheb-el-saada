@@ -10,6 +10,7 @@ import { Landing } from './pages/Landing';
 import { SignIn } from './pages/SignIn';
 import { Policies } from './pages/Policies';
 import { readLastLogin } from './lib/lastLogin';
+import { Nazer } from './components/Nazer';
 import type { AccessRole } from '@shared/roles';
 
 const Home = lazy(() => import('./pages/Home'));
@@ -88,7 +89,7 @@ function Learner({ children }: { children: ReactNode }) {
 }
 
 function Routed() {
-  const { status, can, user } = useAuth();
+  const { status, can, user, role, restaurant } = useAuth();
   const loc = useLocation();
   // Public certificate check: works signed in or out.
   if (loc.pathname.startsWith('/c/')) return <Suspense fallback={<Spinner />}><Routes><Route path="c/:code" element={<PublicCertificate />} /></Routes></Suspense>;
@@ -150,6 +151,8 @@ function Routed() {
     );
   }
   return (
+    <>
+    <Nazer on={status === 'active' && role === 'staff' && !!restaurant?.isSaada} />
     <Suspense fallback={<Spinner />}>
       <Routes>
         <Route path="payroll/print" element={<Guard min="manager"><PayPrint /></Guard>} />
@@ -224,6 +227,7 @@ function Routed() {
         </Route>
       </Routes>
     </Suspense>
+    </>
   );
 }
 

@@ -17,6 +17,7 @@ export { getMission, answerMissionQuestion } from './mission';
 export { startPromotionExam, openPromotionExam, submitChecklist, getWeeklyReport, weeklyManagerDigest } from './growth';
 export { sendFeedback, myFeedback, platformFeedback, platformFeedbackSet } from './feedback';
 export { logClientError, platformOverview, platformAction, platformRestaurant, platformKeysGet, platformKeysSet, platformKeysTest, archiveIdleTrials, platformPeek } from './platform';
+export { trackVisit, visitsOverview, cleanupLiveVisits } from './visits';
 export { paypalSubscribe, paypalConfirm, paypalCancel, paypalSync } from './paypal';
 export { updateMyAccount, updateRestaurantInfo, setRestaurantStyle, setRestaurantLogo, revokeMySessions, noteSecurityEvent, getMyLoginEmails, setMyLoginEmail } from './account';
 export { staffImport } from './staffImport';

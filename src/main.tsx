@@ -10,9 +10,10 @@ import { SetupRequired } from './pages/SetupRequired';
 import { rememberJoinCode } from './pages/Gate';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { installErrorLog } from './lib/errorLog';
+import { startVisitTracking } from './lib/visits';
 
 rememberJoinCode();
-if (firebaseConfigured) installErrorLog();
+if (firebaseConfigured) { installErrorLog(); startVisitTracking(); }
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

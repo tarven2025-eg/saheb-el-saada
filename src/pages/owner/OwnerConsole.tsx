@@ -9,7 +9,7 @@ import { NavLink, Navigate, Route, Routes, useNavigate, useParams } from 'react-
 import {
   LayoutDashboard, Store, Clock, CreditCard, ScrollText, Settings2, ArrowRightLeft, LogOut, RefreshCw, Search, Ban, CheckCircle2,
   Users, Gift, CalendarPlus, Menu as MenuIcon, TrendingUp, GraduationCap, Building2, ChevronLeft, Trash2, RotateCcw,
-  Palette, ToggleRight, Megaphone, FileText, Lightbulb,
+  Palette, ToggleRight, Megaphone, FileText, Lightbulb, Activity, Smartphone, Monitor, Tablet,
 } from 'lucide-react';
 import { FEEDBACK_KINDS, FEEDBACK_REPLY_MAX, FEEDBACK_STATUS, type FeedbackItem, type FeedbackKind, type FeedbackStatus } from '@shared/feedback';
 import { roleLabel, type AccessRole } from '@shared/roles';
@@ -64,6 +64,7 @@ const ACTION_AR: Record<string, string> = {
 
 const NAV = [
   { to: '/admin', label: 'نظرة عامة', icon: <LayoutDashboard className="size-4" />, end: true },
+  { to: '/admin/visitors', label: 'الزوار — لايف', icon: <Activity className="size-4" /> },
   { to: '/admin/restaurants', label: 'المطاعم', icon: <Store className="size-4" /> },
   { to: '/admin/requests', label: 'طلبات جديدة', icon: <Clock className="size-4" />, badge: 'review' as const },
   { to: '/admin/feedback', label: 'الاقتراحات', icon: <Lightbulb className="size-4" />, badge: 'feedback' as const },
@@ -95,6 +96,7 @@ export default function OwnerConsole() {
         {err ? <Alert tone="error" title="تعذر تحميل البيانات">{err}</Alert> : !data ? <Spinner label="بنجيب بيانات المنصة…" /> : (
           <Routes>
             <Route index element={<OverviewPage />} />
+            <Route path="visitors" element={<VisitorsPage />} />
             <Route path="restaurants" element={<RestaurantsPage />} />
             <Route path="restaurants/:rid" element={<RestaurantPage />} />
             <Route path="requests" element={<RestaurantsPage only="review" />} />
@@ -785,5 +787,100 @@ function KeysCard() {
         </div>
       </div>
     </Card>
+  );
+}
+
+/* ───────── Visitors (live) ───────── */
+
+interface LiveVisitor { id: string; path: string; device: string; os: string; browser: string; country: string; city: string; geo: string; signedIn: boolean; role: string | null; restaurant: string | null; returning: boolean; startedMs: number; lastSeenMs: number; referrer: string }
+interface VisitsData { nowMs: number; total: { sessions: number; visitors: number; since: string | null }; days: { day: string; sessions: number; newVisitors: number; byCountry: Record<string, number>; byDevice: Record<string, number> }[]; live: LiveVisitor[] }
+
+const countryAr = (() => {
+  let dn: Intl.DisplayNames | null = null;
+  try { dn = new Intl.DisplayNames(['ar'], { type: 'region' }); } catch { /* old browser */ }
+  return (cc: string) => (!cc || cc === 'unknown' ? 'غير معروف' : (dn?.of(cc.toUpperCase()) ?? cc));
+})();
+const flag = (cc: string) => (/^[A-Za-z]{2}$/.test(cc) ? String.fromCodePoint(...[...cc.toUpperCase()].map((c) => 0x1f1a5 + c.charCodeAt(0))) : '🌐');
+const DEVICE_AR: Record<string, string> = { mobile: 'موبايل', tablet: 'تابلت', desktop: 'كمبيوتر' };
+const deviceIcon = (d: string) => (d === 'mobile' ? <Smartphone className="size-4" /> : d === 'tablet' ? <Tablet className="size-4" /> : <Monitor className="size-4" />);
+const PAGE_AR: Record<string, string> = { '/': 'الرئيسية', '/about': 'صفحة التعريف', '/login': 'تسجيل الدخول', '/try': 'جرّب الديمو', '/pricing': 'الأسعار' };
+const pageAr = (p: string) => PAGE_AR[p] ?? (p.startsWith('/try') ? 'جرّب الديمو' : p);
+const ago = (ms: number) => { const m = Math.max(0, Math.round(ms / 60000)); return m < 1 ? 'لسه داخل' : m < 60 ? `من ${m} دقيقة` : `من ${Math.round(m / 60)} ساعة`; };
+
+function VisitorsPage() {
+  const [d, setD] = useState<VisitsData | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  useEffect(() => {
+    let on = true;
+    const load = () => call<VisitsData>('visitsOverview').then((x) => { if (on) { setD(x); setErr(null); } }).catch((e) => on && setErr(errorMessage(e)));
+    load();
+    const t = setInterval(() => { if (document.visibilityState === 'visible') load(); }, 10_000);
+    return () => { on = false; clearInterval(t); };
+  }, []);
+  if (err && !d) return <Alert tone="error">{err}</Alert>;
+  if (!d) return <Spinner />;
+  const todayKey = new Date(d.nowMs).toLocaleDateString('en-CA', { timeZone: 'Africa/Cairo' });
+  const todayN = d.days.find((x) => x.day === todayKey)?.sessions ?? 0;
+  const week = d.days.reduce((a, x) => a + x.sessions, 0);
+  const sum = (k: 'byCountry' | 'byDevice') => {
+    const m: Record<string, number> = {};
+    d.days.forEach((x) => Object.entries(x[k]).forEach(([c, n]) => { m[c] = (m[c] ?? 0) + n; }));
+    return Object.entries(m).sort((a, b) => b[1] - a[1]);
+  };
+  const countries = sum('byCountry'); const devices = sum('byDevice');
+  const liveCountries = Object.entries(d.live.reduce<Record<string, number>>((m, v) => { const k = v.country || 'unknown'; m[k] = (m[k] ?? 0) + 1; return m; }, {})).sort((a, b) => b[1] - a[1]);
+  const max = Math.max(1, ...d.days.map((x) => x.sessions));
+  return (
+    <>
+      <Title title="الزوار — لايف" sub={`بيتحدّث لوحده كل 10 ثواني${d.total.since ? ` · العدّ شغال من ${d.total.since}` : ''}`} />
+      <div className="grid gap-3 sm:grid-cols-4">
+        <Card className="sm:col-span-1">
+          <p className="text-sm text-muted">موجودين دلوقتي</p>
+          <p className="mt-1 flex items-center gap-2 text-4xl font-extrabold num"><span className="relative flex size-3"><span className={cx('absolute inline-flex size-full rounded-full opacity-75', d.live.length ? 'animate-ping bg-emerald-500' : '')} /><span className={cx('relative inline-flex size-3 rounded-full', d.live.length ? 'bg-emerald-500' : 'bg-muted')} /></span>{d.live.length}</p>
+        </Card>
+        <Stat label="زيارات النهارده" value={todayN} />
+        <Stat label="زيارات آخر 7 أيام" value={week} />
+        <Stat label="إجمالي الزوار" value={`${d.total.visitors} زائر · ${d.total.sessions} زيارة`} />
+      </div>
+
+      <Card className="mt-4">
+        <h3 className="mb-3 font-bold">مين في الموقع دلوقتي</h3>
+        {liveCountries.length > 0 && <div className="mb-3 flex flex-wrap gap-2">{liveCountries.map(([c, n]) => <Badge key={c}>{flag(c)} {countryAr(c)} <span className="num">{n}</span></Badge>)}</div>}
+        {!d.live.length ? <p className="py-6 text-center text-sm text-muted">مفيش حد في الموقع دلوقتي.</p> : (
+          <ul className="divide-y divide-line text-sm">
+            {d.live.map((v) => (
+              <li key={v.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 py-2.5">
+                <span className="min-w-40 font-semibold">{flag(v.country)} {countryAr(v.country)}{v.city ? ` — ${v.city}` : ''}{v.geo === 'tz' && <span className="text-[11px] font-normal text-muted"> (تقريبي)</span>}</span>
+                <span className="flex items-center gap-1 text-muted">{deviceIcon(v.device)}{DEVICE_AR[v.device] ?? v.device} · {v.os} · {v.browser}</span>
+                <span>{v.signedIn ? <Badge tone="teal">{v.restaurant ?? 'مسجّل'}{v.role ? ` · ${roleLabel(v.role as AccessRole)}` : ''}</Badge> : <Badge>{v.returning ? 'زائر راجع' : 'زائر جديد'}</Badge>}</span>
+                <span className="text-muted">بيتفرج على: <b className="text-ink">{pageAr(v.path)}</b></span>
+                {v.referrer && <span className="text-xs text-muted">جاي من {v.referrer}</span>}
+                <span className="ms-auto text-xs text-muted">{ago(d.nowMs - v.startedMs)}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Card>
+
+      <div className="mt-4 grid gap-4 lg:grid-cols-3">
+        <Card>
+          <h3 className="mb-3 font-bold">الزيارات آخر 7 أيام</h3>
+          {!d.days.length ? <p className="text-sm text-muted">لسه مفيش زيارات متسجلة.</p> : (
+            <ul className="space-y-1.5 text-sm">{d.days.map((x) => (
+              <li key={x.day} className="flex items-center gap-2"><span className="w-20 text-xs text-muted num">{x.day.slice(5)}</span><span className="h-3 rounded bg-teal" style={{ width: `${Math.max(4, (x.sessions / max) * 100)}%` }} /><span className="num">{x.sessions}</span></li>
+            ))}</ul>
+          )}
+        </Card>
+        <Card>
+          <h3 className="mb-3 font-bold">أكتر البلاد (7 أيام)</h3>
+          <ul className="space-y-1.5 text-sm">{countries.slice(0, 10).map(([c, n]) => <li key={c} className="flex justify-between"><span>{flag(c)} {countryAr(c)}</span><span className="num">{n}</span></li>)}</ul>
+        </Card>
+        <Card>
+          <h3 className="mb-3 font-bold">الأجهزة (7 أيام)</h3>
+          <ul className="space-y-1.5 text-sm">{devices.map(([k, n]) => <li key={k} className="flex items-center justify-between"><span className="flex items-center gap-1">{deviceIcon(k)}{DEVICE_AR[k] ?? k}</span><span className="num">{n}</span></li>)}</ul>
+        </Card>
+      </div>
+      <p className="mt-3 text-xs text-muted">البلد من عنوان الـIP (من غير GPS ومن غير ما نحفظ الـIP). «تقريبي» = عرفناها من توقيت الجهاز. إنت مش بتتحسب في الأرقام.</p>
+    </>
   );
 }

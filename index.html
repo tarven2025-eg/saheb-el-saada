@@ -18,8 +18,29 @@
     <script>
       try { var u = localStorage.getItem('saada.ui.last'); if (u === 'play' || u === 'minimal' || u === 'focus' || u === 'calm') document.documentElement.classList.add('ui-' + u); if (localStorage.getItem('saada.brand') === 'saada') document.documentElement.classList.add('brand-saada'); var t = localStorage.getItem('saada.theme'); if (t === 'dark' || (!t && matchMedia('(prefers-color-scheme: dark)').matches)) document.documentElement.classList.add('dark'); else if (t === 'dusk') document.documentElement.classList.add('dusk'); var pt = localStorage.getItem('servio.pt.css'); if (pt) { var st = document.createElement('style'); st.id = 'pt-style'; st.textContent = pt; document.head.appendChild(st); document.documentElement.classList.add('pt'); } } catch (e) {}
     </script>
+    <style>
+      #nazer{position:fixed;inset:0;z-index:99999;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#f4efe6;transition:opacity .45s;font-family:Cairo,system-ui,sans-serif}
+      html.dark #nazer{background:#0f1a14}
+      #nazer.out{opacity:0;pointer-events:none}
+      #nazer svg{width:min(62vw,280px);height:auto;animation:nz-bob 1.2s ease-in-out infinite}
+      #nazer .arm{transform-origin:158px 210px;animation:nz-tap .6s ease-in-out infinite}
+      #nazer .brow{transform-origin:128px 92px;animation:nz-brow 1.2s ease-in-out infinite}
+      #nazer .palm{transform-origin:92px 214px;animation:nz-hit .6s ease-in-out infinite}
+      #nazer p{margin:18px 0 0;font-size:22px;font-weight:800;color:#0b4720;opacity:0;animation:nz-say .4s .5s forwards}
+      html.dark #nazer p{color:#e9d9a8}
+      @keyframes nz-tap{0%,100%{transform:rotate(-16deg)}55%{transform:rotate(1deg)}}
+      @keyframes nz-hit{0%,45%,100%{transform:translateY(0)}55%{transform:translateY(4px)}}
+      @keyframes nz-brow{0%,40%,100%{transform:translateY(0)}55%,85%{transform:translateY(-6px)}}
+      @keyframes nz-bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}
+      @keyframes nz-say{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+      @media (prefers-reduced-motion:reduce){#nazer *{animation:none!important}#nazer p{opacity:1}}
+    </style>
   </head>
   <body>
+    <script>
+      /* «الناظر»: intro for Saheb El Saada only, once per visit. Original character. */
+      try { if (localStorage.getItem('saada.brand') === 'saada' && !sessionStorage.getItem('nazer.seen')) { sessionStorage.setItem('nazer.seen', '1'); document.write('<div id="nazer" role="img" aria-label="الناظر بيخبط بالعصاية"><svg viewBox="0 0 240 300" xmlns="http://www.w3.org/2000/svg"><ellipse cx="120" cy="290" rx="70" ry="7" fill="#000" opacity=".12"/><path d="M58 300c0-70 20-110 62-110s62 40 62 110z" fill="#0b4720"/><path d="M106 190h28l-14 40z" fill="#fff"/><path d="M116 196h8l4 50-8 10-8-10z" fill="#b3261e"/><g class="palm"><path d="M70 230q-6-30 20-26l10 2-6 30z" fill="#0b4720"/><ellipse cx="92" cy="214" rx="15" ry="9" fill="#e8b98f"/></g><circle cx="120" cy="112" r="58" fill="#e8b98f"/><path d="M64 104q4-56 56-58q52 2 56 58q-8-30-56-32q-48 2-56 32z" fill="#3a3a3a" opacity=".25"/><ellipse cx="62" cy="116" rx="8" ry="12" fill="#e0a982"/><ellipse cx="178" cy="116" rx="8" ry="12" fill="#e0a982"/><g fill="none" stroke="#222" stroke-width="5"><circle cx="98" cy="110" r="16"/><circle cx="142" cy="110" r="16"/><path d="M114 110h12"/></g><circle cx="100" cy="112" r="4.5" fill="#222"/><circle cx="144" cy="112" r="4.5" fill="#222"/><path d="M84 88q14-8 28-2" stroke="#333" stroke-width="5" fill="none" stroke-linecap="round"/><path class="brow" d="M130 86q14-8 28 2" stroke="#333" stroke-width="5" fill="none" stroke-linecap="round"/><path d="M92 140q28-14 56 0q-6 10-28 8q-22 2-28-8z" fill="#8a8a8a"/><path d="M110 156q10 4 20 0" stroke="#7a3b2e" stroke-width="3" fill="none" stroke-linecap="round"/><g class="arm"><path d="M150 214q26-2 30-26l-12-6q-4 16-22 20z" fill="#0b4720"/><line x1="178" y1="186" x2="80" y2="214" stroke="#7a4a21" stroke-width="7" stroke-linecap="round"/><circle cx="176" cy="186" r="11" fill="#e8b98f"/></g></svg><p>اتأخرت ليه؟ 😏</p></div>'); window.__nazerT = Date.now(); } } catch (e) {}
+    </script>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

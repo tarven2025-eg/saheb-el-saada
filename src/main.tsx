@@ -12,6 +12,14 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 import { installErrorLog } from './lib/errorLog';
 
 rememberJoinCode();
+// Hide the «الناظر» intro (index.html) after at least 1.8s; a tap skips it.
+const nazer = document.getElementById('nazer');
+if (nazer) {
+  const hide = () => { nazer.classList.add('out'); setTimeout(() => nazer.remove(), 500); };
+  nazer.addEventListener('click', hide);
+  const t0 = (window as unknown as { __nazerT?: number }).__nazerT ?? Date.now();
+  setTimeout(hide, Math.max(0, 1800 - (Date.now() - t0)));
+}
 if (firebaseConfigured) installErrorLog();
 
 createRoot(document.getElementById('root')!).render(

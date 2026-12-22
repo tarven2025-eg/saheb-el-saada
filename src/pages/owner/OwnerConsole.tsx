@@ -880,7 +880,7 @@ function VisitorsPage() {
           <ul className="space-y-1.5 text-sm">{devices.map(([k, n]) => <li key={k} className="flex items-center justify-between"><span className="flex items-center gap-1">{deviceIcon(k)}{DEVICE_AR[k] ?? k}</span><span className="num">{n}</span></li>)}</ul>
         </Card>
       </div>
-      <p className="mt-3 text-xs text-muted">البلد من عنوان الـIP (من غير GPS ومن غير ما نحفظ الـIP). «تقريبي» = عرفناها من توقيت الجهاز. إنت مش بتتحسب في الأرقام.</p>
+      <p className="mt-3 text-xs text-muted">البلد والمدينة من عنوان الـIP عن طريق خدمة خارجية (من غير GPS، والـIP مش بيتحفظ عندنا). «تقريبي» = الخدمة مردتش فعرفناها من توقيت الجهاز. إنت مش بتتحسب في الأرقام.</p>
     </>
   );
 }

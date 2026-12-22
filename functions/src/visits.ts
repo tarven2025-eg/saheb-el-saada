@@ -1,11 +1,11 @@
 /**
  * Site visitors for the platform owner (like a shop's "live view"): how many visited, who is on the site now,
- * their country/city and device. Country comes from Google's request headers when present, else from the
- * browser's time zone. The IP address itself is never stored.
+ * their country/city and device. Country/city come from an IP lookup service (ipapi.co, then ipwho.is) once per
+ * visit, else from the browser's time zone. The IP address itself is never stored.
  */
 import type { CallableRequest } from 'firebase-functions/v2/https';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
-import { callable, gdb, FieldValue, str, assertRate } from './common';
+import { callable, gdb, FieldValue, str, assertRate, clientIp } from './common';
 import { assertPlatformAdmin } from './platform';
 import { isPlatformAdmin } from '../../shared/platform';
 import { localDate } from '../../shared/dates';
@@ -23,7 +23,34 @@ function header(r: CallableRequest<unknown>, name: string): string {
   const v = Array.isArray(h) ? h[0] : h;
   return v && v !== 'ZZ' && v !== '?' ? String(v).slice(0, 60) : '';
 }
-function placeOf(r: CallableRequest<unknown>, tz: string) {
+type Place = { country: string; city: string; geo: 'ip' | 'tz' | 'none' };
+const ipCache = new Map<string, { p: Place; at: number }>();
+async function fetchJson(url: string): Promise<Record<string, unknown> | null> {
+  try {
+    const res = await fetch(url, { signal: AbortSignal.timeout(2000), headers: { 'User-Agent': 'ivra-visits/1.0' } });
+    return res.ok ? ((await res.json()) as Record<string, unknown>) : null;
+  } catch { return null; }
+}
+/** Country and city of an IP address from a free lookup service; null when unknown. */
+async function ipPlace(ip: string): Promise<Place | null> {
+  if (!/^[0-9a-fA-F:.]{3,45}$/.test(ip)) return null;
+  const hit = ipCache.get(ip);
+  if (hit && Date.now() - hit.at < 6 * 3600_000) return hit.p;
+  const ok = (cc: unknown, city: unknown): Place | null => (typeof cc === 'string' && /^[A-Z]{2}$/i.test(cc) ? { country: cc.toUpperCase(), city: typeof city === 'string' ? city.slice(0, 60) : '', geo: 'ip' } : null);
+  let p: Place | null = null;
+  const a = await fetchJson(`https://ipapi.co/${encodeURIComponent(ip)}/json/`);
+  if (a && !a.error) p = ok(a.country_code, a.city);
+  if (!p) { const b = await fetchJson(`https://ipwho.is/${encodeURIComponent(ip)}?fields=success,country_code,city`); if (b && b.success !== false) p = ok(b.country_code, b.city); }
+  if (p) { ipCache.set(ip, { p, at: Date.now() }); if (ipCache.size > 5000) ipCache.clear(); }
+  return p;
+}
+
+async function placeOf(r: CallableRequest<unknown>, tz: string): Promise<Place> {
+  const viaIp = await ipPlace(clientIp(r));
+  if (viaIp) return viaIp;
+  return placeFromHeaders(r, tz);
+}
+function placeFromHeaders(r: CallableRequest<unknown>, tz: string): Place {
   const cc = header(r, 'x-appengine-country') || header(r, 'x-client-geo-country') || header(r, 'cf-ipcountry');
   if (cc) {
     const city = header(r, 'x-appengine-city') || header(r, 'x-client-geo-city');
@@ -56,7 +83,7 @@ export const trackVisit = callable<Ping, { ok: true }>(async (r) => {
     // heartbeat: one small update; a session we never saw starts below
     try { await ref.update(base); return { ok: true }; } catch { /* unknown session: record it */ }
   }
-  const place = placeOf(r, tz);
+  const place = await placeOf(r, tz);
   const session = {
     ...base, vid, device, os: str(d.os, 20), browser: str(d.browser, 20), lang: str(d.lang, 12), tz,
     referrer: str(d.ref, 80), startedMs: now, returning: d.returning === true, ...place,

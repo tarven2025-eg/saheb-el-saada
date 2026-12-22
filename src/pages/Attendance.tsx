@@ -185,6 +185,7 @@ function periodDates(end25: string) {
 /** Whole month at once (uploaded on the 25th): one row per employee per day. */
 function UploadMonth() {
   const toast = useToast();
+  const { restaurant } = useAuth();
   const kpiOn = useKpiOn();
   const [month, setMonth] = useState(monthKey(localDate()));
   const [file, setFile] = useState('');
@@ -250,7 +251,9 @@ function UploadMonth() {
           <li>• <b>سطر لكل موظف في كل يوم</b>، والتاريخ زي 2026-11-03 أو 3/11/2026.</li>
           <li>• <b>وقت الحضور:</b> زي 8:30 أو 5:10 م. فاضي = مجاش.</li>
           <li>• <b>الحالة:</b> فاضية = عادي · إذن (تأخير أو غياب بإذن، مفيش خصم) · أجازة · غياب (بدون إذن).</li>
-          <li>• <b>أو بالألوان:</b> ملف فيه صف لكل موظف وعمود لكل يوم (26…25): <span className="font-bold text-crimson">أحمر = متأخر</span> · <span className="font-bold text-ok">أخضر فاتح = استأذن</span> · <b>OF = أجازة</b> · <b>أسود = غياب بدون إذن</b>. لو في الخانة وقت بيتحسب منه التأخير.</li>
+          {restaurant?.isSaada
+            ? <li>• <b>أو بالألوان:</b> ملف فيه صف لكل موظف وعمود لكل يوم (26…25): <span className="font-bold text-crimson">أحمر = متأخر</span> · <span className="font-bold text-ok">أخضر فاتح = استأذن</span> · <b>OF = أجازة</b> · <b>أسود = غياب بدون إذن</b>. لو في الخانة وقت بيتحسب منه التأخير.</li>
+            : <li>• <b>شيت البصمة عندك بالألوان؟</b> (لون للتأخير، لون للغياب، لون للإذن…) كلّمنا من «الدعم الفني» تحت، ونظبط الموقع يقرا ملفك بألوانك إنت.</li>}
           <li>• التأخير بيتحسب لوحده من ميعاد الوردية بعد دقايق السماح{kpiOn ? ' وبينزل من الـKPI' : ''}. الغياب بدون إذن بيتخصم من المرتب على طول. لو رفعت نفس الأيام تاني، بتتحدث.</li>
           <li>• الأسامي المختصرة في الملف (زي «محمد سعيد») بتتعرف لوحدها، ولو اسمين شبه بعض عمود الوظيفة بيفرق بينهم.</li>
         </ul>

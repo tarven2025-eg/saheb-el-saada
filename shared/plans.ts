@@ -89,3 +89,30 @@ export function trialDaysLeft(p: RestaurantPlan | undefined | null, now = Date.n
   if (!p || p.status !== 'trial' || !p.trialEndsAtMs) return null;
   return Math.max(0, Math.ceil((p.trialEndsAtMs - now) / 86400000));
 }
+
+/* ───────── What each plan opens ───────── */
+
+/** Professional-plan features. The basic plan sees them with a lock; trial, lifetime and pro have them all. */
+export const PRO_FEATURES = {
+  ai: { ar: 'المساعد الذكي للمدير', routes: ['/ai'] },
+  sections: { ar: 'الأقسام: تقييم وتفتيش وخطة شغل لكل قسم', routes: ['/sections', '/my-section'] },
+  teamSkills: { ar: 'خريطة مهارات الفريق', routes: ['/team-skills'] },
+  shiftRating: { ar: 'تقييم المشرفين لكل وردية', routes: ['/daily-rating'] },
+  kpiReports: { ar: 'تقارير KPI شهرية جاهزة للطباعة', routes: ['/reports'] },
+} as const;
+export type ProFeature = keyof typeof PRO_FEATURES;
+
+/** The professional feature a page belongs to, or null. */
+export function proFeatureOfPath(path: string): ProFeature | null {
+  for (const [k, f] of Object.entries(PRO_FEATURES)) if (f.routes.some((r) => path === r || path.startsWith(r + '/'))) return k as ProFeature;
+  return null;
+}
+
+/** True when the plan opens professional features. `always`: restaurants the platform owner keeps fully open (e.g. Saheb El Saada). */
+export function hasPro(p: RestaurantPlan | undefined | null, always = false): boolean {
+  if (always || !p) return true;
+  if (p.status === 'lifetime' || p.tier === 'lifetime' || p.tier === 'pro') return true;
+  // still in the free trial (not yet paid for a plan): everything is open so they get used to it
+  if (p.status === 'trial' || p.tier === 'trial') return true;
+  return false;
+}

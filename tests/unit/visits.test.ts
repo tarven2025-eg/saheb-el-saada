@@ -13,3 +13,16 @@ describe('visitor device and place', () => {
     expect(TZ_PLACE['Africa/Cairo']).toEqual(['EG', 'Cairo']);
   });
 });
+
+import { hasPro, proFeatureOfPath } from '../../shared/plans';
+describe('plan locks', () => {
+  it('basic plan locks pro pages; trial, pro, lifetime and Saada are open', () => {
+    expect(hasPro({ tier: 'starter', status: 'active' })).toBe(false);
+    expect(hasPro({ tier: 'starter', status: 'active' }, true)).toBe(true);
+    expect(hasPro({ tier: 'pro', status: 'active' })).toBe(true);
+    expect(hasPro({ tier: 'trial', status: 'trial' })).toBe(true);
+    expect(hasPro({ tier: 'lifetime', status: 'lifetime' })).toBe(true);
+    expect(proFeatureOfPath('/daily-rating')).toBe('shiftRating');
+    expect(proFeatureOfPath('/payroll')).toBe(null);
+  });
+});

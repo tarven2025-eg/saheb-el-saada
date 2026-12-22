@@ -5,6 +5,8 @@ import { withFloor, practicalBySkill, skillMap, skillsForFamily, weakestSkills, 
 import { onboardingStatus, renewalStatus, RENEW_WINDOW, type Onboarding, type Renewal } from '../../shared/onboarding';
 import { dayTopic, type DayTopic } from '../../shared/dayTopic';
 import { themeOf, withChallengeDefaults } from '../../shared/challenge';
+import { assertPro } from './publicConfig';
+import { currentRid } from './common';
 import { isoWeek, monthKey } from '../../shared/dates';
 
 type PA = Parameters<typeof practicalBySkill>[0][number];
@@ -50,6 +52,7 @@ export const getTeamSkills = callable<Record<string, never>, {
   dayTopic: DayTopic | null;
 }>(async (r) => {
   const c = callerOf(r, 'supervisor');
+  await assertPro(currentRid(), 'teamSkills');
   const isMgr = atLeast(c.role, 'manager');
   const emps = (isMgr ? await db.collection('employees').get() : await db.collection('employees').where('supervisorId', '==', c.eid).get())
     .docs.filter((d) => d.id !== c.eid && (d.get('status') ?? 'active') === 'active');

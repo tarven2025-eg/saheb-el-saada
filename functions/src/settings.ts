@@ -19,6 +19,7 @@ import { loadShifts } from './attendanceSheet';
 import { isWeak, type CardState } from '../../shared/srs';
 import { localDate, monthKey } from '../../shared/dates';
 import { validateProfile, withProfileDefaults, SERVICE_STYLES, DINING_TYPES, EVAL_MODES, type RestaurantProfile } from '../../shared/profile';
+import { assertPro } from './publicConfig';
 import { activeProfile } from './profile';
 
 type SettingKey = 'billing' | 'kpi' | 'attendance' | 'general' | 'practicalTemplates' | 'challenge' | 'pay' | 'profile';
@@ -279,6 +280,7 @@ export const aiAssistant = callable<{ messages?: ChatTurn[]; prompt?: string; mo
   // Employees use the free helper in the browser; only managers and supervisors use (and pay for) Claude.
   if (!atLeast(c.role, 'supervisor')) throw new HttpsError('permission-denied', 'مساعد الموظفين بيشتغل من بيانات الموقع من غير ذكاء اصطناعي.');
   await assertFeature(currentRid(), 'ai', 'المساعد الذكي');
+  await assertPro(currentRid(), 'ai');
   const general = await db.collection('systemSettings').doc('general').get();
   if (general.exists && general.get('aiEnabled') === false) throw new HttpsError('failed-precondition', 'المساعد الذكي مقفول من الإعدادات.');
   if (!(await geminiKey())) throw new HttpsError('failed-precondition', 'الذكاء الاصطناعي لسه متفعلش: صاحب المنصة لازم يحط مفتاح Gemini.');

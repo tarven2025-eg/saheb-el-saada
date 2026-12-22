@@ -9,6 +9,8 @@ import { positionById, atLeast } from '../../shared/roles';
 import { buildDeptCup } from './growth';
 import { GRADE_LABELS, type KpiResult } from '../../shared/kpi';
 import { challengeProgress, themeOf, withChallengeDefaults } from '../../shared/challenge';
+import { assertPro } from './publicConfig';
+import { currentRid } from './common';
 import { activeProfile } from './profile';
 
 
@@ -126,6 +128,7 @@ export const monthlyManagerReport = scheduled({ schedule: '0 9 1 * *', timeZone:
 });
 export const sendMonthlyReportNow = callable<{ month: string }, { recipients: number; employees: number }>(async (r) => {
   const c = callerOf(r, 'manager');
+  await assertPro(currentRid(), 'kpiReports');
   if (!/^\d{4}-\d{2}$/.test(r.data.month)) throw new HttpsError('invalid-argument', 'الشهر غير صحيح');
   return sendMonthlyReport(c, r.data.month);
 });

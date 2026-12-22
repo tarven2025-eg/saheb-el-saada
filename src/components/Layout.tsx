@@ -21,7 +21,7 @@ import { fmtDateTime } from '@/lib/format';
 import { positionById, roleLabel, isTrainingOnly, isSaadaRules, PENALTY_POSITIONS, type AccessRole } from '@shared/roles';
 import { cx } from './ui';
 import { isPlatformAdmin } from '@shared/platform';
-import { trialDaysLeft, planActive } from '@shared/plans';
+import { trialDaysLeft, planActive, GRACE_DAYS, hasPro, proFeatureOfPath, PRO_FEATURES } from '@shared/plans';
 import { useNavExtra } from '@/lib/duties';
 import { Lightbulb, Crown, Lock, Palette, Pencil, ChevronDown, UserPlus, Target, MessageCircle, Brain, Grid3x3, LineChart, BellRing, Gavel, HandCoins, CalendarDays, Star, Layers } from 'lucide-react';
 import { DEFAULT_PAY } from '@shared/pay';
@@ -51,12 +51,15 @@ function ManagerBanners() {
   if (!restaurant || !can('manager') || restaurant.isSaada || loc.pathname === '/setup') return null;
   const days = trialDaysLeft(restaurant.plan);
   const ended = restaurant.plan && !planActive(restaurant.plan);
+  // after the trial ends the site keeps working for GRACE_DAYS, then closes
+  const graceLeft = Math.max(1, Math.ceil(((restaurant.plan?.trialEndsAtMs ?? 0) + GRACE_DAYS * 86400000 - Date.now()) / 86400000));
   const box = 'mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border px-4 py-3 text-sm no-print';
   return (
     <>
       {ended && <div className={cx(box, 'border-crimson/40 bg-crimson-soft')}><span className="font-semibold text-crimson">الاشتراك انتهى — الموظفين مش هيقدروا يتدربوا.</span><NavLink to="/setup" className="font-bold text-crimson underline">جدد الاشتراك</NavLink></div>}
       {!ended && !restaurant.setupDone && <div className={cx(box, 'border-teal/40 bg-teal-soft')}><span className="font-semibold text-teal">✨ خطوة واحدة باقية: ارفع المنيو والذكاء الاصطناعي يجهز التدريب على مطعمك.</span><NavLink to="/setup" className="font-bold text-teal underline">جهّز مطعمي</NavLink></div>}
-      {!ended && days !== null && days <= 5 && <div className={cx(box, 'border-gold/40 bg-gold-soft')}><span className="font-semibold text-gold">فاضل {days} يوم في التجربة المجانية.</span><NavLink to="/setup" className="font-bold text-gold underline">اختار باقتك</NavLink></div>}
+      {!ended && days === 0 && <div className={cx(box, 'border-crimson/40 bg-crimson-soft')}><span className="font-semibold text-crimson">⛔ التجربة المجانية خلصت — الموقع هيقفل خلال {graceLeft} {graceLeft === 1 ? 'يوم' : 'أيام'} وفريقك هيقف تدريب. اختار باقتك عشان الشغل ميقفش.</span><NavLink to="/setup" className="rounded-xl bg-crimson px-3 py-1.5 font-bold text-white">اختار باقتك دلوقتي</NavLink></div>}
+      {!ended && days !== null && days > 0 && days <= 5 && <div className={cx(box, 'border-gold/40 bg-gold-soft')}><span className="font-semibold text-gold">فاضل {days} يوم في التجربة المجانية.</span><NavLink to="/setup" className="font-bold text-gold underline">اختار باقتك</NavLink></div>}
     </>
   );
 }
@@ -223,7 +226,7 @@ function QuickBar() {
 }
 
 function NavList({ onNavigate }: { onNavigate?: () => void }) {
-  const { can, employee, user } = useAuth();
+  const { can, employee, user, restaurant } = useAuth();
   const navX = useNavExtra();
   const loc = useLocation();
   const [pins] = usePins();
@@ -234,13 +237,14 @@ function NavList({ onNavigate }: { onNavigate?: () => void }) {
   const items = all.filter((n) => n.inMenu !== false);
   const mine = pinned(can, all, pins);
   const promoLocked = !promotionTarget(promo) && !promo?.promotionReady;
+  const proLocked = !hasPro(restaurant?.plan, !!restaurant?.isSaada);
   const isHere = (to: string) => (to === '/' ? loc.pathname === '/' : loc.pathname === to || loc.pathname.startsWith(to + '/'));
   // one section open at a time, so the menu never turns into a long wall of links
   const toggle = (g: string, open: boolean) => { const v = open ? '' : g; setOpenG(v); try { localStorage.setItem(OPEN_KEY, v); } catch { /* ignore */ } };
   const link = (n: NavItem) => (
     <NavLink key={n.to} to={n.to} end={n.to === '/' || n.to === '/exams' || n.to === '/development' || n.to === '/daily'} onClick={onNavigate}
       className={({ isActive }) => cx('relative flex items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-semibold transition-all duration-200', isActive ? 'bg-gradient-to-l from-teal-soft to-transparent text-teal before:absolute before:inset-y-1.5 before:start-0 before:w-1 before:rounded-full before:bg-teal' : 'text-ink/80 hover:bg-surface-2 hover:ps-4')}>
-      {n.icon}{n.label}{n.to === '/promotion' && promoLocked && <Lock className="ms-auto size-3.5 text-muted" aria-label="مقفول" />}
+      {n.icon}{n.label}{n.to === '/promotion' && promoLocked && <Lock className="ms-auto size-3.5 text-muted" aria-label="مقفول" />}{proLocked && proFeatureOfPath(n.to) && <span className="ms-auto inline-flex items-center gap-0.5 rounded-full bg-gold-soft px-1.5 py-0.5 text-[10px] font-bold text-gold"><Lock className="size-3" />احترافية</span>}
     </NavLink>
   );
   const label = (g: keyof typeof GROUPS) => GROUPS[g];
@@ -383,6 +387,8 @@ export function Layout() {
   const kitchenBlocked = !can('supervisor') && isTrainingOnly(employee?.positionId, navX.rid) && !TRAINING_ONLY_PAGES.some((p) => p === '/' ? loc.pathname === '/' : loc.pathname === p || loc.pathname.startsWith(p + '/'));
   const pageFeature = featureOfPath(loc.pathname);
   const pageOff = !!pageFeature && !!navX.off?.includes(pageFeature);
+  const proPage = proFeatureOfPath(loc.pathname);
+  const pageLocked = !!proPage && !hasPro(restaurant?.plan, !!restaurant?.isSaada);
   // the AI assistant switch hides the AI chat for management; staff keep their free built-in helper
   const aiOff = !!navX.off?.includes('ai') && can('supervisor');
   useEffect(() => setDrawer(false), [loc.pathname]);
@@ -453,7 +459,7 @@ export function Layout() {
           <ManagerBanners />
           <PushPrompt />
           {QUICK_ON.includes(loc.pathname) && !kitchenBlocked && !(loc.pathname === '/' && !can('supervisor')) && <QuickBar />}
-          <div key={loc.pathname} className="page-enter"><ErrorBoundary>{kitchenBlocked ? <Navigate to="/" replace /> : pageOff ? <FeatureOff /> : <Outlet />}</ErrorBoundary></div>
+          <div key={loc.pathname} className="page-enter"><ErrorBoundary>{kitchenBlocked ? <Navigate to="/" replace /> : pageOff ? <FeatureOff /> : pageLocked && proPage ? <ProLocked feature={proPage} manager={can('manager')} /> : <Outlet />}</ErrorBoundary></div>
           <footer className="mt-10 border-t border-line pt-4 text-center text-xs text-muted no-print">
             {restaurant?.isSaada ? 'صاحب السعادة – مسرح ومطعم' : restaurant?.name} · نظام التدريب وإدارة الأداء · <span className="font-semibold" dir="ltr">IVRA</span>
             <SupportCard compact className="mt-2" />
@@ -491,6 +497,21 @@ export function Layout() {
       {styles && <StylePicker onClose={() => setStyles(false)} />}
       {search && <Suspense fallback={null}><SearchPalette onClose={() => setSearch(false)} /></Suspense>}
       {loc.pathname !== '/ai' && !isSupervisorOnly(can) && !aiOff && <ChatWidget />}
+    </div>
+  );
+}
+
+/** A professional-plan page opened on the basic plan: what it does and how to unlock it. */
+function ProLocked({ feature, manager }: { feature: keyof typeof PRO_FEATURES; manager: boolean }) {
+  return (
+    <div className="mx-auto mt-8 max-w-lg rounded-3xl border border-gold/40 bg-gold-soft p-6 text-center">
+      <div className="mx-auto grid size-14 place-items-center rounded-2xl bg-gold text-white"><Lock className="size-7" /></div>
+      <h2 className="mt-4 text-xl font-extrabold">{PRO_FEATURES[feature].ar}</h2>
+      <p className="mt-2 text-sm text-muted">الميزة دي في <b>الباقة الاحترافية</b>. باقتك الحالية هي الأساسية.</p>
+      <p className="mt-1 text-sm text-muted">من غيرها إنت بتدير الحتة دي بالورق والتخمين.</p>
+      {manager
+        ? <NavLink to="/setup" className="mt-5 inline-block rounded-xl bg-gold px-5 py-2.5 font-bold text-white">رقّي للاحترافية</NavLink>
+        : <p className="mt-5 text-sm font-semibold">اطلب من مدير المطعم يرقّي الباقة.</p>}
     </div>
   );
 }

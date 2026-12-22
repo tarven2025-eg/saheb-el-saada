@@ -9,6 +9,8 @@ import { addDays } from '../../shared/srs';
 import { atLeast, positionById, isTrainingOnly } from '../../shared/roles';
 import { withKpiDefaults, validateKpiConfig, type KpiConfig } from '../../shared/kpi';
 import { computeOne } from './kpi';
+import { assertPro } from './publicConfig';
+import { currentRid } from './common';
 import { activeProfile } from './profile';
 
 /** Supervisors (by role or by position) and management. */
@@ -28,6 +30,7 @@ const okDate = (d: unknown) => {
 
 export const dailyRatingBoard = callable<{ date?: string }, unknown>(async (r) => {
   const c = await raterOf(r);
+  await assertPro(currentRid(), 'shiftRating');
   const date = okDate(r.data.date);
   const [emps, done] = await Promise.all([
     db.collection('employees').where('status', 'in', ['active', 'invited', 'unlinked']).get(),
@@ -44,6 +47,7 @@ export const dailyRatingBoard = callable<{ date?: string }, unknown>(async (r) =
 
 export const saveDailyRating = callable<{ employeeId: string; date?: string; scores: Record<string, number>; note?: string }, { percent: number }>(async (r) => {
   const c = await raterOf(r);
+  await assertPro(currentRid(), 'shiftRating');
   const date = okDate(r.data.date);
   const emp = await db.collection('employees').doc(str(r.data.employeeId, 60)).get();
   if (!emp.exists) throw new HttpsError('not-found', 'الموظف غير موجود');

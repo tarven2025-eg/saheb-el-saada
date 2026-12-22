@@ -155,6 +155,16 @@ export function planInspections(cycleDays: string[], fromDate: string, sections:
   return out;
 }
 
+/**
+ * The section a supervisor gives penalties in (where sections are on): the section he manages or was named for,
+ * else the section he was placed in by hand, else the floor (supervisors run the floor). null = not a supervisor.
+ */
+export function penaltySectionOf(e: { accessRole?: unknown; positionId?: unknown; managesSection?: unknown; sectionDuty?: unknown; section?: unknown } | null | undefined): SectionId | null {
+  if (!e || !(e.accessRole === 'supervisor' || e.positionId === 'supervisor')) return null;
+  for (const v of [e.managesSection, e.sectionDuty, e.section]) if (isSectionId(v) && v !== 'management') return v;
+  return 'floor';
+}
+
 /* ───────── Section uploads: the weekly off-days table and the advances sheet (day 15) ───────── */
 
 /** Sections that upload their own weekly off-days table (the advances sheet is the control desk's, restaurant-wide). */

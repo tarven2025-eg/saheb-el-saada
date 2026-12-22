@@ -26,8 +26,11 @@ export const atLeast = (r: string | null | undefined, min: AccessRole) => roleRa
  * section only (see functions/src/sections.ts), and the GM can still name anyone with the "penalties" duty.
  */
 export const PENALTY_POSITIONS = ['general_manager', 'branch_manager', 'restaurant_manager', 'assistant_manager', 'supervisor'];
-export const givesPenaltiesToAll = (role: string | null | undefined, positionId: string | null | undefined, managesSection: unknown) =>
-  atLeast(role, 'manager') || (!managesSection && (atLeast(role, 'supervisor') || (!!positionId && PENALTY_POSITIONS.includes(positionId))));
+export const givesPenaltiesToAll = (role: string | null | undefined, positionId: string | null | undefined, managesSection: unknown, sectionsOn = false) =>
+  atLeast(role, 'manager') || (!managesSection && (sectionsOn
+    // Where sections are on, a supervisor gives penalties in his own section only (see penaltySectionOf).
+    ? !!positionId && positionId !== 'supervisor' && PENALTY_POSITIONS.includes(positionId)
+    : atLeast(role, 'supervisor') || (!!positionId && PENALTY_POSITIONS.includes(positionId))));
 
 /** The general manager (top management, or the person whose job is المدير العام) — he may edit anyone's job and file. */
 export const isGeneralManager = (role: string | null | undefined, positionId: string | null | undefined) => role === 'gm' || positionId === 'general_manager';

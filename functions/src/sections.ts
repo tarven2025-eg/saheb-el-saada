@@ -5,11 +5,11 @@
  */
 import { randomInt } from 'node:crypto';
 import type { DocumentSnapshot, DocumentData } from 'firebase-admin/firestore';
-import { callable, callerOf, db, FieldValue, HttpsError, audit, notify, notifyRole, tellEmployee, str, isDate, isMonth, today, getSetting, scheduled, type Caller } from './common';
-import { atLeast, positionById } from '../../shared/roles';
+import { callable, callerOf, db, FieldValue, HttpsError, audit, notify, notifyRole, tellEmployee, str, isDate, isMonth, today, getSetting, scheduled, currentRid, type Caller } from './common';
+import { atLeast, positionById, isSaadaRules } from '../../shared/roles';
 import {
   SECTIONS, MANAGED_SECTIONS, managerDuties, INSPECTED_SECTIONS, SECTION_RATING_CRITERIA, INSPECTION_CRITERIA,
-  isSectionId, sectionOf, trackOf, isStewardWork, needsSection, scorePercent, cleanScores, planInspections, type SectionId,
+  isSectionId, sectionOf, trackOf, isStewardWork, needsSection, scorePercent, cleanScores, planInspections, penaltySectionOf, type SectionId,
 } from '../../shared/sections';
 import { monthKey, monthDays } from '../../shared/dates';
 import { addDays } from '../../shared/srs';
@@ -29,6 +29,20 @@ export async function sectionScope(r: Parameters<typeof callerOf>[0]): Promise<S
   const ms = me?.get('managesSection');
   if (me?.exists && ACTIVE.includes(me.get('status')) && isSectionId(ms)) return { c, all: false, section: ms };
   throw new HttpsError('permission-denied', 'الصفحة دي لمديرين الأقسام والإدارة بس.');
+}
+
+/**
+ * Who may give penalties in one section only: a section manager (his section), or — where sections are on — a
+ * supervisor (his own section, usually the floor). Anyone else is refused.
+ */
+export async function penaltyScope(r: Parameters<typeof callerOf>[0]): Promise<Scope> {
+  try { return await sectionScope(r); } catch (e) {
+    const c = callerOf(r);
+    const me = c.eid && isSaadaRules(currentRid()) ? await db.collection('employees').doc(c.eid).get() : null;
+    const s = me?.exists && ACTIVE.includes(me.get('status')) ? penaltySectionOf({ ...me.data(), accessRole: c.role }) : null;
+    if (s) return { c, all: false, section: s };
+    throw e;
+  }
 }
 
 /** Why this caller can't act on this employee (null = he can). */

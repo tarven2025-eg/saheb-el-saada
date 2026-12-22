@@ -28,7 +28,7 @@ export { getMySkills, getTeamSkills } from './skills';
 export { saveOpsMetrics, getImpact, getSetupProgress, issueCertificate, getCertificate } from './impact';
 export { penaltyTargets, addPenalty, listPenalties, addDeduction, listDeductions, employeePenalties, readAdvancesSheet, saveAdvances, listAdvances } from './deductions';
 export { readOffSchedulePhoto, saveOffSchedule, listOffSchedule, myOffDays } from './offSchedule';
-export { setSectionDuty, markNoAdvances, sectionUploadInfo, sectionUploadReminders } from './sectionUploads';
+export { setSectionDuty, setControlDuty, markNoAdvances, sectionUploadInfo, sectionUploadReminders } from './sectionUploads';
 export { setEmployeeDuties } from './duties';
 export { dailyRatingBoard, saveDailyRating } from './dailyRating';
 export { listPromotionCerts, getPromotionCert, issueCurrentPromotionCert } from './promotionCert';

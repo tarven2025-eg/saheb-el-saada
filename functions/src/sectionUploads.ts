@@ -8,7 +8,7 @@
  *   every 3 hours from noon, and a daily summary to the GM.
  * - Advances day (the 15th): nudges to the control desk until the sheet is in (or it said "no advances").
  */
-import { callable, callerOf, db, FieldValue, HttpsError, audit, notify, notifyRole, today, scheduled, currentRid, type Caller } from './common';
+import { callable, callerOf, db, FieldValue, HttpsError, audit, notify, notifyRole, today, scheduled, currentRid, tenantRoot, type Caller } from './common';
 import type { DocumentSnapshot } from 'firebase-admin/firestore';
 import { atLeast, isSaadaRules } from '../../shared/roles';
 import { dutiesOf } from '../../shared/duties';
@@ -126,10 +126,41 @@ export const sectionUploadInfo = callable<{ weekStart?: string }, unknown>(async
   if (!sectionsOn() || (!all && !mine.length)) return { on: sectionsOn(), mine: [], sections: [] };
   const status = await uploadStatus(weekStart, monthKey(t));
   const people = await uploaders();
+  const control = all ? await controlInfo(monthKey(t)) : null;
   return {
-    on: true, mine, weekStart, month: monthKey(t), advancesDay: advancesDay(),
+    on: true, mine, weekStart, month: monthKey(t), advancesDay: advancesDay(), control,
     sections: status.filter((x) => all || mine.includes(x.section)).map((x) => ({ ...x, uploaders: (people.get(x.section) ?? []).map((d) => ({ id: d.id, name: d.get('fullName') as string, linked: !!d.get('uid'), duty: d.get('sectionDuty') === x.section })) })),
   };
+});
+
+/** The control desk: who uploads the restaurant-wide advances sheet, and whether this month's is in. */
+const isControl = (d: DocumentSnapshot) =>
+  dutiesOf(d.data() as never).includes('advances') || (d.get('positionId') === 'control' && !isSectionId(d.get('managesSection')));
+async function controlInfo(month: string) {
+  const [snap, adv] = await Promise.all([db.collection('employees').where('status', 'in', ACTIVE).get(), db.collection('advancesUploads').doc(month).get()]);
+  return {
+    adv: adv.exists ? { byName: adv.get('byName') as string, rows: (adv.get('rows') as number) ?? null, none: !!adv.get('none') } : null,
+    holders: snap.docs.filter(isControl).map((d) => ({ id: d.id, name: d.get('fullName') as string, linked: !!d.get('uid'), duty: dutiesOf(d.data() as never).includes('advances') })),
+  };
+}
+
+/** Management: add or remove someone from the control desk (the only ones who upload the advances sheet). */
+export const setControlDuty = callable<{ employeeId: string; on: boolean }, { ok: true }>(async (r) => {
+  const c = callerOf(r, 'manager');
+  const ref = db.collection('employees').doc(String(r.data.employeeId ?? '').slice(0, 60));
+  const emp = await ref.get();
+  if (!emp.exists || !ACTIVE.includes(emp.get('status'))) throw new HttpsError('not-found', 'الموظف غير موجود أو مش شغال');
+  if (emp.get('accessRole') === 'gm') throw new HttpsError('failed-precondition', 'المدير العام بيرفع ورقة السلف أصلًا.');
+  const before = dutiesOf(emp.data() as never);
+  const on = r.data.on === true;
+  const duties = on ? [...new Set([...before, 'advances'])] : before.filter((x) => x !== 'advances');
+  await ref.update({ duties, updatedAt: FieldValue.serverTimestamp() });
+  const holders = (await db.collection('employees').where('duties', 'array-contains', 'advances').get()).docs.map((x) => x.id);
+  await tenantRoot().set({ dutyHolders: { advances: holders } }, { merge: true });
+  await ref.collection('history').add({ type: 'updated', detailsAr: on ? 'بقى في الكنترول: بيرفع ورقة السلف للمطعم كله' : 'اتشال من الكنترول (رفع ورقة السلف)', data: { before, after: duties }, byUid: c.uid, byName: c.name, at: FieldValue.serverTimestamp() });
+  await audit(c, 'employee.duties', 'employee', emp.id, { before, after: duties, source: 'control' });
+  if (on) await notify(emp.get('uid'), 'بقيت مسؤول الكنترول 💵', `إنت اللي بترفع ورقة السلف للمطعم كله يوم ${ADVANCES_DAY} في الشهر.`, '/advances', 'pay');
+  return { ok: true };
 });
 
 /** Nudges for late off-days tables and advances sheets. Runs at noon, 3, 6 and 9 pm (Cairo). */

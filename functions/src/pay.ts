@@ -195,8 +195,8 @@ export const deletePayAdjustment = callable<{ id: string }, { ok: true }>(async 
     if (whole) c = whole;
     else {
       // A section manager may lift only the penalties / deductions he gave himself.
-      const { sectionScope } = await import('./sections');
-      try { c = (await sectionScope(r)).c; sectionOnly = true; } catch { throw e; }
+      const { penaltyScope } = await import('./sections');
+      try { c = (await penaltyScope(r)).c; sectionOnly = true; } catch { throw e; }
     }
   }
   const ref = db.collection('payAdjustments').doc(req(r.data.id, 'المعرف مطلوب'));

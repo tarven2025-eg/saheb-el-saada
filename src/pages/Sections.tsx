@@ -195,6 +195,7 @@ function MoveSection({ id, name, current, onDone }: { id: string; name: string; 
 
 type UpInfo = {
   on: boolean; weekStart?: string; month?: string; advancesDay?: boolean;
+  control?: { adv: { byName: string; rows: number | null; none: boolean } | null; holders: { id: string; name: string; linked: boolean; duty: boolean }[] } | null;
   sections: { section: SectionId; off: { byName: string; employees: number | null; whole?: boolean } | null; adv: { byName: string; rows: number | null; none?: boolean; whole?: boolean } | null; uploaders: { id: string; name: string; linked: boolean; duty: boolean }[] }[];
 };
 
@@ -212,8 +213,13 @@ function UploadsCard({ emps }: { emps: Emp[] }) {
     try { await call('setSectionDuty', { employeeId, section }); toast('ok', ok); setPick((p) => ({ ...p, [section ?? '']: '' })); load(); } catch (e) { toast('error', errorMessage(e)); }
     setBusy('');
   };
+  const setControl = async (key: string, employeeId: string, on: boolean, ok: string) => {
+    setBusy(key);
+    try { await call('setControlDuty', { employeeId, on }); toast('ok', ok); setPick((p) => ({ ...p, control: '' })); load(); } catch (e) { toast('error', errorMessage(e)); }
+    setBusy('');
+  };
   return (
-    <Card title="رفع جدول الإجازات والسلف" subtitle={`كل قسم ليه مسؤول بيرفع جدول إجازاته كل أسبوع، ولو اتأخر بيوصله تذكير كل 3 ساعات. ورقة السلف بيرفعها الكنترول لوحده للمطعم كله يوم ${ADVANCES_DAY}.`}>
+    <Card title="رفع جدول الإجازات والسلف" subtitle={`كل قسم ليه مسؤول بيرفع جدول إجازاته كل أسبوع، ولو اتأخر بيوصله تذكير كل 3 ساعات. ورقة السلف بيرفعها الكنترول لوحده (مش مسؤول القسم) للمطعم كله يوم ${ADVANCES_DAY}.`}>
       <ul className="divide-y divide-line">
         {info.sections.map((x) => (
           <li key={x.section} className="space-y-1.5 py-3">
@@ -221,7 +227,6 @@ function UploadsCard({ emps }: { emps: Emp[] }) {
               <b>{SECTIONS[x.section].icon} {SECTIONS[x.section].ar}</b>
               <span className="flex flex-wrap gap-1.5">
                 <Link to={`/off-schedule?s=${x.section}`}><Badge tone={x.off ? 'ok' : 'crimson'}>الإجازات: {x.off ? `✓ ${x.off.byName}` : 'لسه مترفعتش'}</Badge></Link>
-                {(info.advancesDay || x.adv) && <Link to="/advances"><Badge tone={x.adv ? 'ok' : 'gold'}>السلف: {x.adv ? (x.adv.none ? 'مفيش الشهر ده' : `✓ ${x.adv.byName}`) : 'لسه'}</Badge></Link>}
               </span>
             </div>
             <div className="flex flex-wrap items-center gap-1.5 text-xs">
@@ -241,6 +246,29 @@ function UploadsCard({ emps }: { emps: Emp[] }) {
             </div>
           </li>
         ))}
+        {info.control && (
+          <li className="space-y-1.5 py-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <b>🧾 الكنترول <span className="text-xs font-normal text-muted">— بيرفع ورقة السلف للمطعم كله بس</span></b>
+              <Link to="/advances"><Badge tone={info.control.adv ? 'ok' : info.advancesDay ? 'crimson' : 'gold'}>السلف: {info.control.adv ? (info.control.adv.none ? 'مفيش الشهر ده' : `✓ ${info.control.adv.byName}`) : `لسه (يوم ${ADVANCES_DAY})`}</Badge></Link>
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5 text-xs">
+              <span className="text-muted">المسؤول:</span>
+              {info.control.holders.map((u) => (
+                <span key={u.id} className="inline-flex items-center gap-1 rounded-full bg-surface-2 px-2.5 py-1 font-semibold">
+                  {u.name}{!u.linked && <span className="text-crimson">(لسه مادخلش — مش هيوصله تذكير)</span>}{!u.duty && <span className="text-muted">· وظيفته كنترول</span>}
+                  {u.duty && <button className="ms-1 text-crimson" title="شيله" disabled={!!busy} onClick={() => window.confirm(`تشيل ${u.name} من الكنترول؟`) && setControl(`c${u.id}`, u.id, false, 'اتشال من الكنترول')}>×</button>}
+                </span>
+              ))}
+              {!info.control.holders.length && <span className="text-crimson">مفيش حد — عيّن مسؤول الكنترول</span>}
+              <Select value={pick.control ?? ''} onChange={(e) => setPick((p) => ({ ...p, control: e.target.value }))} className="h-8 w-auto text-xs">
+                <option value="">+ عيّن مسؤول…</option>
+                {emps.filter((e) => !info.control!.holders.some((u) => u.id === e.id)).map((e) => <option key={e.id} value={e.id}>{e.name} — {e.position}</option>)}
+              </Select>
+              {pick.control && <Button size="sm" loading={busy === 'control'} onClick={() => setControl('control', pick.control, true, 'بقى مسؤول الكنترول (ورقة السلف)')}><Upload className="size-4" />تعيين</Button>}
+            </div>
+          </li>
+        )}
       </ul>
     </Card>
   );

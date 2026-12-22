@@ -14,7 +14,7 @@ import { dutiesOf } from '../../shared/duties';
 import { positionById, isTrainingOnly, givesPenaltiesToAll } from '../../shared/roles';
 import { isDeductionType, validDiscount, MAX_DEDUCTION, orderBill, deductionReason, type DeductionLine } from '../../shared/deductions';
 import { tenantMenu } from './menu';
-import { sectionScope, refuseOn, type Scope } from './sections';
+import { penaltyScope, refuseOn, type Scope } from './sections';
 import { sectionOf } from '../../shared/sections';
 import { uploadScope, advancesDay, sectionMembers, secAr, sectionsOn } from './sectionUploads';
 import { isSaadaRules } from '../../shared/roles';
@@ -32,10 +32,10 @@ async function payActor(r: Parameters<typeof callerOf>[0], kind: 'penalty' | 'de
       // Any supervisor or management job gives penalties to everyone (a section manager stays on his section).
       const c = callerOf(r);
       const me = c.eid ? await db.collection('employees').doc(c.eid).get() : null;
-      if (me?.exists && givesPenaltiesToAll(c.role, me.get('positionId'), me.get('managesSection'))) return { c, scope: null };
+      if (me?.exists && givesPenaltiesToAll(c.role, me.get('positionId'), me.get('managesSection'), isSaadaRules(currentRid()))) return { c, scope: null };
     }
     let s: Scope;
-    try { s = await sectionScope(r); } catch { throw e; }
+    try { s = kind === 'penalty' ? await penaltyScope(r) : await (await import('./sections')).sectionScope(r); } catch { throw e; }
     return { c: s.c, scope: s };
   }
 }

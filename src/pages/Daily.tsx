@@ -10,6 +10,7 @@ import { usePrefs } from '@/lib/prefs';
 import { Alert, Button, Card, PageHeader, Progress, Spinner, cx } from '@/components/ui';
 import { localDate, monthKey } from '@shared/dates';
 import { DAILY_QUESTIONS, DAILY_SECONDS, EASY_READ_EXTRA_SECONDS, AMBASSADOR_DAYS, AMBASSADOR_ACCURACY } from '@shared/daily';
+import { ladderName } from '@shared/captainLadder';
 import type { SessionQuestion, Answer } from '@shared/exam';
 
 interface Result { qid: string; correct: boolean; timedOut: boolean }
@@ -17,6 +18,7 @@ interface View {
   drillId: string | null; date: string; status: 'not_started' | 'in_progress' | 'done';
   index?: number; total?: number; question?: SessionQuestion | null; deadlineMs?: number | null; serverNowMs?: number; seconds?: number;
   results?: Result[]; correct?: number;
+  ladderLevel?: number | null; ladderMove?: { from: number; to: number } | null;
 }
 const ORD = ['الأول', 'التاني', 'التالت', 'الرابع', 'الخامس', 'السادس'];
 /** What the voice says for a question: the question, then each choice with its number. */
@@ -70,7 +72,8 @@ export default function Daily() {
     try {
       const r = await call<Feedback>('answerDailyQuestion', { drillId: v.drillId, index: v.index, answer: a });
       setFb(r); play(r.correct ? 'ok' : 'bad');
-      if (r.done) play('done');
+      // the day is over: fetch only the ladder result, keep the last answer on screen
+      if (r.done) { play('done'); call<View>('getDailyDrill', { peek: true }).then((x) => setV((o) => (o ? { ...o, ladderMove: x.ladderMove ?? null } : o))).catch(() => undefined); }
     } catch (e) { setErr(errorMessage(e)); }
     setBusy(false);
   }, [v, fb, busy, play]);
@@ -102,6 +105,12 @@ export default function Daily() {
     <div className="mx-auto max-w-2xl space-y-4">
       <PageHeader title="تدريب النهارده" subtitle={`${DAILY_QUESTIONS} أسئلة · ${DAILY_SECONDS} ثواني لكل سؤال · أقل من دقيقة`} icon={<Zap className="size-6" />} />
       {err && <Alert tone="error">{err}</Alert>}
+      {!!v?.ladderLevel && (
+        <div className="flex items-center justify-between rounded-2xl border border-gold/40 bg-gold-soft px-4 py-2.5 text-sm">
+          <span className="font-bold">🪜 سلّم الكابتن: مستوى <span className="num">{v.ladderLevel}</span> من 5 — {ladderName(v.ladderLevel)}</span>
+          <span className="flex gap-1">{[1, 2, 3, 4, 5].map((i) => <span key={i} className={cx('h-2 w-5 rounded-full', i <= v.ladderLevel! ? 'bg-gold' : 'bg-line')} />)}</span>
+        </div>
+      )}
       {!v && !err && <div className="grid place-items-center py-16"><Spinner label="بنجهز تدريبك…" /></div>}
 
       {v?.status === 'not_started' && (
@@ -165,6 +174,9 @@ export default function Daily() {
           <div className="space-y-3 text-center">
             <p className="text-5xl font-extrabold num">{score}<span className="text-2xl text-muted">/{n}</span></p>
             <p className="text-xl font-bold">{score >= n - 1 ? PRAISE[score % PRAISE.length] : CHEER[score % CHEER.length]}</p>
+            {v?.ladderMove && (v.ladderMove.to > v.ladderMove.from
+              ? <p className="rounded-xl bg-gold-soft p-3 font-bold text-gold">🎉 طلعت مستوى! بقيت «{ladderName(v.ladderMove.to)}» في سلّم الكابتن. الأسئلة هتصعب معاك.</p>
+              : <p className="rounded-xl bg-surface-2 p-3 font-semibold">نزلت لمستوى «{ladderName(v.ladderMove.to)}» عشان تثبّت الأساس. ركّز كام يوم وهترجع تطلع.</p>)}
             <p className="text-sm text-muted">خلصت تدريب النهارده. استنانا بكرة 😉</p>
             <Link to="/daily/history"><Button variant="gold" className="w-full"><History className="size-4" />راجع إجابات النهارده وتدريباتك اللي فاتت</Button></Link>
             <Link to="/menu/flashcards"><Button variant="secondary" className="w-full"><BookOpen className="size-4" />عاوز تراجع أكتر؟ بطاقات المنيو</Button></Link>

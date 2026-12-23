@@ -53,7 +53,9 @@ export interface Question {
   menuItemId?: string | null;
   /** Only for these positions (e.g. questions from one job description). */
   positions?: string[];
-  source?: 'manual' | 'menu_generator' | 'academy_seed' | 'ai_draft' | 'job_description' | 'pro_knowledge' | 'scenario' | 'knowledge';
+  source?: 'manual' | 'menu_generator' | 'academy_seed' | 'ai_draft' | 'job_description' | 'pro_knowledge' | 'scenario' | 'knowledge' | 'ladder';
+  /** Ladder level 1–5 (captain ladder): served by the employee's own level. */
+  level?: 1 | 2 | 3 | 4 | 5;
   /** Knowledge-bank topic (see data/knowledgeBank.ts). */
   topic?: string;
   /** Service style it belongs to (restaurant profile): the daily drill weights it by the restaurant's styles. */

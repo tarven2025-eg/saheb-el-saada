@@ -14,6 +14,7 @@ import { proQuestions } from '../../shared/proKnowledge';
 import { factoryQuestions } from '../../shared/questionFactory';
 import { styleQuestions } from '../../shared/serviceStyleContent';
 import { diningQuestions } from '../../shared/diningContent';
+import { ladderQuestions, LADDER_EXTRA_SECONDS, LADDER_POSITIONS, startLevel, nextLadder, isLadderQid, type LadderLevel } from '../../shared/captainLadder';
 import { styleWeights } from '../../shared/profile';
 import { activeProfile } from './profile';
 import { focusMenuIds, sectionCompetencies } from '../../shared/positionFocus';
@@ -32,6 +33,8 @@ interface DrillView {
   drillId: string; date: string; status: 'in_progress' | 'done'; index: number; total: number;
   question: SessionQuestion | null; deadlineMs: number | null; serverNowMs: number; seconds: number;
   results: Result[]; correct: number;
+  /** Captain ladder: his level today, and whether today's training moved him (set when the day is over). */
+  ladderLevel?: number | null; ladderMove?: { from: number; to: number } | null;
 }
 
 const XP_PER_CORRECT = 10;
@@ -43,7 +46,7 @@ const STREAK_PASS = 0.6;
 let generatedCache: Question[] | null = null;
 /** Thousands of questions generated from the menu and the academy (built once per server instance). */
 function generatedBank(): Question[] {
-  if (!generatedCache) generatedCache = [...generateMenuQuestions(), ...academySeedQuestions(), ...jobQuestions(), ...proQuestions(), ...styleQuestions(), ...diningQuestions(), ...factoryQuestions(), ...scenarioQuestions()].filter(isAutoGradable);
+  if (!generatedCache) generatedCache = [...generateMenuQuestions(), ...academySeedQuestions(), ...jobQuestions(), ...proQuestions(), ...styleQuestions(), ...diningQuestions(), ...factoryQuestions(), ...scenarioQuestions(), ...ladderQuestions()].filter(isAutoGradable);
   return generatedCache;
 }
 
@@ -103,6 +106,7 @@ function view(id: string, d: FirebaseFirestore.DocumentData): DrillView {
     question: waiting ? served[served.length - 1] : null,
     deadlineMs: waiting ? (d.servedAtMs as number) + secs(d) * 1000 : null, seconds: secs(d),
     serverNowMs: Date.now(), results, correct: results.filter((r) => r.correct).length,
+    ladderLevel: (d.ladderLevel as number | undefined) ?? null, ladderMove: (d.ladderMove as { from: number; to: number } | undefined) ?? null,
   };
 }
 
@@ -147,6 +151,11 @@ export const getDailyDrill = callable<{ peek?: boolean }, DrillView | { drillId:
     // Each section is drilled only on its own work; if its bank is still too small, fall back to the whole bank.
     // Service styles: the restaurant's own (main 70% / others 30%); American only until the profile feature is on.
     const opts = { positionId: emp.positionId, retry, harder, menuIds, themeTopic, dayQid, focus, stewardArea: (emp as { stewardArea?: string }).stewardArea ?? null, ...(await (async () => { const p = await activeProfile(); return { styleWeights: styleWeights(p), diningType: p.diningType }; })()) };
+    // Captain ladder: his saved level, or a start level from his training so far.
+    const savedLadder = totals.get('ladder') as { level?: number } | undefined;
+    const ladderLevel = emp.positionId && LADDER_POSITIONS.includes(emp.positionId)
+      ? (savedLadder?.level ?? startLevel(totals.get('days') ?? 0, totals.get('correct') ?? 0, totals.get('total') ?? 0)) : undefined;
+    Object.assign(opts, { ladderLevel });
     const only = sectionCompetencies(emp.positionId) ?? undefined;
     let { questions, key } = pickDaily(bank, fam, recent, mulberry32(randomInt(2 ** 31)), DAILY_QUESTIONS, { ...opts, onlyCompetencies: only });
     if (questions.length < DAILY_QUESTIONS && only) ({ questions, key } = pickDaily(bank, fam, recent, mulberry32(randomInt(2 ** 31)), DAILY_QUESTIONS, opts));
@@ -154,7 +163,7 @@ export const getDailyDrill = callable<{ peek?: boolean }, DrillView | { drillId:
     // The first question is served in the same write (one round trip less before he sees it).
     const first = {
       employeeId: c.eid, employeeName: emp.fullName, supervisorId: emp.supervisorId ?? null, uid: c.uid, date, month: monthKey(date),
-      status: 'in_progress' as const, total: questions.length, served: [questions[0]], results: [], servedAtMs: Date.now(), seconds: DAILY_SECONDS + ((emp as { easyRead?: boolean }).easyRead === true ? EASY_READ_EXTRA_SECONDS : 0),
+      status: 'in_progress' as const, total: questions.length, served: [questions[0]], results: [], servedAtMs: Date.now(), ...(ladderLevel ? { ladderLevel } : {}), seconds: DAILY_SECONDS + (ladderLevel ? LADDER_EXTRA_SECONDS : 0) + ((emp as { easyRead?: boolean }).easyRead === true ? EASY_READ_EXTRA_SECONDS : 0),
     };
     const created = await db.runTransaction(async (tx) => {
       const again = await tx.get(ref);
@@ -263,7 +272,17 @@ async function finish(id: string) {
     // Server-owned streak for the leaderboard: only days with a passing score (≥ 60%) count, so opening the app is not enough.
     const passed = total > 0 && correct / total >= STREAK_PASS;
     const sst = passed ? nextStreak({ streak: totals.get('streak') as number | undefined, lastActiveDay: totals.get('streakDay') as string | undefined }, date, addDays(date, -1)) : null;
-    tx.set(totalsRef, { employeeId: eid, supervisorId: d.get('supervisorId') ?? null, days, correct: allCorrect, total: allTotal, lastDate: date, ...(sst ? { streak: sst.streak, streakDay: sst.lastActiveDay } : {}) }, { merge: true });
+    // Captain ladder: today's ladder answers move him up or down one level.
+    const lv = d.get('ladderLevel') as LadderLevel | undefined;
+    let ladder: { level: LadderLevel; hist: number[] } | null = null;
+    if (lv) {
+      const lr = results.filter((x) => isLadderQid(x.qid));
+      const saved = totals.get('ladder') as { level?: LadderLevel; hist?: number[] } | undefined;
+      const n = nextLadder(lv, saved?.level === lv ? (saved.hist ?? []) : [], lr.length ? (lr.filter((x) => x.correct).length / lr.length) * 100 : null);
+      ladder = { level: n.level, hist: n.hist };
+      if (n.moved) tx.update(ref, { ladderMove: { from: lv, to: n.level } });
+    }
+    tx.set(totalsRef, { employeeId: eid, supervisorId: d.get('supervisorId') ?? null, days, correct: allCorrect, total: allTotal, lastDate: date, ...(sst ? { streak: sst.streak, streakDay: sst.lastActiveDay } : {}), ...(ladder ? { ladder } : {}) }, { merge: true });
     // Motivational only (never part of the KPI).
     const p = prog.data() ?? {};
     const xp = correct * XP_PER_CORRECT + XP_FINISH;

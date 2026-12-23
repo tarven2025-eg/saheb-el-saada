@@ -58,6 +58,8 @@ export interface PickOptions {
   styleWeights?: Partial<Record<ServiceStyle, number>>;
   /** The kind of place (profile): only its own place-type questions, one of them a day. Unset = none of them. */
   diningType?: DiningType;
+  /** Captain ladder: his level (1–5). Today's ladder questions: most at his level, one a level above. */
+  ladderLevel?: number;
 }
 
 /**
@@ -75,7 +77,8 @@ export function pickDaily(bank: Question[], fam: RoleFamily, recent: Set<string>
   const sw = opts.styleWeights;
   const styleOk = (q: Question) => !q.serviceStyle || !sw || (sw[q.serviceStyle] ?? 0) > 0;
   const diningOk = (q: Question) => !q.diningType || q.diningType === opts.diningType;
-  const ok = bank.filter((q) => isAutoGradable(q) && roleOk(q, fam, opts.positionId) && menuOk(q) && compOk(q) && areaOk(q) && styleOk(q) && diningOk(q));
+  const ladder = bank.filter((q) => q.source === 'ladder' && roleOk(q, fam, opts.positionId));
+  const ok = bank.filter((q) => q.source !== 'ladder' && isAutoGradable(q) && roleOk(q, fam, opts.positionId) && menuOk(q) && compOk(q) && areaOk(q) && styleOk(q) && diningOk(q));
   const level = (q: Question) => (opts.harder ? (q.difficulty >= 2 ? 0 : 1) : 0);
   const freshFirst = (arr: Question[]) => {
     const fresh = shuffle(arr.filter((q) => !recent.has(q.id)), rand).sort((x, y) => level(x) - level(y));
@@ -87,7 +90,16 @@ export function pickDaily(bank: Question[], fam: RoleFamily, recent: Set<string>
   const byId = new Map(ok.map((q) => [q.id, q]));
   const dayQ = opts.dayQid ? byId.get(opts.dayQid) : undefined;
   add(dayQ);
-  shuffle(opts.retry ?? [], rand).slice(0, 2).forEach((id) => add(byId.get(id)));
+  const lv = opts.ladderLevel && ladder.length ? opts.ladderLevel : 0;
+  const ladderById = new Map(ladder.map((q) => [q.id, q]));
+  shuffle(opts.retry ?? [], rand).slice(0, lv ? 1 : 2).forEach((id) => add(byId.get(id) ?? ladderById.get(id)));
+  if (lv) {
+    // Captain ladder: 2 at his level + 1 a level above (at the top level: all 3 from it); fresh ones first.
+    const at = (l: number) => freshFirst(ladder.filter((q) => q.level === l));
+    const mine = at(lv);
+    const up = lv < 5 ? at(lv + 1) : mine.slice(2);
+    [mine[0], mine[1], up[0]].forEach(add);
+  }
   for (const f of (opts.focus ?? []).slice(0, 2)) add(freshFirst(ok.filter((q) => q.competency === f))[0]);
   if (opts.themeTopic && !dayQ) add(freshFirst(ok.filter((q) => q.topic === opts.themeTopic))[0]);
   add(freshFirst(ok.filter((q) => q.competency === 'role'))[0]);

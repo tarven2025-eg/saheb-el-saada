@@ -1,16 +1,27 @@
 import { describe, it, expect } from 'vitest';
-import { ladderQuestions, nextLadder, startLevel, LADDER_LEVELS } from '../../shared/captainLadder';
+import { ladderQuestions, nextLadder, startLevel, LADDER_LEVELS, ALL_LADDERS, ladderOf } from '../../shared/captainLadder';
 import { pickDaily } from '../../shared/daily';
 import { generateMenuQuestions } from '../../shared/menuQuestions';
 
 const rand = (seed = 7) => () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
 
 describe('captain ladder', () => {
-  it('has 12 distinct questions per level, 4 choices each', () => {
+  it('every ladder has at least 8 distinct questions per level, 4 different choices each', () => {
     const qs = ladderQuestions();
     expect(new Set(qs.map((q) => q.id)).size).toBe(qs.length);
-    for (const l of LADDER_LEVELS) expect(qs.filter((q) => q.level === l.level).length).toBe(12);
+    for (const t of ALL_LADDERS) for (const l of LADDER_LEVELS) expect(t.q.filter((q) => q[1] === l.level).length, `${t.id} L${l.level}`).toBeGreaterThanOrEqual(8);
     expect(qs.every((q) => q.choices?.length === 4 && new Set(q.choices).size === 4)).toBe(true);
+    // a position belongs to one ladder only
+    const ps = ALL_LADDERS.flatMap((t) => t.positions);
+    expect(new Set(ps).size).toBe(ps.length);
+  });
+  it('each main position gets its own ladder', () => {
+    for (const [pos, id] of [['waiter', 'waiter'], ['steward', 'steward'], ['shisha', 'shisha'], ['barista', 'bar'], ['feteer_maker', 'kitchen'], ['cashier', 'cashier'], ['host', 'host'], ['supervisor', 'supervisor'], ['captain', 'captain']])
+      expect(ladderOf(pos)?.id).toBe(id);
+    const bank = [...generateMenuQuestions(), ...ladderQuestions()];
+    const s = pickDaily(bank, 'support', new Set(), rand(3), 5, { positionId: 'steward', ladderLevel: 1 });
+    expect(s.key.filter((k) => k.qid.startsWith('lad_st')).length).toBe(3);
+    expect(s.key.some((k) => k.qid.startsWith('lad_c'))).toBe(false);
   });
   it('moves up after 3 strong days, down after 3 weak ones, stays otherwise', () => {
     let s = { level: 2 as const, hist: [] as number[] };
@@ -33,6 +44,6 @@ describe('captain ladder', () => {
     const lad = key.map((k) => bank.find((q) => q.id === k.qid)!).filter((q) => q.source === 'ladder');
     expect(lad.map((q) => q.level).sort()).toEqual([2, 2, 3]);
     const w = pickDaily(bank, 'waiter', new Set(), rand(), 5, { positionId: 'waiter', ladderLevel: 2 });
-    expect(w.key.some((k) => k.qid.startsWith('lad_'))).toBe(false);
+    expect(w.key.some((k) => /^lad_c\d/.test(k.qid))).toBe(false);
   });
 });

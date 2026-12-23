@@ -14,7 +14,7 @@ import { proQuestions } from '../../shared/proKnowledge';
 import { factoryQuestions } from '../../shared/questionFactory';
 import { styleQuestions } from '../../shared/serviceStyleContent';
 import { diningQuestions } from '../../shared/diningContent';
-import { ladderQuestions, LADDER_EXTRA_SECONDS, LADDER_POSITIONS, startLevel, nextLadder, isLadderQid, type LadderLevel } from '../../shared/captainLadder';
+import { ladderQuestions, ladderOf, LADDER_EXTRA_SECONDS, LADDER_POSITIONS, startLevel, nextLadder, isLadderQid, type LadderLevel } from '../../shared/captainLadder';
 import { styleWeights } from '../../shared/profile';
 import { activeProfile } from './profile';
 import { focusMenuIds, sectionCompetencies } from '../../shared/positionFocus';
@@ -34,7 +34,7 @@ interface DrillView {
   question: SessionQuestion | null; deadlineMs: number | null; serverNowMs: number; seconds: number;
   results: Result[]; correct: number;
   /** Captain ladder: his level today, and whether today's training moved him (set when the day is over). */
-  ladderLevel?: number | null; ladderMove?: { from: number; to: number } | null;
+  ladderLevel?: number | null; ladderTitle?: string | null; ladderMove?: { from: number; to: number } | null;
 }
 
 const XP_PER_CORRECT = 10;
@@ -106,7 +106,7 @@ function view(id: string, d: FirebaseFirestore.DocumentData): DrillView {
     question: waiting ? served[served.length - 1] : null,
     deadlineMs: waiting ? (d.servedAtMs as number) + secs(d) * 1000 : null, seconds: secs(d),
     serverNowMs: Date.now(), results, correct: results.filter((r) => r.correct).length,
-    ladderLevel: (d.ladderLevel as number | undefined) ?? null, ladderMove: (d.ladderMove as { from: number; to: number } | undefined) ?? null,
+    ladderLevel: (d.ladderLevel as number | undefined) ?? null, ladderTitle: (d.ladderTitle as string | undefined) ?? null, ladderMove: (d.ladderMove as { from: number; to: number } | undefined) ?? null,
   };
 }
 
@@ -163,7 +163,7 @@ export const getDailyDrill = callable<{ peek?: boolean }, DrillView | { drillId:
     // The first question is served in the same write (one round trip less before he sees it).
     const first = {
       employeeId: c.eid, employeeName: emp.fullName, supervisorId: emp.supervisorId ?? null, uid: c.uid, date, month: monthKey(date),
-      status: 'in_progress' as const, total: questions.length, served: [questions[0]], results: [], servedAtMs: Date.now(), ...(ladderLevel ? { ladderLevel } : {}), seconds: DAILY_SECONDS + (ladderLevel ? LADDER_EXTRA_SECONDS : 0) + ((emp as { easyRead?: boolean }).easyRead === true ? EASY_READ_EXTRA_SECONDS : 0),
+      status: 'in_progress' as const, total: questions.length, served: [questions[0]], results: [], servedAtMs: Date.now(), ...(ladderLevel ? { ladderLevel, ladderTitle: ladderOf(emp.positionId)?.titleAr ?? 'سلّم الاحتراف' } : {}), seconds: DAILY_SECONDS + (ladderLevel ? LADDER_EXTRA_SECONDS : 0) + ((emp as { easyRead?: boolean }).easyRead === true ? EASY_READ_EXTRA_SECONDS : 0),
     };
     const created = await db.runTransaction(async (tx) => {
       const again = await tx.get(ref);

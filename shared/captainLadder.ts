@@ -7,6 +7,7 @@
  * section management); not an official certification of any body.
  */
 import type { Question } from './exam';
+import { LADDER_TRACKS, type LadderTrack } from './ladderTracks';
 
 export const LADDER_LEVELS = [
   { level: 1, ar: 'مبتدئ', hint: 'أساسيات الخدمة الصح' },
@@ -16,7 +17,6 @@ export const LADDER_LEVELS = [
   { level: 5, ar: 'خبير', hint: 'قرارات القائد على الفلور' },
 ] as const;
 export type LadderLevel = 1 | 2 | 3 | 4 | 5;
-export const LADDER_POSITIONS = ['captain'];
 /** Ladder questions in each daily training (the rest stays menu, scenarios and his weak skills). */
 export const LADDER_PER_DAY = 3;
 /** Situations take longer to read than a menu question: captains get these extra seconds per question. */
@@ -26,6 +26,7 @@ const UP_AT = 80;
 const DOWN_BELOW = 50;
 
 type L = [id: string, level: LadderLevel, prompt: string, choices: string[], explanation: string];
+// Captain ladder questions (the other positions are in ladderTracks.ts).
 // The first choice is the right one (choices are shuffled before they are shown).
 const Q: L[] = [
   // ───────── 1. مبتدئ ─────────
@@ -99,12 +100,21 @@ const Q: L[] = [
   ['lad_c5_12', 5, 'إيه أهم مقياس إنك كابتن ناجح؟', ['إن ضيوفك بيرجعوا ويطلبوك بالاسم', 'عدد الترابيزات اللي خدمتها', 'إنك مفيش عليك شكاوى بس', 'التيبس'], 'الضيف اللي بيرجع ويسأل عليك بالاسم هو اللي بيبني المطعم.'],
 ];
 
-export const ladderQuestions = (): Question[] => Q.map(([id, level, prompt, choices, explanation]) => ({
-  id, type: 'mcq', roles: ['all'], positions: LADDER_POSITIONS, competency: 'service', difficulty: level <= 1 ? 1 : level <= 3 ? 2 : 3, level,
-  prompt, choices, correct: 0, explanation, reference: `سلّم الكابتن – المستوى ${level} (${LADDER_LEVELS[level - 1].ar})`,
-  status: 'draft', author: 'system:captain-ladder', lastReviewedAt: null, source: 'ladder',
+const CAPTAIN: LadderTrack = { id: 'captain', titleAr: 'سلّم الكابتن', positions: ['captain'], hints: LADDER_LEVELS.map((l) => l.hint) as LadderTrack['hints'], q: Q };
+/** Every position's ladder: the captain's here, the others in ladderTracks.ts. */
+export const ALL_LADDERS: LadderTrack[] = [CAPTAIN, ...LADDER_TRACKS];
+export const LADDER_POSITIONS = ALL_LADDERS.flatMap((t) => t.positions);
+export const ladderOf = (positionId?: string | null) => (positionId ? ALL_LADDERS.find((t) => t.positions.includes(positionId)) ?? null : null);
+
+/** The skill each ladder counts toward on the skill map. */
+const TRACK_SKILL: Record<string, string> = { supervisor: 'leadership', bar: 'bar', kitchen: 'kitchen', steward: 'haccp', cashier: 'pos', shisha: 'operations' };
+
+export const ladderQuestions = (): Question[] => ALL_LADDERS.flatMap((t) => t.q.map(([id, level, prompt, choices, explanation]): Question => ({
+  id, type: 'mcq', roles: ['all'], positions: t.positions, competency: TRACK_SKILL[t.id] ?? 'service', difficulty: level <= 1 ? 1 : level <= 3 ? 2 : 3, level,
+  prompt, choices, correct: 0, explanation, reference: `${t.titleAr} – المستوى ${level} (${LADDER_LEVELS[level - 1].ar}: ${t.hints[level - 1]})`,
+  status: 'draft', author: `system:ladder-${t.id}`, lastReviewedAt: null, source: 'ladder',
   stats: { attempts: 0, correct: 0, choiceCounts: choices.map(() => 0) },
-}));
+})));
 
 export const isLadderQid = (qid: string) => qid.startsWith('lad_');
 export const ladderName = (lv: number) => LADDER_LEVELS[Math.min(5, Math.max(1, lv)) - 1].ar;

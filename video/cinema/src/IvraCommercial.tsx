@@ -89,13 +89,13 @@ const Chip: React.FC<{ t: number; at: number; out: number; x: number; y: number;
 type Feat = { at: number; label: string; kind: 'phone' | 'desk' | 'paper'; src: string; scroll: [number, number]; zoom?: number };
 const FEATS: Feat[] = [
   { at: 19.15, label: 'الموظفين', kind: 'desk', src: 'ivra3d_scr/emps2.png', scroll: [0, 60], zoom: 1.35 },
-  { at: 20.7, label: 'الحضور والانصراف', kind: 'phone', src: 'ivra3d_scr/att_phone.png', scroll: [0, 260] },
-  { at: 22.0, label: 'الإجازات والتأخير', kind: 'desk', src: 'ivra3d_scr/late.png', scroll: [0, 160], zoom: 1.5 },
-  { at: 23.2, label: 'المرتبات', kind: 'desk', src: 'ivra3d_scr/pay.png', scroll: [0, 120], zoom: 1.45 },
-  { at: 24.15, label: 'الإضافي والخصومات', kind: 'paper', src: 'ivra3d_scr/slip.png', scroll: [260, 520] },
-  { at: 25.5, label: 'التقارير', kind: 'phone', src: 'ivra3d_scr/kpi.png', scroll: [0, 120] },
+  { at: 20.9, label: 'الحضور والانصراف', kind: 'phone', src: 'ivra3d_scr/att_phone.png', scroll: [0, 260] },
+  { at: 22.4, label: 'الإجازات والتأخير', kind: 'desk', src: 'ivra3d_scr/late.png', scroll: [0, 160], zoom: 1.5 },
+  { at: 23.95, label: 'المرتبات', kind: 'desk', src: 'ivra3d_scr/pay.png', scroll: [0, 120], zoom: 1.45 },
+  { at: 25.1, label: 'الإضافي والخصومات', kind: 'paper', src: 'ivra3d_scr/slip.png', scroll: [260, 520] },
+  { at: 26.65, label: 'التقارير', kind: 'phone', src: 'ivra3d_scr/kpi.png', scroll: [0, 120] },
 ];
-const SOL_END = 26.45;
+const SOL_END = 27.9;
 
 const FeatureShot: React.FC<{ t: number; f: Feat; next: number; i: number }> = ({ t, f, next, i }) => {
   if (t < f.at - 0.05 || t > next + 0.45) return null;
@@ -126,7 +126,7 @@ const FeatureShot: React.FC<{ t: number; f: Feat; next: number; i: number }> = (
 
 /* the finale of the solution: all screens float together */
 const Wall: React.FC<{ t: number }> = ({ t }) => {
-  const a = SOL_END; const k = p(t, a, 1.0, 'expo'); const o = win(t, a, 29.15, 0.3, 0.4);
+  const a = SOL_END; const k = p(t, a, 1.0, 'expo'); const o = win(t, a, 30.6, 0.3, 0.4);
   if (o <= 0) return null;
   const items: [string, 'phone' | 'desk', number, number, number, number][] = [
     ['ivra3d_scr/pay.png', 'desk', 60, 560, 0.62, -14], ['ivra3d_scr/late.png', 'desk', 430, 980, 0.62, 12],
@@ -152,7 +152,7 @@ export const IvraCommercial: React.FC = () => {
     return { opacity: Math.min(i, 1 - o), transform: `scale(${lerp(sIn, 1, i) * lerp(1, sOut, o)})`, filter: `blur(${(1 - i) * 14 + o * 16}px)` };
   };
   const finalUp = p(t, 38.1, 1.0, 'inOut');
-  const musicVol = (f: number) => { const s = f / IC_FPS; const W = [[4.4, 9.4], [11.5, 17.8], [19.1, 29.1], [29.9, 33.0], [37.4, 44.0]]; const d = Math.max(...W.map(([a, b]) => Math.min(Math.min(1, Math.max(0, (s - (a - 0.45)) / 0.35)), Math.min(1, Math.max(0, ((b + 0.45) - s) / 0.35))))); return (0.62 - 0.30 * d) * Math.min(1, s / 0.5 + 0.4); };
+  const musicVol = (f: number) => { const s = f / IC_FPS; const W = [[4.4, 9.75], [11.5, 17.8], [19.0, 30.85], [31.0, 34.7], [37.4, 44.8]]; const d = Math.max(...W.map(([a, b]) => Math.min(Math.min(1, Math.max(0, (s - (a - 0.45)) / 0.35)), Math.min(1, Math.max(0, ((b + 0.45) - s) / 0.35))))); return (0.62 - 0.30 * d) * Math.min(1, s / 0.5 + 0.4); };
   return (
     <AbsoluteFill style={{ background: BG, overflow: 'hidden' }}>
       <AbsoluteFill style={{ background: 'radial-gradient(70% 45% at 50% 42%, #ffffff 0%, rgba(255,255,255,0) 70%), linear-gradient(#f7f7f9, #eceef1)' }} />
@@ -187,30 +187,30 @@ export const IvraCommercial: React.FC = () => {
       <Chip t={t} at={17.1} out={19.0} x={330} y={360}>٨ ساعات + إضافي</Chip>
 
       {/* 19–29 IVRA */}
-      {t > 18.9 && t < 29.3 && (
-        <AbsoluteFill style={sec(19.0, 29.2, 1.0, 0.92)}>
+      {t > 18.9 && t < 30.75 && (
+        <AbsoluteFill style={sec(19.0, 30.65, 1.0, 0.92)}>
           <div style={{ position: 'absolute', top: 150, left: 0, right: 0, textAlign: 'center', opacity: p(t, 19.0, 0.5) * (1 - p(t, SOL_END - 0.2, 0.3)) }}>
             <Img src={staticFile('ivra-logo-full.png')} style={{ height: 92 }} />
           </div>
           {FEATS.map((f, i) => <FeatureShot key={i} t={t} f={f} i={i} next={i < FEATS.length - 1 ? FEATS[i + 1].at : SOL_END} />)}
           <Wall t={t} />
-          <Title t={t} at={26.55} out={29.2} text="كل حاجة متنظمة." y={170} size={92} />
-          <Title t={t} at={27.75} out={29.2} text="وكل حاجة تحت إيدك." y={1700} size={92} color={TEAL} />
+          <Title t={t} at={28.0} out={30.65} text="كل حاجة متنظمة." y={170} size={92} />
+          <Title t={t} at={29.3} out={30.65} text="وكل حاجة تحت إيدك." y={1700} size={92} color={TEAL} />
         </AbsoluteFill>
       )}
 
       {/* 29–37 results */}
-      {t > 28.9 && t < 37.4 && (
-        <AbsoluteFill style={sec(29.0, 37.35)}>
-          <Plate shot="R2" from={29.0} count={240} t={t} style={{ top: 140 }} />
-          <div style={{ position: 'absolute', left: 120, top: 1250, opacity: p(t, 33.3, 0.6), transform: `translateY(${(1 - p(t, 33.3, 0.9, 'expo')) * 200 + Math.sin(t * 1.5) * 10}px) perspective(1200px) rotateY(18deg) scale(.6)`, transformOrigin: '0 0' }}>
+      {t > 30.35 && t < 37.4 && (
+        <AbsoluteFill style={sec(30.5, 37.35)}>
+          <Plate shot="R2" from={30.5} count={240} t={t} style={{ top: 140 }} />
+          <div style={{ position: 'absolute', left: 120, top: 1250, opacity: p(t, 34.2, 0.6), transform: `translateY(${(1 - p(t, 34.2, 0.9, 'expo')) * 200 + Math.sin(t * 1.5) * 10}px) perspective(1200px) rotateY(18deg) scale(.6)`, transformOrigin: '0 0' }}>
             <Phone src="ivra3d_scr/dash_phone.png" w={470} />
           </div>
         </AbsoluteFill>
       )}
-      <Chip t={t} at={30.05} out={37.2} x={540} y={250}>ورق أقل</Chip>
-      <Chip t={t} at={30.8} out={37.2} x={540} y={390} accent={ORANGE}>تنظيم أحسن</Chip>
-      <Chip t={t} at={31.8} out={37.2} x={540} y={530}>قرارات أذكى</Chip>
+      <Chip t={t} at={31.0} out={37.2} x={540} y={250}>ورق أقل</Chip>
+      <Chip t={t} at={32.1} out={37.2} x={540} y={390} accent={ORANGE}>تنظيم أحسن</Chip>
+      <Chip t={t} at={33.3} out={37.2} x={540} y={530}>قرارات أذكى</Chip>
 
       {/* 37–45 brand */}
       {t > 36.9 && (
@@ -247,7 +247,7 @@ const SFX: [string, number, number][] = [
   ['whoosh', 3.95, 0.5], ['pop', 7.4, 0.35],
   ['whoosh', 10.95, 0.5], ['pop', 11.9, 0.3], ['whoosh', 13.6, 0.45], ['pop', 14.5, 0.3], ['whoosh', 16.25, 0.45], ['pop', 17.1, 0.3],
   ['riser', 17.6, 0.35], ['whoosh', 18.95, 0.6],
-  ['whoosh', 20.65, 0.35], ['whoosh', 21.95, 0.35], ['whoosh', 23.15, 0.35], ['whoosh', 24.1, 0.35], ['whoosh', 25.45, 0.35], ['shimmer', 26.4, 0.4],
-  ['whoosh', 28.95, 0.5], ['pop', 30.05, 0.35], ['pop', 30.8, 0.35], ['pop', 31.8, 0.35], ['pop', 33.3, 0.3],
+  ['whoosh', 20.85, 0.35], ['whoosh', 22.35, 0.35], ['whoosh', 23.9, 0.35], ['whoosh', 25.05, 0.35], ['whoosh', 26.6, 0.35], ['shimmer', 27.85, 0.4],
+  ['whoosh', 30.4, 0.5], ['pop', 31.0, 0.35], ['pop', 32.1, 0.35], ['pop', 33.3, 0.35], ['pop', 34.2, 0.3],
   ['riser', 35.6, 0.35], ['whoosh', 36.95, 0.55], ['shimmer', 37.6, 0.45], ['ding', 40.0, 0.4], ['shimmer', 42.6, 0.35],
 ];

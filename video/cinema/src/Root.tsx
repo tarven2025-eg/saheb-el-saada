@@ -9,6 +9,7 @@ import { Wed3, WED3_DURATION } from './week/Wed3';
 import React from 'react';
 import { JoinTutorial, JT_DURATION, JT_FPS } from './JoinTutorial';
 import { JoinShort, JS_DURATION, JS_FPS } from './JoinShort';
+import { IvraCommercial, IC_DURATION, IC_FPS } from './IvraCommercial';
 import { Composition, continueRender, delayRender, staticFile } from 'remotion';
 import { DURATION, FPS, Promo } from './Video';
 import { STAFF_DURATION, STAFF_FPS, StaffFilm } from './Staff';
@@ -100,6 +101,7 @@ export const Root: React.FC = () => (
     <Composition id="Ep2" component={Ep2} durationInFrames={EP2_DURATION} fps={EP2_FPS} width={1080} height={1920} />
     <Composition id="ToonTest" component={ToonTest} durationInFrames={30} fps={30} width={1080} height={1920} />
     <Composition id="Ep1" component={Ep1} durationInFrames={EP_DURATION} fps={EP_FPS} width={1080} height={1920} />
+    <Composition id="IvraCommercial" component={IvraCommercial} durationInFrames={IC_DURATION} fps={IC_FPS} width={1080} height={1920} />
     <Composition id="FeaturesV" component={Features} durationInFrames={FT_DURATION} fps={FT_FPS} width={1080} height={1920} />
     <Composition id="NightV" component={Night} durationInFrames={NT_DURATION} fps={NT_FPS} width={1080} height={1920} />
     <Composition id="Owner" component={OwnerFilm} durationInFrames={OWNER_DURATION} fps={OWNER_FPS} width={1920} height={1080} />

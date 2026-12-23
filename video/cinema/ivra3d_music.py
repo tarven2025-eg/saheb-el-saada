@@ -26,11 +26,11 @@ def clap():
 def pad(ms, dur):
     n = int(dur * SR); t = np.arange(n) / SR; s = np.zeros(n)
     for m in ms:
-        for dt in (-0.08, 0.0, 0.08):
+        for dt in (0.0,):  # single voice: detuned copies beat and sound like a tremble
             f = note(m) * 2 ** (dt / 12); s += (2 * ((t * f) % 1) - 1) * 0.5 + np.sin(2 * np.pi * f * t)
     k = np.exp(-np.linspace(0, 1, 200) * 6); k /= k.sum(); s = np.convolve(s, k, 'same')  # soft low-pass
     a = np.minimum(1, t / 0.8) * np.minimum(1, (dur - t) / 0.8)
-    return s * a / (len(ms) * 6) * 0.5
+    return s * a / (len(ms) * 2) * 0.5
 def pluck(m, dur=0.35):
     n = int(dur * SR); t = np.arange(n) / SR; f = note(m)
     s = np.sin(2 * np.pi * f * t + 0.8 * np.sin(2 * np.pi * f * 2 * t) * np.exp(-t * 18))

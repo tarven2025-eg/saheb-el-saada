@@ -152,7 +152,7 @@ export const IvraCommercial: React.FC = () => {
     return { opacity: Math.min(i, 1 - o), transform: `scale(${lerp(sIn, 1, i) * lerp(1, sOut, o)})`, filter: `blur(${(1 - i) * 14 + o * 16}px)` };
   };
   const finalUp = p(t, 38.1, 1.0, 'inOut');
-  const musicVol = (f: number) => { const s = f / IC_FPS; const duck = [[4.4, 9.4], [11.5, 17.8], [19.1, 29.1], [29.9, 33.0], [37.4, 44.0]].some(([a, b]) => s > a - 0.2 && s < b + 0.2); return (duck ? 0.32 : 0.62) * Math.min(1, s / 0.5 + 0.4); };
+  const musicVol = (f: number) => { const s = f / IC_FPS; const W = [[4.4, 9.4], [11.5, 17.8], [19.1, 29.1], [29.9, 33.0], [37.4, 44.0]]; const d = Math.max(...W.map(([a, b]) => Math.min(Math.min(1, Math.max(0, (s - (a - 0.45)) / 0.35)), Math.min(1, Math.max(0, ((b + 0.45) - s) / 0.35))))); return (0.62 - 0.30 * d) * Math.min(1, s / 0.5 + 0.4); };
   return (
     <AbsoluteFill style={{ background: BG, overflow: 'hidden' }}>
       <AbsoluteFill style={{ background: 'radial-gradient(70% 45% at 50% 42%, #ffffff 0%, rgba(255,255,255,0) 70%), linear-gradient(#f7f7f9, #eceef1)' }} />

@@ -416,29 +416,29 @@ export function Layout() {
   }, [can, employee?.positionId, navKey, pins]);
 
   return (
-    <div className="min-h-dvh">
+    <div className="min-h-dvh overflow-x-clip">
       <div className="ambient" aria-hidden />
       {IS_DEMO && <DemoBanner />}
       {!IS_DEMO && restaurant?.id === 'demo' && <LiveDemoBanner />}
       <header className="glass-bar sticky top-0 z-30 border-b border-line/60 no-print">
-        <div className="mx-auto flex h-16 max-w-[1500px] items-center gap-2 px-3 sm:px-4">
+        <div className="mx-auto flex h-16 max-w-[1500px] items-center gap-1.5 px-2 sm:gap-2 sm:px-4">
           <button className="lg:hidden rounded-lg p-2 hover:bg-surface-2" onClick={() => setDrawer(true)} aria-label="القائمة"><MenuIcon className="size-5" /></button>
-          <NavLink to="/" className="flex items-center gap-2">
-            <RestaurantMark className="h-9" />
+          <NavLink to="/" className="flex min-w-0 shrink items-center gap-2">
+            <RestaurantMark className="h-9 max-w-[32vw] object-contain" />
             <span className="hidden sm:block leading-tight">
               <span className="block max-w-56 truncate font-display text-lg font-bold text-teal">{restaurant?.isSaada ? 'صاحب السعادة' : restaurant?.name ?? ''}</span>
               <span className="block text-[11px] text-muted">نظام التدريب والأداء · IVRA</span>
             </span>
           </NavLink>
-          <button onClick={() => setSearch(true)} className="ms-auto sm:ms-4 flex h-10 items-center gap-2 rounded-lg border border-line bg-canvas px-3 text-sm text-muted hover:border-teal sm:w-72">
+          <button onClick={() => setSearch(true)} className="ms-auto sm:ms-4 flex h-10 shrink-0 items-center gap-2 rounded-lg border border-line bg-canvas px-2.5 sm:px-3 text-sm text-muted hover:border-teal sm:w-72">
             <Search className="size-4" /><span className="hidden sm:inline">ابحث في المنيو والصفحات…</span>
             <kbd className="ms-auto hidden sm:inline rounded border border-line px-1.5 text-[11px] num">Ctrl K</kbd>
           </button>
-          <div className="flex items-center gap-1 sm:ms-auto">
+          <div className="flex shrink-0 items-center gap-0.5 sm:gap-1 sm:ms-auto">
             {loc.pathname !== '/ai' && !isSupervisorOnly(can) && !aiOff && <button onClick={openChat} className="lg:hidden rounded-lg p-2 text-teal hover:bg-surface-2" aria-label="اسأل المساعد"><MessageCircle className="size-5" /></button>}
-            <button onClick={toggleSound} className="rounded-lg p-2 hover:bg-surface-2" aria-label={sound ? 'كتم الأصوات' : 'تشغيل الأصوات'}>{sound ? <Volume2 className="size-5" /> : <VolumeX className="size-5" />}</button>
-            <button onClick={() => setStyles(true)} className="rounded-lg p-2 hover:bg-surface-2" aria-label="شكل الموقع" title="شكل الموقع"><Palette className="size-5" /></button>
-            <MoodToggle className="mx-1" />
+            <button onClick={toggleSound} className="hidden sm:block rounded-lg p-2 hover:bg-surface-2" aria-label={sound ? 'كتم الأصوات' : 'تشغيل الأصوات'}>{sound ? <Volume2 className="size-5" /> : <VolumeX className="size-5" />}</button>
+            <button onClick={() => setStyles(true)} className="hidden sm:block rounded-lg p-2 hover:bg-surface-2" aria-label="شكل الموقع" title="شكل الموقع"><Palette className="size-5" /></button>
+            <span className="mx-1 hidden min-[400px]:inline-flex"><MoodToggle /></span>
             <Notifications />
             <Link to="/account" title="حسابي" className="hidden lg:flex items-center gap-2 border-s border-line ps-3 ms-1 rounded-lg hover:bg-surface-2">
               {user?.photoURL ? <img src={user.photoURL} alt="" className="size-8 rounded-full" referrerPolicy="no-referrer" /> : <div className="size-8 rounded-full bg-teal-soft" />}
@@ -447,7 +447,7 @@ export function Layout() {
                 <p className="text-[11px] text-muted">{roleLabel(role, true)} · {positionById(employee?.positionId)?.titleAr ?? ''}</p>
               </div>
             </Link>
-            <button onClick={signOut} className="rounded-lg p-2 hover:bg-surface-2" aria-label="تسجيل الخروج"><LogOut className="size-5" /></button>
+            <button onClick={signOut} className="hidden sm:block rounded-lg p-2 hover:bg-surface-2" aria-label="تسجيل الخروج"><LogOut className="size-5" /></button>
           </div>
         </div>
       </header>
@@ -471,14 +471,14 @@ export function Layout() {
         {bottom.map((n) => (
           <NavLink key={n.to} to={n.to} end={n.to === '/' || n.to === '/daily'} className={({ isActive }) => cx('press flex flex-col items-center gap-0.5 py-2 text-[11px] font-semibold transition-colors', isActive ? 'text-teal' : 'text-muted')}>
             {({ isActive }) => (<>
-              <span className={cx('grid h-7 w-12 place-items-center rounded-full transition-all duration-300', isActive && 'bg-teal-soft scale-110')}>{n.icon}</span>
+              <span className={cx('grid h-7 w-full max-w-12 place-items-center rounded-full transition-all duration-300', isActive && 'bg-teal-soft scale-110')}>{n.icon}</span>
               <span className="truncate max-w-full px-1">{SHORT[n.to] ?? n.label}</span>
             </>)}
           </NavLink>
         ))}
         <button type="button" onClick={() => setDrawer(true)} className="press flex flex-col items-center gap-0.5 py-2 text-[11px] font-semibold text-muted">
-          <span className="grid h-7 w-12 place-items-center rounded-full"><MenuIcon className="size-4" /></span>
-          <span>كل الصفحات</span>
+          <span className="grid h-7 w-full max-w-12 place-items-center rounded-full"><MenuIcon className="size-4" /></span>
+          <span className="truncate max-w-full px-1">كل الصفحات</span>
         </button>
       </nav>
 
@@ -488,6 +488,12 @@ export function Layout() {
             <div className="mb-3 flex items-center justify-between">
               <RestaurantMark className="h-9" />
               <button onClick={() => setDrawer(false)} className="rounded-lg p-2 hover:bg-surface-2" aria-label="إغلاق"><X className="size-5" /></button>
+            </div>
+            <div className="mb-3 flex items-center gap-1 sm:hidden">
+              <button onClick={toggleSound} className="rounded-lg p-2 hover:bg-surface-2" aria-label={sound ? 'كتم الأصوات' : 'تشغيل الأصوات'}>{sound ? <Volume2 className="size-5" /> : <VolumeX className="size-5" />}</button>
+              <button onClick={() => { setDrawer(false); setStyles(true); }} className="rounded-lg p-2 hover:bg-surface-2" aria-label="شكل الموقع"><Palette className="size-5" /></button>
+              <span className="ms-auto min-[400px]:hidden"><MoodToggle /></span>
+              <button onClick={signOut} className="rounded-lg p-2 hover:bg-surface-2 min-[400px]:ms-auto" aria-label="تسجيل الخروج" title="تسجيل الخروج"><LogOut className="size-5" /></button>
             </div>
             <Link to="/account" onClick={() => setDrawer(false)} className="mb-3 block rounded-lg px-3 py-1 text-sm hover:bg-surface-2"><span className="font-semibold">{employee?.fullName}</span><br /><span className="text-xs text-muted">{roleLabel(role, true)} · حسابي</span></Link>
             <NavList onNavigate={() => setDrawer(false)} />

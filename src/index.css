@@ -520,3 +520,16 @@ html.ui-calm header.glass-bar :is(button, a):hover { background-color: rgb(255 2
 html.ui-calm .hero-glass, html.ui-calm .hero-gradient { background: linear-gradient(130deg, #24563d 0%, #2f6f4f 60%, #4a8c69 110%); animation: none; }
 html.ui-calm .pay-hero { background: linear-gradient(130deg, #7a5714 0%, #a87720 55%, #2f6f4f 140%); animation: none; }
 html.ui-calm.dark .bg-teal.text-white, html.ui-calm.dark .from-teal.text-white, html.ui-calm.dark .btn-primary { color: #111a14; }
+
+/* ───────────── Phones & tablets: keep the look, drop the GPU-heavy effects ─────────────
+   backdrop-filter on every card, a fixed-attachment body background and endless background
+   animations repaint the whole screen on every scroll frame; on mid-range Android (and inside
+   the Instagram/Facebook in-app browser) that makes the site feel very heavy. */
+@media (hover: none), (pointer: coarse), (max-width: 1023px), (prefers-reduced-motion: reduce) {
+  body { background-attachment: scroll; }
+  .glass-card, .glass { -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .glass-bar { -webkit-backdrop-filter: none; backdrop-filter: none; background: color-mix(in oklab, var(--canvas) 96%, transparent); }
+  .ambient::before, .ambient::after { animation: none; filter: none; }
+  .hero-glass, .pay-hero, .pay-hero::after { animation: none; }
+  .k-sun .rays, .k-dusk .disc, .k-moon .star { animation: none; }
+}

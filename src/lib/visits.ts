@@ -22,7 +22,7 @@ export function startVisitTracking() {
     void call('trackVisit', { vid: vid.v, sid: sid.v, path: location.pathname, ...d, tz, lang: navigator.language, ref, first, returning: !vid.fresh }).catch(() => {});
     first = false;
   };
-  ping();
+  setTimeout(ping, 4000); // after the page has settled, so it never competes with the first load
   setInterval(ping, 30_000);
   document.addEventListener('visibilitychange', ping);
   let last = location.pathname;

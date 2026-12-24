@@ -35,7 +35,7 @@ export interface EmployeeDoc {
   id?: string;
   employeeCode: string; fullName: string; photoURL?: string | null; email: string | null;
   positionId: string; department: DepartmentId; family: RoleFamily; accessRole: AccessRole;
-  branchId: string; employmentDate: string | null; supervisorId: string | null; shiftId: string | null;
+  branchId: string; /** manager tied to one branch by the GM (null = all branches) */ branchScope?: string | null; employmentDate: string | null; supervisorId: string | null; shiftId: string | null;
   deviceUserId: string | null; status: 'active' | 'suspended' | 'invited' | 'unlinked';
   uid: string | null; careerLevel: string; isDemo?: boolean; phone?: string | null; notes?: string | null;
   createdAt?: Ts; updatedAt?: Ts;

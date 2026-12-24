@@ -2,11 +2,12 @@
  * Shifts. Attendance itself now comes from the supervisor's daily sheet (see attendanceSheet.ts);
  * the fingerprint-device integration was removed at the owner's request.
  */
-import { callable, callerOf, db, FieldValue, HttpsError, audit, str } from './common';
+import { callable, callerOf, db, FieldValue, HttpsError, audit, str, assertAllBranches } from './common';
 import type { ShiftDef } from '../../shared/attendance';
 
 export const upsertShift = callable<{ shift: ShiftDef & { id?: string } }, { id: string }>(async (r) => {
   const c = callerOf(r, 'manager');
+  assertAllBranches();
   const s = r.data.shift;
   const hhmm = /^([01]\d|2[0-3]):[0-5]\d$/;
   if (!str(s?.nameAr) || !hhmm.test(s.start) || !hhmm.test(s.end)) throw new HttpsError('invalid-argument', 'بيانات الوردية غير صحيحة');

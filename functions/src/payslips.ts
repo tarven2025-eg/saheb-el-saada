@@ -3,7 +3,7 @@
  * employee (code, then name + job), and each one sees his own payslip in "فلوسي". Nobody sees a colleague's.
  * dryRun = preview only (who matched, who didn't); then the GM fixes the unmatched rows and sends it again.
  */
-import { callable, callerOf, db, FieldValue, HttpsError, audit, notify, str, isMonth, currentRid } from './common';
+import { callable, callerOf, db, FieldValue, HttpsError, audit, notify, str, isMonth, currentRid, assertAllBranches } from './common';
 import { employeeFinder } from './attendanceSheet';
 import { isSaadaRules, isTrainingOnly, positionById } from '../../shared/roles';
 import { payslipOf, PAYSLIP_MAX_ROWS, PAYSLIP_MAX_COLUMNS, type ColKind, type PayslipColumn, type PayslipFileRow, type PayslipLine } from '../../shared/payslip';
@@ -34,6 +34,7 @@ export const uploadPayslips = callable<{ month: string; columns: unknown; rows: 
   rows: PreviewRow[]; missing: { id: string; name: string }[]; employees: { id: string; name: string; position: string }[]; saved: number; previous: { count: number; byName: string; atMs: number } | null;
 }>(async (r) => {
   const c = callerOf(r, 'gm');
+  assertAllBranches();
   if (!isSaadaRules(currentRid())) throw new HttpsError('failed-precondition', 'الميزة دي لسه مش متاحة لمطعمك.');
   const month = r.data.month;
   if (!isMonth(month)) throw new HttpsError('invalid-argument', 'اختار الشهر.');

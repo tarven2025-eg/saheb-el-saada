@@ -1,11 +1,11 @@
 /** The GM hands duties (مهام) to named employees — see shared/duties.ts. */
-import { callable, callerOf, db, FieldValue, HttpsError, audit, notify, str, tenantRoot } from './common';
+import { callable, callerOf, db, FieldValue, HttpsError, audit, notify, str, tenantRoot, allEmployees } from './common';
 import { cleanDuties, dutiesOf, dutyAr, DUTIES } from '../../shared/duties';
 
 /** Who holds what, on the restaurant doc, so every screen knows. */
 export async function refreshDutyHolders() {
   const holders: Record<string, string[]> = {};
-  for (const d of DUTIES) holders[d.id] = (await db.collection('employees').where('duties', 'array-contains', d.id).get()).docs.map((x) => x.id);
+  for (const d of DUTIES) holders[d.id] = (await allEmployees().where('duties', 'array-contains', d.id).get()).docs.map((x) => x.id);
   await tenantRoot().set({ dutyHolders: holders }, { merge: true });
 }
 

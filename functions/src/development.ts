@@ -3,7 +3,7 @@
  * surprise assessments, development meetings, improvement plans, training assignments.
  */
 import { randomInt } from 'node:crypto';
-import { callable, callerOf, db, FieldValue, HttpsError, audit, notify, getEmployee, assertCanManageEmployee, isMonthLocked, str, req, isDate, today, type Caller, scheduled } from './common';
+import { callable, callerOf, db, FieldValue, HttpsError, audit, notify, getEmployee, assertCanManageEmployee, isMonthLocked, str, req, isDate, today, type Caller, scheduled, asSystem } from './common';
 import { withStyleCompetencies } from '../../shared/serviceStyleContent';
 import { usedStyles } from '../../shared/profile';
 import { activeProfile } from './profile';
@@ -310,7 +310,7 @@ async function generateWeekly(actor: Caller | 'system') {
 }
 
 export const weeklyMicroTraining = scheduled({ schedule: '0 7 * * 6', timeZone: 'Africa/Cairo' }, async () => { await generateWeekly('system'); });
-export const runWeeklyTrainingNow = callable<void, { week: string; created: number }>(async (r) => generateWeekly(callerOf(r, 'manager')));
+export const runWeeklyTrainingNow = callable<void, { week: string; created: number }>(async (r) => { const c = callerOf(r, 'manager'); return asSystem(() => generateWeekly(c)); });
 
 export const recordPracticeActivity = callable<{ kind: string; score: number; total: number; meta?: Record<string, unknown> }, { ok: true }>(async (r) => {
   const c = callerOf(r, 'staff');

@@ -43,7 +43,7 @@ const SearchPalette = lazy(() => import('./SearchPalette').then((m) => ({ defaul
  * inMenu false: reachable (home tiles, profile, search) but kept out of the side menu so staff only see the basics.
  */
 interface NavItem { to: string; label: string; icon: ReactNode; min: AccessRole; group: 'learn' | 'more' | 'team' | 'admin'; learnerOnly?: true; inMenu?: false; /** Extra rule on the employee's position. */ only?: (pos: string | undefined, can: (r: AccessRole) => boolean, x: NavExtra) => boolean }
-export interface NavExtra { /** Features the platform owner switched off. */ off?: string[]; duties?: string[]; uploadAttendance?: boolean; viewAttendance?: boolean; rid?: string | null; payVisible?: string[]; managesSection?: string | null; uploadsSection?: boolean; /** The restaurant works without the KPI (restaurant profile). */ noKpi?: boolean }
+export interface NavExtra { /** Features the platform owner switched off. */ off?: string[]; duties?: string[]; uploadAttendance?: boolean; viewAttendance?: boolean; rid?: string | null; payVisible?: string[]; managesSection?: string | null; uploadsSection?: boolean; /** The restaurant works without the KPI (restaurant profile). */ noKpi?: boolean; /** Manager tied to one branch: restaurant-wide pages are hidden. */ branchManager?: boolean }
 const hasD = (x: NavExtra, d: string) => !!x.duties?.includes(d);
 /** Managers only: finish the AI setup, trial days left, subscription ended. */
 function ManagerBanners() {
@@ -137,7 +137,8 @@ export const navFor = (can: (r: AccessRole) => boolean, pos?: string, x: NavExtr
     // Kitchen: training only (no attendance, pay, KPI, requests…).
     .filter((n) => can('supervisor') || !isTrainingOnly(pos, x.rid) || TRAINING_ONLY_PAGES.includes(n.to) || (!!x.uploadsSection && n.to === '/off-schedule'))
     .filter((n) => { const f = featureOfPath(n.to); return !f || !x.off?.includes(f); })
-    .filter((n) => !(x.noKpi && n.to === '/kpi'));
+    .filter((n) => !(x.noKpi && n.to === '/kpi'))
+    .filter((n) => !(x.branchManager && ['/settings', '/audit', '/setup', '/account', '/devices'].includes(n.to)));
 export const TRAINING_ONLY_PAGES = ['/', '/menu', '/academy', '/development', '/daily', '/skills', '/mission', '/daily/history', '/exams', '/section', '/section/training', '/section/tests', '/profile', '/feedback'];
 
 /** Pages that show the shortcuts row at the top. */

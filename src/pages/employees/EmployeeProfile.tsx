@@ -5,6 +5,7 @@ import { shrinkImage } from '@/lib/image';
 import { UserRound, Camera, Trophy, CheckCircle2, Circle, Sprout, ChevronLeft, Pencil, Brain, Gift } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
 import { DutiesCard } from '@/components/DutiesCard';
+import { BranchScopeCard } from '@/components/BranchScopeCard';
 import { AdjustModal } from '@/components/PayAdjustModal';
 import { PromotionCertsCard } from '@/pages/PromotionCertificates';
 import { dutiesOf, dutyAr } from '@shared/duties';
@@ -148,6 +149,7 @@ export default function EmployeeProfile({ self }: { self?: boolean }) {
       </Card>
       {isStewardSection(emp.positionId) && <StewardAreaCard area={emp.stewardArea ?? null} editable={!!self} />}
       {can('gm') && <DutiesCard key={'duties-' + emp.id} emp={emp as never} />}
+      {can('gm') && !self && <BranchScopeCard key={'br-' + emp.id} emp={{ ...emp, id: emp.id }} />}
 
       {!self && can('manager') && emp?.selfPay && <SelfPayReview emp={emp} id={id!} />}
       {!self && can('manager') && emp && <PromotionGate emp={emp} id={id!} />}

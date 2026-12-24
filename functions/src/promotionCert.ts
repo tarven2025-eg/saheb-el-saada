@@ -2,7 +2,7 @@
  * Promotion certificates: created by the server the moment an employee is promoted (new higher job or
  * higher career level). Printed from the site and stamped by hand with the restaurant's stamp.
  */
-import { callable, callerOf, db, tenantRoot, HttpsError, audit, notify, req, today, type Caller, type EmployeeRecord } from './common';
+import { callable, callerOf, db, tenantRoot, HttpsError, audit, notify, req, today, type Caller, type EmployeeRecord, assertInCallerBranch } from './common';
 import { atLeast, positionById } from '../../shared/roles';
 import { careerLabel } from '../../shared/career';
 import { certSerial, type PromotionCert } from '../../shared/promotionCert';
@@ -52,6 +52,7 @@ export const issueCurrentPromotionCert = callable<{ employeeId: string; fromAr?:
   const c = callerOf(r, 'manager');
   const e = await db.collection('employees').doc(req(r.data.employeeId, 'الموظف مطلوب')).get();
   if (!e.exists) throw new HttpsError('not-found', 'الموظف مش موجود.');
+  assertInCallerBranch(e.id, e.data());
   const emp = { id: e.id, ...e.data() } as EmployeeRecord;
   const toAr = positionById(emp.positionId)?.titleAr ?? careerLabel(emp.careerLevel);
   const fromAr = typeof r.data.fromAr === 'string' ? r.data.fromAr.trim().slice(0, 60) : '';

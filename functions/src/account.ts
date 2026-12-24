@@ -3,7 +3,7 @@ import { isRestaurantStyle } from '../../shared/uiStyle';
  * "My account": a signed-in person changes their own details. Email and password changes happen in Firebase Auth on the
  * device after re-entering the password (or re-confirming Google); the server only mirrors the verified email.
  */
-import { callable, callerOf, db, gdb, auth, tenantRoot, currentRid, FieldValue, HttpsError, audit, addHistory, notify, str } from './common';
+import { callable, callerOf, db, gdb, auth, tenantRoot, currentRid, FieldValue, HttpsError, audit, addHistory, notify, str, assertAllBranches } from './common';
 import { atLeast } from '../../shared/roles';
 import { normPhone } from '../../shared/phone';
 
@@ -44,6 +44,7 @@ export const updateMyAccount = callable<{ fullName?: string; phone?: string; eas
 
 export const updateRestaurantInfo = callable<{ name?: string; city?: string; address?: string; phone?: string }, { ok: true }>(async (r) => {
   const c = callerOf(r, 'gm');
+  assertAllBranches();
   const patch: Record<string, unknown> = {};
   if (r.data.name !== undefined) { const v = str(r.data.name, 80); if (v.length < 2) throw new HttpsError('invalid-argument', 'اكتب اسم المطعم.'); patch.name = v; }
   if (r.data.city !== undefined) { const v = str(r.data.city, 60); if (v.length < 2) throw new HttpsError('invalid-argument', 'اكتب المدينة.'); patch.city = v; }
@@ -151,6 +152,7 @@ export const setMyLoginEmail = callable<{ email: string; remove?: boolean }, { o
 export const LOGO_MAX = 150_000;
 export const setRestaurantLogo = callable<{ logo: string | null }, { ok: true }>(async (r) => {
   const c = callerOf(r, 'manager');
+  assertAllBranches();
   const rid = currentRid()!;
   if (rid === 'saada' || rid === 'demo') throw new HttpsError('failed-precondition', 'صاحب السعادة ليه اللوجو بتاعه.');
   const logo = r.data.logo;
@@ -166,6 +168,7 @@ export const setRestaurantLogo = callable<{ logo: string | null }, { ok: true }>
 /** The restaurant's default look for everyone (each person can still pick their own). */
 export const setRestaurantStyle = callable<{ style: string }, { ok: true }>(async (r) => {
   const c = callerOf(r, 'manager');
+  assertAllBranches();
   if (!isRestaurantStyle(r.data.style)) throw new HttpsError('invalid-argument', 'الشكل غير معروف.');
   await tenantRoot().set({ uiStyle: r.data.style, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
   await audit(c, 'restaurant.style', 'restaurant', currentRid()!, { style: r.data.style });

@@ -8,7 +8,7 @@ import { isPositionUp, isLevelUp } from '../../shared/promotionCert';
  * Accounts, invitations, access requests and employee management.
  * Roles are ONLY assigned here (custom claims) — never from client writes.
  */
-import { callable, callerOf, db, gdb, auth, currentRid, tenantRoot, withTenant, FieldValue, HttpsError, audit, notify, notifyRole, getEmployee, addHistory, str, req, today, type Caller } from './common';
+import { callable, callerOf, db, gdb, auth, currentRid, tenantRoot, withTenant, FieldValue, HttpsError, audit, notify, notifyRole, getEmployee, addHistory, str, req, today, type Caller, assertInCallerBranch, callerBranch, allEmployees } from './common';
 import { DEFAULT_BRANCH, positionById, isSaadaRules, isAccessRole, atLeast, isStewardSection, isStewardArea, STEWARD_AREAS, isGeneralManager, type AccessRole } from '../../shared/roles';
 import { CAREER_LEVELS } from '../../shared/career';
 import { DEFAULT_SHIFTS } from '../../shared/attendance';
@@ -27,12 +27,17 @@ export async function setClaims(uid: string, role: AccessRole | null, eid: strin
   const rid = currentRid();
   const u = await auth.getUser(uid);
   const cur = (u.customClaims ?? {}) as Record<string, unknown>;
-  const want = role && eid && rid ? { role, eid, rid } : {};
+  const want: Record<string, unknown> = role && eid && rid ? { role, eid, rid } : {};
+  // A manager tied to one branch carries it in his token, so the database rules can hold him to it.
+  if (role === 'manager' && eid && rid) {
+    const br = (await db.collection('employees').doc(eid).get()).get('branchScope');
+    if (typeof br === 'string' && br) want.br = br;
+  }
   // membership = which restaurant this Google account belongs to (one restaurant per account)
   if (role && eid && rid) await gdb.collection('memberships').doc(uid).set({ rid, status: 'active', role, eid, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
   else if (pendingRid) await gdb.collection('memberships').doc(uid).set({ rid: pendingRid, status: 'pending', role: null, eid: null, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
   else if (rid) { const m = await gdb.collection('memberships').doc(uid).get(); if (m.exists && m.get('rid') === rid) await m.ref.delete(); }
-  if (cur.role === (want as any).role && cur.eid === (want as any).eid && cur.rid === (want as any).rid) return false;
+  if (cur.role === want.role && cur.eid === want.eid && cur.rid === want.rid && (cur.br ?? null) === (want.br ?? null)) return false;
   await auth.setCustomUserClaims(uid, want);
   if (rid) await db.collection('users').doc(uid).set({ role: role ?? null, employeeId: eid ?? null, claimsUpdatedAt: FieldValue.serverTimestamp() }, { merge: true });
   return true;
@@ -68,7 +73,7 @@ async function syncInRestaurant(uid: string, email: string, tok: Record<string, 
   const rid = currentRid()!;
   const userRef = db.collection('users').doc(uid);
   await userRef.set({ uid, email, displayName: tok.name ?? email, photoURL: tok.picture ?? null, lastLoginAt: FieldValue.serverTimestamp() }, { merge: true });
-  const linked = await db.collection('employees').where('uid', '==', uid).limit(1).get();
+  const linked = await allEmployees().where('uid', '==', uid).limit(1).get();
   let emp: any = linked.docs[0];
   let alt = false;
   if (!emp) {
@@ -230,7 +235,7 @@ async function requestAccessIn(r: CallableRequest<JoinInput>): Promise<{ ok: tru
     const uid = r.auth.uid;
     const email = lower(r.auth.token.email);
     // A "possible" code becomes his device code only if it isn't somebody else's own code.
-    const takenByOther = hit.viaAlt && (await db.collection('employees').get()).docs.some((e) => e.id !== found.id && [e.get('employeeCode'), e.get('deviceUserId')].some((k) => k && normCode(k) === normCode(code)));
+    const takenByOther = hit.viaAlt && (await allEmployees().get()).docs.some((e) => e.id !== found.id && [e.get('employeeCode'), e.get('deviceUserId')].some((k) => k && normCode(k) === normCode(code)));
     const linked = await db.runTransaction(async (tx) => {
       const e = await tx.get(found.ref);
       if (e.get('uid')) return false;
@@ -240,7 +245,7 @@ async function requestAccessIn(r: CallableRequest<JoinInput>): Promise<{ ok: tru
     });
     if (linked) {
       // The code is now known to be his: it stops being a "possible code" for anybody else.
-      if (hit.viaAlt && !takenByOther) for (const o of (await db.collection('employees').where('altCodes', 'array-contains', normCode(code)).get()).docs) await o.ref.update({ altCodes: FieldValue.arrayRemove(normCode(code)) });
+      if (hit.viaAlt && !takenByOther) for (const o of (await allEmployees().where('altCodes', 'array-contains', normCode(code)).get()).docs) await o.ref.update({ altCodes: FieldValue.arrayRemove(normCode(code)) });
       await setClaims(uid, fileRole, found.id);
       await db.collection('users').doc(uid).set({ status: 'active' }, { merge: true });
       await addHistory(found.id, 'system', 'account_linked', `دخل بنفسه بالكود ${code} والاسم مطابق للكشف (${email})`);
@@ -279,7 +284,7 @@ async function joinShift(v: unknown): Promise<string> {
 async function findByCode(code: string, fullName = ''): Promise<{ doc: FirebaseFirestore.QueryDocumentSnapshot; ambiguous: boolean; viaAlt: boolean } | undefined> {
   const want = normCode(code);
   if (!want) return undefined;
-  const s = await db.collection('employees').where('status', 'in', ['active', 'invited', 'unlinked', 'suspended']).get();
+  const s = await allEmployees().where('status', 'in', ['active', 'invited', 'unlinked', 'suspended']).get();
   const isOwn = (e: FirebaseFirestore.QueryDocumentSnapshot) => [e.get('employeeCode'), e.get('deviceUserId')].some((k) => k && normCode(k) === want);
   const isAlt = (e: FirebaseFirestore.QueryDocumentSnapshot) => ((e.get('altCodes') as string[] | undefined) ?? []).some((k) => normCode(k) === want);
   const own = s.docs.filter(isOwn);
@@ -368,19 +373,20 @@ function cleanEmployee(d: Partial<EmployeeInput>) {
 
 async function assertUniqueDeviceUser(deviceUserId: unknown, exceptId?: string) {
   if (!deviceUserId) return;
-  const s = await db.collection('employees').where('deviceUserId', '==', deviceUserId).limit(2).get();
+  const s = await allEmployees().where('deviceUserId', '==', deviceUserId).limit(2).get();
   if (s.docs.some((d) => d.id !== exceptId)) throw new HttpsError('already-exists', 'رقم الموظف على جهاز البصمة مستخدم لموظف آخر.');
 }
 
 export const createEmployee = callable<EmployeeInput & { invite?: boolean; isDemo?: boolean }, { id: string; employeeCode: string; inviteId?: string }>(async (r) => {
   const c = callerOf(r, 'manager');
   const data = cleanEmployee(r.data);
+  if (callerBranch()) data.branchId = callerBranch()!; // a branch manager adds people to his branch only
   req(data.positionId, 'الوظيفة مطلوبة');
   const role = (data.accessRole as AccessRole) ?? 'staff';
   assertRoleGrant(c, role);
   await assertUniqueDeviceUser(data.deviceUserId);
   const code = str(r.data.employeeCode, 20) || (await nextEmployeeCode());
-  const dup = await db.collection('employees').where('employeeCode', '==', code).limit(1).get();
+  const dup = await allEmployees().where('employeeCode', '==', code).limit(1).get();
   if (!dup.empty) throw new HttpsError('already-exists', 'كود الموظف مستخدم بالفعل.');
   const ref = db.collection('employees').doc();
   await ref.set({
@@ -423,6 +429,8 @@ export const inviteEmployee = callable<{ employeeId: string; email: string }, { 
 export const revokeInvite = callable<{ inviteId: string }, { ok: true }>(async (r) => {
   const c = callerOf(r, 'manager');
   const ref = db.collection('invites').doc(req(r.data.inviteId, 'الدعوة مطلوبة'));
+  const inv = await ref.get();
+  if (callerBranch() && inv.exists) await getEmployee(String(inv.get('employeeId')));
   await ref.update({ status: 'revoked', revokedBy: c.uid, revokedAt: FieldValue.serverTimestamp() });
   await audit(c, 'invite.revoke', 'invite', ref.id);
   return { ok: true };
@@ -433,6 +441,7 @@ export const reviewAccessRequest = callable<{ uid: string; approve: boolean; pos
   const ref = db.collection('accessRequests').doc(req(r.data.uid, 'الطلب مطلوب'));
   const s = await ref.get();
   if (!s.exists || s.get('status') !== 'pending') throw new HttpsError('failed-precondition', 'الطلب غير موجود أو تمت مراجعته.');
+  assertInCallerBranch('', s.data());
   if (!r.data.approve) {
     await ref.update({ status: 'rejected', reviewedBy: c.uid, reason: str(r.data.reason, 500), reviewedAt: FieldValue.serverTimestamp() });
     await gdb.collection('memberships').doc(ref.id).set({ status: 'rejected', reason: str(r.data.reason, 500), updatedAt: FieldValue.serverTimestamp() }, { merge: true });
@@ -445,6 +454,7 @@ export const reviewAccessRequest = callable<{ uid: string; approve: boolean; pos
   if (r.data.linkEmployeeId) {
     eRef = db.collection('employees').doc(r.data.linkEmployeeId);
     const e = await eRef.get();
+    if (e.exists) assertInCallerBranch(e.id, e.data());
     if (!e.exists || e.get('uid')) throw new HttpsError('failed-precondition', 'سجل الموظف ده متربط بحساب تاني خلاص.');
     // Two accounts typed the same code: only a manager looking at both (confirmConflict) may link one of them.
     const rivals = (await db.collection('accessRequests').where('matchedEmployeeId', '==', eRef.id).where('status', '==', 'pending').get()).docs.filter((d) => d.id !== ref.id);
@@ -488,6 +498,8 @@ export const updateEmployee = callable<{ id: string; patch: Partial<EmployeeInpu
     throw new HttpsError('permission-denied', 'فقط المدير العام يعدل سجلات المديرين.');
   }
   const patch = cleanEmployee(r.data.patch ?? {});
+  // Changing the branch goes through transferEmployee (salary, fingerprint, supervisor, duties).
+  delete patch.branchId;
   if (otherManager && !gmLike) {
     for (const k of Object.keys(patch)) if (k !== 'positionId' && JSON.stringify(patch[k as keyof typeof patch] ?? null) !== JSON.stringify(emp[k] ?? null)) throw new HttpsError('permission-denied', 'مدير الفرع يغيّر وظيفة المديرين بس — باقي بياناتهم للمدير العام.');
   }
@@ -586,6 +598,7 @@ export const deleteEmployee = callable<{ id: string; reason: string }, { ok: tru
   const snap = await ref.get();
   if (!snap.exists) throw new HttpsError('not-found', 'الموظف مش موجود.');
   const emp = snap.data()!;
+  assertInCallerBranch(id, emp);
   if (id === c.eid) throw new HttpsError('permission-denied', 'مينفعش تحذف نفسك.');
   if (emp.accessRole === 'gm') throw new HttpsError('permission-denied', 'مينفعش تحذف الإدارة العليا.');
   if (c.role !== 'gm' && emp.accessRole === 'manager') throw new HttpsError('permission-denied', 'فقط الإدارة العليا تحذف المديرين.');
@@ -632,6 +645,7 @@ export const transferEmployee = callable<TransferIn, { ok: true; payFrom: string
     branchId = b.exists ? b.id : DEFAULT_BRANCH.id;
   }
   const moved = branchId !== oldBranch;
+  if (moved && callerBranch()) throw new HttpsError('permission-denied', 'النقل بين الفروع من المدير العام أو مدير كل الفروع.');
   // The old supervisor works in the other branch: unless a new one is picked, he has none until one is set.
   const supervisorId = r.data.supervisorId !== undefined ? (r.data.supervisorId || null) : moved ? null : emp.supervisorId ?? null;
   if (supervisorId && supervisorId === emp.id) throw new HttpsError('invalid-argument', 'الموظف ميبقاش مشرف على نفسه.');
@@ -681,6 +695,15 @@ export const transferEmployee = callable<TransferIn, { ok: true; payFrom: string
   const branchName = async (id: string) => id === DEFAULT_BRANCH.id ? 'الفرع الرئيسي' : String((await db.collection('branches').doc(id).get()).get('nameAr') ?? id);
   const what = [moved ? `من ${await branchName(oldBranch)} لـ ${await branchName(branchId)}` : '', patch.positionId !== emp.positionId ? `الوظيفة: ${positionById(String(patch.positionId))?.titleAr ?? patch.positionId}` : '', payNote ? `المرتب ${payNote.before?.base ?? '—'} ← ${payNote.after.base} ج من شهر ${payNote.fromMonth}` : ''].filter(Boolean).join(' · ');
   await addHistory(emp.id, c, 'transfer', `نقل${what ? ` (${what})` : ''}: ${reason}`, { before, after: patch, pay: payNote, dutiesBefore: dropDuties ? dutiesBefore : null, teamMoved });
+  if (moved) {
+    // His records move with him; a branch manager moved to another branch now manages that one.
+    const { restampEmployee } = await import('./branchScope');
+    await restampEmployee(emp.id, branchId);
+    if (emp.branchScope) {
+      await db.collection('employees').doc(emp.id).update({ branchScope: branchId });
+      if (emp.uid) await setClaims(String(emp.uid), 'manager', emp.id);
+    }
+  }
   await audit(c, 'employee.transfer', 'employee', emp.id, { before, after: patch, reason, pay: payNote, teamMoved });
   if (emp.uid && (moved || payNote)) await notify(emp.uid, moved ? 'اتنقلت لفرع جديد' : 'تحديث في بياناتك', moved ? `اتنقلت ${what}. لو فيه جهاز بصمة جديد، سجّل بصمتك عليه.` : what, '/profile');
   return { ok: true, payFrom: payNote?.fromMonth ?? null };

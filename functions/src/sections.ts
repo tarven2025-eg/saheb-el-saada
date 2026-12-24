@@ -5,7 +5,7 @@
  */
 import { randomInt } from 'node:crypto';
 import type { DocumentSnapshot, DocumentData } from 'firebase-admin/firestore';
-import { callable, callerOf, db, FieldValue, HttpsError, audit, notify, notifyRole, tellEmployee, str, isDate, isMonth, today, getSetting, scheduled, currentRid, type Caller } from './common';
+import { callable, callerOf, db, FieldValue, HttpsError, audit, notify, notifyRole, tellEmployee, str, isDate, isMonth, today, getSetting, scheduled, currentRid, type Caller, assertInCallerBranch, assertAllBranches } from './common';
 import { atLeast, positionById, isSaadaRules } from '../../shared/roles';
 import {
   SECTIONS, MANAGED_SECTIONS, managerDuties, INSPECTED_SECTIONS, SECTION_RATING_CRITERIA, INSPECTION_CRITERIA,
@@ -125,6 +125,7 @@ export const saveSectionRating = callable<{ employeeId: string; date?: string; s
   const s = await sectionScope(r);
   if (!tracksOn()) throw new HttpsError('failed-precondition', 'تقييم الأقسام مش مفعّل في المطعم ده.');
   const emp = await db.collection('employees').doc(str(r.data.employeeId, 60)).get();
+  if (emp.exists) assertInCallerBranch(emp.id, emp.data());
   const why = refuseOn(s, emp);
   if (why) throw new HttpsError('permission-denied', why);
   const data = emp.data() ?? {};
@@ -228,6 +229,7 @@ export const setEmployeeSection = callable<{ employeeId: string; section: string
   const c = callerOf(r, 'manager');
   const ref = db.collection('employees').doc(str(r.data.employeeId, 60));
   const emp = await ref.get();
+  if (emp.exists) assertInCallerBranch(emp.id, emp.data());
   if (!emp.exists) throw new HttpsError('not-found', 'الموظف غير موجود');
   const next = r.data.section == null || r.data.section === '' ? null : r.data.section;
   if (next !== null && !isSectionId(next)) throw new HttpsError('invalid-argument', 'القسم غير صحيح.');
@@ -242,8 +244,10 @@ export const setEmployeeSection = callable<{ employeeId: string; section: string
 
 export const setSectionManager = callable<{ employeeId: string; section: string | null }, { ok: true }>(async (r) => {
   const c = callerOf(r, 'manager');
+  assertAllBranches();
   const ref = db.collection('employees').doc(str(r.data.employeeId, 60));
   const emp = await ref.get();
+  if (emp.exists) assertInCallerBranch(emp.id, emp.data());
   if (!emp.exists || !ACTIVE.includes(emp.get('status'))) throw new HttpsError('not-found', 'الموظف غير موجود أو مش شغال');
   const next = r.data.section == null || r.data.section === '' ? null : r.data.section;
   if (next !== null && (!isSectionId(next) || !MANAGED_SECTIONS.includes(next))) throw new HttpsError('invalid-argument', 'مدير قسم للصالة أو البار أو المطبخ أو الفطير أو الشيشة.');

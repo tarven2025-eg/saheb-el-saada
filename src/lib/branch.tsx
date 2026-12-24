@@ -33,7 +33,7 @@ export function inBranchOf(sel: string, ids: Set<string>) {
 
 /** Active branches, the selected one, and a filter for employee lists. */
 export function useBranch() {
-  const { rid, can } = useAuth();
+  const { rid, can, branchScope } = useAuth();
   const isMgr = can('manager');
   const q = useCollection<Branch>(isMgr ? 'branches' : null, [], 'branch-switch');
   const branches = useMemo(() => {
@@ -43,8 +43,9 @@ export function useBranch() {
     return list.sort((a, b) => (a.id === MAIN_BRANCH ? -1 : b.id === MAIN_BRANCH ? 1 : a.nameAr.localeCompare(b.nameAr, 'ar')));
   }, [q.data]);
   const stored = useSyncExternalStore(subscribe, () => read(rid), () => ALL);
-  const multi = isMgr && branches.length > 1;
-  const selected = multi && (stored === ALL || branches.some((b) => b.id === stored)) ? stored : ALL;
+  // A manager the GM tied to one branch always sees that branch only (no switcher).
+  const multi = isMgr && !branchScope && branches.length > 1;
+  const selected = branchScope ?? (multi && (stored === ALL || branches.some((b) => b.id === stored)) ? stored : ALL);
   const ids = useMemo(() => new Set(branches.map((b) => b.id)), [branches]);
   const inBranch = useMemo(() => inBranchOf(selected, ids), [selected, ids]);
   const nameOf = (id?: string | null) => branches.find((b) => b.id === (id && ids.has(id) ? id : MAIN_BRANCH))?.nameAr ?? 'الفرع الرئيسي';
@@ -79,7 +80,14 @@ export const BRANCH_PAGES = ['/', '/employees', '/attendance', '/payroll', '/kpi
 
 /** Slim bar at the top of the pages that follow the branch. */
 export function BranchBar() {
-  const { multi } = useBranch();
+  const { multi, current } = useBranch();
+  const { branchScope } = useAuth();
+  if (branchScope) return (
+    <div className="mb-3 flex items-center gap-2 text-xs font-bold text-muted no-print">
+      <GitBranch className="size-4 shrink-0 text-gold" aria-hidden />
+      <span>إنت مدير {current?.nameAr ?? 'الفرع'} — بتشوف موظفين فرعك بس.</span>
+    </div>
+  );
   if (!multi) return null;
   return (
     <div className="mb-3 flex flex-wrap items-center gap-2 no-print">

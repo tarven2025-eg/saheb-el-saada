@@ -6,7 +6,7 @@
  *   The AI reads names + amounts; they are matched to the waiters/captains (the positions that see فلوسي)
  *   and, after a review, saved as advances that come off their pay.
  */
-import { callable, callerOf, callerFor, db, FieldValue, HttpsError, audit, notify, tellEmployee, getSetting, str, req, isMonth, today, type Caller, currentRid, assertFileMatches } from './common';
+import { callable, callerOf, callerFor, db, FieldValue, HttpsError, audit, notify, tellEmployee, getSetting, str, req, isMonth, today, type Caller, currentRid, assertFileMatches, assertInCallerBranch } from './common';
 import { geminiGenerate, GEMINI_SECRET, type GTool } from './gemini';
 import { rateFor, withPayDefaults, penaltyAmount, daysAr, seesPay, type PayConfig } from '../../shared/pay';
 import { monthKey } from '../../shared/dates';
@@ -70,6 +70,7 @@ export const addPenalty = callable<{ employeeId: string; days: number; reasonAr:
   const reasonAr = req(str(r.data.reasonAr, 300), 'اكتب سبب الجزاء');
   const emp = await db.collection('employees').doc(req(r.data.employeeId, 'اختار الموظف')).get();
   if (!emp.exists) throw new HttpsError('not-found', 'الموظف غير موجود');
+  assertInCallerBranch(emp.id, emp.data());
   if (emp.id === c.eid) throw new HttpsError('permission-denied', 'متقدرش تدي جزاء لنفسك.');
   if (emp.get('accessRole') === 'gm' || (emp.get('accessRole') === 'manager' && c.role !== 'gm')) throw new HttpsError('permission-denied', 'الجزاء على المديرين من الإدارة العليا بس.');
   if (scope) { const why = refuseOn(scope, emp); if (why) throw new HttpsError('permission-denied', why); }
@@ -88,6 +89,7 @@ export const addPenalty = callable<{ employeeId: string; days: number; reasonAr:
 async function targetFor(c: Caller, employeeId: string, scope: Scope | null = null) {
   const emp = await db.collection('employees').doc(req(employeeId, 'اختار الموظف')).get();
   if (!emp.exists) throw new HttpsError('not-found', 'الموظف غير موجود');
+  assertInCallerBranch(emp.id, emp.data());
   if (scope) { const why = refuseOn(scope, emp); if (why) throw new HttpsError('permission-denied', why); }
   if (emp.id === c.eid) throw new HttpsError('permission-denied', 'متقدرش تسجل خصم على نفسك.');
   if (emp.get('accessRole') === 'gm' || (emp.get('accessRole') === 'manager' && c.role !== 'gm')) throw new HttpsError('permission-denied', 'الخصم على المديرين من الإدارة العليا بس.');

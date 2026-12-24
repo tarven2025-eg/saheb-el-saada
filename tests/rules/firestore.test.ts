@@ -194,3 +194,62 @@ describe('restaurant isolation (IVRA)', () => {
     await assertFails(getDoc(doc(ctx(GM), 'employees/e_w1')));
   });
 });
+
+describe('branch managers (claim br)', () => {
+  const BR = { uid: 'u_br', token: { role: 'manager', eid: 'e_br', rid: 'r1', br: 'b2' } };
+  beforeEach(async () => {
+    await env.withSecurityRulesDisabled(async (c) => {
+      const db = c.firestore();
+      await setDoc(doc(db, 'restaurants/r1/employees/e_b2'), { fullName: 'B2 waiter', accessRole: 'staff', branchId: 'b2' });
+      await setDoc(doc(db, 'restaurants/r1/employees/e_b2/history/h1'), { kind: 'transfer' });
+      await setDoc(doc(db, 'restaurants/r1/employees/e_w1/history/h1'), { kind: 'transfer' });
+      await setDoc(doc(db, 'restaurants/r1/monthlyKPI/e_b2_2026-11'), { employeeId: 'e_b2', month: '2026-11', branchId: 'b2' });
+      await setDoc(doc(db, 'restaurants/r1/attendanceDays/e_b2_2026-11-01'), { employeeId: 'e_b2', date: '2026-11-01', branchId: 'b2' });
+      await setDoc(doc(db, 'restaurants/r1/attendanceDays/e_w1_2026-11-01'), { employeeId: 'e_w1', date: '2026-11-01', branchId: 'saada-main' });
+      await setDoc(doc(db, 'restaurants/r1/trainingProgress/e_b2'), { xp: 10, badges: [], cards: {}, branchId: 'b2' });
+      await setDoc(doc(db, 'restaurants/r1/systemSettings/pay'), { employeeRates: { e_w1: { base: 9000 } } });
+    });
+  });
+  it('reads his branch only: people, records, history', async () => {
+    const db = ctx(BR);
+    await assertSucceeds(getDoc(doc(db, 'restaurants/r1/employees/e_b2')));
+    await assertSucceeds(getDoc(doc(db, 'restaurants/r1/employees/e_b2/history/h1')));
+    await assertSucceeds(getDoc(doc(db, 'restaurants/r1/monthlyKPI/e_b2_2026-11')));
+    await assertSucceeds(getDoc(doc(db, 'restaurants/r1/attendanceDays/e_b2_2026-11-01')));
+    await assertSucceeds(getDoc(doc(db, 'restaurants/r1/trainingProgress/e_b2')));
+    // the main branch (records without a branch count as main)
+    await assertFails(getDoc(doc(db, 'restaurants/r1/employees/e_w1')));
+    await assertFails(getDoc(doc(db, 'restaurants/r1/employees/e_w1/history/h1')));
+    await assertFails(getDoc(doc(db, 'restaurants/r1/monthlyKPI/e_w1_2026-11')));
+    await assertFails(getDoc(doc(db, 'restaurants/r1/attendanceDays/e_w1_2026-11-01')));
+    await assertFails(getDoc(doc(db, 'restaurants/r1/trainingProgress/e_w1')));
+    await assertFails(getDoc(doc(db, 'restaurants/r1/attendancePunches/p1')));
+  });
+  it('lists only with his branch filter; never salaries, audit log or accounts', async () => {
+    const db = ctx(BR);
+    await assertSucceeds(getDocs(query(collection(db, 'restaurants/r1/employees'), where('branchId', '==', 'b2'))));
+    await assertSucceeds(getDocs(query(collection(db, 'restaurants/r1/monthlyKPI'), where('branchId', '==', 'b2'), where('month', '==', '2026-11'))));
+    await assertFails(getDocs(collection(db, 'restaurants/r1/employees')));
+    await assertFails(getDocs(query(collection(db, 'restaurants/r1/monthlyKPI'), where('month', '==', '2026-11'))));
+    await assertFails(getDocs(query(collection(db, 'restaurants/r1/employees'), where('branchId', '==', 'saada-main'))));
+    await assertFails(getDoc(doc(db, 'restaurants/r1/systemSettings/pay')));
+    await assertFails(getDoc(doc(db, 'restaurants/r1/auditLogs/a1')));
+    await assertFails(getDoc(doc(db, 'restaurants/r1/users/u_w1')));
+  });
+  it('GM and managers of all branches are not affected', async () => {
+    for (const u of [GM, MGR]) {
+      const db = ctx(u);
+      await assertSucceeds(getDocs(collection(db, 'restaurants/r1/employees')));
+      await assertSucceeds(getDoc(doc(db, 'restaurants/r1/monthlyKPI/e_b2_2026-11')));
+      await assertSucceeds(getDoc(doc(db, 'restaurants/r1/systemSettings/pay')));
+      await assertSucceeds(getDoc(doc(db, 'restaurants/r1/employees/e_w1/history/h1')));
+    }
+  });
+  it('the phone may keep or drop the stamped branch of its progress, never change it', async () => {
+    const b2 = ctx({ uid: 'u_b2', token: { role: 'staff', eid: 'e_b2', rid: 'r1' } });
+    const base = { xp: 20, badges: [], cards: {} };
+    await assertSucceeds(setDoc(doc(b2, 'restaurants/r1/trainingProgress/e_b2'), { ...base, branchId: 'b2' }));
+    await assertSucceeds(setDoc(doc(b2, 'restaurants/r1/trainingProgress/e_b2'), { ...base, xp: 30 }));
+    await assertFails(setDoc(doc(b2, 'restaurants/r1/trainingProgress/e_b2'), { ...base, xp: 40, branchId: 'saada-main' }));
+  });
+});

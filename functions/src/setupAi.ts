@@ -5,7 +5,7 @@
 import { geminiKey } from './keys';
 import { geminiGenerate, GEMINI_SECRET, type GPart, type GTool } from './gemini';
 import { getStorage } from 'firebase-admin/storage';
-import { callable, callerOf, db, tenantRoot, currentRid, FieldValue, HttpsError, audit, str, assertFileMatches } from './common';
+import { callable, callerOf, db, tenantRoot, currentRid, FieldValue, HttpsError, audit, str, assertFileMatches, assertAllBranches } from './common';
 
 
 const bil = { type: 'object', properties: { ar: { type: 'string' }, en: { type: 'string' } }, required: ['ar', 'en'] };
@@ -69,6 +69,7 @@ const MAX_TOTAL_B64 = 9_500_000; // callable requests are capped at 10 MB
 
 export const setupRestaurantAI = callable<{ menuPath?: string; files?: MenuFile[]; description: string }, { categories: number; items: number; summaryAr: string }>(async (r) => {
   const c = callerOf(r, 'manager');
+  assertAllBranches();
   const rid = currentRid()!;
   const description = str(r.data.description, 8000);
   const menuPath = str(r.data.menuPath, 300);

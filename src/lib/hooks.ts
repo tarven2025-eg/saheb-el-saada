@@ -1,7 +1,8 @@
 import { setRecipeNotes } from '@shared/ingredients';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { doc, onSnapshot, collection, query, type QueryConstraint, getDocs, setDoc, serverTimestamp } from 'firebase/firestore';
-import { db, errorMessage, tp } from './firebase';
+import { doc, onSnapshot, collection, query, where, type QueryConstraint, getDocs, setDoc, serverTimestamp } from 'firebase/firestore';
+import { db, errorMessage, tp, getCurrentBranch } from './firebase';
+import { BRANCH_FILTERED } from '@shared/branchScope';
 import { useAuth } from './auth';
 import { mergeMenu, type MenuOverride, type MergedMenuItem } from '@shared/menuInsights';
 import { DEFAULT_BILLING_POLICY, type BillingPolicy } from '@shared/billing';
@@ -15,6 +16,12 @@ import { nextStreak } from '@shared/nudges';
 import { addDays } from '@shared/srs';
 
 export type WithId<T> = T & { id: string };
+
+/** A branch manager may only list his branch's people and records (the database rules check this filter). */
+function scoped(path: string, constraints: QueryConstraint[]) {
+  const br = getCurrentBranch();
+  return br && BRANCH_FILTERED.includes(path) ? [where('branchId', '==', br), ...constraints] : constraints;
+}
 
 export function useDocData<T>(path: string | null) {
   const [data, setData] = useState<WithId<T> | null>(null);
@@ -39,14 +46,14 @@ export function useCollection<T>(path: string | null, constraints: QueryConstrai
   useEffect(() => {
     if (!path) { setData([]); setLoading(false); return; }
     setLoading(true);
-    return onSnapshot(query(collection(db, tp(path)), ...cRef.current), (s) => { setData(s.docs.map((d) => ({ id: d.id, ...(d.data() as T) }))); setLoading(false); setError(null); },
+    return onSnapshot(query(collection(db, tp(path)), ...scoped(path, cRef.current)), (s) => { setData(s.docs.map((d) => ({ id: d.id, ...(d.data() as T) }))); setLoading(false); setError(null); },
       (e) => { setError(errorMessage(e)); setLoading(false); });
   }, [path, key]);
   return { data, loading, error };
 }
 
 export async function fetchAll<T>(path: string, constraints: QueryConstraint[] = []): Promise<WithId<T>[]> {
-  const s = await getDocs(query(collection(db, tp(path)), ...constraints));
+  const s = await getDocs(query(collection(db, tp(path)), ...scoped(path, constraints)));
   return s.docs.map((d) => ({ id: d.id, ...(d.data() as T) }));
 }
 

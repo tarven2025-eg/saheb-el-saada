@@ -2,7 +2,7 @@
  * Daily floor rating: the supervisor on the floor rates each waiter / captain he watched today.
  * The month's average becomes the practical part of the KPI (unless a manager typed a manual score).
  */
-import { callable, callerOf, db, FieldValue, HttpsError, audit, tellEmployee, str, isDate, today, getSetting, type Caller } from './common';
+import { callable, callerOf, db, FieldValue, HttpsError, audit, tellEmployee, str, isDate, today, getSetting, type Caller, assertInCallerBranch } from './common';
 import { RATING_CRITERIA, RATED_POSITIONS, ratingPercent, type RatingKey } from '../../shared/dailyRating';
 import { monthKey } from '../../shared/dates';
 import { addDays } from '../../shared/srs';
@@ -51,6 +51,7 @@ export const saveDailyRating = callable<{ employeeId: string; date?: string; sco
   const date = okDate(r.data.date);
   const emp = await db.collection('employees').doc(str(r.data.employeeId, 60)).get();
   if (!emp.exists) throw new HttpsError('not-found', 'الموظف غير موجود');
+  assertInCallerBranch(emp.id, emp.data());
   if (emp.id === c.eid) throw new HttpsError('permission-denied', 'متقدرش تقيّم نفسك.');
   if (!RATED_POSITIONS.includes(emp.get('positionId'))) throw new HttpsError('invalid-argument', 'التقييم اليومي للويتر والكابتن بس.');
   const scores: Partial<Record<RatingKey, number>> = {};

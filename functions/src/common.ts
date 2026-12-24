@@ -11,6 +11,7 @@ import { onSchedule, type ScheduleOptions } from 'firebase-functions/v2/schedule
 import { setGlobalOptions } from 'firebase-functions/v2';
 import { atLeast, isAccessRole, type AccessRole } from '../../shared/roles';
 import { localDate, normalizeCycleStart, setCycleStartResolver } from '../../shared/dates';
+import { recordEmployee } from '../../shared/branchScope';
 
 if (!getApps().length) initializeApp();
 /** The raw (global) database: restaurants, memberships, join codes, billing events. */
@@ -41,6 +42,38 @@ export function setTenantCycleStart(rid: string, v: number) {
 setCycleStartResolver(() => tenantStore.getStore()?.cycleStart ?? 1);
 export const GLOBAL_COLLECTIONS = new Set(['restaurants', 'memberships', 'joinCodes', 'billingEvents', 'servioMeta']);
 export const currentRid = (): string | null => tenantStore.getStore()?.rid ?? null;
+
+/* ───────── Branch scope ─────────
+ * A manager the GM tied to one branch (employees/{eid}.branchScope) only sees and acts on that branch.
+ * The live value is read from his employee record on every call (claims can be up to an hour old). */
+const scopeStore = new AsyncLocalStorage<{ br: string | null; eid: string; branches?: Promise<Map<string, string>> }>();
+/** Every employee of the restaurant, ignoring the caller's branch: for uniqueness checks and restaurant-wide state. */
+export const allEmployees = () => tenantRoot().collection('employees');
+/** The branch the current caller is limited to, or null (GM, unscoped managers, staff, system jobs). */
+export const callerBranch = (): string | null => scopeStore.getStore()?.br ?? null;
+/** The branch an employee record belongs to ('saada-main' when it has none). */
+export const branchOfData = (d: { branchId?: unknown } | undefined | null) => (typeof d?.branchId === 'string' && d.branchId ? d.branchId : 'saada-main');
+/** Does this employee belong to the caller's branch (always true for unscoped callers and for the caller himself)? */
+export function inCallerBranch(id: string, d: { branchId?: unknown } | undefined | null) {
+  const st = scopeStore.getStore();
+  if (!st?.br || id === st.eid) return true;
+  return branchOfData(d) === st.br;
+}
+export function assertInCallerBranch(id: string, d: { branchId?: unknown } | undefined | null) {
+  if (!inCallerBranch(id, d)) throw new HttpsError('permission-denied', 'الموظف ده في فرع تاني — مش من صلاحياتك.');
+}
+/** Restaurant-wide settings, money settings and branches are for the GM and managers of all branches. */
+export function assertAllBranches(msg = 'الإجراء ده للمدير العام أو مدير كل الفروع.') {
+  if (callerBranch()) throw new HttpsError('permission-denied', msg);
+}
+/** Runs restaurant-wide work (leaderboards, weekly plans) without the caller's branch filter. */
+export const asSystem = <T>(fn: () => Promise<T>): Promise<T> => scopeStore.run({ br: null, eid: '' }, fn);
+async function withScope<T>(token: Record<string, unknown>, fn: () => Promise<T>): Promise<T> {
+  if (token.role !== 'manager' || typeof token.eid !== 'string') return fn();
+  const s = await tenantRoot().collection('employees').doc(token.eid).get();
+  const br = typeof s.get('branchScope') === 'string' && s.get('branchScope') ? String(s.get('branchScope')) : null;
+  return scopeStore.run({ br, eid: token.eid }, fn);
+}
 export async function withTenant<T>(rid: string, fn: () => Promise<T>): Promise<T> {
   let cycleStart = 1;
   try { cycleStart = await cycleStartOf(rid); } catch (e) { console.warn('cycle start', rid, e); }
@@ -50,9 +83,56 @@ export function tenantRoot(rid = currentRid()) {
   if (!rid) throw new Error('No restaurant in context');
   return gdb.collection('restaurants').doc(rid);
 }
+/* Lists read during a branch manager's call only return his branch: employees, and records that carry
+ * an employee's branch (see shared/branchScope.ts). Single documents are checked where they're used. */
+const UNSCOPED_LISTS = new Set(['systemSettings', 'counters', 'branches', 'questions', 'examTemplates', 'learningModules', 'shifts', 'notifications', 'auditLogs']);
+const QUERY_CHAIN = new Set(['where', 'orderBy', 'limit', 'limitToLast', 'offset', 'select', 'startAt', 'startAfter', 'endAt', 'endBefore']);
+type Keep = (d: FirebaseFirestore.QueryDocumentSnapshot, branchOf: Map<string, string>) => boolean;
+/** employee id → branch, loaded once per call (only when a branch manager lists something). */
+function branchMap() {
+  const st = scopeStore.getStore()!;
+  st.branches ??= allEmployees().get().then((s) => new Map(s.docs.map((d) => [d.id, branchOfData(d.data())])));
+  return st.branches;
+}
+function scopedQuery<Q extends object>(q: Q, keep: Keep): Q {
+  return new Proxy(q, {
+    get(t, prop, receiver) {
+      const v = (t as Record<string | symbol, unknown>)[prop];
+      if (prop === 'get') return async () => {
+        const snap = (await (t as unknown as FirebaseFirestore.Query).get());
+        const map = await branchMap();
+        const docs = snap.docs.filter((d) => keep(d, map));
+        return new Proxy(snap, { get(s, k) {
+          if (k === 'docs') return docs;
+          if (k === 'size') return docs.length;
+          if (k === 'empty') return docs.length === 0;
+          if (k === 'forEach') return (fn: (d: FirebaseFirestore.QueryDocumentSnapshot) => void) => docs.forEach(fn);
+          const x = (s as unknown as Record<string | symbol, unknown>)[k];
+          return typeof x === 'function' ? (x as (...a: unknown[]) => unknown).bind(s) : x;
+        } });
+      };
+      if (prop === 'count') return () => ({ get: async () => { const n = (await (receiver as { get: () => Promise<{ size: number }> }).get()).size; return { data: () => ({ count: n }) }; } });
+      if (typeof prop === 'string' && QUERY_CHAIN.has(prop)) return (...a: unknown[]) => scopedQuery((v as (...a: unknown[]) => object).apply(t, a), keep);
+      return typeof v === 'function' ? (v as (...a: unknown[]) => unknown).bind(t) : v;
+    },
+  });
+}
+function tenantCollection(name: string) {
+  const col = tenantRoot().collection(name);
+  if (!callerBranch()) return col;
+  if (name === 'employees') return scopedQuery(col, (d) => inCallerBranch(d.id, d.data()));
+  if (UNSCOPED_LISTS.has(name)) return col;
+  // Any record that belongs to an employee (employeeId) follows that employee's branch.
+  return scopedQuery(col, (d, map) => {
+    const eid = recordEmployee(name, d.id, d.data());
+    if (!eid || !map.has(eid)) return true;
+    return inCallerBranch(eid, { branchId: map.get(eid) });
+  });
+}
+
 export const db: Firestore = new Proxy(gdb, {
   get(target, prop) {
-    if (prop === 'collection') return (name: string) => (GLOBAL_COLLECTIONS.has(name) ? target.collection(name) : tenantRoot().collection(name));
+    if (prop === 'collection') return (name: string) => (GLOBAL_COLLECTIONS.has(name) ? target.collection(name) : tenantCollection(name));
     const v = (target as unknown as Record<string | symbol, unknown>)[prop];
     return typeof v === 'function' ? (v as (...a: unknown[]) => unknown).bind(target) : v;
   },
@@ -204,7 +284,7 @@ export function callable<T, R>(handler: (req: CallableRequest<T>) => Promise<R>,
       const rid = (req.auth?.token as Record<string, unknown> | undefined)?.rid;
       if (typeof rid !== 'string' || !rid) return await handler(req);
       if (!always && !(await serviceOn(rid))) throw new HttpsError('failed-precondition', 'اشتراك المطعم انتهى. المدير يقدر يجدده من صفحة الاشتراك.');
-      return await withTenant(rid, () => handler(req));
+      return await withTenant(rid, () => withScope(req.auth!.token as Record<string, unknown>, () => handler(req)));
     } catch (e) {
       if (e instanceof HttpsError) {
         if (e.code === 'permission-denied' || e.code === 'unauthenticated') securityEvent('denied', { code: e.code, who: req.auth?.uid ? hashId(req.auth.uid) : hashId(clientIp(req)) });
@@ -289,6 +369,7 @@ export type EmployeeRecord = { id: string } & Record<string, any>;
 export async function getEmployee(id: string): Promise<EmployeeRecord> {
   const s = await db.collection('employees').doc(id).get();
   if (!s.exists) throw new HttpsError('not-found', 'الموظف غير موجود.');
+  assertInCallerBranch(s.id, s.data());
   return { id: s.id, ...(s.data() as Record<string, unknown>) };
 }
 
@@ -361,5 +442,5 @@ export async function callerFor(req: CallableRequest<unknown>, duties: DutyId | 
 }
 /** True when somebody in the restaurant holds this duty (then only he — and the GM — does it). */
 export async function dutyAssigned(duty: DutyId): Promise<boolean> {
-  return !(await db.collection('employees').where('duties', 'array-contains', duty).limit(1).get()).empty;
+  return !(await allEmployees().where('duties', 'array-contains', duty).limit(1).get()).empty;
 }

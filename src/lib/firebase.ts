@@ -48,6 +48,10 @@ export { app, auth, db, functions };
 let currentRid: string | null = null;
 export const setCurrentRid = (rid: string | null) => { currentRid = rid; };
 export const getCurrentRid = () => currentRid;
+/** A branch manager's branch (token claim `br`): his lists are limited to it, as the database rules require. */
+let currentBranch: string | null = null;
+export const setCurrentBranch = (br: string | null) => { currentBranch = br; };
+export const getCurrentBranch = () => currentBranch;
 /** Tenant path: 'employees' → 'restaurants/{rid}/employees'. */
 export const tp = (path: string) => (currentRid ? `restaurants/${currentRid}/${path.replace(/^\/+/, '')}` : path);
 export const googleProvider = new GoogleAuthProvider();

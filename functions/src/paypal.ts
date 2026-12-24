@@ -3,7 +3,7 @@
  * Keys (client id / secret / mode) are entered by the owner in his console. Plans are created in PayPal on first use.
  */
 import { onSchedule } from 'firebase-functions/v2/scheduler';
-import { callable, callerOf, gdb, tenantRoot, currentRid, HttpsError, FieldValue, audit, securityEvent } from './common';
+import { callable, callerOf, gdb, tenantRoot, currentRid, HttpsError, FieldValue, audit, securityEvent, assertAllBranches } from './common';
 import { platformKeys } from './keys';
 import { PLANS, EXTRA_BRANCH_EGP, usdOf, type RestaurantPlan } from '../../shared/plans';
 import { publicConfig } from './publicConfig';
@@ -77,6 +77,7 @@ const ALLOWED_ORIGINS = /^https:\/\/(ivra|brigenza|servioapp|saheb-el-saada)\.(w
 /** Manager picks a plan → a PayPal subscription is created → he is sent to PayPal to approve it. */
 export const paypalSubscribe = callable<{ tier: Tier; extraBranches?: number; origin: string }, { approveUrl: string; subscriptionId: string }>(async (r) => {
   const c = callerOf(r, 'gm');
+  assertAllBranches();
   const tier = r.data.tier;
   if (tier !== 'starter' && tier !== 'pro' && tier !== 'branches') throw new HttpsError('invalid-argument', 'اختار الباقة.');
   const extra = Math.max(0, Math.min(20, Math.round(Number(r.data.extraBranches) || 0)));
@@ -153,6 +154,7 @@ async function applySub(rid: string, s: PPSub, claimedTier: Tier, claimedExtra: 
 /** After returning from PayPal: check the subscription and turn the plan on. */
 export const paypalConfirm = callable<{ subscriptionId?: string }, { status: string }>(async (r) => {
   const c = callerOf(r, 'gm');
+  assertAllBranches();
   const rid = currentRid()!;
   const pend = (await tenantRoot().get()).get('paypalPending') as { id: string; tier: Tier; extraBranches: number } | undefined;
   const id = String(r.data.subscriptionId || pend?.id || '');
@@ -169,6 +171,7 @@ export const paypalConfirm = callable<{ subscriptionId?: string }, { status: str
 
 export const paypalCancel = callable<void, { ok: true }>(async (r) => {
   const c = callerOf(r, 'gm');
+  assertAllBranches();
   const rid = currentRid()!;
   const plan = ((await tenantRoot().get()).get('plan') ?? {}) as RestaurantPlan;
   if (!plan.paypalSubscriptionId) throw new HttpsError('failed-precondition', 'مفيش اشتراك PayPal شغال.');

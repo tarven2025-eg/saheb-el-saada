@@ -3,7 +3,7 @@
  * Every new restaurant starts with the shared training content from the first restaurant.
  */
 import { SIGNUP_CHOICES, cleanLink } from '../../shared/signup';
-import { callable, callerOf, gdb, db, withTenant, currentRid, tenantRoot, FieldValue, HttpsError, audit, str } from './common';
+import { callable, callerOf, gdb, db, withTenant, currentRid, tenantRoot, FieldValue, HttpsError, audit, str, assertAllBranches, callerBranch } from './common';
 import { setClaims } from './accounts';
 import { seedSharedContent, SEED_VERSION } from './seed';
 import { normPhone } from '../../shared/phone';
@@ -109,6 +109,7 @@ export const createRestaurant = callable<{ name: string; city?: string; address?
 
 export const addBranch = callable<{ nameAr: string }, { branchId: string; joinCode: string }>(async (r) => {
   const c = callerOf(r, 'gm');
+  assertAllBranches();
   const nameAr = str(r.data.nameAr, 80);
   if (nameAr.length < 2) throw new HttpsError('invalid-argument', 'اكتب اسم الفرع.');
   const rest = await tenantRoot().get();
@@ -168,6 +169,7 @@ export const rotateJoinCode = callable<{ branchId?: string }, { joinCode: string
   const oldCode = (b?.get('code') as string | undefined) ?? mainCode;
   const isMain = !b || oldCode === mainCode;
   const targetBranch = b?.id ?? (await db.collection('branches').where('code', '==', mainCode).limit(1).get()).docs[0]?.id ?? DEFAULT_BRANCH.id;
+  if (callerBranch() && callerBranch() !== targetBranch) throw new HttpsError('permission-denied', 'تقدر تغيّر كود فرعك بس.');
   const code = await reserveJoinCode(rid, targetBranch);
   if (oldCode) await gdb.collection('joinCodes').doc(oldCode).delete();
   if (isMain) await tenantRoot().update({ joinCode: code, legacyJoinOff: true });
@@ -180,6 +182,7 @@ export const rotateJoinCode = callable<{ branchId?: string }, { joinCode: string
 /** Manager: let staff whose code + name match the roster in at once, or approve every join by hand. */
 export const setJoinPolicy = callable<{ autoLink: boolean }, { ok: true }>(async (r) => {
   const c = callerOf(r, 'manager');
+  assertAllBranches();
   await tenantRoot().set({ joinPolicy: { autoLink: r.data.autoLink !== false } }, { merge: true });
   await audit(c, 'joinpolicy.update', 'restaurant', currentRid()!, { autoLink: r.data.autoLink !== false });
   return { ok: true };

@@ -485,4 +485,58 @@ describe('backend end-to-end (emulators)', () => {
     expect(sheet.rows.find((x) => x.employeeId === sup.id)?.branchId).toBe(branchId);
     expect(sheet.rows.find((x) => x.employeeId === w.id)?.branchId).toBe('saada-main');
   }, 120000);
+  it('branch managers: see and act on their branch only; GM and all-branch managers are not affected', async () => {
+    const boss = await login('scope.owner@gmail.com', 'صاحب فرعين');
+    const { rid } = await boss.call<{ rid: string }>('createRestaurant', { name: 'مطعم فرعين', managerName: 'صاحب فرعين', phone: '01001234567', city: 'القاهرة', address: 'شارع الهرم، الجيزة', ...SIGNUP });
+    await boss.auth.currentUser!.getIdToken(true);
+    const { branchId } = await boss.call<{ branchId: string }>('addBranch', { nameAr: 'فرع التجمع' });
+    const mgr = await boss.call<{ id: string }>('createEmployee', { fullName: 'مدير فرع التجمع', email: 'b2.mgr@gmail.com', positionId: 'branch_manager', accessRole: 'manager', invite: true });
+    const wMain = await boss.call<{ id: string }>('createEmployee', { fullName: 'ويتر الرئيسي', positionId: 'waiter' });
+    const wB2 = await boss.call<{ id: string }>('createEmployee', { fullName: 'ويتر التجمع', positionId: 'waiter', branchId });
+    const m = await login('b2.mgr@gmail.com', 'مدير فرع التجمع');
+    // only the GM ties a manager to a branch
+    expect(await errCode(m.call('setBranchScope', { employeeId: mgr.id, branchId }))).toContain('permission-denied');
+    expect(await errCode(boss.call('setBranchScope', { employeeId: wB2.id, branchId }))).toContain('failed-precondition');
+    const set = await boss.call<{ stamped: number }>('setBranchScope', { employeeId: mgr.id, branchId });
+    expect(typeof set.stamped).toBe('number'); // old records without a branch get one (here the trigger already stamped them)
+    await m.auth.currentUser!.getIdToken(true);
+    expect((await m.auth.currentUser!.getIdTokenResult()).claims.br).toBe(branchId);
+
+    // server: lists hold his branch only, other-branch people are refused
+    const ids = async (c: Client) => (await c.call<{ rows: { employeeId: string }[] }>('paySheet', { month })).rows.map((x) => x.employeeId);
+    expect(await ids(m)).toContain(wB2.id);
+    expect(await ids(m)).not.toContain(wMain.id);
+    expect(await errCode(m.call('addPenalty', { employeeId: wMain.id, days: 1, reasonAr: 'تأخير' }))).toContain('permission-denied');
+    expect(await errCode(m.call('updateEmployee', { id: wMain.id, patch: { phone: '01001112223' } }))).toContain('permission-denied');
+    expect(await errCode(m.call('myPay', { employeeId: wMain.id, month }))).toContain('permission-denied');
+    expect(await errCode(m.call('transferEmployee', { id: wB2.id, branchId: 'saada-main', reason: 'نقل' }))).toContain('permission-denied');
+    expect(await errCode(m.call('updateSettings', { key: 'billing', value: {} }))).toContain('permission-denied');
+    expect(await errCode(m.call('addPenalty', { employeeId: wB2.id, days: 1, reasonAr: 'تأخير' }))).toBe('ok');
+    // people he adds join his branch
+    const cap = await m.call<{ id: string }>('createEmployee', { fullName: 'كابتن التجمع', positionId: 'captain', branchId: 'saada-main' });
+    expect((await getDoc(doc(boss.db, 'restaurants', rid, 'employees', cap.id))).get('branchId')).toBe(branchId);
+
+    // database rules: his branch with the branch filter; never the main branch or salaries
+    const col = (c: Client, name: string) => collection(c.db, `restaurants/${rid}/${name}`);
+    const mine = await getDocs(query(col(m, 'employees'), where('branchId', '==', branchId)));
+    expect(mine.docs.map((d) => d.id)).toEqual(expect.arrayContaining([wB2.id, cap.id, mgr.id]));
+    expect(await errCode(getDocs(col(m, 'employees')))).toContain('permission-denied');
+    expect(await errCode(getDoc(doc(m.db, 'restaurants', rid, 'employees', wMain.id)))).toContain('permission-denied');
+    expect(await errCode(getDoc(doc(m.db, 'restaurants', rid, 'systemSettings', 'pay')))).toContain('permission-denied');
+
+    // new records get stamped with the employee's branch
+    const inv = await m.call<{ inviteId: string }>('inviteEmployee', { employeeId: cap.id, email: 'cap.b2@gmail.com' });
+    let stamped: unknown = null;
+    for (let i = 0; i < 40 && !stamped; i++) { stamped = (await getDoc(doc(boss.db, 'restaurants', rid, 'invites', inv.inviteId))).get('branchId'); if (!stamped) await new Promise((res) => setTimeout(res, 250)); }
+    expect(stamped).toBe(branchId);
+    expect(await errCode(getDoc(doc(m.db, 'restaurants', rid, 'invites', inv.inviteId)))).toBe('ok');
+
+    // the GM still sees everything; giving him all branches back restores the full view
+    expect(await ids(boss)).toEqual(expect.arrayContaining([wMain.id, wB2.id]));
+    await boss.call('setBranchScope', { employeeId: mgr.id, branchId: null });
+    await m.auth.currentUser!.getIdToken(true);
+    expect((await m.auth.currentUser!.getIdTokenResult()).claims.br).toBeUndefined();
+    expect(await ids(m)).toContain(wMain.id);
+    expect(await errCode(getDocs(col(m, 'employees')))).toBe('ok');
+  }, 120000);
 });

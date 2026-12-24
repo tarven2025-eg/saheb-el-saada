@@ -3,7 +3,7 @@
  * A section manager gives it to the people of his own section; management to anyone and can cancel any.
  * Giving it marks the absent days already uploaded in the period; every later upload marks them too (attendanceSheet.ts).
  */
-import { callable, db, FieldValue, HttpsError, audit, notifyRole, tellEmployee, str, isDate, today } from './common';
+import { callable, db, FieldValue, HttpsError, audit, notifyRole, tellEmployee, str, isDate, today, assertInCallerBranch } from './common';
 import { sectionScope, refuseOn } from './sections';
 import { atLeast } from '../../shared/roles';
 import { SECTIONS, isSectionId, sectionOf } from '../../shared/sections';
@@ -55,6 +55,7 @@ export const listLeaves = callable<Record<string, never>, { leaves: (LeavePermit
 export const grantLeave = callable<{ employeeId: string; from: string; to: string; reason: string; note?: string }, { id: string; marked: number }>(async (r) => {
   const s = await sectionScope(r);
   const emp = await db.collection('employees').doc(str(r.data.employeeId, 60)).get();
+  if (emp.exists) assertInCallerBranch(emp.id, emp.data());
   const no = refuseOn(s, emp);
   if (no) throw new HttpsError('permission-denied', no);
   const { from, to } = r.data;

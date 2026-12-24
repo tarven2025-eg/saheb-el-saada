@@ -8,7 +8,7 @@
  *   every 3 hours from noon, and a daily summary to the GM.
  * - Advances day (the 15th): nudges to the control desk until the sheet is in (or it said "no advances").
  */
-import { callable, callerOf, db, FieldValue, HttpsError, audit, notify, notifyRole, today, scheduled, currentRid, tenantRoot, type Caller } from './common';
+import { callable, callerOf, db, FieldValue, HttpsError, audit, notify, notifyRole, today, scheduled, currentRid, tenantRoot, type Caller, assertInCallerBranch, assertAllBranches, allEmployees } from './common';
 import type { DocumentSnapshot } from 'firebase-admin/firestore';
 import { atLeast, isSaadaRules } from '../../shared/roles';
 import { dutiesOf } from '../../shared/duties';
@@ -87,10 +87,12 @@ async function uploaders() {
 /** GM: name (or clear) the person who uploads a section's weekly off-days table. */
 export const setSectionDuty = callable<{ employeeId: string; section: string | null }, { ok: true }>(async (r) => {
   const c = callerOf(r, 'manager');
+  assertAllBranches();
   const s = r.data.section;
   if (s !== null && !(isSectionId(s) && UPLOAD_SECTIONS.includes(s))) throw new HttpsError('invalid-argument', 'اختار القسم.');
   const ref = db.collection('employees').doc(String(r.data.employeeId ?? ''));
   const emp = await ref.get();
+  if (emp.exists) assertInCallerBranch(emp.id, emp.data());
   if (!emp.exists || !ACTIVE.includes(emp.get('status'))) throw new HttpsError('not-found', 'الموظف غير موجود أو مش شغال');
   if (emp.get('accessRole') === 'gm') throw new HttpsError('failed-precondition', 'المدير العام بيرفع لكل الأقسام أصلًا.');
   const prev = emp.get('sectionDuty') ?? null;
@@ -147,15 +149,17 @@ async function controlInfo(month: string) {
 /** Management: add or remove someone from the control desk (the only ones who upload the advances sheet). */
 export const setControlDuty = callable<{ employeeId: string; on: boolean }, { ok: true }>(async (r) => {
   const c = callerOf(r, 'manager');
+  assertAllBranches();
   const ref = db.collection('employees').doc(String(r.data.employeeId ?? '').slice(0, 60));
   const emp = await ref.get();
+  if (emp.exists) assertInCallerBranch(emp.id, emp.data());
   if (!emp.exists || !ACTIVE.includes(emp.get('status'))) throw new HttpsError('not-found', 'الموظف غير موجود أو مش شغال');
   if (emp.get('accessRole') === 'gm') throw new HttpsError('failed-precondition', 'المدير العام بيرفع ورقة السلف أصلًا.');
   const before = dutiesOf(emp.data() as never);
   const on = r.data.on === true;
   const duties = on ? [...new Set([...before, 'advances'])] : before.filter((x) => x !== 'advances');
   await ref.update({ duties, updatedAt: FieldValue.serverTimestamp() });
-  const holders = (await db.collection('employees').where('duties', 'array-contains', 'advances').get()).docs.map((x) => x.id);
+  const holders = (await allEmployees().where('duties', 'array-contains', 'advances').get()).docs.map((x) => x.id);
   await tenantRoot().set({ dutyHolders: { advances: holders } }, { merge: true });
   await ref.collection('history').add({ type: 'updated', detailsAr: on ? 'بقى في الكنترول: بيرفع ورقة السلف للمطعم كله' : 'اتشال من الكنترول (رفع ورقة السلف)', data: { before, after: duties }, byUid: c.uid, byName: c.name, at: FieldValue.serverTimestamp() });
   await audit(c, 'employee.duties', 'employee', emp.id, { before, after: duties, source: 'control' });

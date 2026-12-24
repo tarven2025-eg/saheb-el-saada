@@ -1,5 +1,5 @@
 /** Engagement: daily nudges (web push), monthly leaderboard, monthly manager report e-mail. */
-import { callable, callerOf, db, FieldValue, HttpsError, audit, notify, pushTo, str, today, type Caller, scheduled } from './common';
+import { callable, callerOf, db, FieldValue, HttpsError, audit, notify, pushTo, str, today, type Caller, scheduled, asSystem, assertAllBranches } from './common';
 import { pickNudge, shortName, MORNING_LINES, EVENING_LINES } from '../../shared/nudges';
 import { buildQueue } from '../../shared/srs';
 import { tenantMenu } from './menu';
@@ -55,8 +55,8 @@ export async function buildLeaderboard(month: string) {
 export const refreshLeaderboard = scheduled({ schedule: 'every 60 minutes', timeZone: 'Africa/Cairo' }, async () => { await buildLeaderboard(monthKey(today())); await buildDeptCup(); });
 export const refreshLeaderboardNow = callable<void, { count: number }>(async (r) => {
   callerOf(r, 'staff');
-  const rows = await buildLeaderboard(monthKey(today()));
-  await buildDeptCup();
+  const rows = await asSystem(() => buildLeaderboard(monthKey(today())));
+  await asSystem(() => buildDeptCup());
   return { count: rows.length };
 });
 
@@ -128,6 +128,7 @@ export const monthlyManagerReport = scheduled({ schedule: '0 9 1 * *', timeZone:
 });
 export const sendMonthlyReportNow = callable<{ month: string }, { recipients: number; employees: number }>(async (r) => {
   const c = callerOf(r, 'manager');
+  assertAllBranches();
   await assertPro(currentRid(), 'kpiReports');
   if (!/^\d{4}-\d{2}$/.test(r.data.month)) throw new HttpsError('invalid-argument', 'الشهر غير صحيح');
   return sendMonthlyReport(c, r.data.month);

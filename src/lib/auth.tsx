@@ -6,7 +6,7 @@ import {
   sendEmailVerification, sendPasswordResetEmail, updateProfile, type User,
 } from 'firebase/auth';
 import { doc, onSnapshot } from 'firebase/firestore';
-import { auth, db, call, googleProvider, errorMessage, setCurrentRid, tp } from './firebase';
+import { auth, db, call, googleProvider, errorMessage, setCurrentRid, setCurrentBranch, tp } from './firebase';
 import { atLeast, familyOfPosition, type AccessRole, type RoleFamily } from '@shared/roles';
 import type { EmployeeDoc } from '@shared/types';
 import { loadTenantMenu } from './tenantMenu';
@@ -20,6 +20,8 @@ interface AuthState {
   role: AccessRole | null;
   eid: string | null;
   rid: string | null;
+  /** The one branch this manager is limited to (null = all branches). */
+  branchScope: string | null;
   employee: (EmployeeDoc & { id: string }) | null;
   family: RoleFamily;
   error: string | null;
@@ -46,6 +48,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [role, setRole] = useState<AccessRole | null>(null);
   const [eid, setEid] = useState<string | null>(null);
   const [rid, setRid] = useState<string | null>(null);
+  const [branchScope, setBranchScopeState] = useState<string | null>(null);
   const [employee, setEmployee] = useState<AuthState['employee']>(null);
   const [error, setError] = useState<string | null>(null);
   const [restaurant, setRestaurant] = useState<RestaurantInfo | null>(null);
@@ -62,6 +65,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (r.status === 'active') await loadTenantMenu(claimRid);
       setRole((tok.claims.role as AccessRole) ?? null);
       setEid((tok.claims.eid as string) ?? null);
+      const br = tok.claims.role === 'manager' && typeof tok.claims.br === 'string' && tok.claims.br ? tok.claims.br : null;
+      setCurrentBranch(br);
+      setBranchScopeState(br);
       setStatus(r.status === 'active' && tok.claims.role && claimRid ? 'active' : r.status === 'review' || r.status === 'blocked' || r.status === 'suspended' || r.status === 'onboarding' ? r.status : 'pending');
       setError(null);
     } catch (e) {
@@ -72,7 +78,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => onAuthStateChanged(auth, async (u) => {
     setUser(u);
-    if (!u) { setStatus('signed_out'); setRole(null); setEid(null); setRid(null); setCurrentRid(null); setEmployee(null); return; }
+    if (!u) { setStatus('signed_out'); setRole(null); setEid(null); setRid(null); setCurrentRid(null); setCurrentBranch(null); setBranchScopeState(null); setEmployee(null); return; }
     // an email/password account must confirm its email first (Google accounts are verified already)
     if (!u.emailVerified && u.providerData.some((p) => p.providerId === 'password')) { setStatus('verify'); return; }
     setStatus('loading');
@@ -83,6 +89,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (!eid || status !== 'active') return;
     return onSnapshot(doc(db, tp('employees'), eid), (s) => { const e = s.exists() ? ({ id: s.id, ...(s.data() as EmployeeDoc) }) : null; document.documentElement.classList.toggle('easy-read', (e as { easyRead?: boolean } | null)?.easyRead === true); setEmployee(e); }, () => setEmployee(null));
   }, [eid, status]);
+
+  // The GM changed this manager's branch: get a fresh token (new `br`) and reload so every list follows it.
+  useEffect(() => {
+    if (role !== 'manager' || !employee || !user) return;
+    const want = employee.branchScope ?? null;
+    if (want === branchScope) return;
+    const k = `ivra_br_refresh_${want}`;
+    if (sessionStorage.getItem(k)) return; // once per change, never a reload loop
+    sessionStorage.setItem(k, '1');
+    void user.getIdTokenResult(true).then(() => window.location.reload());
+  }, [role, employee, branchScope, user]);
 
   // The brand look (Saada's own, the owner's theme) is applied by <ThemeApplier/> (src/lib/platformConfig.tsx).
 
@@ -140,7 +157,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [sync]);
 
   const value: AuthState = {
-    status, user, role, eid, rid, employee, error,
+    status, user, role, eid, rid, branchScope, employee, error,
     family: familyOfPosition(employee?.positionId),
     signIn, emailSignIn, emailSignUp, resetPassword, resendVerification, signOut: () => fbSignOut(auth), refresh,
     can: (min) => atLeast(role, min),

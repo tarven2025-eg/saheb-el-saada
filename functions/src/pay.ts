@@ -1,6 +1,6 @@
 /** "فلوسي" (expected monthly pay) + staff requests (day off / shift swap). */
 import { onDocumentUpdated } from 'firebase-functions/v2/firestore';
-import { withTenant, callable, callerOf, callerFor, db, gdb, FieldValue, HttpsError, audit, notify, tellEmployee, getSetting, str, req, isMonth, isDate, today, currentRid, setTenantCycleStart, type Caller } from './common';
+import { withTenant, callable, callerOf, callerFor, db, gdb, FieldValue, HttpsError, audit, notify, tellEmployee, getSetting, str, req, isMonth, isDate, today, currentRid, setTenantCycleStart, type Caller, assertInCallerBranch, assertAllBranches } from './common';
 import { computePay, leftPart, rateFor, withPayDefaults, accrue, seesPay, ADJ_KINDS, selfKpiBonus, SELF_PAY_MIN, SELF_PAY_MAX, type PayAdjustment, type PayConfig, type PayRate, type PayResult } from '../../shared/pay';
 import { shiftEndMs } from '../../shared/dates';
 import type { ShiftDef } from '../../shared/attendance';
@@ -79,6 +79,7 @@ export const myPay = callable<{ month?: string; employeeId?: string }, unknown>(
   const month = isMonth(r.data.month) ? r.data.month : monthKey(today());
   const emp = await db.collection('employees').doc(r.data.employeeId || c.eid).get();
   if (!emp.exists) throw new HttpsError('not-found', 'الموظف غير موجود');
+  assertInCallerBranch(emp.id, emp.data());
   if (!canSee(c, emp)) throw new HttpsError('permission-denied', 'مرتبات الزملاء مش متاحة.');
   const { cfg, kcfg, evalMode } = await loadCfg();
   const pos = emp.get('positionId') as string;
@@ -127,6 +128,7 @@ export const reviewSelfPay = callable<{ employeeId: string; approve: boolean; ba
   const c = callerOf(r, 'manager');
   const ref = db.collection('employees').doc(req(r.data.employeeId, 'الموظف مطلوب'));
   const emp = await ref.get();
+  if (emp.exists) assertInCallerBranch(emp.id, emp.data());
   const self = emp.get('selfPay') as { base: number } | undefined;
   if (!emp.exists || !self) throw new HttpsError('not-found', 'مفيش مرتب متسجل للموظف ده.');
   const note = str(r.data.note, 200) || null;
@@ -177,6 +179,7 @@ export const addPayAdjustment = callable<{ employeeId: string; month: string; ki
   if (!Number.isFinite(amount) || amount === 0 || Math.abs(amount) > 1_000_000) throw new HttpsError('invalid-argument', 'المبلغ غير صحيح');
   const emp = await db.collection('employees').doc(req(r.data.employeeId, 'الموظف مطلوب')).get();
   if (!emp.exists) throw new HttpsError('not-found', 'الموظف غير موجود');
+  assertInCallerBranch(emp.id, emp.data());
   if (emp.id === c.eid && c.role !== 'gm') throw new HttpsError('permission-denied', 'متقدرش تضيف لنفسك.');
   const reasonAr = str(r.data.reasonAr, 300);
   const ref = await db.collection('payAdjustments').add({ employeeId: emp.id, month: r.data.month, kind: r.data.kind, amount, reasonAr, byName: c.name, byUid: c.uid, createdAt: FieldValue.serverTimestamp() });
@@ -382,6 +385,7 @@ async function applyCycle(start: number, before: number, actor: Partial<Caller> 
 
 export const setPayCycle = callable<{ startDay: number }, { moved: number; months: string[] }>(async (r) => {
   const c = callerOf(r, 'gm');
+  assertAllBranches();
   const start = normalizeCycleStart(r.data.startDay);
   const rref = gdb.collection('restaurants').doc(currentRid()!);
   const cur = (await rref.get()).data() ?? {};

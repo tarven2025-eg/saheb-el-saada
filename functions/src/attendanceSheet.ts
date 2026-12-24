@@ -3,7 +3,7 @@
  * A supervisor uploads one file per day: code, name, check-in time, status (إذن / أجازة / غياب), note.
  * The client only parses the file; matching, late/absence decisions and saving happen here.
  */
-import { callable, callerOf, callerFor, dutiesOfCaller, dutyAssigned, db, FieldValue, HttpsError, audit, notify, notifyRole, getSetting, tellEmployee, isDate, str, today, type Caller, currentRid } from './common';
+import { callable, callerOf, callerFor, dutiesOfCaller, dutyAssigned, db, FieldValue, HttpsError, audit, notify, notifyRole, getSetting, tellEmployee, isDate, str, today, type Caller, currentRid, assertInCallerBranch, allEmployees, callerBranch } from './common';
 import { evaluateRow, pickShift, normCode, normName, matchSheetEmployee, SHEET_STATUS_AR, type SheetRow, type SheetStatus } from '../../shared/dailySheet';
 import { DEFAULT_SHIFTS, PENALTY_DAY_CHOICES, absencePenaltyOf, type ShiftDef } from '../../shared/attendance';
 import { monthKey } from '../../shared/dates';
@@ -288,6 +288,7 @@ export const editAttendanceDay = callable<{ employeeId: string; date: string; ti
     });
   const emp = await db.collection('employees').doc(str(r.data.employeeId, 60)).get();
   if (!emp.exists) throw new HttpsError('not-found', 'الموظف مش موجود');
+  assertInCallerBranch(emp.id, emp.data());
   const why = inSection?.(emp);
   if (why) throw new HttpsError('permission-denied', why);
   // The supervisor (المشرف) handles attendance for the whole restaurant.
@@ -352,7 +353,7 @@ export const attendanceTemplate = callable<Record<string, never>, { employees: {
 export const importEmployees = callable<{ rows: { code: string; name: string; position?: string }[]; dryRun?: boolean }, { added: number; skipped: { code: string; name: string; reason: string }[]; toAdd: { code: string; name: string; positionId: string; jobTitle?: string }[] }>(async (r) => {
   const c = callerOf(r, 'manager');
   const rows = Array.isArray(r.data.rows) ? r.data.rows.slice(0, 500) : [];
-  const existing = await db.collection('employees').get();
+  const existing = await allEmployees().get();
   const codes = new Set(existing.docs.flatMap((e) => [e.get('employeeCode'), e.get('deviceUserId')].filter(Boolean).map(normCode)));
   const skipped: { code: string; name: string; reason: string }[] = [];
   const toAdd: { code: string; name: string; positionId: string; jobTitle?: string }[] = [];
@@ -382,7 +383,7 @@ export const importEmployees = callable<{ rows: { code: string; name: string; po
       b.set(db.collection('employees').doc(), {
         employeeCode: e.code, fullName: e.name, positionId: e.positionId, department: POSITIONS.find((x) => x.id === e.positionId)!.department, family: POSITIONS.find((x) => x.id === e.positionId)!.family,
         accessRole: 'staff', status: 'unlinked', uid: null, photoURL: null, email: null, employmentDate: null, supervisorId: null, shiftId: null,
-        weeklyOffDays: [], deviceUserId: null, branchId: DEFAULT_BRANCH.id, careerLevel: 'trainee', phone: null, notes: e.jobTitle ? `مستورد من ملف Excel — الوظيفة في الملف: ${e.jobTitle}` : 'مستورد من ملف Excel', jobTitle: e.jobTitle ?? null,
+        weeklyOffDays: [], deviceUserId: null, branchId: callerBranch() ?? DEFAULT_BRANCH.id, careerLevel: 'trainee', phone: null, notes: e.jobTitle ? `مستورد من ملف Excel — الوظيفة في الملف: ${e.jobTitle}` : 'مستورد من ملف Excel', jobTitle: e.jobTitle ?? null,
         createdAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp(), createdBy: c.uid,
       });
     }

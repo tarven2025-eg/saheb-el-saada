@@ -1,5 +1,5 @@
 /** Monthly KPI computation, locking and audited reopening. */
-import { callable, callerOf, db, FieldValue, HttpsError, audit, notify, getSetting, str, req, isMonth, type Caller, scheduled, currentRid } from './common';
+import { callable, callerOf, db, FieldValue, HttpsError, audit, notify, getSetting, str, req, isMonth, type Caller, scheduled, currentRid, assertInCallerBranch, inCallerBranch, callerBranch } from './common';
 import { computeKpi, computeTrackKpi, withKpiDefaults, validateKpiConfig, type KpiConfig, type KpiInputs, type OfficialExamResult, type TrackInputs } from '../../shared/kpi';
 import { isTrainingOnly, isSaadaRules } from '../../shared/roles';
 import { sectionOf, trackOf, needsSection, type SectionId } from '../../shared/sections';
@@ -82,6 +82,7 @@ export async function computeOne(c: Caller, employeeId: string, month: string, c
   const prev = await ref.get();
   if (prev.exists && prev.get('locked')) return { employeeId, skipped: 'locked' as const };
   const emp = await db.collection('employees').doc(employeeId).get();
+  assertInCallerBranch(emp.id, emp.data());
   if (isTrainingOnly(emp.get('positionId'), currentRid())) return { employeeId, skipped: 'training_only' as const };
   const data = emp.data() ?? {};
   const on = tracksOn();
@@ -121,6 +122,7 @@ export const computeMonthlyKpi = callable<{ month: string; employeeId?: string }
   const ids = r.data.employeeId ? [r.data.employeeId] : (await db.collection('employees').where('status', 'in', ['active', 'invited', 'unlinked']).get()).docs.filter((d) => !['gm', 'manager'].includes(d.get('accessRole')) && !isTrainingOnly(d.get('positionId'), currentRid())).map((d) => d.id);
   let computed = 0, skippedLocked = 0;
   for (const id of ids) {
+    if (!r.data.employeeId && callerBranch()) { const e = await db.collection('employees').doc(id).get(); if (!inCallerBranch(id, e.data())) continue; }
     const res = await computeOne(c, id, r.data.month, cfg);
     if ('skipped' in res) skippedLocked++;
     else computed++;
@@ -134,7 +136,8 @@ export const lockMonthlyKpi = callable<{ month: string; employeeId?: string }, {
   if (!isMonth(r.data.month)) throw new HttpsError('invalid-argument', 'الشهر غير صحيح');
   let q = db.collection('monthlyKPI').where('month', '==', r.data.month);
   if (r.data.employeeId) q = q.where('employeeId', '==', r.data.employeeId);
-  const s = await q.get();
+  const s = { docs: (await q.get()).docs.filter((d) => inCallerBranch(String(d.get('employeeId')), d.data())) };
+  if (r.data.employeeId && !s.docs.length && callerBranch()) throw new HttpsError('permission-denied', 'الموظف ده في فرع تاني — مش من صلاحياتك.');
   const batch = db.batch();
   let locked = 0;
   for (const d of s.docs) if (!d.get('locked')) { batch.update(d.ref, { locked: true, lockedBy: c.uid, lockedByName: c.name, lockedAt: FieldValue.serverTimestamp() }); locked++; }
@@ -164,6 +167,7 @@ export const setPracticalScore = callable<{ employeeId: string; month: string; s
   if (!isMonth(r.data.month)) throw new HttpsError('invalid-argument', 'الشهر غير صحيح');
   const emp = await db.collection('employees').doc(req(r.data.employeeId, 'الموظف مطلوب')).get();
   if (!emp.exists) throw new HttpsError('not-found', 'الموظف غير موجود');
+  assertInCallerBranch(emp.id, emp.data());
   if (emp.id === c.eid) throw new HttpsError('permission-denied', 'لا يمكنك إدخال درجتك بنفسك.');
   const kpi = await db.collection('monthlyKPI').doc(`${emp.id}_${r.data.month}`).get();
   if (kpi.exists && kpi.get('locked')) throw new HttpsError('failed-precondition', 'سجل الشهر مقفل.');

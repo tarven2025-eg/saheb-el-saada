@@ -468,6 +468,12 @@ const handlers: Record<string, (d: any) => Promise<unknown>> = {
       .filter((e) => (getDoc(`dailyDrills/${e.id}_${day}`) as any)?.status !== 'done').length;
     return { reminded: n };
   },
+  async setBranchScope(d) {
+    const c = await claims();
+    if (c.role !== 'gm') throw new Error('للمدير العام بس');
+    setDocData(`employees/${d.employeeId}`, { branchScope: d.branchId ?? null, ...(d.branchId ? { branchId: d.branchId } : {}) }, true);
+    return { ok: true, stamped: 0 };
+  },
   async transferEmployee(d) {
     const c = await claims();
     if (!['gm', 'manager'].includes(c.role)) throw new Error('غير مصرح');

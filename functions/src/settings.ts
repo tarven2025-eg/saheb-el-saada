@@ -5,7 +5,7 @@ import { geminiKey } from './keys';
 import { withChallengeDefaults, type ChallengeConfig } from '../../shared/challenge';
 import { withPayDefaults, type PayConfig } from '../../shared/pay';
 import { geminiGenerate, GEMINI_SECRET, type GContent, type GPart } from './gemini';
-import { callable, callerOf, db, FieldValue, HttpsError, audit, str, req, isMonth, isDate, type Caller, currentRid } from './common';
+import { callable, callerOf, db, FieldValue, HttpsError, audit, str, req, isMonth, isDate, type Caller, currentRid, assertAllBranches } from './common';
 import { DEFAULT_BILLING_POLICY, type BillingPolicy } from '../../shared/billing';
 import { withKpiDefaults, validateKpiConfig, type KpiConfig } from '../../shared/kpi';
 import { summarizeMonth } from '../../shared/attendance';
@@ -46,6 +46,7 @@ function validateBilling(v: Partial<BillingPolicy>, c: Caller, prev: BillingPoli
 
 export const updateSettings = callable<{ key: SettingKey; value: Record<string, unknown> }, { ok: true }>(async (r) => {
   const c = callerOf(r, 'gm');
+  assertAllBranches();
   const key = r.data.key;
   const ref = db.collection('systemSettings').doc(key);
   const prevSnap = await ref.get();
@@ -119,6 +120,7 @@ export const updateSettings = callable<{ key: SettingKey; value: Record<string, 
 
 export const setMenuOverride = callable<{ itemId: string; patch: Record<string, unknown>; reason: string }, { ok: true }>(async (r) => {
   const c = callerOf(r, 'manager');
+  assertAllBranches();
   const item = (await tenantMenu()).items.find((i) => i.id === r.data.itemId);
   if (!item) throw new HttpsError('not-found', 'الصنف غير موجود');
   const reason = req(str(r.data.reason, 500), 'سبب التعديل/المصدر مطلوب');

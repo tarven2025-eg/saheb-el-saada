@@ -37,4 +37,4 @@ export { managerToDo } from './todo';
 export { createCandidate, renewCandidateLink, listCandidates, getCandidate, saveInterview, decideCandidate, candidateTest } from './hiring';
 export { uploadPayslips } from './payslips';
 export { sectionBoard, sectionAttendance, saveSectionRating, saveInspection, voidInspection, setEmployeeSection, setSectionManager, sectionsOverview, inspectionReminders } from './sections';
-export { setBranchScope, stampBranch } from './branchScope';
+export { setBranchScope, stampRecordBranch } from './branchScope';

@@ -58,7 +58,7 @@ export const setBranchScope = callable<{ employeeId: string; branchId: string | 
 });
 
 /** Keeps the branch on every record of a branch-scoped collection (one extra read+write, only when the branch is missing). */
-export const stampBranch = onDocumentWritten({ document: 'restaurants/{rid}/{col}/{id}', region: 'europe-west1', maxInstances: 5 }, async (ev) => {
+export const stampRecordBranch = onDocumentWritten({ document: 'restaurants/{rid}/{col}/{id}', region: 'europe-west1', maxInstances: 5 }, async (ev) => {
   const { rid, col, id } = ev.params as { rid: string; col: string; id: string };
   if (!(BRANCH_STAMPED as readonly string[]).includes(col)) return;
   const after = ev.data?.after;

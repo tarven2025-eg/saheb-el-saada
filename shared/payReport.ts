@@ -7,6 +7,7 @@ import type { PayLine, PayAdjustment } from './pay';
 export type PayDaysInfo = { cycleDays: number; presentDays: number; offDays: number; offUnused: number; excusedAbsences: number; unexcusedAbsences: number; lateArrivals: number; lateMinutes: number };
 export type PayKpiInfo = { total: number; grade: string; components: { labelAr: string; rawPercent: number | null }[] };
 export interface PayRow {
+  branchId?: string | null;
   employeeId: string; code: string; name: string; position: string; shift?: string | null;
   /** The employee's section (الصالة، البار…); null = not placed in one. */
   section?: string | null;

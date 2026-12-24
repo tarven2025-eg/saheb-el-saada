@@ -454,4 +454,35 @@ describe('backend end-to-end (emulators)', () => {
     expect(await errCode(life.call('addBranch', { nameAr: 'فرع تالت' }))).toContain('failed-precondition');
     expect((await owner.call<any>('platformOverview')).mrr).toBeGreaterThanOrEqual(2000);
   }, 120000);
+
+  it('branch transfer: new branch, new supervisor, fingerprint ID, salary from next month, duties dropped, team handed over', async () => {
+    const boss = await login('branches.owner@gmail.com', 'صاحب فروع');
+    const { rid } = await boss.call<{ rid: string }>('createRestaurant', { name: 'مطعم فروع', managerName: 'صاحب فروع', phone: '01001234567', city: 'القاهرة', address: 'شارع الهرم، الجيزة', ...SIGNUP });
+    await boss.auth.currentUser!.getIdToken(true);
+    const { branchId } = await boss.call<{ branchId: string }>('addBranch', { nameAr: 'فرع مدينة نصر' });
+    const sup = await boss.call<{ id: string }>('createEmployee', { fullName: 'مشرف ينتقل', positionId: 'supervisor', accessRole: 'supervisor', deviceUserId: '7' });
+    const w = await boss.call<{ id: string }>('createEmployee', { fullName: 'ويتر في فريقه', positionId: 'waiter', supervisorId: sup.id, deviceUserId: '8' });
+    await boss.call('setEmployeeDuties', { employeeId: sup.id, duties: ['attendance_upload'] });
+    // a bad branch, a taken fingerprint ID and a missing reason are refused
+    expect(await errCode(boss.call('transferEmployee', { id: sup.id, branchId: 'nope', reason: 'نقل' }))).toContain('not-found');
+    expect(await errCode(boss.call('transferEmployee', { id: sup.id, branchId, deviceUserId: '8', reason: 'نقل' }))).toContain('already-exists');
+    expect(await errCode(boss.call('transferEmployee', { id: sup.id, branchId }))).toContain('invalid-argument');
+    const next = (() => { const [y, m] = month.split('-').map(Number); return new Date(Date.UTC(y, m, 1)).toISOString().slice(0, 7); })();
+    const r = await boss.call<{ payFrom: string }>('transferEmployee', { id: sup.id, branchId, deviceUserId: '1', newBase: 9000, payFrom: 'nextMonth', clearDuties: true, teamTo: null, reason: 'افتتاح الفرع الجديد' });
+    expect(r.payFrom).toBe(next);
+    const e = (await getDoc(doc(boss.db, 'restaurants', rid, 'employees', sup.id))).data()!;
+    expect(e.branchId).toBe(branchId);
+    expect(e.deviceUserId).toBe('1');
+    expect(e.supervisorId).toBeNull();
+    expect(e.duties).toEqual([]);
+    expect((await getDoc(doc(boss.db, 'restaurants', rid, 'employees', w.id))).get('supervisorId')).toBeNull();
+    expect((await getDoc(doc(boss.db, 'restaurants', rid))).get('dutyHolders.attendance_upload')).toEqual([]);
+    // the salary applies from next month only; this month keeps the old rate
+    const own = (await getDoc(doc(boss.db, 'restaurants', rid, 'systemSettings', 'pay'))).get(`employeeRates.${sup.id}`);
+    expect(own).toMatchObject({ base: 9000, fromMonth: next });
+    // the waiter he supervised stays in the main branch with no supervisor until one is picked
+    const sheet = await boss.call<{ rows: { employeeId: string; branchId: string | null }[] }>('paySheet', { month });
+    expect(sheet.rows.find((x) => x.employeeId === sup.id)?.branchId).toBe(branchId);
+    expect(sheet.rows.find((x) => x.employeeId === w.id)?.branchId).toBe('saada-main');
+  }, 120000);
 });

@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { useBranch } from '@/lib/branch';
 import { MonthlyChallenge } from '@/components/MonthlyChallenge';
 import { PayTeaser } from '@/components/PayTeaser';
 import { WeekCard } from '@/components/WeekCard';
@@ -72,10 +73,14 @@ function FullHome() {
   const myKpi = useCollection<MonthlyKpiDoc>(eid ? 'monthlyKPI' : null, [where('employeeId', '==', eid ?? '')], `k${eid}`);
   const assignments = useCollection<{ titleAr: string; status: string; week: string; link?: string; minutes: number }>(eid ? 'trainingAssignments' : null, [where('employeeId', '==', eid ?? '')], `a${eid}`);
   const plans = useCollection<{ competencyLabel: string; status: string }>(eid ? 'developmentPlans' : null, [where('employeeId', '==', eid ?? '')], `p${eid}`);
-  const teamKpi = useCollection<MonthlyKpiDoc>(can('supervisor') ? 'monthlyKPI' : null, can('manager') ? [where('month', '==', month)] : [where('month', '==', month), where('supervisorId', '==', eid ?? '')], `tk${month}${role}`);
+  const teamKpiAll = useCollection<MonthlyKpiDoc>(can('supervisor') ? 'monthlyKPI' : null, can('manager') ? [where('month', '==', month)] : [where('month', '==', month), where('supervisorId', '==', eid ?? '')], `tk${month}${role}`);
   const teamAssess = useCollection<{ employeeId: string }>(can('supervisor') ? 'practicalAssessments' : null, can('manager') ? [where('month', '==', month)] : [where('month', '==', month), where('supervisorId', '==', eid ?? '')], `ta${month}${role}`);
-  const team = useCollection<{ fullName: string; status: string; accessRole: string }>(can('supervisor') ? 'employees' : null, can('manager') ? [] : [where('supervisorId', '==', eid ?? '')], `te${role}`);
+  const teamAll = useCollection<{ fullName: string; status: string; accessRole: string; branchId?: string }>(can('supervisor') ? 'employees' : null, can('manager') ? [] : [where('supervisorId', '==', eid ?? '')], `te${role}`);
 
+  const { inBranch } = useBranch();
+  const team = { ...teamAll, data: teamAll.data.filter(inBranch) };
+  const teamIds = new Set(team.data.map((e) => e.id));
+  const teamKpi = { ...teamKpiAll, data: teamKpiAll.data.filter((k) => teamAll.loading || teamIds.has(k.employeeId)) };
   const weekItems = assignments.data.filter((a) => a.week === week);
   const weekDone = weekItems.filter((a) => a.status === 'completed').length;
   const history = myKpi.data.filter((k) => prevMonths(month, 3).includes(k.month)).sort((a, b) => a.month.localeCompare(b.month));

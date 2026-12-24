@@ -45,3 +45,20 @@ describe('branchesAllowed (free gifted branches)', () => {
     expect(freeBranchesOf({ ...life, freeBranches: 99 })).toBe(10);
   });
 });
+
+import { rateFor, withPayDefaults } from '../../shared/pay';
+describe('per-employee salary that starts from a month', () => {
+  const cfg = withPayDefaults({ rates: { waiter: { base: 5000, kpiBonus: 800 } }, employeeRates: { e1: { base: 9000, kpiBonus: 1000, fromMonth: '2027-02', prev: { base: 6000, kpiBonus: 900 } } as never } });
+  it('months before keep the previous rate, the start month and after use the new one', () => {
+    expect(rateFor(cfg, 'e1', 'waiter', '2027-01')).toEqual({ base: 6000, kpiBonus: 900 });
+    expect(rateFor(cfg, 'e1', 'waiter', '2027-02')).toEqual({ base: 9000, kpiBonus: 1000 });
+    expect(rateFor(cfg, 'e1', 'waiter', '2027-05')).toEqual({ base: 9000, kpiBonus: 1000 });
+  });
+  it('no previous own rate → the position rate before the start month', () => {
+    const c = withPayDefaults({ rates: { waiter: { base: 5000, kpiBonus: 800 } }, employeeRates: { e2: { base: 7000, kpiBonus: 800, fromMonth: '2027-02', prev: null } as never } });
+    expect(rateFor(c, 'e2', 'waiter', '2027-01')).toEqual({ base: 5000, kpiBonus: 800 });
+  });
+  it('the start month survives saving the pay settings again', () => {
+    expect(withPayDefaults(cfg).employeeRates.e1.fromMonth).toBe('2027-02');
+  });
+});

@@ -185,7 +185,7 @@ const handlers: Record<string, (d: any) => Promise<unknown>> = {
     const c = await claims();
     if (!['gm', 'manager'].includes(c.role)) throw new Error('غير مصرح');
     const ids = listDocs('employees').filter(([, v]) => (v as any).accessRole !== 'gm').map(([p]) => p.split('/')[1]);
-    return { month: d.month, rows: ids.map((id) => ({ ...demoPay(id, d.month), section: sectionOf((getDoc(`employees/${id}`) ?? {}) as any) })) };
+    return { month: d.month, rows: ids.map((id) => ({ ...demoPay(id, d.month), branchId: ((getDoc(`employees/${id}`) ?? {}) as any).branchId ?? null, section: sectionOf((getDoc(`employees/${id}`) ?? {}) as any) })) };
   },
   async listLeaves() { return { leaves: [], employees: [], all: true, section: null }; },
   // Advances sheet (preview): the reading step returns a fixed sample sheet; the real site reads the uploaded photo.
@@ -474,8 +474,10 @@ const handlers: Record<string, (d: any) => Promise<unknown>> = {
     const patch: Record<string, unknown> = {};
     if (d.positionId) { const p = POSITIONS.find((x) => x.id === d.positionId); if (!p) throw new Error('الوظيفة غلط'); Object.assign(patch, { positionId: p.id, department: p.department, family: p.family }); }
     if (d.supervisorId !== undefined) patch.supervisorId = d.supervisorId || null;
+    if (d.branchId) patch.branchId = d.branchId;
+    if (d.shiftId !== undefined) patch.shiftId = d.shiftId || null;
     setDocData(`employees/${d.id}`, patch, true);
-    return { ok: true };
+    return { ok: true, payFrom: null };
   },
   async reviewAccessRequest(d) {
     const c = await claims();

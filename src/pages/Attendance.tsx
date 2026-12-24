@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { useBranch } from '@/lib/branch';
 import { where } from 'firebase/firestore';
 import { CalendarCheck, FileSpreadsheet, Download, Pencil, Sparkles, CheckCircle2, Plus } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
@@ -382,13 +383,14 @@ function Sheet() {
   const { restaurant } = useAuth();
   const [month, setMonth] = useState(monthKey(localDate()));
   const emps = useCollection<EmployeeDoc>('employees', [], 'sheet-e');
+  const { inBranch } = useBranch();
   const days = useCollection<Day>('attendanceDays', [where('month', '==', month)], `sheet-d${month}`);
   const kpis = useCollection<MonthlyKpiDoc>('monthlyKPI', [where('month', '==', month)], `sheet-k${month}`);
   const cfg = useKpiConfig();
   const kpiOn = useKpiOn();
   const allow = cfg.attendance.monthlyOffDays;
   const head = ['الكود', 'الموظف', 'الوظيفة', 'أيام الحضور', 'أيام التأخير', 'تأخير بإذن', `الأجازات (من ${allow})`, 'أجازات مش مأخوذة (بتتحسب في المرتب)', 'غياب بإذن', 'غياب بدون إذن', ...(kpiOn ? ['KPI من 100', 'التقدير'] : [])];
-  const rows = emps.data.filter((e) => e.accessRole !== 'gm' && e.status !== 'suspended').map((e) => {
+  const rows = emps.data.filter(inBranch).filter((e) => e.accessRole !== 'gm' && e.status !== 'suspended').map((e) => {
     const ds = days.data.filter((d) => d.employeeId === e.id);
     const s = summarizeMonth(ds, allow);
     const k = kpis.data.find((x) => x.employeeId === e.id);

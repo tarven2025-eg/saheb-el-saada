@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useBranch } from '@/lib/branch';
 import { useSearchParams } from 'react-router-dom';
 import { where } from 'firebase/firestore';
 import { ClipboardCheck } from 'lucide-react';
@@ -21,6 +22,7 @@ export default function Evaluate() {
   const emps = useCollection<EmployeeDoc>('employees', can('manager') ? [] : [where('supervisorId', '==', eid ?? '')], `ev${can('manager')}`);
   const custom = useDocData<Record<string, { competencies: Competency[] }>>('systemSettings/practicalTemplates');
   const [employeeId, setEmployeeId] = useState(params.get('employee') ?? '');
+  const { inBranch } = useBranch();
   const emp = emps.data.find((e) => e.id === employeeId);
   const [templateId, setTemplateId] = useState('');
   useEffect(() => { if (emp) setTemplateId(templateForFamily(familyOfPosition(emp.positionId)).id); }, [emp]);
@@ -52,7 +54,7 @@ export default function Evaluate() {
       <PageHeader title="تقييم عملي / ملاحظة أثناء الوردية" subtitle="نماذج حسب الوظيفة مع معيار تقييم موحد (1–5) ودليل سلوكي لكل تقييم" icon={<ClipboardCheck className="size-6" />} />
       <Card>
         <div className="grid gap-3 sm:grid-cols-2">
-          <Field label="الموظف"><Select value={employeeId} onChange={(e) => setEmployeeId(e.target.value)}><option value="">اختر…</option>{emps.data.filter((e) => e.id !== eid && e.status !== 'suspended' && e.accessRole !== 'gm').map((e) => <option key={e.id} value={e.id}>{e.fullName} — {positionById(e.positionId)?.titleAr}</option>)}</Select></Field>
+          <Field label="الموظف"><Select value={employeeId} onChange={(e) => setEmployeeId(e.target.value)}><option value="">اختر…</option>{emps.data.filter(inBranch).filter((e) => e.id !== eid && e.status !== 'suspended' && e.accessRole !== 'gm').map((e) => <option key={e.id} value={e.id}>{e.fullName} — {positionById(e.positionId)?.titleAr}</option>)}</Select></Field>
           <Field label="نموذج التقييم"><Select value={templateId} onChange={(e) => { setTemplateId(e.target.value); setRatings({}); }}><option value="">اختر…</option>{PRACTICAL_TEMPLATES.map((t) => <option key={t.id} value={t.id}>{t.titleAr}</option>)}</Select></Field>
           <Field label="نوع التقييم"><Select value={f.type} onChange={(e) => setF({ ...f, type: e.target.value })}><option value="observation">ملاحظة أثناء الوردية</option><option value="monthly">تقييم عملي شهري</option><option value="surprise">تقييم مفاجئ (مُسند)</option><option value="final_practical">تقييم عملي نهائي</option></Select></Field>
           <div className="grid grid-cols-2 gap-2"><Field label="التاريخ"><Input type="date" max={localDate()} value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} /></Field><Field label="الوردية"><Input placeholder="صباحي/مسائي" value={f.shift} onChange={(e) => setF({ ...f, shift: e.target.value })} /></Field></div>

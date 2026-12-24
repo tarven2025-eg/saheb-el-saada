@@ -1,0 +1,90 @@
+/**
+ * Branch switcher (phase 1): the GM / managers pick which branch they are looking at.
+ * The choice is remembered per restaurant on this device. "all" = every branch together.
+ * This is a view filter only — every manager can still open any branch (no server-side scoping yet).
+ */
+import { useMemo, useSyncExternalStore } from 'react';
+import { GitBranch } from 'lucide-react';
+import { useAuth } from './auth';
+import { useCollection } from './hooks';
+import { DEFAULT_BRANCH } from '@shared/roles';
+
+export type Branch = { id: string; nameAr: string; code?: string; active?: boolean };
+export const ALL = 'all';
+export const MAIN_BRANCH = DEFAULT_BRANCH.id;
+
+const listeners = new Set<() => void>();
+const keyOf = (rid: string | null) => `ivra_branch_${rid ?? '-'}`;
+const read = (rid: string | null) => { try { return localStorage.getItem(keyOf(rid)) || ALL; } catch { return ALL; } };
+export function setSelectedBranch(rid: string | null, id: string) {
+  try { localStorage.setItem(keyOf(rid), id); } catch { /* private mode */ }
+  listeners.forEach((l) => l());
+}
+const subscribe = (l: () => void) => { listeners.add(l); return () => { listeners.delete(l); }; };
+
+/** Is this employee in branch `sel`? Employees whose branch no longer exists count in the main branch. */
+export function inBranchOf(sel: string, ids: Set<string>) {
+  return (e: { branchId?: string | null }) => {
+    if (sel === ALL) return true;
+    const b = e.branchId && ids.has(e.branchId) ? e.branchId : MAIN_BRANCH;
+    return b === sel;
+  };
+}
+
+/** Active branches, the selected one, and a filter for employee lists. */
+export function useBranch() {
+  const { rid, can } = useAuth();
+  const isMgr = can('manager');
+  const q = useCollection<Branch>(isMgr ? 'branches' : null, [], 'branch-switch');
+  const branches = useMemo(() => {
+    const list = q.data.filter((b) => b.active !== false);
+    // Older restaurants may have no document for their main branch.
+    if (!list.some((b) => b.id === MAIN_BRANCH)) list.unshift({ id: MAIN_BRANCH, nameAr: 'الفرع الرئيسي' });
+    return list.sort((a, b) => (a.id === MAIN_BRANCH ? -1 : b.id === MAIN_BRANCH ? 1 : a.nameAr.localeCompare(b.nameAr, 'ar')));
+  }, [q.data]);
+  const stored = useSyncExternalStore(subscribe, () => read(rid), () => ALL);
+  const multi = isMgr && branches.length > 1;
+  const selected = multi && (stored === ALL || branches.some((b) => b.id === stored)) ? stored : ALL;
+  const ids = useMemo(() => new Set(branches.map((b) => b.id)), [branches]);
+  const inBranch = useMemo(() => inBranchOf(selected, ids), [selected, ids]);
+  const nameOf = (id?: string | null) => branches.find((b) => b.id === (id && ids.has(id) ? id : MAIN_BRANCH))?.nameAr ?? 'الفرع الرئيسي';
+  return { branches, selected, multi, inBranch, nameOf, current: branches.find((b) => b.id === selected) ?? null, select: (id: string) => setSelectedBranch(rid, id) };
+}
+
+/** Header control: shown only to managers of a restaurant with more than one branch. */
+export function BranchSwitcher({ compact = false }: { compact?: boolean }) {
+  const { branches, selected, multi, select } = useBranch();
+  if (!multi) return null;
+  return (
+    <label className={`flex min-w-0 items-center gap-1 rounded-xl border border-line bg-surface px-2 py-1 text-xs font-bold ${compact ? '' : 'max-w-[11rem]'}`} title="اختار الفرع اللي عايز تشوفه">
+      <GitBranch className="size-4 shrink-0 text-gold" aria-hidden />
+      <span className="sr-only">الفرع</span>
+      <select className="min-w-0 flex-1 truncate bg-transparent outline-none" value={selected} onChange={(e) => select(e.target.value)} aria-label="الفرع">
+        <option value={ALL}>كل الفروع</option>
+        {branches.map((b) => <option key={b.id} value={b.id}>{b.nameAr}</option>)}
+      </select>
+    </label>
+  );
+}
+
+/** One line under a page title so it's always clear which branch the numbers are for. */
+export function BranchNote() {
+  const { multi, current } = useBranch();
+  if (!multi) return null;
+  return <p className="mb-3 inline-flex items-center gap-1 rounded-lg bg-gold/10 px-2 py-1 text-xs font-bold text-gold"><GitBranch className="size-3.5" aria-hidden />{current ? `فرع: ${current.nameAr}` : 'كل الفروع'}</p>;
+}
+
+/** Pages whose lists follow the selected branch. */
+export const BRANCH_PAGES = ['/', '/employees', '/attendance', '/payroll', '/kpi', '/manager', '/reports', '/evaluate'];
+
+/** Slim bar at the top of the pages that follow the branch. */
+export function BranchBar() {
+  const { multi } = useBranch();
+  if (!multi) return null;
+  return (
+    <div className="mb-3 flex flex-wrap items-center gap-2 no-print">
+      <BranchSwitcher />
+      <span className="text-[11px] text-muted">الموظفين والحضور والمرتبات والتقييم بيتعرضوا للفرع اللي مختاره</span>
+    </div>
+  );
+}

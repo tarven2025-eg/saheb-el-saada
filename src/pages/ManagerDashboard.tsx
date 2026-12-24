@@ -1,4 +1,5 @@
 import { SetupChecklist } from '@/components/SetupChecklist';
+import { useBranch } from '@/lib/branch';
 import { ManagerToDo } from '@/components/ManagerToDo';
 import { normName } from '@shared/dailySheet';
 import { useMemo, useState } from 'react';
@@ -41,7 +42,8 @@ export default function ManagerDashboard() {
   const [f, setF] = useState({ q: '', dept: 'all', pos: 'all', status: 'all', grade: 'all' });
   const [open, setOpen] = useState<Row | null>(null);
 
-  const rows: Row[] = useMemo(() => emps.data.filter((e) => e.accessRole !== 'gm' && e.id !== eid).map((emp) => {
+  const { inBranch } = useBranch();
+  const rows: Row[] = useMemo(() => emps.data.filter(inBranch).filter((e) => e.accessRole !== 'gm' && e.id !== eid).map((emp) => {
     const kpi = kpis.data.find((x) => x.employeeId === emp.id && x.month === month);
     const hist = kpis.data.filter((x) => x.employeeId === emp.id).map((x) => ({ month: x.month, total: x.result.total }));
     const d = days.data.filter((x) => x.employeeId === emp.id);
@@ -54,7 +56,7 @@ export default function ManagerDashboard() {
       weak: prog ? Object.values(prog.cards ?? {}).filter(isWeak).length : can('manager') ? 0 : null,
       trend: trendOf(hist),
     };
-  }), [emps.data, kpis.data, days.data, assess.data, progress.data, month, months, eid, can]);
+  }), [emps.data, kpis.data, days.data, assess.data, progress.data, month, months, eid, can, inBranch]);
 
   const filtered = rows.filter((r) => (f.dept === 'all' || r.emp.department === f.dept) && (f.pos === 'all' || r.emp.positionId === f.pos) &&
     (f.status === 'all' || r.emp.status === f.status) && (f.grade === 'all' || r.kpi?.result.grade === f.grade || (f.grade === 'none' && !r.kpi)) &&

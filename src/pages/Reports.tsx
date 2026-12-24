@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useBranch } from '@/lib/branch';
 import { where } from 'firebase/firestore';
 import { FileSpreadsheet, FileText, Printer, Download, Mail } from 'lucide-react';
 import { call, errorMessage } from '@/lib/firebase';
@@ -51,7 +52,8 @@ export default function Reports() {
   const assigns = useCollection<{ employeeId: string; status: string }>('trainingAssignments', [where('month', '==', month)], `a${month}`);
   const prog = useCollection<TrainingProgressDoc>('trainingProgress', [], 'p');
 
-  const staff = emps.data.filter((e) => e.accessRole !== 'gm');
+  const { inBranch } = useBranch();
+  const staff = emps.data.filter(inBranch).filter((e) => e.accessRole !== 'gm');
   const lessons = allLessons();
   const mainIds = MENU_ITEMS.filter((i) => !i.isAddon).map((i) => i.id);
   const k = (eid: string, m = month) => kpis.data.find((x) => x.employeeId === eid && x.month === m);

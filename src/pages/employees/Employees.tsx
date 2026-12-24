@@ -5,11 +5,14 @@ import { Link } from 'react-router-dom';
 import { where } from 'firebase/firestore';
 import { Users, UserPlus, Mail, Pencil, Ban, RotateCcw, ArrowLeftRight, Copy, ShieldCheck, ArrowUpCircle, ArrowDownCircle, FileSpreadsheet, Check, Unlink, Trash2 } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
+import { PositionSelect } from './PositionSelect';
+import { TransferEmployee } from './TransferEmployee';
+import { useBranch, ALL, MAIN_BRANCH } from '@/lib/branch';
 import { useCollection } from '@/lib/hooks';
 import { call, errorMessage } from '@/lib/firebase';
 import { Alert, Badge, Button, Card, Field, Input, Modal, PageHeader, Select, Table, Tabs, Textarea, useToast } from '@/components/ui';
 import { fmtDateTime } from '@/lib/format';
-import { ACCESS_ROLES, DEPARTMENTS, positionsFor, positionById, type AccessRole } from '@shared/roles';
+import { ACCESS_ROLES, positionById, type AccessRole } from '@shared/roles';
 import { SECTIONS, SECTION_IDS, sectionOf, isSectionId } from '@shared/sections';
 import type { EmployeeDoc } from '@shared/types';
 import { parseEmployeeSheet } from '@shared/dailySheet';
@@ -19,19 +22,13 @@ type Emp = EmployeeDoc & { id: string; weeklyOffDays?: number[] };
 const STATUS: Record<string, [string, 'ok' | 'gold' | 'neutral' | 'crimson']> = { active: ['نشط', 'ok'], invited: ['مدعو', 'gold'], unlinked: ['بدون حساب', 'neutral'], suspended: ['موقوف', 'crimson'] };
 const DAYS = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
 
-function PositionSelect({ value, onChange }: { value: string; onChange: (v: string) => void }) {
-  const { rid } = useAuth();
-  return (
-    <Select value={value} onChange={(e) => onChange(e.target.value)}>
-      {Object.entries(DEPARTMENTS).map(([d, dl]) => <optgroup key={d} label={dl.ar}>{positionsFor(rid).filter((p) => p.department === d).map((p) => <option key={p.id} value={p.id}>{p.titleAr}</option>)}</optgroup>)}
-    </Select>
-  );
-}
 
 function EmployeeForm({ init, preset, emps, onClose }: { init?: Emp; preset?: { accessRole: AccessRole; positionId?: string }; emps: Emp[]; onClose: () => void }) {
   const { role } = useAuth();
   const toast = useToast();
   const shifts = useCollection<{ nameAr: string; start: string; end: string }>('shifts', [], 'sh');
+  const br = useBranch();
+  const [branchId, setBranchId] = useState(br.selected !== ALL ? br.selected : MAIN_BRANCH);
   const [f, setF] = useState({
     fullName: init?.fullName ?? '', email: init?.email ?? '', positionId: init?.positionId ?? preset?.positionId ?? 'waiter', accessRole: (init?.accessRole ?? preset?.accessRole ?? 'staff') as AccessRole,
     employmentDate: init?.employmentDate ?? '', supervisorId: init?.supervisorId ?? '', shiftId: init?.shiftId ?? '', deviceUserId: init?.deviceUserId ?? '',
@@ -48,7 +45,7 @@ function EmployeeForm({ init, preset, emps, onClose }: { init?: Emp; preset?: { 
         await call('updateEmployee', { id: init.id, patch });
         toast('ok', 'تم حفظ التعديلات');
       } else {
-        const r = await call<{ employeeCode: string; inviteId?: string }>('createEmployee', data);
+        const r = await call<{ employeeCode: string; inviteId?: string }>('createEmployee', { ...data, ...(br.branches.length > 1 ? { branchId } : {}) });
         toast('ok', `تمت إضافة الموظف ${r.employeeCode}${r.inviteId ? ' وإرسال دعوة' : ''}`);
       }
       onClose();
@@ -59,6 +56,9 @@ function EmployeeForm({ init, preset, emps, onClose }: { init?: Emp; preset?: { 
     <Modal open wide onClose={onClose} title={init ? `تعديل: ${init.fullName}` : preset?.accessRole === 'supervisor' ? 'إضافة مشرف' : preset?.accessRole === 'manager' ? 'إضافة مدير' : 'إضافة موظف'} footer={<><Button variant="secondary" onClick={onClose}>إلغاء</Button><Button loading={busy} onClick={save} disabled={!f.fullName}>حفظ</Button></>}>
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="الاسم بالكامل"><Input value={f.fullName} onChange={(e) => setF({ ...f, fullName: e.target.value })} /></Field>
+        {br.branches.length > 1 && (init
+          ? <Field label="الفرع" hint="بيتغيّر من زرار «نقل» عشان المرتب والبصمة والمشرف يتظبطوا معاه"><Input value={br.nameOf(init.branchId)} disabled /></Field>
+          : <Field label="الفرع"><Select value={branchId} onChange={(e) => setBranchId(e.target.value)}>{br.branches.map((b) => <option key={b.id} value={b.id}>{b.nameAr}</option>)}</Select></Field>)}
         {!init && <Field label="كود الموظف" hint="اتركه فارغًا للتوليد التلقائي"><Input dir="ltr" value={f.employeeCode} onChange={(e) => setF({ ...f, employeeCode: e.target.value })} /></Field>}
         <Field label="بريد Google" hint="الدعوة تعمل فقط عند الدخول بنفس البريد الموثّق"><Input dir="ltr" type="email" value={f.email ?? ''} onChange={(e) => setF({ ...f, email: e.target.value })} disabled={!!init?.uid} /></Field>
         <Field label="الوظيفة"><PositionSelect value={f.positionId} onChange={(v) => setF({ ...f, positionId: v, accessRole: init ? f.accessRole : positionById(v)!.defaultAccess === 'gm' ? 'manager' : positionById(v)!.defaultAccess })} /></Field>
@@ -206,7 +206,9 @@ export default function Employees() {
   const [action, setAction] = useState<null | { kind: 'suspend' | 'activate' | 'transfer' | 'career' | 'invite' | 'unlink' | 'remove'; emp: Emp }>(null);
   const [actForm, setActForm] = useState({ reason: '', positionId: '', supervisorId: '', level: 'trainee', email: '', left: false, leftOn: '' });
   const [approve, setApprove] = useState<null | { uid: string; positionId: string; accessRole: AccessRole; supervisorId: string; linkEmployeeId: string; reason: string; conflictWith: string[] }>(null);
-  const list = useMemo(() => emps.data.filter((e) => (status === 'all' || e.status === status) && (sec === 'all' || (sec === 'none' ? !sectionOf(e) : sectionOf(e) === sec)) && (!q.trim() || normName(e.fullName).includes(normName(q)) || String(e.employeeCode ?? '').includes(q.trim()) || String(e.deviceUserId ?? '').includes(q.trim()) || !!e.email?.includes(q.trim().toLowerCase()))), [emps.data, q, status, sec]);
+  const { inBranch, multi, nameOf, selected } = useBranch();
+  const empsHere = useMemo(() => emps.data.filter(inBranch), [emps.data, inBranch]);
+  const list = useMemo(() => empsHere.filter((e) => (status === 'all' || e.status === status) && (sec === 'all' || (sec === 'none' ? !sectionOf(e) : sectionOf(e) === sec)) && (!q.trim() || normName(e.fullName).includes(normName(q)) || String(e.employeeCode ?? '').includes(q.trim()) || String(e.deviceUserId ?? '').includes(q.trim()) || !!e.email?.includes(q.trim().toLowerCase()))), [empsHere, q, status, sec]);
   const appUrl = typeof window !== 'undefined' ? window.location.origin : '';
 
   async function runAction() {
@@ -214,7 +216,6 @@ export default function Employees() {
     try {
       const { kind, emp } = action;
       if (kind === 'suspend' || kind === 'activate') await call('setEmployeeStatus', { id: emp.id, status: kind === 'suspend' ? 'suspended' : 'active', reason: actForm.reason, leftOn: kind === 'suspend' && actForm.left && actForm.leftOn ? actForm.leftOn : null });
-      if (kind === 'transfer') await call('transferEmployee', { id: emp.id, positionId: actForm.positionId || emp.positionId, supervisorId: actForm.supervisorId || null, reason: actForm.reason });
       if (kind === 'career') await call('setCareerLevel', { id: emp.id, level: actForm.level, reason: actForm.reason });
       if (kind === 'invite') await call('inviteEmployee', { employeeId: emp.id, email: actForm.email });
       if (kind === 'unlink') await call('unlinkAccount', { id: emp.id, reason: actForm.reason });
@@ -228,8 +229,8 @@ export default function Employees() {
     <div>
       <PageHeader title="إدارة الموظفين" subtitle="إضافة، دعوة، ربط الحسابات، تعديل، إيقاف، نقل، وسجل التغييرات" icon={<Users className="size-6" />} actions={<><Button onClick={() => setForm({})}><UserPlus className="size-4" />إضافة موظف</Button><Button variant="secondary" onClick={() => setForm({ preset: { accessRole: 'supervisor', positionId: 'supervisor' } })}><ShieldCheck className="size-4" />إضافة مشرف</Button><Button variant="secondary" onClick={() => setImporting(true)}><FileSpreadsheet className="size-4" />استيراد من Excel</Button></>} />
       {importing && <ImportEmployees onClose={() => setImporting(false)} />}
-      <Tabs tabs={[{ id: 'list', label: 'الموظفون', count: emps.data.length }, { id: 'team', label: 'المديرين والمشرفين', count: emps.data.filter((e) => e.accessRole !== 'staff').length }, { id: 'requests', label: 'طلبات الانضمام', count: requests.data.length }, { id: 'invites', label: 'الدعوات المعلقة', count: invites.data.length }]} value={tab} onChange={setTab} />
-      {tab === 'team' && <TeamAdmins emps={emps.data} onAdd={(preset) => setForm({ preset })} />}
+      <Tabs tabs={[{ id: 'list', label: 'الموظفون', count: empsHere.length }, { id: 'team', label: 'المديرين والمشرفين', count: empsHere.filter((e) => e.accessRole !== 'staff').length }, { id: 'requests', label: 'طلبات الانضمام', count: requests.data.length }, { id: 'invites', label: 'الدعوات المعلقة', count: invites.data.length }]} value={tab} onChange={setTab} />
+      {tab === 'team' && <TeamAdmins emps={empsHere} onAdd={(preset) => setForm({ preset })} />}
       {tab === 'list' && (
         <Card>
           <div className="mb-3 grid gap-2 sm:grid-cols-[1fr_180px_180px]"><Input placeholder="بحث بالاسم أو الكود أو البريد" value={q} onChange={(e) => setQ(e.target.value)} /><Select aria-label="القسم" value={sec} onChange={(e) => setSec(e.target.value)}><option value="all">كل الأقسام</option>{SECTION_IDS.map((k) => <option key={k} value={k}>{SECTIONS[k].ar} ({emps.data.filter((e) => e.status !== 'suspended' && sectionOf(e) === k).length})</option>)}<option value="none">من غير قسم</option></Select><Select value={status} onChange={(e) => setStatus(e.target.value)}><option value="all">كل الحالات</option>{Object.entries(STATUS).map(([k, v]) => <option key={k} value={k}>{v[0]}</option>)}</Select></div>
@@ -240,12 +241,13 @@ export default function Employees() {
               <Link to="/sections" className="ms-auto text-xs font-bold text-teal hover:underline">إدارة الأقسام والتشييك ←</Link>
             </div>
           )}
-          <Table head={['الكود', 'الاسم', 'الوظيفة', 'القسم', 'الصلاحية', 'المشرف', 'الحالة', 'إجراءات']} empty={!list.length}>
+          <Table head={['الكود', 'الاسم', 'الوظيفة', ...(multi && selected === ALL ? ['الفرع'] : []), 'القسم', 'الصلاحية', 'المشرف', 'الحالة', 'إجراءات']} empty={!list.length}>
             {list.map((e) => (
               <tr key={e.id}>
                 <td className="px-3 py-2 num">{e.employeeCode}</td>
                 <td className="px-3 py-2 font-semibold"><Link className="hover:text-teal" to={`/employees/${e.id}`}>{e.fullName}</Link>{e.isDemo && <Badge tone="gold" className="ms-1">تجريبي</Badge>}<span className="block text-xs text-muted" dir="ltr">{(e.id === eid && user?.email) || e.email}</span></td>
                 <td className="px-3 py-2">{positionById(e.positionId)?.titleAr}{dutiesOf(e as never).map((d) => <span key={d} className="mt-0.5 block text-xs font-semibold text-gold">✨ {dutyAr(d)}</span>)}</td>
+                {multi && selected === ALL && <td className="px-3 py-2 text-xs">{nameOf(e.branchId)}</td>}
                 <td className="px-3 py-2">{(() => { const sx = sectionOf(e); return sx ? SECTIONS[sx].ar : <span className="text-crimson">حدده</span>; })()}{isSectionId(e.managesSection) && <span className="mt-0.5 block text-xs font-semibold text-gold">🎖️ مدير القسم</span>}</td>
                 <td className="px-3 py-2">{ACCESS_ROLES[e.accessRole]?.ar}</td>
                 <td className="px-3 py-2">{emps.data.find((x) => x.id === e.supervisorId)?.fullName ?? '—'}</td>
@@ -255,7 +257,7 @@ export default function Employees() {
                     <Button size="sm" variant="ghost" title="تعديل" onClick={() => setForm({ init: e })}><Pencil className="size-4" /></Button>
                     {!e.uid && <Button size="sm" variant="ghost" title="دعوة" onClick={() => { setActForm({ ...actForm, email: e.email ?? '' }); setAction({ kind: 'invite', emp: e }); }}><Mail className="size-4" /></Button>}
                     {e.uid && e.id !== eid && e.accessRole !== 'gm' && <Button size="sm" variant="ghost" title="فك ربط الحساب (لو اتربط بحساب غلط)" onClick={() => { setActForm({ ...actForm, reason: '' }); setAction({ kind: 'unlink', emp: e }); }}><Unlink className="size-4" /></Button>}
-                    <Button size="sm" variant="ghost" title="نقل" onClick={() => { setActForm({ ...actForm, reason: '', positionId: e.positionId, supervisorId: e.supervisorId ?? '' }); setAction({ kind: 'transfer', emp: e }); }}><ArrowLeftRight className="size-4" /></Button>
+                    {e.accessRole !== 'gm' && <Button size="sm" variant="ghost" title="نقل" onClick={() => { setActForm({ ...actForm, reason: '', positionId: e.positionId, supervisorId: e.supervisorId ?? '' }); setAction({ kind: 'transfer', emp: e }); }}><ArrowLeftRight className="size-4" /></Button>}
                     <Button size="sm" variant="ghost" title="المستوى الوظيفي" onClick={() => { setActForm({ ...actForm, reason: '', level: e.careerLevel ?? 'trainee' }); setAction({ kind: 'career', emp: e }); }}>⬆</Button>
                     {e.status === 'suspended' ? <Button size="sm" variant="ghost" title="إعادة تفعيل" onClick={() => { setActForm({ ...actForm, reason: '' }); setAction({ kind: 'activate', emp: e }); }}><RotateCcw className="size-4" /></Button>
                       : e.id !== eid && e.accessRole !== 'gm' && <Button size="sm" variant="ghost" title="إيقاف" onClick={() => { setActForm({ ...actForm, reason: '', left: false, leftOn: '' }); setAction({ kind: 'suspend', emp: e }); }}><Ban className="size-4 text-crimson" /></Button>}
@@ -303,11 +305,10 @@ export default function Employees() {
       )}
 
       {form && <EmployeeForm init={form.init} preset={form.preset} emps={emps.data} onClose={() => setForm(null)} />}
-      {action && (
+      {action?.kind === 'transfer' && <TransferEmployee emp={action.emp} emps={emps.data} onClose={() => setAction(null)} />}
+      {action && action.kind !== 'transfer' && (
         <Modal open onClose={() => setAction(null)} title={{ suspend: 'إيقاف الحساب', activate: 'إعادة تفعيل', transfer: 'نقل الموظف', career: 'تحديث المستوى الوظيفي (قرار إداري)', invite: 'إرسال دعوة', unlink: 'فك ربط الحساب', remove: 'حذف الموظف' }[action.kind] + ` — ${action.emp.fullName}`} footer={<Button variant={action.kind === 'suspend' || action.kind === 'unlink' || action.kind === 'remove' ? 'danger' : 'primary'} onClick={runAction} disabled={action.kind === 'invite' ? !actForm.email : !actForm.reason || (action.kind === 'suspend' && actForm.left && !actForm.leftOn)}>تأكيد</Button>}>
           <div className="space-y-3">
-            {action.kind === 'transfer' && <><Field label="الوظيفة الجديدة"><PositionSelect value={actForm.positionId} onChange={(v) => setActForm({ ...actForm, positionId: v })} /></Field>
-              <Field label="المشرف الجديد"><Select value={actForm.supervisorId} onChange={(e) => setActForm({ ...actForm, supervisorId: e.target.value })}><option value="">—</option>{emps.data.filter((e) => ['supervisor', 'manager', 'gm'].includes(e.accessRole) && e.id !== action.emp.id).map((e) => <option key={e.id} value={e.id}>{e.fullName}</option>)}</Select></Field></>}
             {action.kind === 'career' && <><Alert tone="warn">الترقية قرار إداري يستند لمجموع الأدلة، ولا تتم تلقائيًا بناءً على درجة.</Alert><Field label="المستوى"><Select value={actForm.level} onChange={(e) => setActForm({ ...actForm, level: e.target.value })}>{[['trainee', 'متدرب'], ['junior', 'مبتدئ'], ['qualified', 'مؤهل'], ['advanced', 'متقدم'], ['senior', 'أول'], ['team_leader', 'قائد فريق']].map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select></Field></>}
             {action.kind === 'invite' && <Field label="بريد Google"><Input dir="ltr" value={actForm.email} onChange={(e) => setActForm({ ...actForm, email: e.target.value })} /></Field>}
             {action.kind === 'unlink' && <Alert tone="warn">حساب Google <b dir="ltr">{action.emp.email}</b> هيتشال من السجل ده ويخرج من الموقع. السجل نفسه (الكود، الحضور، الـKPI، التاريخ) مش هيتمسح، والموظف الصح يقدر يدخل بكوده ويتقبل من جديد.</Alert>}

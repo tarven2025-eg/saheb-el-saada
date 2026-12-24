@@ -7,13 +7,16 @@ import type { GradeKey } from './kpi';
 import { UNEXCUSED_ABSENCE_PENALTY_DAYS, EXCUSED_ABSENCE_DAYS } from './attendance';
 
 export interface PayRate { base: number; kpiBonus: number }
+/** A per-employee rate can start from a given pay month (e.g. a branch transfer with a new salary);
+ *  months before it keep the previous rate. */
+export interface EmployeeRate extends PayRate { fromMonth?: string; prev?: PayRate | null }
 
 export interface PayConfig {
   enabled: boolean;
   /** Monthly base salary and full KPI bonus per position id. */
   rates: Record<string, PayRate>;
   /** Per-employee override (employee id → rate) for people paid differently from their position. */
-  employeeRates: Record<string, PayRate>;
+  employeeRates: Record<string, EmployeeRate>;
   /** Share (%) of the KPI bonus paid for each grade. */
   bonusTiers: Record<GradeKey, number>;
   /** Unused monthly off days are paid at one day's wage (base ÷ 30). */
@@ -58,14 +61,19 @@ const pct = (x: unknown, d: number) => {
 export function withPayDefaults(v?: Partial<PayConfig> | null): PayConfig {
   const s = v ?? {};
   const clean = (src: unknown, keyRe: RegExp, max: number) => {
-    const out: Record<string, PayRate> = {};
+    const out: Record<string, EmployeeRate> = {};
     if (!src || typeof src !== 'object') return out;
     for (const [k, r] of Object.entries(src as Record<string, PayRate>).slice(0, max)) {
       if (!keyRe.test(k) || !r) continue;
       const base = money(r.base), kpiBonus = money(r.kpiBonus);
-      if (base || kpiBonus) out[k] = { base, kpiBonus };
+      if (!(base || kpiBonus)) continue;
+      const e = r as EmployeeRate;
+      const prev = e.prev && typeof e.prev === 'object' ? { base: money(e.prev.base), kpiBonus: money(e.prev.kpiBonus) } : null;
+      out[k] = typeof e.fromMonth === 'string' && /^\d{4}-\d{2}$/.test(e.fromMonth)
+        ? { base, kpiBonus, fromMonth: e.fromMonth, prev: prev && (prev.base || prev.kpiBonus) ? prev : null }
+        : { base, kpiBonus };
     }
-    return out;
+    return out as Record<string, EmployeeRate>;
   };
   const rates = s.rates ? clean(s.rates, /^[a-z0-9_]{1,40}$/, 80) : { ...DEFAULT_PAY.rates };
   const employeeRates = clean(s.employeeRates, /^[A-Za-z0-9_-]{1,64}$/, 500);
@@ -85,8 +93,14 @@ export function withPayDefaults(v?: Partial<PayConfig> | null): PayConfig {
   };
 }
 
-export const rateFor = (cfg: PayConfig, employeeId: string, positionId?: string | null): PayRate | null =>
-  cfg.employeeRates[employeeId] ?? (positionId ? cfg.rates[positionId] : undefined) ?? null;
+/** The employee's pay rate for a pay month (today's rate when no month is given). */
+export function rateFor(cfg: PayConfig, employeeId: string, positionId?: string | null, month?: string): PayRate | null {
+  const own = cfg.employeeRates[employeeId];
+  const pos = (positionId ? cfg.rates[positionId] : undefined) ?? null;
+  if (!own) return pos;
+  if (own.fromMonth && month && month < own.fromMonth) return own.prev ?? pos;
+  return { base: own.base, kpiBonus: own.kpiBonus };
+}
 
 /** Self-entered salary (positions the restaurant hasn't priced): the full KPI bonus is 12% of it. */
 export const SELF_PAY_KPI_PCT = 12;

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useBranch } from '@/lib/branch';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Printer, FileSpreadsheet, ArrowRight } from 'lucide-react';
 import { call, errorMessage } from '@/lib/firebase';
@@ -26,7 +27,9 @@ export default function PayPrint() {
   const sec = sp.get('sec');
   const go = (p: Record<string, string | null>) => { const n: Record<string, string | null> = { month, mode, id: only, sec, ...p }; setSp(Object.fromEntries(Object.entries(n).filter(([, v]) => v)) as Record<string, string>); };
   const { restaurant } = useAuth();
-  const [rows, setRows] = useState<PayRow[] | null>(null);
+  const [rowsAll, setRows] = useState<PayRow[] | null>(null);
+  const { inBranch, current } = useBranch();
+  const rows = useMemo(() => rowsAll?.filter(inBranch) ?? null, [rowsAll, inBranch]);
   const [evalMode, setEvalMode] = useState<EvalMode>('kpi_bonus');
   const kmode = kpiPayMode({ evalMode });
   const head = useMemo(() => sheetHead(kmode), [kmode]);
@@ -37,7 +40,7 @@ export default function PayPrint() {
   const secLabel = (x: string) => (isSectionId(x) ? `${SECTIONS[x].icon} ${SECTIONS[x].ar}` : 'بدون قسم');
   const list = useMemo(() => (rows ?? []).filter((r) => (!only || r.employeeId === only) && (!sec || (sec === 'none' ? !isSectionId(r.section) : r.section === sec))).sort((a, b) => Number(b.hasRate) - Number(a.hasRate) || a.code.localeCompare(b.code, 'en', { numeric: true })), [rows, only, sec]);
   const priced = list.filter((r) => r.hasRate);
-  const name = restaurant?.name ?? 'المطعم';
+  const name = `${restaurant?.name ?? 'المطعم'}${current ? ` – ${current.nameAr}` : ''}`;
   const logo = restaurant?.logo ?? (restaurant?.isSaada ? '/brand/saada-logo.webp' : null);
   const range = cycleRangeAr(month);
   const printedOn = new Date().toLocaleDateString('ar-EG-u-nu-latn');

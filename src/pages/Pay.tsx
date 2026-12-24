@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useBranch } from '@/lib/branch';
 import { Link } from 'react-router-dom';
 import { Wallet, TrendingUp, Plus, Download, Printer, FileText, FileSpreadsheet } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
@@ -24,7 +25,7 @@ type SelfPay = { canSet: true; base: number | null; kpiBonus: number | null; sta
 type Payslip = { month: string; lines: PayslipLine[]; net: number; atMs: number };
 type Slip = { payslip?: Payslip | null; lastPayslipMonth?: string | null };
 type MyPay = (({ enabled: true; name: string; position: string; month: string; evalMode?: EvalMode; selfPay?: SelfPay } & PayResult & { adjustments: (PayAdjustment & { id: string })[] }) | { enabled: false; hidden?: boolean; month: string }) & Slip;
-type SheetRow = PayResult & { employeeId: string; code: string; name: string; position: string; adjustments: (PayAdjustment & { id: string })[] };
+type SheetRow = PayResult & { employeeId: string; branchId?: string | null; code: string; name: string; position: string; adjustments: (PayAdjustment & { id: string })[] };
 
 const egp = (n: number) => `${fmtNum(n)} ج`;
 const prevMonth = (m: string) => { const [y, mm] = m.split('-').map(Number); const d = new Date(y, mm - 2, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; };
@@ -165,7 +166,9 @@ function SelfSalaryCard({ s, onSaved, kpiMoney }: { s: NonNullable<SelfPay>; onS
 
 function PaySheet() {
   const [month, setMonth] = useState(monthKey(localDate()));
-  const [rows, setRows] = useState<SheetRow[] | null>(null);
+  const [rowsAll, setRows] = useState<SheetRow[] | null>(null);
+  const { inBranch, current } = useBranch();
+  const rows = useMemo(() => rowsAll?.filter(inBranch) ?? null, [rowsAll, inBranch]);
   const [evalMode, setEvalMode] = useState<EvalMode>('kpi_bonus');
   const mode = kpiPayMode({ evalMode });
   const [err, setErr] = useState('');
@@ -176,7 +179,7 @@ function PaySheet() {
   const total = rows?.filter((r) => r.hasRate).reduce((s, r) => s + r.total, 0) ?? 0;
   const missing = rows?.filter((r) => !r.hasRate).length ?? 0;
   const amt = (r: SheetRow, k: string) => r.lines.filter((l) => l.key === k || (k === 'adj' && l.key.startsWith('adj_'))).reduce((s, l) => s + l.amount, 0);
-  const csv = () => downloadCsv(`مرتبات-${month}.csv`, toCsv([sheetHead(mode), ...(rows ?? []).map((r) => sheetRow(r as unknown as PayRow, monthDays(month).length, mode))]));
+  const csv = () => downloadCsv(`مرتبات-${current ? `${current.nameAr}-` : ''}${month}.csv`, toCsv([sheetHead(mode), ...(rows ?? []).map((r) => sheetRow(r as unknown as PayRow, monthDays(month).length, mode))]));
   const printUrl = (mode: 'slips' | 'sheet', id?: string) => `/payroll/print?month=${month}&mode=${mode}${id ? `&id=${id}` : ''}`;
   return (
     <div className="space-y-4">

@@ -1,11 +1,14 @@
 import { careerLabel } from '../../shared/career';
+import { withPayDefaults, rateFor, type PayConfig, type PayRate } from '../../shared/pay';
+import { monthKey, nextMonthKey, prevMonthKey } from '../../shared/dates';
+import { refreshDutyHolders } from './duties';
 import { issuePromotionCert } from './promotionCert';
 import { isPositionUp, isLevelUp } from '../../shared/promotionCert';
 /**
  * Accounts, invitations, access requests and employee management.
  * Roles are ONLY assigned here (custom claims) — never from client writes.
  */
-import { callable, callerOf, db, gdb, auth, currentRid, tenantRoot, withTenant, FieldValue, HttpsError, audit, notify, notifyRole, getEmployee, addHistory, str, req, type Caller } from './common';
+import { callable, callerOf, db, gdb, auth, currentRid, tenantRoot, withTenant, FieldValue, HttpsError, audit, notify, notifyRole, getEmployee, addHistory, str, req, today, type Caller } from './common';
 import { DEFAULT_BRANCH, positionById, isSaadaRules, isAccessRole, atLeast, isStewardSection, isStewardArea, STEWARD_AREAS, isGeneralManager, type AccessRole } from '../../shared/roles';
 import { CAREER_LEVELS } from '../../shared/career';
 import { DEFAULT_SHIFTS } from '../../shared/attendance';
@@ -603,23 +606,84 @@ export const deleteEmployee = callable<{ id: string; reason: string }, { ok: tru
   return { ok: true };
 });
 
-export const transferEmployee = callable<{ id: string; positionId?: string; branchId?: string; supervisorId?: string | null; reason: string }, { ok: true }>(async (r) => {
+type TransferIn = {
+  id: string; positionId?: string; branchId?: string; supervisorId?: string | null; shiftId?: string | null; reason: string;
+  /** New monthly salary (and full KPI bonus) — optional. */
+  newBase?: number | null; newKpiBonus?: number | null; payFrom?: 'thisMonth' | 'nextMonth';
+  /** His ID on the new branch's fingerprint device (the old branch's ID doesn't work there). */
+  deviceUserId?: string | null;
+  /** Drop his duties / section roles from the old branch. */
+  clearDuties?: boolean;
+  /** Who takes over the people he supervised in the old branch (null = leave them with no supervisor, undefined = keep). */
+  teamTo?: string | null;
+};
+
+export const transferEmployee = callable<TransferIn, { ok: true; payFrom: string | null }>(async (r) => {
   const c = callerOf(r, 'manager');
   const emp = await getEmployee(req(r.data.id, 'الموظف مطلوب'));
   const reason = req(str(r.data.reason, 500), 'سبب النقل مطلوب');
-  const patch = cleanEmployee({ positionId: r.data.positionId ?? emp.positionId, branchId: r.data.branchId ?? emp.branchId, supervisorId: r.data.supervisorId === undefined ? emp.supervisorId : r.data.supervisorId });
-  const before = { positionId: emp.positionId, branchId: emp.branchId, supervisorId: emp.supervisorId ?? null };
+  if (emp.accessRole === 'gm') throw new HttpsError('permission-denied', 'المدير العام مش بيتنقل.');
+  if (emp.accessRole === 'manager' && c.role !== 'gm') throw new HttpsError('permission-denied', 'نقل المديرين من المدير العام بس.');
+  const oldBranch = emp.branchId || DEFAULT_BRANCH.id;
+  let branchId = oldBranch;
+  if (r.data.branchId && r.data.branchId !== oldBranch) {
+    const b = await db.collection('branches').doc(str(r.data.branchId, 60)).get();
+    if (!(b.exists && b.get('active') !== false) && r.data.branchId !== DEFAULT_BRANCH.id) throw new HttpsError('not-found', 'الفرع ده مش موجود.');
+    branchId = b.exists ? b.id : DEFAULT_BRANCH.id;
+  }
+  const moved = branchId !== oldBranch;
+  // The old supervisor works in the other branch: unless a new one is picked, he has none until one is set.
+  const supervisorId = r.data.supervisorId !== undefined ? (r.data.supervisorId || null) : moved ? null : emp.supervisorId ?? null;
+  if (supervisorId && supervisorId === emp.id) throw new HttpsError('invalid-argument', 'الموظف ميبقاش مشرف على نفسه.');
+  const patch: Record<string, unknown> = cleanEmployee({ positionId: r.data.positionId ?? emp.positionId, branchId, supervisorId });
+  if (r.data.shiftId !== undefined) patch.shiftId = str(r.data.shiftId ?? '', 60) || null;
+  if (moved) { patch.deviceUserId = str(r.data.deviceUserId ?? '', 40) || null; await assertUniqueDeviceUser(patch.deviceUserId, emp.id); }
+  const dutiesBefore = { duties: (emp as unknown as { duties?: string[] }).duties ?? [], managesSection: (emp as { managesSection?: string | null }).managesSection ?? null, sectionDuty: (emp as { sectionDuty?: string | null }).sectionDuty ?? null };
+  const dropDuties = moved && r.data.clearDuties === true;
+  if (dropDuties) Object.assign(patch, { duties: [], managesSection: null, sectionDuty: null, canUploadOffSchedule: false });
+  const before = { positionId: emp.positionId, branchId: oldBranch, supervisorId: emp.supervisorId ?? null, shiftId: emp.shiftId ?? null, deviceUserId: emp.deviceUserId ?? null };
+
+  // Salary change (optional): from this pay month or the next one; months before keep the old rate.
+  let payNote: { before: PayRate | null; after: PayRate; fromMonth: string } | null = null;
+  if (r.data.newBase !== undefined && r.data.newBase !== null && String(r.data.newBase) !== '') {
+    const base = Math.round(Number(r.data.newBase));
+    if (!Number.isFinite(base) || base < 0 || base > 1_000_000) throw new HttpsError('invalid-argument', 'المرتب الجديد غير صحيح.');
+    const payRef = db.collection('systemSettings').doc('pay');
+    const cfg = withPayDefaults((await payRef.get()).data() as Partial<PayConfig> | undefined);
+    const nowMonth = monthKey(today());
+    const fromMonth = r.data.payFrom === 'nextMonth' ? nextMonthKey(nowMonth) : nowMonth;
+    const cur = rateFor(cfg, emp.id, emp.positionId, fromMonth > nowMonth ? nowMonth : prevMonthKey(fromMonth));
+    const kb = r.data.newKpiBonus !== undefined && r.data.newKpiBonus !== null && String(r.data.newKpiBonus) !== '' ? Math.round(Number(r.data.newKpiBonus)) : (cur?.kpiBonus ?? 0);
+    if (!Number.isFinite(kb) || kb < 0 || kb > 1_000_000) throw new HttpsError('invalid-argument', 'حافز الـ KPI غير صحيح.');
+    const after = { base, kpiBonus: kb };
+    await payRef.set({ employeeRates: { [emp.id]: { ...after, fromMonth, prev: cur ? { base: cur.base, kpiBonus: cur.kpiBonus } : null } } }, { merge: true });
+    payNote = { before: cur, after, fromMonth };
+  }
+
   await db.collection('employees').doc(emp.id).update({ ...patch, updatedAt: FieldValue.serverTimestamp() });
+  if (dropDuties && (dutiesBefore.duties.length || dutiesBefore.managesSection || dutiesBefore.sectionDuty)) await refreshDutyHolders();
   // keep open items visible to the new supervisor
-  if (patch.supervisorId !== before.supervisorId) {
+  if (supervisorId !== before.supervisorId) {
     for (const col of ['developmentPlans', 'trainingAssignments']) {
       const s = await db.collection(col).where('employeeId', '==', emp.id).get();
-      await Promise.all(s.docs.filter((d) => !['completed', 'cancelled'].includes(d.get('status'))).map((d) => d.ref.update({ supervisorId: patch.supervisorId ?? null })));
+      await Promise.all(s.docs.filter((d) => !['completed', 'cancelled'].includes(d.get('status'))).map((d) => d.ref.update({ supervisorId })));
     }
   }
-  await addHistory(emp.id, c, 'transfer', `نقل: ${reason}`, { before, after: patch });
-  await audit(c, 'employee.transfer', 'employee', emp.id, { before, after: patch, reason });
-  return { ok: true };
+  // The people he supervised stay in the old branch: hand them to someone there (or leave them with no supervisor).
+  let teamMoved = 0;
+  if (moved && r.data.teamTo !== undefined) {
+    const to = r.data.teamTo ? (await getEmployee(str(r.data.teamTo, 60))).id : null;
+    if (to === emp.id) throw new HttpsError('invalid-argument', 'اختار مشرف تاني للفريق.');
+    const team = await db.collection('employees').where('supervisorId', '==', emp.id).get();
+    await Promise.all(team.docs.map((d) => d.ref.update({ supervisorId: to, updatedAt: FieldValue.serverTimestamp() })));
+    teamMoved = team.size;
+  }
+  const branchName = async (id: string) => id === DEFAULT_BRANCH.id ? 'الفرع الرئيسي' : String((await db.collection('branches').doc(id).get()).get('nameAr') ?? id);
+  const what = [moved ? `من ${await branchName(oldBranch)} لـ ${await branchName(branchId)}` : '', patch.positionId !== emp.positionId ? `الوظيفة: ${positionById(String(patch.positionId))?.titleAr ?? patch.positionId}` : '', payNote ? `المرتب ${payNote.before?.base ?? '—'} ← ${payNote.after.base} ج من شهر ${payNote.fromMonth}` : ''].filter(Boolean).join(' · ');
+  await addHistory(emp.id, c, 'transfer', `نقل${what ? ` (${what})` : ''}: ${reason}`, { before, after: patch, pay: payNote, dutiesBefore: dropDuties ? dutiesBefore : null, teamMoved });
+  await audit(c, 'employee.transfer', 'employee', emp.id, { before, after: patch, reason, pay: payNote, teamMoved });
+  if (emp.uid && (moved || payNote)) await notify(emp.uid, moved ? 'اتنقلت لفرع جديد' : 'تحديث في بياناتك', moved ? `اتنقلت ${what}. لو فيه جهاز بصمة جديد، سجّل بصمتك عليه.` : what, '/profile');
+  return { ok: true, payFrom: payNote?.fromMonth ?? null };
 });
 
 export const setCareerLevel = callable<{ id: string; level: string; reason: string }, { ok: true }>(async (r) => {

@@ -37,6 +37,7 @@ export function dayInMonth(date: string, start = cycleStartDay()) {
   return { index: i + 1, total: days.length, left: days.length - i - 1 };
 }
 export const prevMonthKey = (month: string) => shiftMonth(month, -1);
+export const nextMonthKey = (month: string) => shiftMonth(month, 1);
 export function prevMonths(month: string, n: number): string[] {
   const [y, m] = month.split('-').map(Number);
   return Array.from({ length: n }, (_, i) => {

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useBranch } from '@/lib/branch';
 import { where } from 'firebase/firestore';
 import { BarChart3, Calculator, Lock, Unlock, Sparkles } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
@@ -19,7 +20,8 @@ function PracticalEntry({ month, max }: { month: string; max: number }) {
   const [draft, setDraft] = useState<Record<string, { score: string; note: string }>>({});
   const [busy, setBusy] = useState<string | null>(null);
   // Bar / kitchen / feteer / shisha are rated by their section manager (صفحة الأقسام), not here.
-  const list = emps.data.filter((e) => e.accessRole !== 'gm' && e.status !== 'suspended' && !(isSaadaRules(rid) && trackOf(sectionOf(e)) !== 'standard'));
+  const { inBranch } = useBranch();
+  const list = emps.data.filter(inBranch).filter((e) => e.accessRole !== 'gm' && e.status !== 'suspended' && !(isSaadaRules(rid) && trackOf(sectionOf(e)) !== 'standard'));
   async function save(id: string) {
     const d = draft[id]; if (!d) return;
     setBusy(id);

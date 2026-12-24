@@ -38,7 +38,7 @@ async function payFor(emp: FirebaseFirestore.DocumentSnapshot, month: string, cf
   const offAllowance = left ? Math.round((kcfg.attendance.monthlyOffDays * left.worked) / left.total) : kcfg.attendance.monthlyOffDays;
   const s = att.length ? summarizeMonth(att, offAllowance) : null;
   const adjustments = adj.docs.map((d) => ({ id: d.id, amount: d.get('amount') as number, reasonAr: (d.get('reasonAr') as string) ?? '', kind: d.get('kind') as PayAdjustment['kind'], days: (d.get('days') as number | undefined) ?? undefined, source: (d.get('source') as string | undefined) ?? undefined, byName: (d.get('byName') as string | undefined) ?? undefined, atMs: (d.get('createdAt') as FirebaseFirestore.Timestamp | undefined)?.toMillis?.() ?? null }));
-  const rate = rateFor(cfg, emp.id, emp.get('positionId')) ?? previewRate ?? null;
+  const rate = rateFor(cfg, emp.id, emp.get('positionId'), month) ?? previewRate ?? null;
   const mode = (cfg as PayCfg).kpiMode ?? 'pay';
   const cycleOver = today() > monthDays(month).at(-1)!;
   const accrual = rate && cfg.accrueDaily ? accrue(rate.base, monthDays(month), Date.now(), endFor(emp, shifts ?? (await loadShifts()))) : null;
@@ -163,7 +163,7 @@ export const paySheet = callable<{ month: string }, unknown>(async (r) => {
   for (const e of emps) {
     const p = await payFor(e, r.data.month, cfg, kcfg, lb, shifts);
     const leftOn = e.get('status') === 'suspended' ? (e.get('leftOn') as string) : null;
-    rows.push({ employeeId: e.id, code: e.get('employeeCode') ?? '', name: leftOn ? `${e.get('fullName')} (ساب — آخر يوم ${leftOn})` : e.get('fullName'), leftOn, positionId: e.get('positionId'), section: sectionOf(e.data()), position: positionById(e.get('positionId'))?.titleAr ?? '', shift: shifts.find((x) => x.id === e.get('shiftId'))?.nameAr ?? null, ...p });
+    rows.push({ employeeId: e.id, branchId: (e.get('branchId') as string | undefined) ?? null, code: e.get('employeeCode') ?? '', name: leftOn ? `${e.get('fullName')} (ساب — آخر يوم ${leftOn})` : e.get('fullName'), leftOn, positionId: e.get('positionId'), section: sectionOf(e.data()), position: positionById(e.get('positionId'))?.titleAr ?? '', shift: shifts.find((x) => x.id === e.get('shiftId'))?.nameAr ?? null, ...p });
   }
   await audit(c, 'pay.sheet_view', 'payroll', r.data.month, { rows: rows.length });
   return { month: r.data.month, evalMode, rows };

@@ -108,7 +108,9 @@ function Routed() {
     return <SignIn onAbout={() => location.assign('/about')} />;
   }
   // The platform owner has his own console (separate from any restaurant); "/" takes him there.
-  if (isPlatformAdmin(user?.email) && status !== 'error' && (loc.pathname === '/' || loc.pathname.startsWith('/admin'))) {
+  // ...and when his own test restaurant is closed/suspended/pending, every page takes him to the console instead of the closed screen.
+  const ownerBlocked = ['review', 'blocked', 'suspended', 'pending', 'onboarding'].includes(status);
+  if (isPlatformAdmin(user?.email) && status !== 'error' && (ownerBlocked || loc.pathname === '/' || loc.pathname.startsWith('/admin'))) {
     return (
       <Suspense fallback={<Spinner />}>
         <Routes>

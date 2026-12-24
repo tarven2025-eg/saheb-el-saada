@@ -52,6 +52,9 @@ export const getCurrentRid = () => currentRid;
 let currentBranch: string | null = null;
 export const setCurrentBranch = (br: string | null) => { currentBranch = br; };
 export const getCurrentBranch = () => currentBranch;
+/** The branch a manager is looking at (switcher): calls carry it so the server answers with that branch's menu. */
+let contentBranch: string | null = null;
+export const setCurrentContentBranch = (b: string | null) => { contentBranch = b; };
 /** Tenant path: 'employees' → 'restaurants/{rid}/employees'. */
 export const tp = (path: string) => (currentRid ? `restaurants/${currentRid}/${path.replace(/^\/+/, '')}` : path);
 export const googleProvider = new GoogleAuthProvider();
@@ -60,7 +63,8 @@ googleProvider.setCustomParameters({ prompt: 'select_account' });
 /** Typed wrapper around callable Cloud Functions. */
 export async function call<T = unknown>(name: string, data?: unknown): Promise<T> {
   // The browser's default wait is 70 s; AI answers and file readers can take longer when the models are busy.
-  const res = await httpsCallable(functions, name, { timeout: 300_000 })(data ?? {});
+  const payload = contentBranch && (data === undefined || (data && typeof data === 'object' && !Array.isArray(data))) ? { ...(data as object ?? {}), _cb: contentBranch } : (data ?? {});
+  const res = await httpsCallable(functions, name, { timeout: 300_000 })(payload);
   return res.data as T;
 }
 

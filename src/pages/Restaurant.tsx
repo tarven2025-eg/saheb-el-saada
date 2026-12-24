@@ -5,6 +5,7 @@ import { doc, onSnapshot } from 'firebase/firestore';
 import { Store, Copy, XCircle, Plus, Sparkles, Upload, CreditCard, MessageCircle, RefreshCw, ShieldCheck, ImagePlus, Trash2 } from 'lucide-react';
 import { shrinkLogo } from '@/lib/image';
 import { useAuth } from '@/lib/auth';
+import { useBranch, ALL, MAIN_BRANCH } from '@/lib/branch';
 import { useCollection } from '@/lib/hooks';
 import { call, db, errorMessage } from '@/lib/firebase';
 import { Alert, Badge, Button, Card, Checkbox, Field, Input, PageHeader, Spinner, Textarea, useToast } from '@/components/ui';
@@ -45,7 +46,7 @@ export default function Restaurant() {
         <JoinSecurity autoLink={r.joinPolicy?.autoLink !== false} />
       </Card>
 
-      <AiSetup done={r.setup?.status === 'done'} summary={r.setup?.profile?.summaryAr} items={r.setup?.menuItems} />
+      <AiSetup main={r.setup} />
 
       <Card title="الفروع" subtitle="كل فرع ليه كود انضمام خاص — الموظف بيتسجل على فرعه تلقائي">
         {branches.loading ? <Spinner /> : (
@@ -119,8 +120,16 @@ function AddBranch() {
   );
 }
 
-function AiSetup({ done, summary, items }: { done: boolean; summary?: string; items?: number }) {
+type SetupInfo = { status?: string; profile?: { summaryAr?: string }; menuItems?: number } | undefined;
+function AiSetup({ main }: { main: SetupInfo }) {
   const toast = useToast();
+  // Each branch can be set up on its own (its own menu, service and billing) — or follow the main branch.
+  const { branches, selected } = useBranch();
+  const [target, setTarget] = useState(selected !== ALL ? selected : MAIN_BRANCH);
+  const tb = branches.find((b) => b.id === target);
+  const isMain = target === MAIN_BRANCH;
+  const info: SetupInfo = isMain ? main : tb?.setup;
+  const done = info?.status === 'done', summary = info?.profile?.summaryAr, items = info?.menuItems;
   const [files, setFiles] = useState<File[]>([]);
   const [desc, setDesc] = useState('');
   const [busy, setBusy] = useState(false);
@@ -131,7 +140,7 @@ function AiSetup({ done, summary, items }: { done: boolean; summary?: string; it
     try {
       const payload = files.length ? await prepareMenuFiles(files, setStep) : [];
       setStep('الذكاء الاصطناعي بيقرا المنيو… ده ممكن ياخد دقيقة أو اتنين، متقفلش الصفحة.');
-      const r = await call<{ items: number; categories: number }>('setupRestaurantAI', { files: payload, description: desc });
+      const r = await call<{ items: number; categories: number }>('setupRestaurantAI', { files: payload, description: desc, branchId: isMain ? null : target });
       toast('ok', r.items ? `تمام — اتضاف ${r.items} صنف في ${r.categories} قسم` : 'تمام — اتظبط ملف المطعم');
       setTimeout(() => window.location.reload(), 1200);
     } catch (e) { toast('error', e instanceof Error && !('code' in e) ? e.message : errorMessage(e)); }
@@ -139,7 +148,16 @@ function AiSetup({ done, summary, items }: { done: boolean; summary?: string; it
   }
   return (
     <Card title="تجهيز الموقع لمطعمك بالذكاء الاصطناعي" subtitle="ارفع المنيو واكتب إزاي المطعم بيشتغل — والموقع هيتظبط لوحده: المنيو بالأسعار، أسئلة التدريب اليومي على أصنافك، الخدمة والضريبة">
-      {done && <div className="mb-3"><Alert tone="ok" title="مطعمك متجهّز">{summary} {items ? `— ${items} صنف في المنيو.` : ''} تقدر تعيد التجهيز في أي وقت.</Alert></div>}
+      {branches.length > 1 && (
+        <label className="mb-3 block text-sm font-bold">
+          التجهيز ده لـ
+          <select className="mt-1 h-10 w-full rounded-xl border border-line bg-surface px-2" value={target} onChange={(e) => setTarget(e.target.value)} aria-label="الفرع اللي هتجهّزه">
+            {branches.map((b) => <option key={b.id} value={b.id}>{b.nameAr}</option>)}
+          </select>
+          <span className="mt-1 block text-xs font-normal text-muted">{isMain ? 'الفرع الرئيسي — وكل فرع ما اتجهزش لوحده بيمشي عليه.' : tb?.content === 'own' ? 'الفرع ده ليه منيو وطريقة خدمة خاصين بيه — موظفينه بيتدربوا ويتسألوا عليهم.' : 'الفرع ده لسه ماشي على منيو الفرع الرئيسي. جهّزه هنا وهيبقى ليه منيو وأسئلة وخدمة خاصين بيه.'}</span>
+        </label>
+      )}
+      {done && <div className="mb-3"><Alert tone="ok" title={isMain ? 'مطعمك متجهّز' : `${tb?.nameAr ?? 'الفرع'} متجهّز`}>{summary} {items ? `— ${items} صنف في المنيو.` : ''} تقدر تعيد التجهيز في أي وقت.</Alert></div>}
       {!done && <div className="mb-3"><Alert tone="info" title="أول خطوة بعد ما عملت مطعمك">من غير المنيو، التدريب اليومي هيكون على الخدمة والوظايف بس. ارفعه والفريق يبدأ يتدرب على أصنافك إنت.</Alert></div>}
       <div className="space-y-3">
         <Field label="المنيو (PDF أو صور الصفحات — أي حجم)">

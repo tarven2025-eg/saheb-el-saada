@@ -539,4 +539,18 @@ describe('backend end-to-end (emulators)', () => {
     expect(await ids(m)).toContain(wMain.id);
     expect(await errCode(getDocs(col(m, 'employees')))).toBe('ok');
   }, 120000);
+  it('a branch can have its own billing / service style without touching the main branch', async () => {
+    const boss = await login('content.owner@gmail.com', 'صاحب محتوى');
+    const { rid } = await boss.call<{ rid: string }>('createRestaurant', { name: 'مطعم محتوى', managerName: 'صاحب محتوى', phone: '01001234567', city: 'القاهرة', address: 'شارع الهرم، الجيزة', ...SIGNUP });
+    await boss.auth.currentUser!.getIdToken(true);
+    const { branchId } = await boss.call<{ branchId: string }>('addBranch', { nameAr: 'فرع المسرح' });
+    await boss.call('updateSettings', { key: 'billing', value: { serviceRatePercent: 12, taxRatePercent: 14 } });
+    expect(await errCode(boss.call('updateSettings', { key: 'billing', value: { serviceRatePercent: 10 }, branchId: 'nope' }))).toContain('not-found');
+    await boss.call('updateSettings', { key: 'billing', value: { serviceRatePercent: 10, taxRatePercent: 14 }, branchId, _cb: branchId });
+    const set = (id: string) => getDoc(doc(boss.db, 'restaurants', rid, 'systemSettings', id));
+    expect((await set(`billing_${branchId}`)).get('serviceRatePercent')).toBe(10);
+    expect((await set('billing')).get('serviceRatePercent')).toBe(12);
+    expect((await set(`billing_${branchId}`)).get('_cb')).toBeUndefined(); // the branch hint never reaches the data
+    expect((await getDoc(doc(boss.db, 'restaurants', rid, 'branches', branchId))).get('content')).toBe('own');
+  }, 60000);
 });

@@ -1,6 +1,7 @@
 import { PushPrompt } from './PushPrompt';
+import { useContentVersion } from '@/lib/tenantMenu';
 import { MoodToggle } from './MoodToggle';
-import { BranchBar, BRANCH_PAGES } from '@/lib/branch';
+import { BranchBar, BranchContentSync } from '@/lib/branch';
 import { ErrorBoundary } from './ErrorBoundary';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
@@ -378,6 +379,7 @@ function LiveDemoBanner() {
 
 export function Layout() {
   const { employee, role, user, signOut, can, restaurant } = useAuth();
+  const contentV = useContentVersion();
   const navX = useNavExtra();
   const navKey = JSON.stringify(navX);
   const { sound, toggleSound } = usePrefs();
@@ -458,11 +460,12 @@ export function Layout() {
         <aside className="sticky top-16 hidden h-[calc(100dvh-4rem)] w-60 shrink-0 overflow-y-auto border-e border-line/50 p-3 lg:block no-print"><NavList /></aside>
         <main className="min-w-0 flex-1 px-3 py-5 pb-24 sm:px-6 lg:pb-8">
           <PlatformAnnouncement />
-          {BRANCH_PAGES.includes(loc.pathname) && <BranchBar />}
+          {!['/admin', '/account'].includes(loc.pathname) && <BranchBar />}
           <ManagerBanners />
           <PushPrompt />
           {QUICK_ON.includes(loc.pathname) && !kitchenBlocked && !(loc.pathname === '/' && !can('supervisor')) && <QuickBar />}
-          <div key={loc.pathname} className="page-enter"><ErrorBoundary>{kitchenBlocked ? <Navigate to="/" replace /> : pageOff ? <FeatureOff /> : pageLocked && proPage ? <ProLocked feature={proPage} manager={can('manager')} /> : <Outlet />}</ErrorBoundary></div>
+          <BranchContentSync />
+          <div key={`${loc.pathname}:${contentV}`} className="page-enter"><ErrorBoundary>{kitchenBlocked ? <Navigate to="/" replace /> : pageOff ? <FeatureOff /> : pageLocked && proPage ? <ProLocked feature={proPage} manager={can('manager')} /> : <Outlet />}</ErrorBoundary></div>
           <footer className="mt-10 border-t border-line pt-4 text-center text-xs text-muted no-print">
             {restaurant?.isSaada ? 'صاحب السعادة – مسرح ومطعم' : restaurant?.name} · نظام التدريب وإدارة الأداء · <span className="font-semibold" dir="ltr">IVRA</span>
             <SupportCard compact className="mt-2" />

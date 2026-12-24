@@ -2,10 +2,12 @@
  * IVRA AI setup: the manager uploads the menu PDF and describes how the restaurant works;
  * Gemini reads both and the restaurant is configured (menu, service/tax, profile) automatically.
  */
+import { DEFAULT_BRANCH } from '../../shared/roles';
+import { forgetMenu } from './menu';
 import { geminiKey } from './keys';
 import { geminiGenerate, GEMINI_SECRET, type GPart, type GTool } from './gemini';
 import { getStorage } from 'firebase-admin/storage';
-import { callable, callerOf, db, tenantRoot, currentRid, FieldValue, HttpsError, audit, str, assertFileMatches, assertAllBranches } from './common';
+import { callable, callerOf, db, tenantRoot, currentRid, FieldValue, HttpsError, audit, str, assertFileMatches, assertAllBranches, callerBranch, forgetBranchContent } from './common';
 
 
 const bil = { type: 'object', properties: { ar: { type: 'string' }, en: { type: 'string' } }, required: ['ar', 'en'] };
@@ -67,9 +69,15 @@ type MenuFile = { mimeType: string; data: string; name?: string };
 const OK_TYPES = /^(application\/pdf|image\/(png|jpeg|webp))$/;
 const MAX_TOTAL_B64 = 9_500_000; // callable requests are capped at 10 MB
 
-export const setupRestaurantAI = callable<{ menuPath?: string; files?: MenuFile[]; description: string }, { categories: number; items: number; summaryAr: string }>(async (r) => {
+export const setupRestaurantAI = callable<{ menuPath?: string; files?: MenuFile[]; description: string; branchId?: string | null }, { categories: number; items: number; summaryAr: string }>(async (r) => {
   const c = callerOf(r, 'manager');
-  assertAllBranches();
+  // A branch (not the main one) can be set up on its own: its own menu, service and billing.
+  const branchId = r.data.branchId && r.data.branchId !== DEFAULT_BRANCH.id ? str(r.data.branchId, 60) : null;
+  if (!branchId) assertAllBranches();
+  else if (callerBranch() && callerBranch() !== branchId) throw new HttpsError('permission-denied', 'تقدر تجهّز فرعك بس.');
+  const bRef = branchId ? db.collection('branches').doc(branchId) : null;
+  const bSnap = bRef ? await bRef.get() : null;
+  if (bRef && !bSnap?.exists) throw new HttpsError('not-found', 'الفرع ده مش موجود.');
   const rid = currentRid()!;
   const description = str(r.data.description, 8000);
   const menuPath = str(r.data.menuPath, 300);
@@ -104,18 +112,25 @@ export const setupRestaurantAI = callable<{ menuPath?: string; files?: MenuFile[
   const catIds = new Set(out.categories.map((x) => x.id));
   const items = out.items.filter((i) => catIds.has(i.categoryId) && i.price >= 0).map((i, n) => ({ ...i, id: slug(i.nameEn || i.nameAr, n), currency: out.profile.currency || 'EGP' }));
   if (items.length || !hasMenu) {
-    if (items.length) await db.collection('menu').doc('current').set({ categories: out.categories, items, source: menuPath, updatedAt: FieldValue.serverTimestamp(), updatedBy: c.uid });
+    if (items.length) await db.collection('menu').doc(branchId ?? 'current').set({ categories: out.categories, items, source: menuPath, updatedAt: FieldValue.serverTimestamp(), updatedBy: c.uid });
   }
   const p = out.profile;
   if (p.serviceRatePercent != null || p.taxRatePercent != null) {
-    await db.collection('systemSettings').doc('billing').set({
+    await db.collection('systemSettings').doc(branchId ? `billing_${branchId}` : 'billing').set({
       ...(p.serviceRatePercent != null ? { serviceRatePercent: p.serviceRatePercent } : {}),
       ...(p.taxRatePercent != null ? { taxRatePercent: p.taxRatePercent } : {}),
       verified: false, notes: 'مستخرجة تلقائيًا من المنيو — راجعها.',
     }, { merge: true });
   }
-  await db.collection('systemSettings').doc('general').set({ restaurantNameAr: rest.get('name') }, { merge: true });
-  await tenantRoot().update({ setup: { status: 'done', description, profile: p, menuItems: items.length, at: FieldValue.serverTimestamp() } });
-  await audit(c, 'restaurant.setup_ai', 'restaurant', rid, { items: items.length, categories: out.categories.length });
+  if (bRef) {
+    await bRef.set({ content: 'own', setup: { status: 'done', description, profile: p, menuItems: items.length, at: FieldValue.serverTimestamp() } }, { merge: true });
+    forgetBranchContent(branchId!);
+    forgetMenu(`${rid}/${branchId}`);
+  } else {
+    await db.collection('systemSettings').doc('general').set({ restaurantNameAr: rest.get('name') }, { merge: true });
+    await tenantRoot().update({ setup: { status: 'done', description, profile: p, menuItems: items.length, at: FieldValue.serverTimestamp() } });
+    forgetMenu(rid);
+  }
+  await audit(c, 'restaurant.setup_ai', branchId ? 'branch' : 'restaurant', branchId ?? rid, { items: items.length, categories: out.categories.length });
   return { categories: out.categories.length, items: items.length, summaryAr: p.summaryAr };
 }, { secrets: [GEMINI_SECRET], timeoutSeconds: 540, memory: '1GiB' });

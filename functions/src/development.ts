@@ -3,7 +3,7 @@
  * surprise assessments, development meetings, improvement plans, training assignments.
  */
 import { randomInt } from 'node:crypto';
-import { callable, callerOf, db, FieldValue, HttpsError, audit, notify, getEmployee, assertCanManageEmployee, isMonthLocked, str, req, isDate, today, type Caller, scheduled, asSystem } from './common';
+import { callable, callerOf, db, FieldValue, HttpsError, audit, notify, getEmployee, assertCanManageEmployee, isMonthLocked, str, req, isDate, today, type Caller, scheduled, asSystem, branchOfData, withContentBranch } from './common';
 import { withStyleCompetencies } from '../../shared/serviceStyleContent';
 import { usedStyles } from '../../shared/profile';
 import { activeProfile } from './profile';
@@ -277,10 +277,14 @@ export const completeTrainingAssignment = callable<{ id: string }, { ok: true }>
 async function generateWeekly(actor: Caller | 'system') {
   const week = isoWeek(today());
   const emps = await db.collection('employees').where('status', '==', 'active').get();
-  const tmenu = await tenantMenu();
-  const menuItems = tmenu.items;
+  const menus = new Map<string, Awaited<ReturnType<typeof tenantMenu>>>();
   let created = 0;
   for (const e of emps.docs) {
+    // Each employee trains on his own branch's menu.
+    const br = branchOfData(e.data());
+    if (!menus.has(br)) menus.set(br, await withContentBranch(br, () => tenantMenu()));
+    const tmenu = menus.get(br)!;
+    const menuItems = tmenu.items;
     const exists = await db.collection('trainingAssignments').where('employeeId', '==', e.id).where('week', '==', week).where('assignedBy', '==', 'system').limit(1).get();
     if (!exists.empty) continue;
     const prog = await db.collection('trainingProgress').doc(e.id).get();

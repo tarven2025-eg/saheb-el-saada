@@ -66,6 +66,50 @@ export function assertInCallerBranch(id: string, d: { branchId?: unknown } | und
 export function assertAllBranches(msg = 'الإجراء ده للمدير العام أو مدير كل الفروع.') {
   if (callerBranch()) throw new HttpsError('permission-denied', msg);
 }
+/* ───────── Branch content ─────────
+ * A branch the GM set up on its own (branches/{id}.content == 'own') has its own menu, restaurant profile
+ * and billing (menu/{id}, systemSettings/profile_{id}, systemSettings/billing_{id}). Each call serves the
+ * content of the caller's branch; a manager looking at another branch (the switcher) sends `_cb`. */
+const contentStore = new AsyncLocalStorage<{ branch: string }>();
+const MAIN = 'saada-main';
+const ownCache = new Map<string, { own: boolean; at: number }>();
+const empBranchCache = new Map<string, { b: string; at: number }>();
+/** The branch whose content (menu, service style, billing) this call uses. */
+export const contentBranch = (): string => contentStore.getStore()?.branch ?? MAIN;
+export const withContentBranch = <T>(branch: string | null | undefined, fn: () => Promise<T>): Promise<T> => contentStore.run({ branch: branch || MAIN }, fn);
+/** The content branch when it has its own content, else null (= the restaurant's main content). */
+export async function ownContentBranch(): Promise<string | null> {
+  const b = contentBranch();
+  const rid = currentRid();
+  if (b === MAIN || !rid) return null;
+  const k = `${rid}/${b}`;
+  const c = ownCache.get(k);
+  if (c && Date.now() - c.at < 60_000) return c.own ? b : null;
+  const own = (await tenantRoot().collection('branches').doc(b).get()).get('content') === 'own';
+  ownCache.set(k, { own, at: Date.now() });
+  return own ? b : null;
+}
+export const forgetBranchContent = (branch: string) => ownCache.delete(`${currentRid()}/${branch}`);
+/** Settings that each branch may have on its own. */
+export const BRANCH_SETTINGS = new Set(['profile', 'billing']);
+async function withContent<T>(token: Record<string, unknown>, data: unknown, fn: () => Promise<T>): Promise<T> {
+  const asked = data && typeof data === 'object' ? (data as Record<string, unknown>)._cb : undefined;
+  if (asked !== undefined) delete (data as Record<string, unknown>)._cb; // never reaches the handlers
+  let branch = MAIN;
+  if (typeof asked === 'string' && asked && (token.role === 'gm' || token.role === 'manager')) {
+    branch = callerBranch() ?? asked.slice(0, 60); // a branch manager always sees his own branch
+  } else if (typeof token.eid === 'string' && token.eid) {
+    const k = `${token.rid}/${token.eid}`;
+    const c = empBranchCache.get(k);
+    if (c && Date.now() - c.at < 60_000) branch = c.b;
+    else {
+      branch = branchOfData((await tenantRoot().collection('employees').doc(token.eid).get()).data());
+      empBranchCache.set(k, { b: branch, at: Date.now() });
+    }
+  }
+  return contentStore.run({ branch }, fn);
+}
+
 /** Runs restaurant-wide work (leaderboards, weekly plans) without the caller's branch filter. */
 export const asSystem = <T>(fn: () => Promise<T>): Promise<T> => scopeStore.run({ br: null, eid: '' }, fn);
 async function withScope<T>(token: Record<string, unknown>, fn: () => Promise<T>): Promise<T> {
@@ -284,7 +328,8 @@ export function callable<T, R>(handler: (req: CallableRequest<T>) => Promise<R>,
       const rid = (req.auth?.token as Record<string, unknown> | undefined)?.rid;
       if (typeof rid !== 'string' || !rid) return await handler(req);
       if (!always && !(await serviceOn(rid))) throw new HttpsError('failed-precondition', 'اشتراك المطعم انتهى. المدير يقدر يجدده من صفحة الاشتراك.');
-      return await withTenant(rid, () => withScope(req.auth!.token as Record<string, unknown>, () => handler(req)));
+      const tok = req.auth!.token as Record<string, unknown>;
+      return await withTenant(rid, () => withScope(tok, () => withContent(tok, req.data, () => handler(req))));
     } catch (e) {
       if (e instanceof HttpsError) {
         if (e.code === 'permission-denied' || e.code === 'unauthenticated') securityEvent('denied', { code: e.code, who: req.auth?.uid ? hashId(req.auth.uid) : hashId(clientIp(req)) });
@@ -390,6 +435,13 @@ export async function isMonthLocked(employeeId: string, month: string) {
 }
 
 export async function getSetting<T>(key: string, fallback: T): Promise<T> {
+  if (BRANCH_SETTINGS.has(key)) {
+    const own = await ownContentBranch();
+    if (own) {
+      const b = await db.collection('systemSettings').doc(`${key}_${own}`).get();
+      if (b.exists) return { ...fallback, ...(b.data() as object) } as T;
+    }
+  }
   const s = await db.collection('systemSettings').doc(key).get();
   return s.exists ? ({ ...fallback, ...(s.data() as object) } as T) : fallback;
 }

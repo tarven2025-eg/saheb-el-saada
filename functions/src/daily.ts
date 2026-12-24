@@ -5,7 +5,7 @@
 import { scenarioQuestions } from '../../shared/scenarios';
 import { allIngredients, ingredientQuestions } from '../../shared/ingredients';
 import { randomInt } from 'node:crypto';
-import { callable, callerOf, currentRid, db, FieldValue, HttpsError, audit, notify, getEmployee, req, today } from './common';
+import { callable, callerOf, currentRid, db, FieldValue, HttpsError, audit, notify, getEmployee, req, today, ownContentBranch } from './common';
 import { gradeOne, mulberry32, type Question, type SessionKeyEntry, type SessionQuestion, type Answer } from '../../shared/exam';
 import { generateMenuQuestions } from '../../shared/menuQuestions';
 import { academySeedQuestions } from '../../shared/academy';
@@ -58,7 +58,7 @@ const tenantMenuCache = new Map<string, { key: string; qs: Question[] }>();
 async function bankFor(): Promise<{ generated: Question[]; menu: TenantMenu }> {
   const menu = await tenantMenu();
   if (isBuiltInMenu(menu)) return { generated: generatedBank(), menu };
-  const rid = currentRid()!;
+  const rid = `${currentRid()}/${(await ownContentBranch()) ?? ''}`;
   const key = `${menu.items.length}:${menu.items.map((i) => i.id).join(',').length}`;
   let c = tenantMenuCache.get(rid);
   if (c?.key !== key) {
@@ -73,7 +73,7 @@ async function recipeQuestions() {
   const snap = await db.collection('menuOverrides').get();
   const notes: Record<string, string> = {};
   snap.docs.forEach((d) => { const n = d.get('ingredientsNoteAr'); if (typeof n === 'string' && n.trim()) notes[d.id] = n; });
-  const key = `${currentRid()}:${JSON.stringify(notes)}`;
+  const key = `${currentRid()}/${(await ownContentBranch()) ?? ''}:${JSON.stringify(notes)}`;
   if (recipeCache?.key !== key) {
     const menu = await tenantMenu();
     const qs = withMenuSync(menu, () => ingredientQuestions(allIngredients(notes)));

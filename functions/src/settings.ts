@@ -1,11 +1,12 @@
 /** System settings, menu verification overrides, learning-module approval, AI assistant. */
+import { DEFAULT_BRANCH } from '../../shared/roles';
 import { SUPPORT } from '../../shared/support';
 import { assertFeature } from './publicConfig';
 import { geminiKey } from './keys';
 import { withChallengeDefaults, type ChallengeConfig } from '../../shared/challenge';
 import { withPayDefaults, type PayConfig } from '../../shared/pay';
 import { geminiGenerate, GEMINI_SECRET, type GContent, type GPart } from './gemini';
-import { callable, callerOf, db, FieldValue, HttpsError, audit, str, req, isMonth, isDate, type Caller, currentRid, assertAllBranches } from './common';
+import { callable, callerOf, db, FieldValue, HttpsError, audit, str, req, isMonth, isDate, type Caller, currentRid, assertAllBranches, BRANCH_SETTINGS, forgetBranchContent } from './common';
 import { DEFAULT_BILLING_POLICY, type BillingPolicy } from '../../shared/billing';
 import { withKpiDefaults, validateKpiConfig, type KpiConfig } from '../../shared/kpi';
 import { summarizeMonth } from '../../shared/attendance';
@@ -44,11 +45,14 @@ function validateBilling(v: Partial<BillingPolicy>, c: Caller, prev: BillingPoli
   return out;
 }
 
-export const updateSettings = callable<{ key: SettingKey; value: Record<string, unknown> }, { ok: true }>(async (r) => {
+export const updateSettings = callable<{ key: SettingKey; value: Record<string, unknown>; branchId?: string | null }, { ok: true }>(async (r) => {
   const c = callerOf(r, 'gm');
   assertAllBranches();
   const key = r.data.key;
-  const ref = db.collection('systemSettings').doc(key);
+  // The service style and billing can be set for one branch on its own.
+  const branchId = r.data.branchId && r.data.branchId !== DEFAULT_BRANCH.id && BRANCH_SETTINGS.has(key) ? str(r.data.branchId, 60) : null;
+  if (branchId && !(await db.collection('branches').doc(branchId).get()).exists) throw new HttpsError('not-found', 'الفرع ده مش موجود.');
+  const ref = db.collection('systemSettings').doc(branchId ? `${key}_${branchId}` : key);
   const prevSnap = await ref.get();
   const prev = prevSnap.data() ?? {};
   let value: Record<string, unknown>;
@@ -112,9 +116,10 @@ export const updateSettings = callable<{ key: SettingKey; value: Record<string, 
       throw new HttpsError('invalid-argument', 'إعداد غير معروف');
   }
   await ref.set({ ...value, updatedAt: FieldValue.serverTimestamp(), updatedBy: c.uid }, { merge: key !== 'practicalTemplates' && key !== 'pay' });
+  if (branchId) { await db.collection('branches').doc(branchId).set({ content: 'own' }, { merge: true }); forgetBranchContent(branchId); }
   // Staff can't read the pay settings (salaries); the menu only needs who sees "فلوسي".
   if (key === 'pay') await db.collection('systemSettings').doc('payPublic').set({ enabled: value.enabled !== false, visiblePositions: value.visiblePositions ?? [], updatedAt: FieldValue.serverTimestamp() });
-  await audit(c, `settings.${key}`, 'systemSettings', key, { before: prev, after: value });
+  await audit(c, `settings.${key}`, 'systemSettings', ref.id, { before: prev, after: value });
   return { ok: true };
 });
 

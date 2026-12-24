@@ -1,15 +1,16 @@
+import { applyBranchContent } from './tenantMenu';
 /**
  * Branch switcher (phase 1): the GM / managers pick which branch they are looking at.
  * The choice is remembered per restaurant on this device. "all" = every branch together.
  * This is a view filter only — every manager can still open any branch (no server-side scoping yet).
  */
-import { useMemo, useSyncExternalStore } from 'react';
+import { useMemo, useSyncExternalStore, useEffect } from 'react';
 import { GitBranch } from 'lucide-react';
 import { useAuth } from './auth';
 import { useCollection } from './hooks';
 import { DEFAULT_BRANCH } from '@shared/roles';
 
-export type Branch = { id: string; nameAr: string; code?: string; active?: boolean };
+export type Branch = { id: string; nameAr: string; code?: string; active?: boolean; /** set up on its own (menu, service, billing) */ content?: 'own' | 'main'; setup?: { status?: string; profile?: { summaryAr?: string }; menuItems?: number } };
 export const ALL = 'all';
 export const MAIN_BRANCH = DEFAULT_BRANCH.id;
 
@@ -92,7 +93,17 @@ export function BranchBar() {
   return (
     <div className="mb-3 flex flex-wrap items-center gap-2 no-print">
       <BranchSwitcher />
-      <span className="text-[11px] text-muted">الموظفين والحضور والمرتبات والتقييم بيتعرضوا للفرع اللي مختاره</span>
+      <span className="text-[11px] text-muted">كل حاجة بتتعرض للفرع اللي مختاره: الموظفين والحضور والمرتبات، والمنيو وطريقة الخدمة لو الفرع متجهّز لوحده</span>
     </div>
   );
+}
+
+/** Puts the chosen branch's content on screen: managers follow the switcher, everyone else his own branch. */
+export function BranchContentSync() {
+  const { rid, can, employee, branchScope, status } = useAuth();
+  const { selected } = useBranch();
+  const isMgr = can('manager');
+  const want = isMgr ? (selected !== ALL ? selected : branchScope ?? MAIN_BRANCH) : employee?.branchId || MAIN_BRANCH;
+  useEffect(() => { if (status === 'active' && rid && (isMgr || employee)) void applyBranchContent(rid, want, isMgr); }, [rid, want, isMgr, status, employee]);
+  return null;
 }

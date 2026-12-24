@@ -1,3 +1,4 @@
+import { useBranch, ALL, MAIN_BRANCH } from '@/lib/branch';
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Check, Star } from 'lucide-react';
@@ -118,6 +119,9 @@ const STEPS = ['نوع المكان', 'نوع الخدمة', 'نظام التق�
 /** The form itself: a step-by-step wizard, or every part on one page (`flat`, for Settings). */
 export function ProfileForm({ flat, onSaved }: { flat?: boolean; onSaved?: () => void }) {
   const toast = useToast();
+  // With a branch chosen up top, the service style is saved for that branch only.
+  const { selected, nameOf } = useBranch();
+  const forBranch = selected !== ALL && selected !== MAIN_BRANCH ? selected : null;
   const { profile, loading } = useRestaurantProfile();
   const [d, setD] = useState<Draft>(profile);
   const [step, setStep] = useState(0);
@@ -136,8 +140,8 @@ export function ProfileForm({ flat, onSaved }: { flat?: boolean; onSaved?: () =>
   const save = async () => {
     setBusy(true);
     try {
-      await call('updateSettings', { key: 'profile', value: d });
-      toast('ok', 'إيفرا اتظبط على مطعمك ✓');
+      await call('updateSettings', { key: 'profile', value: d, branchId: forBranch });
+      toast('ok', forBranch ? `إيفرا اتظبط على ${nameOf(forBranch)} ✓` : 'إيفرا اتظبط على مطعمك ✓');
       onSaved?.();
     } catch (e) { toast('error', errorMessage(e)); }
     setBusy(false);

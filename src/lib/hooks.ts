@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { doc, onSnapshot, collection, query, where, type QueryConstraint, getDocs, setDoc, serverTimestamp } from 'firebase/firestore';
 import { db, errorMessage, tp, getCurrentBranch } from './firebase';
 import { BRANCH_FILTERED } from '@shared/branchScope';
+import { branchSettingPath, useContentVersion } from './tenantMenu';
 import { useAuth } from './auth';
 import { mergeMenu, type MenuOverride, type MergedMenuItem } from '@shared/menuInsights';
 import { DEFAULT_BILLING_POLICY, type BillingPolicy } from '@shared/billing';
@@ -67,7 +68,8 @@ export function useMenu(): { items: MergedMenuItem[]; overrides: Record<string, 
 }
 
 export function useBillingPolicy(): BillingPolicy {
-  const { data } = useDocData<BillingPolicy>('systemSettings/billing');
+  useContentVersion();
+  const { data } = useDocData<BillingPolicy>(branchSettingPath('billing'));
   return { ...DEFAULT_BILLING_POLICY, ...(data ?? {}) };
 }
 /**
@@ -76,7 +78,8 @@ export function useBillingPolicy(): BillingPolicy {
  */
 export function useRestaurantProfile(): { on: boolean; profile: RestaurantProfile; needsSetup: boolean; loading: boolean } {
   const on = !useFeaturesOff().includes('restaurantProfile');
-  const { data, loading } = useDocData<Partial<RestaurantProfile>>(on ? 'systemSettings/profile' : null);
+  useContentVersion(); // a branch with its own setup has its own service style
+  const { data, loading } = useDocData<Partial<RestaurantProfile>>(on ? branchSettingPath('profile') : null);
   return { on, profile: on ? withProfileDefaults(data) : DEFAULT_PROFILE, needsSetup: on && !loading && !data?.setAtMs, loading: on && loading };
 }
 

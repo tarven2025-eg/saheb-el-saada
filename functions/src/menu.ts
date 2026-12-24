@@ -1,6 +1,6 @@
 /** Each restaurant's menu: Saheb El Saada uses the built-in printed menu; every other restaurant its own (from the AI setup). */
 import { MENU_ITEMS, MENU_CATEGORIES, type MenuItem, type MenuCategory } from '../../shared/data/menu2026';
-import { currentRid, db } from './common';
+import { currentRid, db, ownContentBranch } from './common';
 
 const BUILT_IN = new Set(['saada', 'demo']);
 const cache = new Map<string, { at: number; items: MenuItem[]; categories: MenuCategory[] }>();
@@ -9,13 +9,21 @@ export interface TenantMenu { items: MenuItem[]; categories: MenuCategory[]; cur
 
 export async function tenantMenu(): Promise<TenantMenu> {
   const rid = currentRid();
-  if (!rid || BUILT_IN.has(rid)) return { items: MENU_ITEMS, categories: MENU_CATEGORIES, currency: 'ج.م' };
-  const c = cache.get(rid);
+  // A branch with its own setup has its own menu (even in a restaurant whose main menu is built in).
+  const own = rid ? await ownContentBranch() : null;
+  if (!rid || (!own && BUILT_IN.has(rid))) return { items: MENU_ITEMS, categories: MENU_CATEGORIES, currency: 'ج.م' };
+  const k = own ? `${rid}/${own}` : rid;
+  const c = cache.get(k);
   if (c && Date.now() - c.at < 5 * 60000) return { items: c.items, categories: c.categories, currency: currencyOf(c.items) };
-  const s = await db.collection('menu').doc('current').get();
+  let s = await db.collection('menu').doc(own ?? 'current').get();
+  // A branch whose service style was set on its own but whose menu wasn't uploaded yet keeps the main menu.
+  if (own && !s.exists) {
+    if (BUILT_IN.has(rid)) return { items: MENU_ITEMS, categories: MENU_CATEGORIES, currency: 'ج.م' };
+    s = await db.collection('menu').doc('current').get();
+  }
   const items = ((s.get('items') as MenuItem[] | undefined) ?? []);
   const categories = ((s.get('categories') as MenuCategory[] | undefined) ?? []);
-  cache.set(rid, { at: Date.now(), items, categories });
+  cache.set(k, { at: Date.now(), items, categories });
   return { items, categories, currency: currencyOf(items) };
 }
 const currencyOf = (items: MenuItem[]) => String((items[0] as MenuItem & { currency?: string } | undefined)?.currency ?? 'ج.م');
@@ -35,3 +43,5 @@ export function withMenuSync<T>(m: TenantMenu, fn: () => T): T {
   }
 }
 export const isBuiltInMenu = (m: TenantMenu) => m.items === MENU_ITEMS;
+/** After a branch's menu changes. */
+export const forgetMenu = (key: string) => cache.delete(key);

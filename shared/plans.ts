@@ -11,6 +11,8 @@ export interface RestaurantPlan {
   paypalSubscriptionId?: string | null;
   /** Lifetime accounts: the first branch is free; extra branches are a separate paid subscription, valid until this day. */
   branchesPaidThroughMs?: number | null;
+  /** Extra branches the platform owner gave for free (on top of the included one). Any branch beyond them is paid. */
+  freeBranches?: number;
 }
 
 export let TRIAL_DAYS = 14;
@@ -74,6 +76,15 @@ export function paidExtraBranches(p: RestaurantPlan | undefined | null, now = Da
   if (!p) return 0;
   if (p.tier === 'lifetime') return (p.branchesPaidThroughMs ?? 0) + GRACE_DAYS * 86400000 > now ? (p.extraBranches ?? 0) : 0;
   return p.extraBranches ?? 0;
+}
+
+/** Free extra branches the platform owner granted (0–10). */
+export const freeBranchesOf = (p: RestaurantPlan | undefined | null) => Math.max(0, Math.min(10, Math.round(Number(p?.freeBranches) || 0)));
+
+/** How many active branches a restaurant may run: the included one + free gifted ones + paid extra ones. */
+export function branchesAllowed(p: RestaurantPlan | undefined | null, now = Date.now()): number {
+  if (!p) return 1;
+  return (PLANS[p.tier as 'starter' | 'pro']?.branchesIncluded ?? 1) + freeBranchesOf(p) + paidExtraBranches(p, now);
 }
 
 export function planActive(p: RestaurantPlan | undefined | null, now = Date.now()): boolean {

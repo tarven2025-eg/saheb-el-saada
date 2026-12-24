@@ -8,7 +8,7 @@ import { useAuth } from '@/lib/auth';
 import { useCollection } from '@/lib/hooks';
 import { call, db, errorMessage } from '@/lib/firebase';
 import { Alert, Badge, Button, Card, Checkbox, Field, Input, PageHeader, Spinner, Textarea, useToast } from '@/components/ui';
-import { PLANS, EXTRA_BRANCH_EGP, fmtEgp, usdOf, trialDaysLeft, planActive, paidExtraBranches, type RestaurantPlan } from '@shared/plans';
+import { PLANS, EXTRA_BRANCH_EGP, fmtEgp, usdOf, trialDaysLeft, planActive, paidExtraBranches, freeBranchesOf, type RestaurantPlan } from '@shared/plans';
 
 type RestaurantDoc = { name: string; joinCode: string; plan: RestaurantPlan; ownerUid: string; joinPolicy?: { autoLink?: boolean }; setup?: { status: string; profile?: { summaryAr?: string }; menuItems?: number }; logo?: string };
 type Branch = { id: string; nameAr: string; code: string; active: boolean };
@@ -201,13 +201,14 @@ function LifetimeBranches({ plan, branches, extra, setExtra, busy, subscribe, ca
   subscribe: (t: 'branches') => void; cancel: () => void;
 }) {
   const paid = paidExtraBranches(plan);
+  const free = 1 + freeBranchesOf(plan);
   const running = !!plan.paypalSubscriptionId && paid > 0;
   const until = plan.branchesPaidThroughMs ? new Date(plan.branchesPaidThroughMs).toLocaleDateString('ar-EG', { day: 'numeric', month: 'long', year: 'numeric' }) : null;
   const n = Math.max(1, extra);
   return (
     <div className="space-y-3 text-sm">
-      <p className="text-muted">مطعمك مفعّل مدى الحياة — <b className="text-ink">الفرع الأول مجاني</b>. كل فرع زيادة بـ <b className="text-ink">{fmtEgp(EXTRA_BRANCH_EGP)}</b> في الشهر.</p>
-      <p>الفروع دلوقتي: <b>{branches}</b> — المسموح: <b>{1 + paid}</b>{paid > 0 && until && <span className="text-xs text-muted"> ({running ? 'التجديد الجاي' : 'شغال لحد'} {until})</span>}</p>
+      <p className="text-muted">مطعمك مفعّل مدى الحياة — <b className="text-ink">{free > 1 ? `أول ${free} فروع مجانًا` : 'الفرع الأول مجاني'}</b>. كل فرع زيادة بـ <b className="text-ink">{fmtEgp(EXTRA_BRANCH_EGP)}</b> في الشهر.</p>
+      <p>الفروع دلوقتي: <b>{branches}</b> — المسموح: <b>{free + paid}</b>{paid > 0 && until && <span className="text-xs text-muted"> ({running ? 'التجديد الجاي' : 'شغال لحد'} {until})</span>}</p>
       {running ? (
         <div className="flex flex-wrap items-center gap-2 text-xs text-muted">مشترك في {paid} فرع زيادة. عايز تغير العدد؟ الغي الاشتراك الحالي وبعدين اشترك بالعدد الجديد.
           <Button size="sm" variant="ghost" loading={busy === 'cancel'} onClick={cancel}><XCircle className="size-4" />إلغاء اشتراك الفروع</Button></div>
@@ -229,7 +230,7 @@ function LifetimeBranches({ plan, branches, extra, setExtra, busy, subscribe, ca
 /** Plans + PayPal checkout. Only the restaurant's GM sees it. */
 function Subscription({ plan, days, branches }: { plan: RestaurantPlan; days: number | null; branches: number }) {
   const toast = useToast();
-  const [extra, setExtra] = useState(Math.max(0, branches - 1));
+  const [extra, setExtra] = useState(Math.max(0, branches - 1 - freeBranchesOf(plan)));
   const [busy, setBusy] = useState<string | null>(null);
   const [note, setNote] = useState<{ tone: 'ok' | 'info' | 'error'; text: string } | null>(null);
   const live = plan.status === 'active' && !!plan.paypalSubscriptionId && planActive(plan);

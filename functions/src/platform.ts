@@ -80,6 +80,7 @@ type Action =
   | { action: 'extendTrial'; rid: string; days: number }
   | { action: 'grant'; rid: string; tier: 'starter' | 'pro' | 'lifetime'; months?: number }
   | { action: 'note'; rid: string; note: string }
+  | { action: 'freeBranches'; rid: string; n: number }
   | { action: 'delete'; rid: string; confirmName: string }
   | { action: 'restore'; rid: string }
   | { action: 'setRequireApproval'; value: boolean }
@@ -195,6 +196,12 @@ export const platformAction = callable<Action, { ok: true }>(async (r) => {
       break;
     }
     case 'note': patch = { platformNote: str(a.note, 1000) }; break;
+    case 'freeBranches': {
+      const n = Math.round(Number(a.n));
+      if (!(n >= 0 && n <= 10)) throw new HttpsError('invalid-argument', 'عدد الفروع المجانية من 0 لـ 10.');
+      patch = { plan: { ...plan, freeBranches: n } };
+      break;
+    }
     default: throw new HttpsError('invalid-argument', 'إجراء غير معروف.');
   }
   await ref.set(patch, { merge: true });

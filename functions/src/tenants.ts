@@ -10,7 +10,7 @@ import { normPhone } from '../../shared/phone';
 import { assertJoinAllowed, recordJoinFail } from './joinGuard';
 import { DEFAULT_BRANCH } from '../../shared/roles';
 import { DEFAULT_SHIFTS } from '../../shared/attendance';
-import { TRIAL_DAYS, PLANS, paidExtraBranches, type RestaurantPlan } from '../../shared/plans';
+import { TRIAL_DAYS, PLANS, branchesAllowed, freeBranchesOf, type RestaurantPlan } from '../../shared/plans';
 import { isDiningType, validateProfile, withProfileDefaults, type DiningType, type RestaurantProfile } from '../../shared/profile';
 import { featureOn } from '../../shared/platformConfig';
 import { publicConfig } from './publicConfig';
@@ -117,9 +117,10 @@ export const addBranch = callable<{ nameAr: string }, { branchId: string; joinCo
   const count = Math.max(1, (await db.collection('branches').where('active', '==', true).count().get()).data().count);
   // trial = try freely; paid plans and lifetime (first branch free) pay for each extra branch
   if (plan.tier !== 'trial') {
-    const allowed = (PLANS[plan.tier as 'starter' | 'pro']?.branchesIncluded ?? 1) + paidExtraBranches(plan);
+    const allowed = branchesAllowed(plan);
+    const free = 1 + freeBranchesOf(plan);
     if (count >= allowed) throw new HttpsError('failed-precondition', plan.tier === 'lifetime'
-      ? 'الفرع الأول مجاني — كل فرع زيادة باشتراك شهري. اشترك في الفروع الزيادة من صفحة الاشتراك.'
+      ? `${free > 1 ? `أول ${free} فروع مجانًا` : 'الفرع الأول مجاني'} — كل فرع زيادة باشتراك شهري. اشترك في الفروع الزيادة من صفحة الاشتراك.`
       : 'عدد الفروع وصل للحد في خطتك. زوّد فرع من صفحة الاشتراك.');
   }
   const bRef = db.collection('branches').doc();

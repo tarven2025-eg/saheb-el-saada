@@ -55,7 +55,7 @@ function planLabel(r: Pick<Row, 'plan' | 'active'>) {
 }
 
 const ACTION_AR: Record<string, string> = {
-  approve: 'وافق على المطعم', reject: 'رفض المطعم', suspend: 'أوقف المطعم', activate: 'فعّل المطعم', extendTrial: 'مد التجربة',
+  approve: 'وافق على المطعم', reject: 'رفض المطعم', suspend: 'أوقف المطعم', activate: 'فعّل المطعم', extendTrial: 'مد التجربة', freeBranches: 'ادّى فروع مجانية',
   auto_archive: 'اتوقف لوحده (مفيش موظفين 14 يوم)', grant: 'ادّى اشتراك', note: 'كتب ملاحظة', delete: 'حذف المطعم', restore: 'استرجع المطعم', setRequireApproval: 'غيّر شرط الموافقة', settings: 'غيّر إعدادات المنصة',
   feedback: 'رد على اقتراح', config: 'غيّر إعدادات الموقع', restaurantConfig: 'غيّر شكل/مميزات المطعم', peek: 'اتفرج على المطعم من جوه', keys: 'غيّر المفاتيح',
 };
@@ -400,8 +400,9 @@ function RestaurantPage() {
   const [days, setDays] = useState('14');
   const [months, setMonths] = useState('1');
   const [note, setNote] = useState('');
+  const [freeB, setFreeB] = useState('0');
   const load = useCallback(async () => {
-    try { const x = await call<Detail>('platformRestaurant', { rid }); setD(x); setNote(x.note); } catch (e) { setErr(errorMessage(e)); }
+    try { const x = await call<Detail>('platformRestaurant', { rid }); setD(x); setNote(x.note); setFreeB(String(x.plan?.freeBranches ?? 0)); } catch (e) { setErr(errorMessage(e)); }
   }, [rid]);
   useEffect(() => { load(); }, [load]);
   if (err) return <Alert tone="error">{err}</Alert>;
@@ -511,6 +512,12 @@ function RestaurantPage() {
                 <Button size="sm" variant="secondary" loading={busy} onClick={() => run({ action: 'grant', tier: 'starter', months: Number(months) }, 'اتفعلت الأساسية')}>الأساسية</Button>
                 <Button size="sm" variant="secondary" loading={busy} onClick={() => run({ action: 'grant', tier: 'pro', months: Number(months) }, 'اتفعلت الاحترافية')}>الاحترافية</Button>
                 <Button size="sm" variant="secondary" loading={busy} onClick={() => run({ action: 'grant', tier: 'lifetime' }, 'بقى مدى الحياة', `تدي "${d.name}" اشتراك مجاني مدى الحياة؟`)}>مدى الحياة</Button>
+              </div>
+              <div className="flex flex-wrap items-center gap-2 border-t border-line pt-3">
+                <Gift className="size-4 text-gold" />فروع زيادة مجانًا
+                <Input type="number" min={0} max={10} value={freeB} onChange={(e) => setFreeB(e.target.value)} className="w-20" />فرع
+                <Button size="sm" variant="secondary" loading={busy} onClick={() => run({ action: 'freeBranches', n: Number(freeB) }, `بقى عنده ${freeB} فرع زيادة مجانًا`)}>حفظ</Button>
+                <p className="w-full text-[11px] text-muted">غير الفرع الأساسي. أي فرع بعدهم بيتدفع.</p>
               </div>
             </div>
           </Card>
@@ -655,7 +662,7 @@ function LogPage() {
             {data!.log.map((l) => (
               <li key={l.id} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
                 <span><b>{ACTION_AR[l.action] ?? l.action}</b>{l.name ? <> — <NavLink className="text-teal hover:underline" to={`/admin/restaurants/${l.rid}`}>{l.name}</NavLink></> : ''}
-                  {l.action === 'extendTrial' && l.details.days ? ` (${String(l.details.days)} يوم)` : ''}{l.action === 'grant' && l.details.tier ? ` (${String(l.details.tier)}${l.details.months ? ` · ${String(l.details.months)} شهر` : ''})` : ''}</span>
+                  {l.action === 'extendTrial' && l.details.days ? ` (${String(l.details.days)} يوم)` : ''}{l.action === 'freeBranches' ? ` (${String(l.details.n)} فرع)` : ''}{l.action === 'grant' && l.details.tier ? ` (${String(l.details.tier)}${l.details.months ? ` · ${String(l.details.months)} شهر` : ''})` : ''}</span>
                 <span className="text-xs text-muted">{fmtTime(l.atMs)}</span>
               </li>
             ))}

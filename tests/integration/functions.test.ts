@@ -434,6 +434,11 @@ describe('backend end-to-end (emulators)', () => {
     await life.auth.currentUser!.getIdToken(true);
     await owner.call('platformAction', { action: 'grant', rid, tier: 'lifetime' });
     expect(await errCode(life.call('addBranch', { nameAr: 'فرع تاني' }))).toContain('failed-precondition');
+    // the platform owner gifts one extra branch for free → one more branch opens, the next one is blocked
+    expect(await errCode(life.call('platformAction', { action: 'freeBranches', rid, n: 1 }))).toContain('permission-denied');
+    await owner.call('platformAction', { action: 'freeBranches', rid, n: 1 });
+    expect(await errCode(life.call('addBranch', { nameAr: 'فرع مجاني' }))).toBe('ok');
+    expect(await errCode(life.call('addBranch', { nameAr: 'فرع تاني' }))).toContain('failed-precondition');
     // a lifetime account can't buy a plan (it would lose lifetime), only extra branches
     expect(await errCode(life.call('paypalSubscribe', { tier: 'pro', origin: 'http://localhost' }))).toContain('failed-precondition');
     expect(await errCode(life.call('paypalSubscribe', { tier: 'branches', extraBranches: 0, origin: 'http://localhost' }))).toContain('invalid-argument');
@@ -442,7 +447,7 @@ describe('backend end-to-end (emulators)', () => {
     const until = Date.now() + 30 * 86400000;
     const res = await fetch(`http://127.0.0.1:8080/v1/projects/${PROJECT}/databases/(default)/documents/restaurants/${rid}?updateMask.fieldPaths=plan`, {
       method: 'PATCH', headers: { authorization: 'Bearer owner', 'content-type': 'application/json' },
-      body: JSON.stringify({ fields: { plan: { mapValue: { fields: { tier: { stringValue: plan.tier }, status: { stringValue: plan.status }, extraBranches: { integerValue: '1' }, branchesPaidThroughMs: { integerValue: String(until) }, paypalSubscriptionId: { stringValue: 'I-TEST' } } } } } }),
+      body: JSON.stringify({ fields: { plan: { mapValue: { fields: { tier: { stringValue: plan.tier }, status: { stringValue: plan.status }, extraBranches: { integerValue: '1' }, branchesPaidThroughMs: { integerValue: String(until) }, paypalSubscriptionId: { stringValue: 'I-TEST' }, freeBranches: { integerValue: String(plan.freeBranches) } } } } } }),
     });
     expect(res.ok).toBe(true);
     expect(await errCode(life.call('addBranch', { nameAr: 'فرع تاني' }))).toBe('ok');

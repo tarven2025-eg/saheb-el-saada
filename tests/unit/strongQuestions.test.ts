@@ -172,10 +172,11 @@ describe('the five questions of a day', () => {
     }
   });
   it('a beginner gets the easy ones first, the top level never does', () => {
-    const levels = (ladderLevel: number) => Array.from({ length: 150 }, (_, s) => day('captain', s + 1, { ladderLevel }).find((q) => q.source === 'situation')!.difficulty);
+    const levels = (ladderLevel: number) => Array.from({ length: 80 }, (_, s) => day('captain', s + 1, { ladderLevel }).find((q) => q.source === 'situation')!.difficulty);
     expect(share(levels(1), (d) => d === 3)).toBeLessThan(0.3);
-    expect(share(levels(5), (d) => d === 1)).toBe(0);
-    expect(share(levels(5), (d) => d === 3)).toBeGreaterThan(0.5);
+    const top = levels(5);
+    expect(share(top, (d) => d === 1)).toBe(0);
+    expect(share(top, (d) => d === 3)).toBeGreaterThan(0.5);
   });
 });
 

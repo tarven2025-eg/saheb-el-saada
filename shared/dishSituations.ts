@@ -10,7 +10,8 @@
  *  - after the answer: one simple line that says why, and a ready sentence for the guest (`say`).
  *
  * Ids are stable (`sit_<family>_<dish>_<case>`): the wrong ones come back later, and a manager can stop any of them.
- * Stage 1 is the floor (and the cashier where the question fits him); the kitchen and the bar keep their own mix.
+ * The floor (and the cashier where the question fits him) meets the guest; the cooks and the bar meet the ticket: the same dishes,
+ * seen from their side of the pass (what stops, what is missing, what goes out). Food goes to the cooks, drinks to the bar.
  */
 import { categoryById, type MenuItem } from './data/menu2026';
 import { mulberry32, shuffle, type Question } from './exam';
@@ -23,13 +24,17 @@ const TALK = [...LEADERS, 'waiter', 'host'];
 /** Whoever carries the plates too. */
 const CARRY = [...TALK, 'food_runner', 'busser'];
 const TILL = ['cashier'];
-export const SITUATION_POSITIONS = [...CARRY, ...TILL];
+/** Whoever makes it: they get the ticket, not the guest. */
+const COOKS = ['executive_chef', 'kitchen_manager', 'sous_chef', 'chef_de_partie', 'commis_chef', 'pastry_chef', 'feteer_maker', 'kitchen'];
+const BARS = ['bar_manager', 'head_bartender', 'bartender', 'bar_back', 'head_barista', 'barista'];
+export const SITUATION_POSITIONS = [...CARRY, ...TILL, ...COOKS, ...BARS];
 
 /** The families, as the question bank page names them. */
 export const SITUATION_FAMILIES: Record<string, string> = {
   alg: 'ضيف عنده حساسية أو صايم وطلب طبق', two: 'أنهي بديل ينفع', hid: 'المكوّن المستخبي', prt: 'أنهي مكوّن هو المشكلة', safe: 'ترشيح يناسب الضيف', fit: 'الطبق ده ينفع مين', wrn: 'مين لازم يتنبّه', chk: 'مراجعة طلب ترابيزة',
   unk: 'السؤال الصح للشيف', mix: 'شرطين مع بعض', clm: 'معلومة غلط اتقالت للضيف', out: 'الطبق خلص', alt: 'الطبق خلص وعند الضيف مانع', dsc: 'وصف الطبق للضيف', cmp: 'الفرق بين طبقين', crv: 'ضيف نفسه في حاجة',
   rem: 'من غير مكوّن', sid: 'حاجة جنب الطبق', ask: 'اختيار ناقص في الطلب', opt: 'اختيار يناسب الحساسية', qty: 'كمية تكفي الترابيزة', pas: 'قراية الطبق على الباص', plt: 'الطبق والتيكت', seq: 'ترتيب نزول الأطباق',
+  tkt: 'تيكت عليه حساسية', twt: 'تيكتين قدام المحطة', ver: 'الكابتن بيسأل عن طبق', stp: 'خامة خلصت: إيه اللي يقف', run: 'خامة خلصت: إيه اللي لسه شغال', ned: 'ناقص إيه عشان الطبق', odd: 'خامة ملهاش لازمة', chp: 'مراجعة الطبق قبل ما يطلع', mod: 'تيكت «من غير»',
 };
 
 // ───────────── the guest ─────────────
@@ -161,7 +166,7 @@ export function dishSituations(notes: Record<string, string | null | undefined> 
     const cat = categoryById(f.item.categoryId);
     const name = f.item.nameAr.replace(/\s*[–-]\s*[0-9٠-٩]+\s*(?:قطع|قطعة).*$/, '').trim();
     const nameToks = toks(name);
-    const shown = uniq(f.parts.map(plain).filter(sayable));
+    const shown = uniq(f.parts.flatMap((x) => x.split(/\s+[-–]\s+/)).map(plain).filter(sayable));
     return {
       ...f, id: f.item.id, name, q: `«${name}»${names.get(f.item.nameAr)! > 1 ? ` (${cat?.nameAr ?? ''})` : ''}`, course: courseOf(f.item), word: f.drink ? 'المشروب' : 'الطبق', who: f.drink ? 'البار' : 'الشيف',
       ref: `${SOURCE_LABEL[ingredientsOf(f.item, notes[f.item.id])?.source ?? 'menu']} – ${cat?.nameAr ?? ''}`,
@@ -188,6 +193,9 @@ export function dishSituations(notes: Record<string, string | null | undefined> 
     });
   };
   const dice = (key: string) => mulberry32(hash(key));
+  /** «من غير سكر» on a juice is no reason to stop it: the bar just doesn't add any. Chocolate or caramel is another story. */
+  const plainSugar = (n: Need, p: Proof) => n.id === 'sug' && p.label === FACT_AR.sugar;
+  const makers = (d: Dish) => (d.drink ? BARS : COOKS);
   /** In how many dishes (or drinks) each word is. */
   const count = new Map<string, number>();
   dishes.forEach((d) => new Set([...d.toks, ...d.nameToks]).forEach((k) => count.set(`${d.drink}${k}`, (count.get(`${d.drink}${k}`) ?? 0) + 1)));
@@ -291,6 +299,14 @@ export function dishSituations(notes: Record<string, string | null | undefined> 
             `${because(d, n, true)}. ${t ? `و${because(t, n)}. ` : ''}${rule(n, rand)}`,
             a ? (n.kind === 'cup' ? `${told(d, n)}. لو تحب، ${a.q} مناسب ليك أكتر.` : `${told(d, n)}. ثواني أتأكدلك من ${d.who} على ${a.q} وأرجعلك.`) : `${told(d, n)}. ثواني أسأل ${d.who} نقدر نعملك إيه وأرجعلك.`);
         }
+        // The same case as the one who makes it meets it: a line on the ticket.
+        if ((n.kind !== 'diet' || hid) && !plainSugar(n, p)) {
+          const harmless = shuffle(d.shown.filter((x) => { const f = factsIn(x); return !BASIC.test(norm(x)) && !n.avoid.some((y) => f.has.has(y) || f.maybe.has(y)); }), rand);
+          const stop = (x: string) => `توقّفه، وتقول للكابتن إن فيه ${x}`;
+          emit('tkt', d, n.id, hid ? 2 : 1, makers(d), `نزلك تيكت ${d.q} مكتوب عليه «${n.tag}». تعمل إيه؟`, stop(p.label),
+            [harmless[0] && stop(harmless[0]), ...shuffle([`تعمله من غير ${p.label}، وتطلّعه على طول`, `تعمله زي الوصفة، ${d.word} ${none(n, d)}`, harmless[1] && stop(harmless[1])], rand), 'تعمله زي الوصفة، والكابتن أكيد شرح للضيف'],
+            `${because(d, n, true)}. الكابتن ممكن ميعرفش، فإنت آخر واحد يقدر يوقّفه.`, `يا كابتن، ${d.q} ${fih(d)} ${p.label}. شوف الضيف ياخد إيه بداله.`);
+        }
         // The same guest, now only knowing the menu helps: three close dishes hide the same thing.
         if (a && traps.length === 3 && traps.filter((x) => hidden(x, n)).length >= 2 && (n.kind !== 'diet' || hid)) {
           emit('two', d, n.id, 3, talk, `${other.n} ${st(n, other)} و${other.eye} على ${d.q}، والكابتن نبّه إن فيه ${p.label}. ${n.kind === 'cup' ? 'يقترح إيه بداله؟' : `يسأل ${d.who} على أنهي بديل؟`}`,
@@ -314,7 +330,7 @@ export function dishSituations(notes: Record<string, string | null | undefined> 
             const x = guilty[0].x, w = wordsIn(x).find((y) => n.facts.some((z) => y.has.includes(z)));
             const reason = proofsOf(d, n.facts).find((y) => y.label === w?.label)?.why;
             const ticket = rand() < 0.5;
-            emit('prt', d, n.id, 2, ticket ? CARRY : TALK, ticket ? `تيكت ${d.q} مكتوب عليه «${n.tag}». أنهي حاجة في ${d.word} توقّفه عشانها؟` : `${g.n} ${st(n, g)} و${g.eye} على ${d.q}. أنهي مكوّن فيه هو المشكلة؟`,
+            emit('prt', d, n.id, 2, ticket ? [...CARRY, ...makers(d)] : TALK, ticket ? `تيكت ${d.q} مكتوب عليه «${n.tag}». أنهي حاجة في ${d.word} توقّفه عشانها؟` : `${g.n} ${st(n, g)} و${g.eye} على ${d.q}. أنهي مكوّن فيه هو المشكلة؟`,
               x, clean.map((y) => y.x), `${reason ? `${reason}. ` : `${x} ${n.from}. `}${ticket ? 'وقّف الطبق وبلّغ الكابتن قبل ما يوصل.' : rule(n, rand)}`,
               ticket ? null : `${told(d, n)}. ثواني أسأل ${d.who}: ينفع يتعمل من غير كده ولا أرشحلك حاجة تانية.`);
           }
@@ -351,6 +367,10 @@ export function dishSituations(notes: Record<string, string | null | undefined> 
           [may.own ? 'ممكن تنزّلوا كمية أصغر؟' : `ممكن تقللوا ${the(may.label)} شوية؟`, ...shuffle([swap ? `ممكن نبدّل ${the(swap)} بحاجة تانية؟` : null, asks[0], filler[0]].filter((x): x is string => !!x), rand), ...shuffle(filler, rand)],
           `${may.why || `«${may.label}» ممكن يكون فيه ${FACT_AR[may.fact]}`}. ${may.why.startsWith('«') ? '' : 'والمنيو مش كاتب ده، '}${may.why.startsWith('«') ? 'اسأل' : 'فاسأل'} قبل ما الطلب ينزل.`,
           `قبل ما أنزّل الطلب، ثواني أسأل ${d.who}: ${may.ask}`);
+        emit('ver', d, n.id, 3, makers(d), `الكابتن بيسألك: ${g.n} ${st(n, g)}، ينفع${g === HE ? 'ه' : 'ها'} ${d.q}؟ تتأكد من إيه قبل ما ترد؟`, may.ask,
+          [...asks.slice(0, 2), ...shuffle(d.drink ? ['الكوباية دي لسه مغسولة؟', 'التلج جديد ولا من بدري؟', 'المشروب ده عليه تزيين إيه؟'] : ['الطبق ده متحضّر من إمتى؟', 'الكمية اللي في المحطة تكفي؟', 'الطبق ده بيطلع في كام دقيقة؟'], rand)],
+          `${may.why || `«${may.label}» ممكن يكون فيه ${FACT_AR[may.fact]}`}. ردك بيوصل للضيف زي ما هو، فمفيش «غالبًا».`,
+          `ثواني يا كابتن أتأكد وأرد عليك: ${may.ask}`);
       }
     }
 
@@ -391,6 +411,10 @@ export function dishSituations(notes: Record<string, string | null | undefined> 
         mode === 'none' ? `الاتنين المكتوب في مكوناتهم مفيهوش مشكلة. وبرضه الحالة تتكتب على الأوردر، والمطبخ يعرف بيها.` : `${mode === 'second' ? fine(d) : because(d, n1, true)}. و${mode === 'first' ? fine(e) : because(e, n2, true)}.`,
         mode === 'none' ? 'تمام، وهبلّغ المطبخ بالحالتين قبل ما الأكل يطلع.' : mode === 'both' ? `قبل ما أنزّل الطلب: ${d.q} ${fih(d)} ${proof(d, n1).label}، و${e.q} ${fih(e)} ${proof(e, n2).label}. أرشحلكم بديل لكل واحد؟`
           : mode === 'first' ? `قبل ما أنزّل الطلب: ${d.q} ${fih(d)} ${proof(d, n1).label}. أرشحلك حاجة تانية؟` : `قبل ما أنزّل الطلب: ${e.q} ${fih(e)} ${proof(e, n2).label}. أرشحلك حاجة تانية؟`);
+      const stop = [d.q, e.q, 'الاتنين', 'ولا واحد، ويتعملوا بأدوات نضيفة'];
+      if (!((k === 0 || k === 2) && plainSugar(n1, proof(d, n1))) && !((k === 1 || k === 2) && plainSugar(n2, proof(e, n2)))) emit('twt', d, mode, 3, makers(d), `قدامك تيكتين: ${d.q} عليه «${n1.tag}»، و${e.q} عليه «${n2.tag}». أنهي واحد توقفه وتبلّغ الكابتن؟`, stop[k], stop,
+        mode === 'none' ? 'الاتنين المكتوب في مكوناتهم مفيهوش مشكلة. بس أداة واحدة وسخة تبوّظ ده، فابدأ بأدوات نضيفة.' : `${mode === 'second' ? fine(d) : because(d, n1, true)}. و${mode === 'first' ? fine(e) : because(e, n2, true)}.`,
+        mode === 'none' ? 'الاتنين هيتعملوا بأدوات نضيفة لوحدهم. محتاج 3 دقايق زيادة.' : `يا كابتن، ${[...(mode === 'second' ? [] : [`${d.q} ${fih(d)} ${proof(d, n1).label}`]), ...(mode === 'first' ? [] : [`${e.q} ${fih(e)} ${proof(e, n2).label}`])].join('، و')}. راجع الضيف.`);
     });
 
     // ───────────── Two conditions at once ─────────────
@@ -479,6 +503,18 @@ export function dishSituations(notes: Record<string, string | null | undefined> 
           `${d.q}: ${d.shown.join('، ')}. مكوّن واحد غلط في الكلام ممكن يرجّع ${d.word}.`, `${d.q} ${fih(d)} ${joinAnd(four)}. تحب تجرب؟`);
       }
 
+      // ───────────── At the station: what is missing, and what doesn't belong ─────────────
+      if (d.shown.length >= 3 && d.core.length >= 1 && pool.length >= 1 && !d.minor) {
+        const lead = d.core[Math.floor(rand() * Math.min(3, d.core.length))];
+        const rest = d.shown.filter((p) => p !== lead && !meets(toks(p), toks(lead)));
+        if (rest.length >= 2 && pool.length >= 3) emit('ned', d, '', 1, makers(d), `هتعمل ${d.q}، وقدامك ${joinAnd(rest.slice(0, 4))}. ناقصك إيه؟`, lead, pool.slice(0, 3),
+          `${d.q}: ${d.shown.join('، ')}. راجع الخامات قبل ما تبدأ، عشان متقفش في النص.`, null);
+        const three = uniq([...d.core, ...d.shown.filter((p) => !BASIC.test(norm(p)))]).slice(0, 3);
+        const extra = pool[pool.length - 1];
+        if (three.length === 3) emit('odd', d, '', 1, makers(d), `زميلك الجديد بيجهّز ${d.q}، وحط قدامه ${joinAnd(shuffle([...three, extra], rand))}. أنهي حاجة ملهاش مكان هنا؟`, extra, three,
+          `${d.q}: ${d.shown.join('، ')}. حاجة زيادة بتغيّر الطعم، وممكن تتعب ضيف عنده حساسية.`, `${the(extra)} مش في ${d.q}. راجع الوصفة قبل ما تبدأ.`);
+      }
+
       const telling = (p: string) => tasty(p) && !/^(?:جزر|كمون|كرفس|شبت|خس|كزبر|بقدونس|ورق لور|حبهان|حب هان|قرنفل|لومي|صودا)/.test(norm(p));
       const partners = closest(d, dishes.filter((x) => x.item.categoryId === d.item.categoryId && x.core.length > 0 && (common(d, x).length > 0 || x.sides.some((s) => d.sides.includes(s)))), 2, rand);
       for (const x of partners) {
@@ -499,10 +535,19 @@ export function dishSituations(notes: Record<string, string | null | undefined> 
         const others = closest(d, dishes.filter((x) => x.drink === d.drink && lacks(x) && stands(d)(x) && x.shown.length >= 2), 3, rand);
         if (!d.minor && tasty(m2)) emit('crv', d, '', 1, [...TALK, ...TILL], `${g.n} ${g.self} في حاجة فيها ${m1} و${m2}. الكابتن يرشح إيه؟`, d.q, others.map((x) => x.q), `${d.q} ${fih(d)} ${joinAnd(uniq([m1, m2, ...d.shown]).slice(0, 4))}.`, `عندنا ${d.q}، ${fih(d)} ${joinAnd(uniq([m1, m2, ...d.shown]).slice(0, 3))}. تحب تجرب؟`);
 
+        // ───────────── The station ran out of something: what stops, and what still goes ─────────────
+        const line = d.drink ? 'البار' : 'المحطة';
+        if (!d.minor && !UNSURE.test(norm(m1)) && !/اومليت|عجه/.test(norm(m1))) emit('stp', d, '', 2, makers(d), `${d.drink ? 'البار' : 'المطبخ'} خلص منه ${the(m1)}. أنهي طلب لازم يقف وتبلّغ الصالة بيه؟`, d.q, others.map((x) => x.q),
+          `${d.q} ${fih(d)} ${m1}. لما الصالة تعرف بدري، الكابتن بيرشّح غيره بدل ما يرجع يعتذر.`, `يا جماعة، خلص عندنا ${the(m1)}. ${d.q} ${d.fem ? 'واقفة' : 'واقف'} لحد ما أبلّغكم.`);
+        const has = (p: string) => (x: Dish) => x.id !== d.id && x.drink === d.drink && x.known && !x.minor && [...toks(p)].every((k) => x.toks.has(k)) && !meets(toks(p), x.nameToks);
+        const lost = shuffle(uniq(around.flatMap((x) => alien(x, d))).filter((p) => tasty(p) && toks(p).size > 0 && dishes.filter(has(p)).length >= 3), rand)[0];
+        if (lost && !d.minor && d.known) emit('run', d, '', 3, makers(d), `${line} مفيهاش ${lost} لحد بكرة. أنهي طلب من دول لسه ينفع يطلع؟`.replace('البار مفيهاش', 'البار مفيهوش'), d.q, closest(d, dishes.filter(has(lost)), 3, rand).map((x) => x.q),
+          `الباقي كله داخل فيه ${lost}. و${d.q}: ${d.shown.slice(0, 5).join('، ')}.`, `مفيش ${lost} النهارده، بس ${d.q} ${d.fem ? 'شغالة' : 'شغال'} عادي.`);
+
         // ───────────── On the pass ─────────────
         const seen = uniq([...marks, ...d.shown.filter((p) => !meets(toks(p), d.nameToks) && !BASIC.test(norm(p)))]).filter(seenOn).slice(0, 4);
         const place = d.drink ? 'البار طلّع مشروب فيه' : 'على الباص طبق فيه', from = d.drink ? 'البار' : 'المطبخ';
-        if (seen.length >= 3 && seen.includes(m1)) emit('pas', d, '', 1, CARRY, `${place} ${joinAnd(seen)}. ده أنهي طلب؟`, d.q, others.map((x) => x.q), `ده ${d.q}: ${d.shown.join('، ')}. لما تعرف ${d.drink ? 'المشروب فيه إيه' : 'الطبق من شكله'} مش هتسأل الضيوف «مين طالب ده؟».`, null);
+        if (seen.length >= 3 && seen.includes(m1)) emit('pas', d, '', 1, [...CARRY, ...makers(d)], `${place} ${joinAnd(seen)}. ده أنهي طلب؟`, d.q, others.map((x) => x.q), `ده ${d.q}: ${d.shown.join('، ')}. لما تعرف ${d.drink ? 'المشروب فيه إيه' : 'الطبق من شكله'} مش هتسأل الضيوف «مين طالب ده؟».`, null);
         const [o, z] = others;
         const at = `ترابيزة ${2 + Math.floor(rand() * 17)}`;
         if (o && z && seen.length >= 2 && seen.includes(m1)) {
@@ -511,6 +556,11 @@ export function dishSituations(notes: Record<string, string | null | undefined> 
             `${joinAnd(seen.slice(0, 2))} موجودين في ${d.q}، مش في ${o.q}. الغلطة اللي بتتلحق على الباص مبيشوفهاش الضيف.`, null);
           emit('plt', d, 'ok', 2, CARRY, `تيكت ${at}: ${d.q}. واللي طالع من ${from} فيه ${see}. تعمل إيه؟`, `توصّله على طول، ده ${d.q} زي التيكت`, [wait(o, d), wait(z, d), 'توصّله وتسأل الضيف: ده طلبك؟'],
             `${d.q} فعلًا ${fih(d)} ${see}. لما تبقى واثق، الأكل بيوصل سخن من غير وقفة وسؤال.`, null);
+          const hold = (x: Dish) => `توقّفه، ده ${x.q}`, go = (x: Dish) => `تطلّعه، ده ${x.q} زي التيكت`, shrug = 'تطلّعه، والكابتن يراجعه مع الضيف';
+          emit('chp', d, 'no', 2, makers(d), `تيكت ${at}: ${o.q}. واللي زميلك حطه على الباص فيه ${see}. تعمل إيه؟`, hold(d), [go(o), hold(z), shrug],
+            `${joinAnd(seen.slice(0, 2))} موجودين في ${d.q}، مش في ${o.q}. الغلطة على الباص بتاخد ثانية، وعلى الترابيزة بتاخد ضيف.`, `ثواني، ده ${d.q}. ${at} طالبة ${o.q}.`);
+          emit('chp', d, 'ok', 2, makers(d), `تيكت ${at}: ${d.q}. واللي زميلك حطه على الباص فيه ${see}. تعمل إيه؟`, go(d), [hold(o), hold(z), shrug],
+            `${d.q} فعلًا ${fih(d)} ${see}. اللي حافظ الوصفات بيراجع بعينه، والأكل ميبردش.`, null);
         }
       }
     }
@@ -524,7 +574,7 @@ export function dishSituations(notes: Record<string, string | null | undefined> 
       // A platter of many things stands without any one of them.
       const platter = d.shown.length >= 7;
       const top = platter ? d.shown.find((p) => !BASIC.test(norm(p)) && p.split(' ').length <= 3 && !meets(toks(p), d.nameToks)) : d.shown.find((p) => loose(p));
-      const base = platter ? undefined : d.shown.find((p) => BASE.test(norm(p)) && !loose(p) && p.split(' ').length <= 3 && !meets(toks(p), d.nameToks) && !sideOf(p));
+      const base = platter ? undefined : d.shown.find((p) => BASE.test(norm(p)) && !(d.course === 'main' && /صوص/.test(norm(p))) && !loose(p) && p.split(' ').length <= 3 && !meets(toks(p), d.nameToks) && !sideOf(p));
       ([['top', top], ['base', base]] as const).forEach(([kind, p]) => {
         if (!p || d.minor) return;
         const rand = dice(`rem-${kind}-${d.id}`);
@@ -536,6 +586,11 @@ export function dishSituations(notes: Record<string, string | null | undefined> 
           [kind === 'top' ? no : yes, `ينفع: ينزّل الطلب عادي، ويشيلها بنفسه قبل ما ${d.word} يوصل`, `مينفعش: ${g.tell} إن ${d.word} بييجي كده ومفيش تعديل`],
           kind === 'top' ? `دي حاجة لوحدها في ${d.word}، وسهل متتحطش لو مكتوبة على الأوردر. الكلام الشفوي بيضيع في الزحمة.` : `${the(p)} من أساس ${d.q}، ومن غير كده هيطلع حاجة تانية. لو وعدت بحاجة مش هتحصل، ${d.word} هيرجع.`,
           kind === 'top' ? `تمام، ${d.q} من غير ${p}. تحب نعدّل حاجة تانية؟` : `للأسف دي من أساس ${d.word} ومينفعش يتعمل من غير كده. تحب ${x.q} بدال${d.fem ? 'ها' : 'ه'}؟`);
+        const can = `ينفع، متتحطش من الأول، وتعلّم ${d.word} عشان ميتلخبطش`, cant = `مينفعش، دي من أساس ${d.word}: تقول للكابتن قبل ما تبدأ`;
+        emit('mod', d, kind, 2, makers(d), `نزلك تيكت ${d.q} «من غير ${p}». تعمل إيه؟`, kind === 'top' ? can : cant,
+          [kind === 'top' ? cant : can, kind === 'top' ? `تعمله عادي، وتشيل ${the(p)} في الآخر قبل ما يطلع` : `تعمله بأي حاجة قريبة بدال ${the(p)} من غير ما تقول`, `تعمله عادي، وتقول للكابتن إن ${d.word} بييجي كده`],
+          kind === 'top' ? `دي حاجة لوحدها في ${d.word}. ولو كانت عشان حساسية، اللي بيتشال في الآخر بيسيب أثره.` : `${the(p)} من أساس ${d.q}، ومن غير كده هيطلع حاجة تانية والضيف هيرجّعه.`,
+          kind === 'top' ? `${d.q} من غير ${p}، جاهز. يا كابتن، ده ذوق ولا حساسية؟` : `يا كابتن، ${the(p)} من أساس ${d.q}. اسأل الضيف ياخد حاجة تانية.`);
       });
     }
 

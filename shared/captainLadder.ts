@@ -19,13 +19,13 @@ const UP_AT = 80;
 const DOWN_BELOW = 50;
 
 const CAPTAIN: LadderTrack = { id: 'captain', titleAr: 'سلّم الكابتن', positions: ['captain'], hints: LADDER_LEVELS.map((l) => l.hint) as LadderTrack['hints'], q: CAPTAIN_Q };
-/** Every position's ladder: the captain's questions are in ladderCaptain.ts, the rest of the floor in ladderFloorTeam.ts, the others in ladderTracks.ts. */
+/** Every position's ladder: the captain's questions are in ladderCaptain.ts, the rest of the floor in ladderFloorTeam.ts, the kitchen and pastry in ladderKitchen.ts, the bar in ladderBar.ts, the others in ladderTracks.ts. */
 export const ALL_LADDERS: LadderTrack[] = [CAPTAIN, ...LADDER_TRACKS];
 export const LADDER_POSITIONS = ALL_LADDERS.flatMap((t) => t.positions);
 export const ladderOf = (positionId?: string | null) => (positionId ? ALL_LADDERS.find((t) => t.positions.includes(positionId)) ?? null : null);
 
 /** The skill each ladder counts toward on the skill map. */
-const TRACK_SKILL: Record<string, string> = { supervisor: 'leadership', bar: 'bar', kitchen: 'kitchen', steward: 'haccp', cashier: 'pos', shisha: 'operations' };
+const TRACK_SKILL: Record<string, string> = { supervisor: 'leadership', bar: 'bar', mix: 'bar', kitchen: 'kitchen', pastry: 'kitchen', steward: 'haccp', cashier: 'pos', shisha: 'operations' };
 
 export const ladderQuestions = (): Question[] => ALL_LADDERS.flatMap((t) => t.q.map(([id, level, prompt, choices, explanation, say]): Question => ({
   id, type: 'mcq', roles: ['all'], positions: t.positions, competency: TRACK_SKILL[t.id] ?? 'service', difficulty: level <= 1 ? 1 : level <= 3 ? 2 : 3, level,

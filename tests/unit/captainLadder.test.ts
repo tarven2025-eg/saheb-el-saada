@@ -16,7 +16,7 @@ describe('captain ladder', () => {
     expect(new Set(ps).size).toBe(ps.length);
   });
   it('each main position gets its own ladder', () => {
-    for (const [pos, id] of [['waiter', 'waiter'], ['steward', 'steward'], ['shisha', 'shisha'], ['barista', 'bar'], ['feteer_maker', 'kitchen'], ['cashier', 'cashier'], ['host', 'host'], ['supervisor', 'supervisor'], ['captain', 'captain']])
+    for (const [pos, id] of [['waiter', 'waiter'], ['steward', 'steward'], ['shisha', 'shisha'], ['barista', 'bar'], ['feteer_maker', 'pastry'], ['commis_chef', 'kitchen'], ['bartender', 'mix'], ['cashier', 'cashier'], ['host', 'host'], ['supervisor', 'supervisor'], ['captain', 'captain']])
       expect(ladderOf(pos)?.id).toBe(id);
     const bank = [...generateMenuQuestions(), ...ladderQuestions()];
     const s = pickDaily(bank, 'support', new Set(), rand(3), 5, { positionId: 'steward', ladderLevel: 1 });

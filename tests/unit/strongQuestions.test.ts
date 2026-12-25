@@ -9,6 +9,7 @@ import { factoryQuestions, knowledgeQuestions } from '../../shared/questionFacto
 import { ingredientQuestions } from '../../shared/ingredients';
 import { dayTopic } from '../../shared/dayTopic';
 import { positionBank, practiceDeck } from '../../shared/promotion';
+import { focusMenuIds } from '../../shared/positionFocus';
 import { familyOfPosition } from '../../shared/roles';
 import { findKnowledge, staffAnswer } from '../../shared/staffHelper';
 import { EASY_READ_EXTRA_SECONDS, MAX_QUESTION_SECONDS, MIN_QUESTION_SECONDS, pickDaily, questionSeconds } from '../../shared/daily';
@@ -70,6 +71,17 @@ describe('dish situations', () => {
       return (warned && itself(warned[1], warned[2])) || [...(q.say ?? '').matchAll(/«([^»]+)» (?:فيه|فيها) ([^.،]+)\. (?:أرشحلك|أتأكدلك)/g)].some((m) => itself(m[1], m[2]));
     });
     expect(bad.map((q) => q.id)).toEqual([]);
+  });
+  it('the cooks get the food and the bar gets the drinks, as tickets and not as guests', () => {
+    const drink = new Set(MENU_CATEGORIES.filter((c) => c.group === 'drinks').map((c) => c.id));
+    const isDrink = (q: Question) => drink.has(MENU_ITEMS.find((i) => i.id === q.menuItemId)!.categoryId);
+    const cooks = qs.filter((q) => q.positions!.includes('commis_chef')), bar = qs.filter((q) => q.positions!.includes('barista'));
+    expect(cooks.length).toBeGreaterThan(700);
+    expect(bar.length).toBeGreaterThan(400);
+    expect([cooks.some(isDrink), bar.every(isDrink)]).toEqual([false, true]);
+    expect([...cooks, ...bar].filter((q) => /الكابتن (?:يعمل|يرشح|يقول|يقترح|يبدأ)/.test(q.prompt)).map((q) => q.id)).toEqual([]);
+    // «من غير سكر» on a fresh juice is made, not stopped
+    expect(bar.filter((q) => q.id.startsWith('sit_tkt_juice') && q.id.endsWith('_sug')).map((q) => q.id)).toEqual([]);
   });
   it('a branch with a menu of its own gets its own, and nothing of the other menu', () => {
     const printed = MENU_ITEMS.map((i) => i.nameAr).filter((x) => x.length > 5);
@@ -149,11 +161,14 @@ describe('the five questions of a day', () => {
       expect(qs.every((q) => !q.positions?.length || q.positions.includes(p))).toBe(true);
     }
   });
-  it('the kitchen and the bar keep the question about what is inside the dish', () => {
-    for (const p of ['commis_chef', 'barista']) for (let s = 1; s <= 10; s++) {
-      const qs = day(p, s);
-      expect(qs.some((q) => q.source === 'situation')).toBe(false);
-      expect(qs.some((q) => q.id.startsWith('ing_'))).toBe(true);
+  it('the kitchen and the bar: three from their ladder and a ticket from their own part of the menu, never the guest\'s side', () => {
+    const dayQid = dayTopic('2026-12-26', 'haccp')!.qid;
+    for (const [p, ladder] of [['commis_chef', 'k'], ['feteer_maker', 'p'], ['barista', 'b'], ['bartender', 'm']] as const) for (let s = 1; s <= 10; s++) {
+      const qs = day(p, s, { dayQid, menuIds: focusMenuIds(p) });
+      expect(qs.filter((q) => q.id.startsWith(`lad_${ladder}`))).toHaveLength(3);
+      const [sit] = qs.filter((q) => q.source === 'situation');
+      expect(/ضيف قال|الكابتن يعمل إيه|الكابتن يرشح/.test(sit.prompt)).toBe(false);
+      expect(MENU_CATEGORIES.find((c) => c.id === MENU_ITEMS.find((i) => i.id === sit.menuItemId)!.categoryId)!.group === 'drinks').toBe(p === 'barista' || p === 'bartender');
     }
   });
   it('a month brings a new situation every day, of a different kind each time', () => {
@@ -191,18 +206,17 @@ describe('practice and promotion follow the branch on screen', () => {
     expect(own.bank.size).toBeGreaterThan(4);
     expect(dishes(positionBank('captain'))).toEqual(main);
   });
-  it('half of the practice is real situations for the floor, none for the kitchen', () => {
-    for (let s = 1; s <= 10; s++) {
-      const floor = practiceDeck(positionBank('captain'), mulberry32(s)), kitchen = practiceDeck(positionBank('commis_chef'), mulberry32(s));
-      expect([floor.length, floor.filter((q) => q.source === 'situation').length]).toEqual([10, 5]);
-      expect([kitchen.length, kitchen.filter((q) => q.source === 'situation').length]).toEqual([10, 0]);
+  it('half of the practice is real situations, for the floor, the kitchen and the bar', () => {
+    for (let s = 1; s <= 10; s++) for (const p of ['captain', 'commis_chef', 'barista']) {
+      const deck = practiceDeck(positionBank(p), mulberry32(s));
+      expect([deck.length, deck.filter((q) => q.source === 'situation').length], p).toEqual([10, 5]);
     }
   });
 });
 
-describe('the ladders of the floor', () => {
+describe('the ladders of the floor, the kitchen and the bar', () => {
   it('have enough for months, and the answer is not the longest one', () => {
-    for (const [id, n] of [['captain', 160], ['waiter', 100], ['supervisor', 80], ['host', 80]] as const) {
+    for (const [id, n] of [['captain', 160], ['waiter', 100], ['supervisor', 80], ['host', 80], ['kitchen', 100], ['pastry', 80], ['bar', 100], ['mix', 80]] as const) {
       const rows = ALL_LADDERS.find((t) => t.id === id)!.q;
       expect(rows).toHaveLength(n);
       for (const l of [1, 2, 3, 4, 5]) expect(rows.filter((r) => r[1] === l)).toHaveLength(n / 5);

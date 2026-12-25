@@ -55,14 +55,17 @@ if (unknown.length) { console.error(`not in the source: ${unknown.join(', ')}`);
 const names = args.length ? args : all, since = Date.now();
 for (let i = 0; i < names.length; i += BATCH) {
   const batch = names.slice(i, i + BATCH);
-  let done = false;
+  let done = false, why = '';
   for (let t = 1; t <= TRIES && !done; t++) {
     try {
-      execFileSync('npx', ['firebase', 'deploy', '--only', batch.map((n) => `functions:${n}`).join(','), '--project', PROJECT], { cwd: root, stdio: ['ignore', 'ignore', 'inherit'] });
+      execFileSync('npx', ['firebase', 'deploy', '--only', batch.map((n) => `functions:${n}`).join(','), '--project', PROJECT], { cwd: root, stdio: 'pipe', maxBuffer: 1e8 });
       done = true;
-    } catch { if (t < TRIES) await wait(60); }
+    } catch (e) {
+      why = `${e.stdout ?? ''}${e.stderr ?? ''}`.trim().split('\n').slice(-8).join('\n');
+      if (t < TRIES) await wait(60);
+    }
   }
-  console.log(`${done ? '✓' : '✗ FAILED'} ${Math.min(i + BATCH, names.length)}/${names.length} ${batch.join(', ')}`);
+  console.log(`${done ? '✓' : '✗ FAILED'} ${Math.min(i + BATCH, names.length)}/${names.length} ${batch.join(', ')}${done ? '' : `\n${why}`}`);
   if (i + BATCH < names.length) await wait(15);
 }
 process.exit(check(names, since) ? 0 : 1);

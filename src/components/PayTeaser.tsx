@@ -7,6 +7,7 @@ import { useDocData, useRestaurantProfile } from '@/lib/hooks';
 import { CountUp, cx } from '@/components/ui';
 import { fmtNum } from '@/lib/format';
 import { localDate } from '@shared/dates';
+import { DAILY_LENGTH_AR } from '@shared/daily';
 import { missionWeek } from '@shared/mission';
 import type { PayResult } from '@shared/pay';
 
@@ -28,7 +29,7 @@ export function TodayPlan({ light }: { light?: boolean }) {
   // Done = a good score, or no attempts left. A low score with an attempt left stays open ("raise it").
   const missionDone = mBest != null && (mBest >= 80 || (mission.data?.attemptsUsed ?? 0) >= 2);
   const items: { done: boolean; to: string; icon: ReactNode; text: string }[] = [
-    { done: dailyDone, to: '/daily', icon: <Zap className="size-4" />, text: dailyDone ? 'تدريب النهارده خلص' : 'تدريب النهارده (دقيقة واحدة)' },
+    { done: dailyDone, to: '/daily', icon: <Zap className="size-4" />, text: dailyDone ? 'تدريب النهارده خلص' : `تدريب النهارده (${DAILY_LENGTH_AR})` },
     { done: missionDone, to: '/mission', icon: <Target className="size-4" />, text: missionDone ? `مهمة الأسبوع: ${mBest}%` : mBest != null ? `مهمة الأسبوع ${mBest}% — علّيها في المحاولة التانية` : 'مهمة الأسبوع لسه مستنياك' },
   ];
   const n = items.filter((i) => i.done).length;

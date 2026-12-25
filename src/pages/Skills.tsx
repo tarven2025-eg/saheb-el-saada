@@ -4,6 +4,7 @@ import { Brain, Zap, Award, CheckCircle2, Circle, Lock, RefreshCw } from 'lucide
 import { call, errorMessage } from '@/lib/firebase';
 import { Alert, Badge, Button, Card, PageHeader, Progress, Spinner, cx } from '@/components/ui';
 import { STAGES, type SkillRow } from '@shared/skills';
+import { DAILY_LENGTH_AR } from '@shared/daily';
 import { RENEW_PRACTICAL_DAYS, type Onboarding, type Renewal } from '@shared/onboarding';
 
 export interface MySkills { rows: SkillRow[]; weakest: string[]; onboarding: Onboarding; renewal?: Renewal | null; name: string }
@@ -90,7 +91,7 @@ export default function Skills() {
       {weak.length > 0 && (
         <Card title="أضعف 3 مهارات عندك" subtitle="تدريب النهارده بيجيبلك أسئلة منهم أوتوماتيك لحد ما يتحسنوا">
           <div className="flex flex-wrap gap-2">{weak.map((r) => <Badge key={r.skill} tone={STAGES[r.stage].tone}>{r.labelAr} · {STAGES[r.stage].ar}</Badge>)}</div>
-          <Link to="/daily"><Button className="mt-3 w-full"><Zap className="size-4" />درّبهم دلوقتي (أقل من دقيقة)</Button></Link>
+          <Link to="/daily"><Button className="mt-3 w-full"><Zap className="size-4" />درّبهم دلوقتي ({DAILY_LENGTH_AR})</Button></Link>
         </Card>
       )}
       <div className="grid gap-3 md:grid-cols-2">

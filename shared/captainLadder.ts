@@ -9,19 +9,11 @@
 import type { Question } from './exam';
 import { LADDER_TRACKS, type LadderTrack } from './ladderTracks';
 import { CAPTAIN_Q } from './ladderCaptain';
+import { LADDER_LEVELS, ladderName, type LadderLevel } from './ladderLevels';
 
-export const LADDER_LEVELS = [
-  { level: 1, ar: 'مبتدئ', hint: 'أساسيات الخدمة الصح' },
-  { level: 2, ar: 'أساسي', hint: 'الطلب والحساسية والاقتراح' },
-  { level: 3, ar: 'محترف', hint: 'الشكاوى وقراية الضيف' },
-  { level: 4, ar: 'متقدم', hint: 'الزحمة والمطبخ والمواقف الصعبة' },
-  { level: 5, ar: 'خبير', hint: 'قرارات القائد على الفلور' },
-] as const;
-export type LadderLevel = 1 | 2 | 3 | 4 | 5;
+export { LADDER_LEVELS, ladderName, type LadderLevel };
 /** Ladder questions in each daily training (the rest stays menu, scenarios and his weak skills). */
 export const LADDER_PER_DAY = 3;
-/** Situations take longer to read than a menu question: captains get these extra seconds per question. */
-export const LADDER_EXTRA_SECONDS = 8;
 const LADDER_WINDOW = 3;
 const UP_AT = 80;
 const DOWN_BELOW = 50;
@@ -43,7 +35,6 @@ export const ladderQuestions = (): Question[] => ALL_LADDERS.flatMap((t) => t.q.
 })));
 
 export const isLadderQid = (qid: string) => qid.startsWith('lad_');
-export const ladderName = (lv: number) => LADDER_LEVELS[Math.min(5, Math.max(1, lv)) - 1].ar;
 
 /** Where a captain starts: from his training so far (new = level 1). */
 export function startLevel(days: number, correct: number, total: number): LadderLevel {

@@ -3,14 +3,15 @@ import { Link } from 'react-router-dom';
 import { Zap, Timer, CheckCircle2, XCircle, Award, BookOpen, Flame, History } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
 import { SpeakButton } from '@/components/Voice';
+import { SayLine } from '@/components/SayLine';
 import { speak, voiceAvailable } from '@/lib/voice';
 import { useDocData } from '@/lib/hooks';
 import { call, errorMessage } from '@/lib/firebase';
 import { usePrefs } from '@/lib/prefs';
 import { Alert, Button, Card, PageHeader, Progress, Spinner, cx } from '@/components/ui';
 import { localDate, monthKey } from '@shared/dates';
-import { DAILY_QUESTIONS, DAILY_SECONDS, EASY_READ_EXTRA_SECONDS, AMBASSADOR_DAYS, AMBASSADOR_ACCURACY } from '@shared/daily';
-import { ladderName } from '@shared/captainLadder';
+import { DAILY_QUESTIONS, DAILY_SECONDS, DAILY_LENGTH_AR, EASY_READ_EXTRA_SECONDS, AMBASSADOR_DAYS, AMBASSADOR_ACCURACY } from '@shared/daily';
+import { ladderName } from '@shared/ladderLevels';
 import type { SessionQuestion, Answer } from '@shared/exam';
 
 interface Result { qid: string; correct: boolean; timedOut: boolean }
@@ -27,7 +28,7 @@ function questionSpeech(q: SessionQuestion) {
   return `${q.prompt}\n${opts.map((c, i) => `الاختيار ${ORD[i] ?? i + 1}: ${c}.`).join('\n')}`;
 }
 
-interface Feedback { correct: boolean; timedOut: boolean; correctText: string; explanation: string; done: boolean; studyLink?: { to: string; label: string } | null }
+interface Feedback { correct: boolean; timedOut: boolean; correctText: string; explanation: string; say?: string | null; done: boolean; studyLink?: { to: string; label: string } | null }
 
 const PRAISE = ['إيه الحلاوة دي 🔥', 'برافو عليك 👏', 'كده الشغل 😎', 'جامد جدًا 💪'];
 const CHEER = ['ولا يهمك، بكرة أحسن 💪', 'اتعلمت حاجة جديدة النهارده 👍', 'قربت! كمّل كل يوم 😉'];
@@ -103,7 +104,7 @@ export default function Daily() {
 
   return (
     <div className="mx-auto max-w-2xl space-y-4">
-      <PageHeader title="تدريب النهارده" subtitle={`${DAILY_QUESTIONS} أسئلة · ${DAILY_SECONDS} ثواني لكل سؤال · أقل من دقيقة`} icon={<Zap className="size-6" />} />
+      <PageHeader title="تدريب النهارده" subtitle={`${DAILY_QUESTIONS} أسئلة من شغلك · حوالي ${DAILY_LENGTH_AR}`} icon={<Zap className="size-6" />} />
       {err && <Alert tone="error">{err}</Alert>}
       {!!v?.ladderLevel && (
         <div className="flex items-center justify-between rounded-2xl border border-gold/40 bg-gold-soft px-4 py-2.5 text-sm">
@@ -117,12 +118,12 @@ export default function Daily() {
         <Card>
           <div className="space-y-4 text-center">
             <span className="mx-auto grid size-20 place-items-center rounded-3xl bg-teal-soft text-teal"><Zap className="size-10" /></span>
-            <h2 className="text-2xl font-bold">جاهز؟ أقل من دقيقة 💪</h2>
-            {easy && <p className="text-sm text-teal">🔊 وضع القراءة السهلة شغال: الأسئلة هتتقري بصوت، وكل سؤال ليه {DAILY_SECONDS + EASY_READ_EXTRA_SECONDS} ثانية.</p>}
+            <h2 className="text-2xl font-bold">جاهز؟ {DAILY_LENGTH_AR} بس 💪</h2>
+            {easy && <p className="text-sm text-teal">🔊 وضع القراءة السهلة شغال: الأسئلة هتتقري بصوت، ومعاك {EASY_READ_EXTRA_SECONDS} ثواني زيادة في كل سؤال.</p>}
             <ul className="mx-auto max-w-sm space-y-1 text-start text-sm text-muted">
-              <li>• {DAILY_QUESTIONS} أسئلة عن المنيو والخدمة.</li>
-              <li>• كل سؤال ليه {DAILY_SECONDS} ثواني، فركّز من أول ما تبدأ.</li>
-              <li>• بعد كل سؤال هتعرف الإجابة الصح على طول.</li>
+              <li>• {DAILY_QUESTIONS} أسئلة من شغلك والمنيو بتاعك.</li>
+              <li>• كل سؤال ليه وقت على قد طوله، فركّز من أول ما تبدأ.</li>
+              <li>• بعد كل سؤال هتعرف الصح وليه.</li>
             </ul>
             <Button size="lg" className="w-full" loading={busy} onClick={() => load()}>يلا نبدأ</Button>
           </div>
@@ -161,7 +162,8 @@ export default function Daily() {
             <div className={cx('mt-4 rounded-xl p-4', fb.correct ? 'bg-teal-soft' : 'bg-crimson-soft')}>
               <p className="flex items-center gap-2 font-bold">{fb.correct ? <><CheckCircle2 className="size-5 text-teal" />صح! 👏</> : fb.timedOut ? <><XCircle className="size-5 text-crimson" />الوقت خلص ⏰</> : <><XCircle className="size-5 text-crimson" />مش دي</>}</p>
               {!fb.correct && fb.correctText && <p className="mt-1 text-sm">الإجابة الصح: <b>{fb.correctText}</b></p>}
-              {fb.explanation && <p className="mt-1 text-sm text-muted">{fb.explanation}</p>}
+              {fb.explanation && <p className="mt-1 text-sm leading-7 text-muted">{fb.explanation}</p>}
+              <SayLine say={fb.say} />
               {!fb.correct && fb.studyLink && <Link to={fb.studyLink.to} target="_blank" className="mt-2 inline-flex items-center gap-1 rounded-lg bg-white/70 px-3 py-1.5 text-sm font-bold text-teal underline-offset-2 hover:underline dark:bg-white/10"><BookOpen className="size-4" />📖 {fb.studyLink.label} (بتتفتح في صفحة جديدة)</Link>}
             </div>
           )}

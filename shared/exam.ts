@@ -112,10 +112,12 @@ export interface SessionQuestion {
   choices?: string[]; // already shuffled for this session
   competency: string;
   difficulty: Difficulty;
+  /** Daily training: how long he has for this question (it follows its length). */
+  seconds?: number;
 }
 
 /** Server-only key for one session (stored where clients cannot read). */
-export interface SessionKeyEntry { qid: string; correct: Question['correct']; choiceOrder?: number[]; type: QuestionType; explanation: string; reference: string }
+export interface SessionKeyEntry { qid: string; correct: Question['correct']; choiceOrder?: number[]; type: QuestionType; explanation: string; /** «قول كده» */ say?: string | null; reference: string }
 
 export function mulberry32(seed: number) {
   let a = seed >>> 0;

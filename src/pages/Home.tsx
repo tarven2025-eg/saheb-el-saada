@@ -12,6 +12,7 @@ import { useCollection, useProgress, useRestaurantProfile } from '@/lib/hooks';
 import { Badge, Button, Card, CountUp, Progress, Stat, cx } from '@/components/ui';
 import { fmtNum, fmtPct, monthLabel } from '@/lib/format';
 import { masteryPercent, isWeak, buildQueue } from '@shared/srs';
+import { DAILY_LENGTH_AR } from '@shared/daily';
 import { focusMenuItems, focusOf, myLessons } from '@shared/positionFocus';
 import { DeptCup } from '@/components/DeptCup';
 import { proDeptsFor, proTrack } from '@shared/proKnowledge';
@@ -42,7 +43,7 @@ function moodLine({ streak, due, studiedToday, firstName }: { streak: number; du
   const n = firstName || 'يا بطل';
   if (studiedToday && streak >= 7) return `${streak} يوم ورا بعض يا ${n}! إنت كده من نجوم المكان 🌟`;
   if (studiedToday) return `برافو يا ${n}، خلصت تدريب النهارده. كل يوم بتفرق 💪`;
-  if (streak >= 3) return `${streak} أيام ورا بعض — متكسرهاش النهارده يا ${n} 🔥 أقل من دقيقة`;
+  if (streak >= 3) return `${streak} أيام ورا بعض — متكسرهاش النهارده يا ${n} 🔥 ${DAILY_LENGTH_AR} بس`;
   if (due > 0) return `في ${due} صنف مستنيين مراجعتك يا ${n} — يلا نخليهم في دماغك 🧠`;
   return `يومك حلو يا ${n} ✨ ابدأ بتدريب النهارده وخلّي قسمك يكسب الكاس`;
 }
@@ -148,7 +149,7 @@ function FullHome() {
 
       <section aria-label="وصول سريع" className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         {[
-          { to: '/daily', icon: <Zap className="size-7" />, title: 'تدريب النهارده', sub: 'أقل من دقيقة' },
+          { to: '/daily', icon: <Zap className="size-7" />, title: 'تدريب النهارده', sub: `${DAILY_LENGTH_AR} بس` },
           MAIN_ITEMS.length
             ? { to: '/menu/flashcards', icon: <BookOpen className="size-7" />, title: focus.categories ? 'راجع أصناف قسمك' : 'راجع المنيو', sub: due ? `${due} صنف مستني مراجعة` : 'ابدأ بطاقات اليوم' }
             : { to: pro ? `/academy/${pro.id}` : '/academy', icon: <Wrench className="size-7" />, title: 'احتراف قسمك', sub: pro ? `${proDone}/${pro.lessons.length} درس` : 'الأكاديمية' },

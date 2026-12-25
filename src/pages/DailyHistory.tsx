@@ -3,13 +3,14 @@ import { Link } from 'react-router-dom';
 import { where } from 'firebase/firestore';
 import { History, CheckCircle2, XCircle, Timer, RotateCcw, Dumbbell, ChevronDown } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
-import { useCollection, useRestaurantProfile } from '@/lib/hooks';
+import { useCollection, useMenu, useRestaurantProfile } from '@/lib/hooks';
 import { usePrefs } from '@/lib/prefs';
 import { Alert, Badge, Button, Card, Empty, PageHeader, Tabs, cx } from '@/components/ui';
+import { SayLine } from '@/components/SayLine';
 import type { ReviewItem } from '@shared/daily';
 import type { Question } from '@shared/exam';
 import { shuffle } from '@shared/exam';
-import { positionBank } from '@shared/promotion';
+import { positionBank, practiceDeck } from '@shared/promotion';
 import { usedStyles } from '@shared/profile';
 
 interface Drill { date: string; status: string; correct?: number; total: number; review?: ReviewItem[] }
@@ -17,16 +18,16 @@ interface Drill { date: string; status: string; correct?: number; total: number;
 const dayLabel = (d: string) => new Intl.DateTimeFormat('ar-EG-u-nu-latn', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date(`${d}T12:00:00`));
 
 /** A practice card: a question, pick an answer, see the right one. Practice only — never counts in the KPI. */
-interface PCard { id: string; prompt: string; options: string[]; correct: number; explanation: string }
+interface PCard { id: string; prompt: string; options: string[]; correct: number; explanation: string; say?: string | null }
 
 function fromReview(r: ReviewItem): PCard {
   const options = r.choices?.length ? r.choices : ['صح', 'خطأ'];
-  return { id: r.qid, prompt: r.prompt, options, correct: Math.max(0, options.indexOf(r.correctText)), explanation: r.explanation };
+  return { id: r.qid, prompt: r.prompt, options, correct: Math.max(0, options.indexOf(r.correctText)), explanation: r.explanation, say: r.say };
 }
 function fromQuestion(q: Question): PCard {
-  if (q.type === 'tf') return { id: q.id, prompt: q.prompt, options: ['صح', 'خطأ'], correct: q.correct ? 0 : 1, explanation: q.explanation };
+  if (q.type === 'tf') return { id: q.id, prompt: q.prompt, options: ['صح', 'خطأ'], correct: q.correct ? 0 : 1, explanation: q.explanation, say: q.say };
   const order = shuffle(q.choices!.map((_, i) => i), Math.random);
-  return { id: q.id, prompt: q.prompt, options: order.map((i) => q.choices![i]), correct: order.indexOf(q.correct as number), explanation: q.explanation };
+  return { id: q.id, prompt: q.prompt, options: order.map((i) => q.choices![i]), correct: order.indexOf(q.correct as number), explanation: q.explanation, say: q.say };
 }
 
 function Practice({ deck, onExit, title }: { deck: () => PCard[]; onExit: () => void; title: string }) {
@@ -54,9 +55,10 @@ function Practice({ deck, onExit, title }: { deck: () => PCard[]; onExit: () => 
         ))}
       </div>
       {picked !== null && (
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-          <p className="text-sm text-muted">{c.explanation}</p>
-          <Button onClick={() => { setI(i + 1); setPicked(null); }}>التالي</Button>
+        <div className="mt-3">
+          <p className="text-sm leading-7 text-muted">{c.explanation}</p>
+          <SayLine say={c.say} />
+          <Button className="mt-3 w-full sm:w-auto" onClick={() => { setI(i + 1); setPicked(null); }}>التالي</Button>
         </div>
       )}
     </Card>
@@ -77,10 +79,13 @@ export default function DailyHistory() {
   // His own bank: same filters as the daily training (his section + his job), thousands of questions.
   const { profile } = useRestaurantProfile();
   const styles = useMemo(() => usedStyles(profile), [profile]);
-  const myBank = useMemo(() => positionBank(employee?.positionId, styles, profile.diningType), [employee?.positionId, styles, profile.diningType]);
+  // Built only when he opens the free practice: the page itself opens right away.
+  const free = tab === 'free' || mode === 'free';
+  const { overrides } = useMenu(); // the manager's approved recipes change what is inside a dish
+  const myBank = useMemo(() => (free ? positionBank(employee?.positionId, styles, profile.diningType) : []), [free, employee?.positionId, styles, profile.diningType, overrides]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (mode === 'mistakes') return <div className="max-w-3xl mx-auto"><Practice title="ذاكر غلطاتك" deck={() => shuffle(mistakes, Math.random).slice(0, 15).map(fromReview)} onExit={() => setMode(null)} /></div>;
-  if (mode === 'free') return <div className="max-w-3xl mx-auto"><Practice title="تمرّن براحتك" deck={() => shuffle(myBank, Math.random).slice(0, 10).map(fromQuestion)} onExit={() => setMode(null)} /></div>;
+  if (mode === 'free') return <div className="max-w-3xl mx-auto"><Practice title="تمرّن براحتك" deck={() => practiceDeck(myBank, Math.random).map(fromQuestion)} onExit={() => setMode(null)} /></div>;
 
   return (
     <div className="max-w-3xl mx-auto">
@@ -107,6 +112,7 @@ export default function DailyHistory() {
                             <p className="mt-1 flex items-center gap-1 text-ok"><CheckCircle2 className="size-4 shrink-0" />الإجابة الصح: {r.correctText}</p>
                             {!r.correct && <p className="mt-1 flex items-center gap-1 text-crimson">{r.timedOut ? <><Timer className="size-4 shrink-0" />الوقت خلص</> : <><XCircle className="size-4 shrink-0" />إجابتك: {r.answerText ?? '—'}</>}</p>}
                             {r.explanation && <p className="mt-1 text-muted">{r.explanation}</p>}
+                            <SayLine say={r.say} />
                           </li>
                         ))}
                       </ol>

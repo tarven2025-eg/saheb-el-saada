@@ -6,6 +6,7 @@
  */
 import { normalizeArabic } from './arabic';
 import { SUPPORT } from './support';
+import { DAILY_LENGTH_AR } from './daily';
 import { priceText } from './menuInsights';
 import { MENU_ITEMS, MENU_CATEGORIES, MENU_SOURCE, categoryById, isPrintedMenu, type MenuItem } from './data/menu2026';
 import { DEFAULT_BILLING_POLICY, type BillingPolicy } from './billing';
@@ -226,7 +227,7 @@ function performance(ctx: StaffHelperCtx): StaffReply {
     }
   } else out.push('الـKPI بتاعك لسه متحسبش الشهر ده (بيتحسب لوحده كل يوم الصبح).');
   if (ctx.daily) out.push(`تدريب اليوم: اتدربت ${ctx.daily.days} يوم الشهر ده، وإجاباتك الصح ${Math.round((ctx.daily.correct / Math.max(1, ctx.daily.total)) * 100)}%.`);
-  if (ctx.trainedToday === false) out.push('لسه معملتش تدريب النهارده — أقل من دقيقة وبيفرقوا في الـKPI 😉');
+  if (ctx.trainedToday === false) out.push(`لسه معملتش تدريب النهارده — ${DAILY_LENGTH_AR} وبيفرقوا في الـKPI 😉`);
   if (ctx.missionBest === null) out.push('مهمة الأسبوع لسه مستنياك 🎯 (10 نقط من الـKPI)');
   const weak = (ctx.weakItemIds ?? []).map((id) => MENU_ITEMS.find((i) => i.id === id)).filter(Boolean) as MenuItem[];
   if (weak.length) out.push(`أصناف محتاج تراجعها: ${weak.slice(0, 5).map((i) => i.nameAr).join('، ')}`);
@@ -286,7 +287,7 @@ export function staffAnswer(question: string, ctx: StaffHelperCtx): StaffReply {
 
   if (has(q, 'درجتي', 'نتيجتي', 'kpi', 'كي بي', 'تقييمي', 'مستوايا', 'مستواي', 'ادائي', 'اداءي', 'اتحسن ازاي', 'ارفع درجتي')) return performance(ctx);
   if (has(q, 'تدريب اليوم', 'التدريب اليومي', 'تدريب النهارده', 'اتدربت')) {
-    return { text: `تدريب اليوم: 5 أسئلة، 10 ثواني لكل سؤال، أقل من دقيقة. بيتحسب في الـKPI بتاعك.${ctx.trainedToday === true ? '\nإنت عملته النهارده خلاص 👏' : ctx.trainedToday === false ? '\nلسه معملتوش النهارده — يلا 💪' : ''}`, links: [{ to: '/daily', label: 'ابدأ تدريب اليوم' }] };
+    return { text: `تدريب اليوم: 5 أسئلة، وكل سؤال وقته على قد طوله، حوالي ${DAILY_LENGTH_AR}. بيتحسب في الـKPI بتاعك.${ctx.trainedToday === true ? '\nإنت عملته النهارده خلاص 👏' : ctx.trainedToday === false ? '\nلسه معملتوش النهارده — يلا 💪' : ''}`, links: [{ to: '/daily', label: 'ابدأ تدريب اليوم' }] };
   }
   if (has(q, 'مرتب', 'مرتبي', 'فلوس', 'فلوسي', 'قبض', 'قبضي', 'حافز', 'حافزي', 'مكافاه', 'هاخد كام', 'هقبض', 'راتب', 'راتبي')) return payReply(ctx);
   if (has(q, 'مهمه الاسبوع', 'المهمه', 'مهمتي', 'مهمه')) {

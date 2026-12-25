@@ -8,6 +8,7 @@ import { PayTeaser } from '@/components/PayTeaser';
 import { MyOffDays } from '@/components/MyOffDays';
 import { TRAINING_ONLY_PAGES } from '@/components/Layout';
 import { localDate } from '@shared/dates';
+import { DAILY_LENGTH_AR } from '@shared/daily';
 import { buildQueue, masteryPercent } from '@shared/srs';
 import { focusMenuItems, hasMenuToLearn } from '@shared/positionFocus';
 import { levelOf } from '@shared/gamification';
@@ -62,7 +63,7 @@ export function StaffHome() {
   const limited = isTrainingOnly(employee?.positionId, restaurant?.id);
 
   const mission = !trainedToday
-    ? { to: '/daily', title: 'تدريب النهارده', sub: 'أقل من دقيقة — دوس وابدأ', icon: <Zap className="size-8" /> }
+    ? { to: '/daily', title: 'تدريب النهارده', sub: `${DAILY_LENGTH_AR} بس — دوس وابدأ`, icon: <Zap className="size-8" /> }
     : due > 0
       ? { to: '/menu/flashcards', title: `راجع ${due} صنف`, sub: 'عشان ميطيروش من دماغك', icon: <BookOpen className="size-8" /> }
       : null;

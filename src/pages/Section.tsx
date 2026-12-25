@@ -16,6 +16,7 @@ import { focusMenuItems, myLessons } from '@shared/positionFocus';
 import { proDeptsFor, proTrack } from '@shared/proKnowledge';
 import { localDate, monthKey, isoWeek } from '@shared/dates';
 import { positionById } from '@shared/roles';
+import { DAILY_LENGTH_AR } from '@shared/daily';
 import { kpiTrackFor, TRACK_NOTE } from '@shared/sections';
 import { promotionTarget } from '@/lib/promo';
 import type { MonthlyKpiDoc } from '@shared/types';
@@ -44,7 +45,7 @@ export default function Section() {
 
   if (id === 'training') {
     const tiles: Tile[] = [
-      { to: '/daily', icon: <Zap className="size-7" />, title: 'تدريب النهارده', sub: 'أقل من دقيقة', color: TILE_BG.coral },
+      { to: '/daily', icon: <Zap className="size-7" />, title: 'تدريب النهارده', sub: `${DAILY_LENGTH_AR} بس`, color: TILE_BG.coral },
       { to: '/mission', icon: <Target className="size-7" />, title: 'مهمة الأسبوع', sub: 'مهمة عملية في الشغل', color: TILE_BG.gold },
       { to: '/academy', icon: <GraduationCap className="size-7" />, title: 'الأكاديمية', sub: `${lessonsDone}/${lessons.length} درس`, color: TILE_BG.teal },
       ...(pro ? [{ to: `/academy/${pro.id}`, icon: <Wrench className="size-7" />, title: 'احتراف قسمك', sub: pro.titleAr, color: TILE_BG.green }] : []),

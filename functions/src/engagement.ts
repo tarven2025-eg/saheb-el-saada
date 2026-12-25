@@ -2,6 +2,7 @@
 import { callable, callerOf, db, FieldValue, HttpsError, audit, notify, pushTo, str, today, type Caller, scheduled, asSystem, assertAllBranches, assertInCallerBranch, branchesInView, branchOfData } from './common';
 import { pickNudge, shortName, MORNING_LINES, EVENING_LINES } from '../../shared/nudges';
 import { buildQueue } from '../../shared/srs';
+import { DAILY_LENGTH_AR } from '../../shared/daily';
 import { menusOfTeam } from './menu';
 import { isoWeek, monthKey, monthLabel, prevMonths } from '../../shared/dates';
 import { addDays } from '../../shared/srs';
@@ -189,7 +190,7 @@ export const remindUntrained = callable<Record<string, never>, { reminded: numbe
   const { emps: waiting, day } = await untrainedToday(c.role === 'supervisor' ? c.eid : null);
   const emps = waiting.filter((e) => !locked.has(branchOfData(e.data())));
   let pushed = 0;
-  for (const e of emps) pushed += (await nudgeOne(e, `${c.name.split(/\s|–/)[0]} بيفكرك 👀`, 'لسه معملتش تدريب النهارده… أقل من دقيقة يا بطل 💪', '/daily', 'manager')) > 0 ? 1 : 0;
+  for (const e of emps) pushed += (await nudgeOne(e, `${c.name.split(/\s|–/)[0]} بيفكرك 👀`, `لسه معملتش تدريب النهارده… ${DAILY_LENGTH_AR} بس يا بطل 💪`, '/daily', 'manager')) > 0 ? 1 : 0;
   await Promise.all(branches.filter((b) => !locked.has(b)).map((b) => lockOf(b).set({ atMs: Date.now(), day })));
   await audit(c, 'engagement.remind_untrained', 'notifications', day, { reminded: emps.length });
   return { reminded: emps.length, pushed };

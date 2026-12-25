@@ -2,7 +2,7 @@
  * Daily training ("تدريب النهارده"): 5 quick questions a day instead of long strict exams.
  *
  * Anti-cheating comes from the format, not from surveillance:
- *  - questions are served one at a time by the server, each with a short time limit,
+ *  - questions are served one at a time by the server, each with a short time limit that follows its length,
  *    so there is no time to look answers up or ask a colleague;
  *  - every employee gets a different random set each day;
  *  - the KPI uses the whole month (≈25 small checks), so one lucky or cheated day barely matters;
@@ -14,9 +14,15 @@ import type { RoleFamily } from './roles';
 import type { ServiceStyle, DiningType } from './profile';
 
 export const DAILY_QUESTIONS = 5;
+/** The five questions and reading what comes after each one, as the pages say it. */
+export const DAILY_LENGTH_AR = '3 دقايق';
+/** One time for every question: only for a day that started before each question had its own (questionSeconds). */
 export const DAILY_SECONDS = 10;
 /** Extra seconds per question for an employee who turned on easy reading (questions are read aloud). */
 export const EASY_READ_EXTRA_SECONDS = 10;
+/** A real situation has more to read than «true or false»: its time follows its length. */
+export const MIN_QUESTION_SECONDS = 18;
+export const MAX_QUESTION_SECONDS = 50;
 /** Network allowance on top of the visible timer. */
 export const DAILY_GRACE_MS = 4000;
 /** Badge "سفير السعادة": this many training days with at least this accuracy. */
@@ -30,6 +36,12 @@ export function isAutoGradable(q: Question): boolean {
   if (q.type === 'tf') return typeof q.correct === 'boolean';
   if (q.type === 'short' || q.type === 'oral') return false;
   return typeof q.correct === 'number' && !!q.choices && q.choices.length >= 2;
+}
+
+/** How long he has for a question: about 10 letters a second to read it with its choices, and 6 seconds to decide. */
+export function questionSeconds(q: Pick<Question, 'prompt' | 'choices'>, easyRead = false): number {
+  const letters = [q.prompt, ...(q.choices ?? [])].reduce((n, x) => n + x.length, 0);
+  return Math.min(MAX_QUESTION_SECONDS, Math.max(MIN_QUESTION_SECONDS, Math.round(6 + letters / 10))) + (easyRead ? EASY_READ_EXTRA_SECONDS : 0);
 }
 
 const roleOk = (q: Question, fam: RoleFamily, positionId?: string) => (q.roles.includes('all') || q.roles.includes(fam)) && (!q.positions?.length || (!!positionId && q.positions.includes(positionId)));
@@ -60,10 +72,34 @@ export interface PickOptions {
   diningType?: DiningType;
   /** Captain ladder: his level (1–5). Today's ladder questions: most at his level, one a level above. */
   ladderLevel?: number;
+  /** He turned on easy reading: more time for every question. */
+  easyRead?: boolean;
+}
+
+/** How often an easy, a medium and a hard dish situation comes, by ladder level. */
+const SITUATION_MIX: Record<number, [number, number, number]> = { 1: [5, 4, 1], 2: [3, 5, 2], 3: [1, 5, 4], 4: [1, 3, 6], 5: [0, 3, 7] };
+
+/**
+ * One situation about a dish. First the kind (an allergy, a dish that ran out, two dishes to compare…): not one of the
+ * kinds he had lately, and a kind with thousands of questions doesn't hide the small ones. Then one he hasn't seen.
+ */
+function pickSituation(list: Question[], recent: Set<string>, rand: () => number, level: number): Question | undefined {
+  const groups = new Map<string, Question[]>();
+  const fresh = list.filter((q) => !recent.has(q.id));
+  (fresh.length ? fresh : list).forEach((q) => { const k = `${q.topic}:${q.difficulty}`; const g = groups.get(k); if (g) g.push(q); else groups.set(k, [q]); });
+  const lately = new Set([...recent].filter((id) => id.startsWith('sit_')).map((id) => id.split('_', 2).join('_')));
+  const mix = SITUATION_MIX[level] ?? SITUATION_MIX[3];
+  const weigh = (gs: Question[][], byLevel: boolean) => gs.map((g) => ({ g, w: Math.sqrt(g.length) * (byLevel ? mix[g[0].difficulty - 1] : 1) })).filter((x) => x.w > 0);
+  const all = [...groups.values()], other = all.filter((g) => !lately.has(g[0].topic ?? ''));
+  const from = [weigh(other, true), weigh(all, true), weigh(all, false)].find((x) => x.length) ?? [];
+  let r = rand() * from.reduce((n, x) => n + x.w, 0);
+  const g = (from.find((x) => (r -= x.w) < 0) ?? from[0])?.g;
+  return g?.[Math.floor(rand() * g.length)];
 }
 
 /**
- * Picks today's questions: always one about a dish of his own section of the menu, one from his own job description,
+ * Picks today's questions: always one about a dish of his own section of the menu (a real situation with the guest for the
+ * floor, what is inside it for the others), one from his own job description,
  * his department's craft (bar tools, espresso, kitchen temperatures…), one academy topic,
  * plus up to 2 he got wrong before. Recently seen questions are avoided when possible.
  * Once his accuracy is high, harder questions come first — the training keeps up with him.
@@ -93,11 +129,13 @@ export function pickDaily(bank: Question[], fam: RoleFamily, recent: Set<string>
   const lv = opts.ladderLevel && ladder.length ? opts.ladderLevel : 0;
   const ladderById = new Map(ladder.map((q) => [q.id, q]));
   const again = shuffle(opts.retry ?? [], rand);
-  const isDish = (q?: Question) => q?.competency === 'menu' && !!q.menuItemId;
-  // One dish every day: one he got wrong lately, else what is inside it (before its section or English name).
-  // With a ladder it takes the «again» question's place, so the ladder keeps its three.
-  const dishes = ok.filter(isDish), inside = dishes.filter((q) => q.id.startsWith('ing_'));
-  const dish = again.map((id) => byId.get(id)).find(isDish) ?? freshFirst(inside.length ? inside : dishes)[0];
+  // One dish every day: one he got wrong lately, else a situation with it (the floor), else what is inside it (before
+  // its section or English name). With a ladder it takes the «again» question's place, so the ladder keeps its three.
+  const situations = ok.filter((q) => q.source === 'situation');
+  const isDish = (q?: Question) => (situations.length ? q?.source === 'situation' : q?.competency === 'menu' && !!q.menuItemId);
+  const dishes = situations.length ? situations : ok.filter(isDish), inside = dishes.filter((q) => q.id.startsWith('ing_'));
+  const situation = () => (picked.length < n ? pickSituation(situations.filter((q) => !picked.includes(q)), recent, rand, opts.ladderLevel ?? (opts.harder ? 5 : 3)) : undefined);
+  const dish = again.map((id) => byId.get(id)).find(isDish) ?? (situations.length ? situation() : freshFirst(inside.length ? inside : dishes)[0]);
   add(dish);
   again.slice(0, lv ? (dish ? 0 : 1) : 2).forEach((id) => add(byId.get(id) ?? ladderById.get(id)));
   if (lv) {
@@ -109,7 +147,7 @@ export function pickDaily(bank: Question[], fam: RoleFamily, recent: Set<string>
     const up = lv < 5 ? at(lv + 1) : mine.slice(2);
     [mine[0], mine[1], up[0]].forEach(add);
   }
-  for (const f of (opts.focus ?? []).slice(0, 2)) add(freshFirst(ok.filter((q) => q.competency === f))[0]);
+  for (const f of (opts.focus ?? []).slice(0, 2)) add(f === 'menu' && situations.length ? situation() : freshFirst(ok.filter((q) => q.competency === f))[0]);
   if (opts.themeTopic && !dayQ) add(freshFirst(ok.filter((q) => q.topic === opts.themeTopic))[0]);
   add(freshFirst(ok.filter((q) => q.competency === 'role'))[0]);
   // One question of the restaurant's own service styles, the main style most often.
@@ -124,12 +162,12 @@ export function pickDaily(bank: Question[], fam: RoleFamily, recent: Set<string>
   if (opts.diningType) add(freshFirst(ok.filter((q) => q.diningType === opts.diningType))[0]);
   const pro = freshFirst(ok.filter((q) => q.source === 'pro_knowledge'));
   add(pro[0]);
-  // Menu = what's inside each item (ingredients), not prices: two of them when he has a menu section.
-  const ing = freshFirst(ok.filter((q) => q.competency === 'menu' && q.id.startsWith('ing_')));
-  add(ing[0] ?? freshFirst(ok.filter((q) => q.competency === 'menu'))[0]);
+  // Menu = the dishes themselves (situations, ingredients), not prices: two of them when he has a menu section.
+  const ing = freshFirst(situations.length ? [] : inside);
+  add((situations.length ? situation() : ing[0]) ?? freshFirst(ok.filter((q) => q.competency === 'menu'))[0]);
   add(freshFirst(ok.filter((q) => q.source === 'scenario'))[0]);
   add(freshFirst(ok.filter((q) => q.source === 'knowledge' && q.topic !== opts.themeTopic))[0]);
-  add(ing[1]);
+  add(situations.length ? situation() : ing[1]);
   add(freshFirst(ok.filter((q) => q.competency !== 'menu' && q.competency !== 'role' && q.source !== 'pro_knowledge' && q.source !== 'scenario' && OTHER_COMPETENCIES.includes(q.competency)))[0]);
   add(pro[1]);
   for (const q of freshFirst(ok.filter((q) => q.competency === 'menu'))) { if (picked.length >= n) break; add(q); }
@@ -143,8 +181,8 @@ export function pickDaily(bank: Question[], fam: RoleFamily, recent: Set<string>
       choiceOrder = shuffle(q.choices.map((_, i) => i), rand);
       choices = choiceOrder.map((i) => q.choices![i]);
     }
-    questions.push({ qid: q.id, type: q.type, prompt: q.prompt, imageUrl: q.imageUrl ?? null, choices, competency: q.competency, difficulty: q.difficulty });
-    key.push({ qid: q.id, correct: q.correct, choiceOrder, type: q.type, explanation: q.explanation, reference: q.reference });
+    questions.push({ qid: q.id, type: q.type, prompt: q.prompt, imageUrl: q.imageUrl ?? null, choices, competency: q.competency, difficulty: q.difficulty, seconds: questionSeconds(q, opts.easyRead) });
+    key.push({ qid: q.id, correct: q.correct, choiceOrder, type: q.type, explanation: q.explanation, say: q.say ?? null, reference: q.reference });
   }
   return { questions, key };
 }
@@ -165,7 +203,7 @@ export function expectedTrainingDays(daysElapsed: number, daysInMonth: number, m
 export interface ReviewItem {
   qid: string; prompt: string; choices: string[] | null; type: string;
   correctText: string; answerText: string | null; correct: boolean; timedOut: boolean;
-  explanation: string; reference: string; competency: string;
+  explanation: string; /** «قول كده» */ say?: string | null; reference: string; competency: string;
 }
 
 /** Builds the review of a finished day (only after the day is over, so answers can't leak during it). */
@@ -178,7 +216,7 @@ export function buildReview(served: SessionQuestion[], key: SessionKeyEntry[], r
     const answerText = a == null ? null : typeof a === 'boolean' ? (a ? 'صح' : 'خطأ') : typeof a === 'number' && q.choices ? q.choices[a] ?? null : null;
     return {
       qid: q.qid, prompt: q.prompt, choices: q.choices ?? null, type: q.type, correctText: correctText(q, k), answerText,
-      correct: r.correct, timedOut: r.timedOut, explanation: k.explanation ?? '', reference: k.reference ?? '', competency: q.competency,
+      correct: r.correct, timedOut: r.timedOut, explanation: k.explanation ?? '', say: k.say ?? null, reference: k.reference ?? '', competency: q.competency,
     };
   }).filter((x): x is ReviewItem => !!x);
 }

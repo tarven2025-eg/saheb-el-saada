@@ -160,7 +160,14 @@ export function parseComponents(text: string): string[] {
 
 /** Loose key to tell that "اسبرسو" and "شوتين إسبريسو", or "لبن" and "اللبن المبخّر", are the same thing. */
 const FILLER = new Set(['شوت', 'شوتين', 'واحد', 'فريش', 'قطع', 'كتير', 'خفيف', 'خفيفه', 'سخن', 'مبخر', 'ناعم', 'طبقه', 'وش', 'صوص', 'توبينج', 'فلفر', 'فليفر', 'نكهه', 'بيوريه', 'بودر', 'عصير']);
+const KEYS = new Map<string, string>();
+/** The same few hundred parts are compared thousands of times while the questions are built: each is worked out once. */
 export function ingredientKey(p: string): string {
+  let k = KEYS.get(p);
+  if (k === undefined) { k = keyOf(p); if (KEYS.size > 20000) KEYS.clear(); KEYS.set(p, k); }
+  return k;
+}
+function keyOf(p: string): string {
   return p.replace(/[\u064B-\u0652\u0670]/g, '').replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/اسبريسو|إسبريسو|اسبرسو/g, 'اسبرسو')
     .replace(/حليب/g, 'لبن').replace(/مياه|مية/g, 'ميه').replace(/ايس كريم/g, 'ايسكريم').replace(/[0-9٠-٩]+/g, ' ')
     .split(/\s+/).map((w) => w.replace(/^(?:و?ال)(?=..)/, '')).filter((w) => w && !FILLER.has(w)).join(' ');

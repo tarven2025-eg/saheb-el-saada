@@ -4,7 +4,8 @@
  */
 import { scenarioQuestions } from '../../shared/scenarios';
 import { allIngredients, ingredientQuestions } from '../../shared/ingredients';
-import { randomInt } from 'node:crypto';
+import { dishSituations } from '../../shared/dishSituations';
+import { createHash, randomInt } from 'node:crypto';
 import { callable, callerOf, currentRid, db, FieldValue, HttpsError, audit, notify, getEmployee, req, today, ownContentBranch } from './common';
 import { gradeOne, mulberry32, type Question, type SessionKeyEntry, type SessionQuestion, type Answer } from '../../shared/exam';
 import { generateMenuQuestions } from '../../shared/menuQuestions';
@@ -14,7 +15,7 @@ import { proQuestions } from '../../shared/proKnowledge';
 import { factoryQuestions } from '../../shared/questionFactory';
 import { styleQuestions } from '../../shared/serviceStyleContent';
 import { diningQuestions } from '../../shared/diningContent';
-import { ladderQuestions, ladderOf, LADDER_EXTRA_SECONDS, LADDER_POSITIONS, startLevel, nextLadder, isLadderQid, type LadderLevel } from '../../shared/captainLadder';
+import { ladderQuestions, ladderOf, LADDER_POSITIONS, startLevel, nextLadder, isLadderQid, type LadderLevel } from '../../shared/captainLadder';
 import { styleWeights } from '../../shared/profile';
 import { activeProfile } from './profile';
 import { focusMenuIds, sectionCompetencies } from '../../shared/positionFocus';
@@ -27,7 +28,7 @@ import { dayTopic } from '../../shared/dayTopic';
 import { addDays } from '../../shared/srs';
 import { nextStreak } from '../../shared/nudges';
 import { addAnswer, withFloor, practicalBySkill, skillMap, skillsForFamily, weakestSkills, type SkillStats } from '../../shared/skills';
-import { pickDaily, buildReview, correctText, isAutoGradable, DAILY_QUESTIONS, DAILY_SECONDS, EASY_READ_EXTRA_SECONDS, DAILY_GRACE_MS, AMBASSADOR_DAYS, AMBASSADOR_ACCURACY } from '../../shared/daily';
+import { pickDaily, buildReview, correctText, isAutoGradable, DAILY_QUESTIONS, DAILY_SECONDS, DAILY_GRACE_MS, AMBASSADOR_DAYS, AMBASSADOR_ACCURACY } from '../../shared/daily';
 
 interface Result { qid: string; correct: boolean; timedOut: boolean; answer: Answer }
 interface DrillView {
@@ -47,40 +48,47 @@ const STREAK_PASS = 0.6;
 let generatedCache: Question[] | null = null;
 /** Thousands of questions generated from the menu and the academy (built once per server instance). */
 function generatedBank(): Question[] {
-  if (!generatedCache) generatedCache = [...generateMenuQuestions(), ...academySeedQuestions(), ...jobQuestions(), ...proQuestions(), ...styleQuestions(), ...diningQuestions(), ...factoryQuestions(), ...scenarioQuestions(), ...ladderQuestions()].filter(isAutoGradable);
+  if (!generatedCache) generatedCache = [...generateMenuQuestions(), ...academySeedQuestions(), ...jobQuestions(), ...proQuestions(), ...styleQuestions(), ...diningQuestions(), ...factoryQuestions(), ...scenarioQuestions(), ...ladderQuestions(), ...dishSituations()].filter(isAutoGradable);
   return generatedCache;
 }
 
-/** Ingredient questions rebuilt from the manager's approved recipes (menu overrides), when there are any. */
-let recipeCache: { key: string; items: Set<string>; qs: Question[] } | null = null;
 /** Questions about the built-in (Saheb El Saada) menu: other restaurants get questions from their own menu instead. */
 const isMenuQuestion = (q: Question) => !!(q as Question & { menuItemId?: string }).menuItemId || q.competency === 'menu';
 const tenantMenuCache = new Map<string, { key: string; qs: Question[] }>();
+/** Which menu the questions were built from: a corrected dish builds them again. */
+const menuText = (m: TenantMenu) => createHash('sha1').update(JSON.stringify([m.items, m.categories])).digest('hex');
 async function bankFor(): Promise<{ generated: Question[]; menu: TenantMenu }> {
   const menu = await tenantMenu();
   if (isBuiltInMenu(menu)) return { generated: generatedBank(), menu };
   const rid = `${currentRid()}/${(await ownContentBranch()) ?? ''}`;
-  const key = `${menu.items.length}:${menu.items.map((i) => i.id).join(',').length}`;
+  const key = menuText(menu);
   let c = tenantMenuCache.get(rid);
   if (c?.key !== key) {
-    const own = withMenuSync(menu, () => generateMenuQuestions()).filter(isAutoGradable);
+    const own = withMenuSync(menu, () => [...generateMenuQuestions(), ...ingredientQuestions(), ...dishSituations()]).filter(isAutoGradable);
     c = { key, qs: [...generatedBank().filter((q) => !isMenuQuestion(q)), ...own] };
     tenantMenuCache.set(rid, c);
   }
   return { generated: c.qs, menu };
 }
 
+/** Dish questions rebuilt from the manager's approved recipes (menu overrides), when there are any. */
+const recipeCache = new Map<string, { key: string; items: Set<string>; qs: Question[]; situations: boolean }>();
 async function recipeQuestions() {
   const snap = await db.collection('menuOverrides').get();
   const notes: Record<string, string> = {};
   snap.docs.forEach((d) => { const n = d.get('ingredientsNoteAr'); if (typeof n === 'string' && n.trim()) notes[d.id] = n; });
-  const key = `${currentRid()}/${(await ownContentBranch()) ?? ''}:${JSON.stringify(notes)}`;
-  if (recipeCache?.key !== key) {
-    const menu = await tenantMenu();
-    const qs = withMenuSync(menu, () => ingredientQuestions(allIngredients(notes)));
-    recipeCache = { key, items: new Set(Object.keys(notes)), qs: qs.filter((q) => !!q.menuItemId && q.menuItemId in notes) };
+  const menu = await tenantMenu();
+  const rid = `${currentRid()}/${(await ownContentBranch()) ?? ''}`;
+  const key = `${isBuiltInMenu(menu) ? '' : menuText(menu)}:${JSON.stringify(notes)}`;
+  let c = recipeCache.get(rid);
+  if (c?.key !== key) {
+    // One approved recipe changes the other dishes' situations too (what to offer instead of it, what is next to it).
+    const any = menu.items.some((i) => i.id in notes);
+    const qs = !any ? [] : withMenuSync(menu, () => [...ingredientQuestions(allIngredients(notes)).filter((q) => !!q.menuItemId && q.menuItemId in notes), ...dishSituations(notes)]);
+    c = { key, items: new Set(Object.keys(notes)), qs, situations: any };
+    recipeCache.set(rid, c);
   }
-  return recipeCache;
+  return c;
 }
 
 async function loadBank(): Promise<{ bank: Question[]; menu: TenantMenu }> {
@@ -91,13 +99,13 @@ async function loadBank(): Promise<{ bank: Question[]; menu: TenantMenu }> {
   // a manager can still archive any of them from the question bank.
   const blocked = new Set(all.filter((q) => q.status === 'archived').map((q) => q.id));
   const have = new Set(approved.map((q) => q.id));
-  const replaced = (q: Question) => q.id.startsWith('ing_') && !!q.menuItemId && recipes.items.has(q.menuItemId);
-  const bank = [...approved, ...generated.filter((q) => !blocked.has(q.id) && !have.has(q.id) && !replaced(q)), ...recipes.qs];
+  const replaced = (q: Question) => (q.id.startsWith('ing_') ? !!q.menuItemId && recipes.items.has(q.menuItemId) : q.source === 'situation' && recipes.situations);
+  const bank = [...approved, ...generated.filter((q) => !blocked.has(q.id) && !have.has(q.id) && !replaced(q)), ...recipes.qs.filter((q) => !blocked.has(q.id))];
   return { bank, menu };
 }
 
-/** Seconds per question for this drill (more for employees in easy-reading mode). */
-const secs = (d: FirebaseFirestore.DocumentData | undefined) => Number(d?.seconds) > 0 ? Number(d!.seconds) : DAILY_SECONDS;
+/** Seconds of the question on screen: they follow its length. A day that started before that has one time for all of them. */
+const secs = (d: FirebaseFirestore.DocumentData | undefined) => Number(((d?.served ?? []) as SessionQuestion[]).at(-1)?.seconds) || Number(d?.seconds) || DAILY_SECONDS;
 
 function view(id: string, d: FirebaseFirestore.DocumentData): DrillView {
   const served = (d.served ?? []) as SessionQuestion[];
@@ -122,7 +130,7 @@ export const getDailyDrill = callable<{ peek?: boolean }, DrillView | { drillId:
   const snap = await ref.get();
   if (!snap.exists && r.data?.peek) {
     // Build the big question bank while he reads the intro, so «يلا نبدأ» answers right away.
-    await bankFor().catch(() => null);
+    await Promise.all([bankFor(), recipeQuestions()]).catch(() => null);
     return { drillId: null, date, status: 'not_started' as const };
   }
 
@@ -140,7 +148,10 @@ export const getDailyDrill = callable<{ peek?: boolean }, DrillView | { drillId:
       db.collection('practicalAssessments').where('employeeId', '==', c.eid).get(),
     ]);
     const recent = new Set<string>(prev.flatMap((p) => ((p.get('questions') ?? []) as SessionQuestion[]).map((q) => q.qid)));
-    const retry = Array.from(new Set(past.flatMap((p) => ((p.get('results') ?? []) as Result[]).filter((x) => !x.correct).map((x) => x.qid))));
+    // Newest day first: a question he has answered right since then doesn't come back again and again.
+    const last = new Map<string, boolean>();
+    past.forEach((p) => ((p.get('results') ?? []) as Result[]).forEach((x) => { if (!last.has(x.qid)) last.set(x.qid, x.correct); }));
+    const retry = [...last].filter(([, ok]) => !ok).map(([qid]) => qid);
     const harder = (totals.get('days') ?? 0) >= 10 && (totals.get('correct') ?? 0) / Math.max(1, totals.get('total') ?? 0) >= 0.85;
     const menuIds = withMenuSync(menu, () => focusMenuIds(emp.positionId));
     const challenge = withChallengeDefaults(chDoc.data());
@@ -157,7 +168,7 @@ export const getDailyDrill = callable<{ peek?: boolean }, DrillView | { drillId:
     const savedLadder = totals.get('ladder') as { level?: number } | undefined;
     const ladderLevel = emp.positionId && LADDER_POSITIONS.includes(emp.positionId)
       ? (savedLadder?.level ?? startLevel(totals.get('days') ?? 0, totals.get('correct') ?? 0, totals.get('total') ?? 0)) : undefined;
-    Object.assign(opts, { ladderLevel });
+    Object.assign(opts, { ladderLevel, easyRead: (emp as { easyRead?: boolean }).easyRead === true });
     const only = sectionCompetencies(emp.positionId) ?? undefined;
     let { questions, key } = pickDaily(bank, fam, recent, mulberry32(randomInt(2 ** 31)), DAILY_QUESTIONS, { ...opts, onlyCompetencies: only });
     if (questions.length < DAILY_QUESTIONS && only) ({ questions, key } = pickDaily(bank, fam, recent, mulberry32(randomInt(2 ** 31)), DAILY_QUESTIONS, opts));
@@ -165,7 +176,7 @@ export const getDailyDrill = callable<{ peek?: boolean }, DrillView | { drillId:
     // The first question is served in the same write (one round trip less before he sees it).
     const first = {
       employeeId: c.eid, employeeName: emp.fullName, supervisorId: emp.supervisorId ?? null, uid: c.uid, date, month: monthKey(date),
-      status: 'in_progress' as const, total: questions.length, served: [questions[0]], results: [], servedAtMs: Date.now(), ...(ladderLevel ? { ladderLevel, ladderTitle: ladderOf(emp.positionId)?.titleAr ?? 'سلّم الاحتراف' } : {}), seconds: DAILY_SECONDS + (ladderLevel ? LADDER_EXTRA_SECONDS : 0) + ((emp as { easyRead?: boolean }).easyRead === true ? EASY_READ_EXTRA_SECONDS : 0),
+      status: 'in_progress' as const, total: questions.length, served: [questions[0]], results: [], servedAtMs: Date.now(), ...(ladderLevel ? { ladderLevel, ladderTitle: ladderOf(emp.positionId)?.titleAr ?? 'سلّم الاحتراف' } : {}),
     };
     const created = await db.runTransaction(async (tx) => {
       const again = await tx.get(ref);
@@ -209,7 +220,7 @@ function studyLinkOf(q: SessionQuestion): { to: string; label: string } {
 }
 
 /** Grades the current question. Late answers count as wrong. */
-export const answerDailyQuestion = callable<{ drillId: string; index: number; answer: Answer }, { correct: boolean; timedOut: boolean; correctText: string; explanation: string; done: boolean; score: number; total: number; studyLink?: { to: string; label: string } | null }>(async (r) => {
+export const answerDailyQuestion = callable<{ drillId: string; index: number; answer: Answer }, { correct: boolean; timedOut: boolean; correctText: string; explanation: string; say: string | null; done: boolean; score: number; total: number; studyLink?: { to: string; label: string } | null }>(async (r) => {
   const c = callerOf(r, 'staff');
   const id = req(r.data.drillId, 'التدريب مطلوب');
   const ref = db.collection('dailyDrills').doc(id);
@@ -229,7 +240,7 @@ export const answerDailyQuestion = callable<{ drillId: string; index: number; an
     const g = gradeOne(q, kk, answer);
     results.push({ qid: q.qid, correct: g.correct === true, timedOut, answer });
     tx.update(ref, { results });
-    return { correct: g.correct === true, timedOut, correctText: correctText(q, kk), explanation: kk.explanation ?? '', studyLink: g.correct === true ? null : studyLinkOf(q), done: results.length >= (d.get('total') as number), score: results.filter((x) => x.correct).length, total: d.get('total') as number };
+    return { correct: g.correct === true, timedOut, correctText: correctText(q, kk), explanation: kk.explanation ?? '', say: kk.say ?? null, studyLink: g.correct === true ? null : studyLinkOf(q), done: results.length >= (d.get('total') as number), score: results.filter((x) => x.correct).length, total: d.get('total') as number };
   });
   if (out.done) await finish(id);
   return out;
@@ -257,7 +268,10 @@ async function finish(id: string) {
     const servedQs = (d.get('served') ?? []) as SessionQuestion[];
     for (const res of results) {
       const q = servedQs.find((x) => x.qid === res.qid);
-      if (q?.competency) skills = addAnswer(skills, q.competency, res.correct, res.qid.startsWith('sc_'), date);
+      if (!q?.competency) continue;
+      const dish = res.qid.startsWith('sit_'); // a situation with a dish: he has to know the dish and to act right
+      if (dish || !res.qid.startsWith('sc_')) skills = addAnswer(skills, q.competency, res.correct, false, date);
+      if (dish || res.qid.startsWith('sc_')) skills = addAnswer(skills, q.competency, res.correct, true, date);
     }
     tx.set(skillRef, { employeeId: eid, supervisorId: d.get('supervisorId') ?? null, skills, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
     // The day is over: save the questions with the right answers so he can review and memorise them later.

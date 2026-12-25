@@ -233,8 +233,14 @@ const ROWS: Row[] = [
   ['بيوريه|عصير|مانجو|فراوله|جوافه|برتقال|اناناس|بطيخ|كيوي|تفاح|موز|رمان|توت|بلوبيري|راسبري|باشون|ليتشي|فواكه|فاكهه|juice|mango|strawberry|orange|pineapple|watermelon|apple|banana|berries|fruit|fruits', 'فاكهة', '', 'u', 'الفاكهة فيها سكر طبيعي عالي', 'العصير متضاف عليه سكر؟'],
 ];
 
-/** Arabic (and English) text without the differences people type: hamza, ة/ه, ى/ي, diacritics. */
+const NORMS = new Map<string, string>();
+/** Arabic (and English) text without the differences people type: hamza, ة/ه, ى/ي, diacritics. (Each text worked out once.) */
 export function norm(s: string): string {
+  let n = NORMS.get(s);
+  if (n === undefined) { n = plainText(s); if (NORMS.size > 20000) NORMS.clear(); NORMS.set(s, n); }
+  return n;
+}
+function plainText(s: string): string {
   return s.toLowerCase().replace(/[\u064B-\u065F\u0670\u0640]/g, '').replace(/[أإآٱ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/ؤ/g, 'و').replace(/ئ/g, 'ي')
     .replace(/ڤ/g, 'ف').replace(/پ/g, 'ب').replace(/چ/g, 'ج').replace(/گ/g, 'ك').replace(/é|è/g, 'e').replace(/[^\u0621-\u064Aa-zñ ]+/g, ' ').replace(/\s+/g, ' ').trim();
 }

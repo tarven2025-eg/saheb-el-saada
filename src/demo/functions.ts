@@ -13,6 +13,8 @@ import { pickDaily, buildReview, correctText, DAILY_SECONDS } from '@shared/dail
 import { jobQuestions } from '@shared/jobTrack';
 import { proQuestions } from '@shared/proKnowledge';
 import { factoryQuestions } from '@shared/questionFactory';
+import { dishSituations } from '@shared/dishSituations';
+import { ladderQuestions } from '@shared/captainLadder';
 import { themeOf, withChallengeDefaults } from '@shared/challenge';
 import { academySeedQuestions } from '@shared/academy';
 import { scenarioQuestions } from '@shared/scenarios';
@@ -36,10 +38,11 @@ import type { ProposedAction } from '@shared/aiActions';
 
 // Preview-only copy of the daily-training server logic (answer keys stay in memory here).
 const drillKeys = new Map<string, { questions: SessionQuestion[]; key: SessionKeyEntry[] }>();
+const drillSeconds = (d: any): number => d.served?.[d.served.length - 1]?.seconds ?? DAILY_SECONDS;
 function drillView(id: string) {
   const d = getDoc(`dailyDrills/${id}`) as any;
   const waiting = d.status === 'in_progress' && d.served.length > d.results.length;
-  return { drillId: id, date: d.date, status: d.status, index: d.results.length, total: d.total, question: waiting ? d.served[d.served.length - 1] : null, deadlineMs: waiting ? d.servedAtMs + DAILY_SECONDS * 1000 : null, serverNowMs: Date.now(), results: d.results, correct: d.results.filter((r: any) => r.correct).length };
+  return { drillId: id, date: d.date, status: d.status, index: d.results.length, total: d.total, question: waiting ? d.served[d.served.length - 1] : null, seconds: drillSeconds(d), deadlineMs: waiting ? d.servedAtMs + drillSeconds(d) * 1000 : null, serverNowMs: Date.now(), results: d.results, correct: d.results.filter((r: any) => r.correct).length };
 }
 function finishDrill(id: string) {
   const d = getDoc(`dailyDrills/${id}`) as any;
@@ -348,8 +351,8 @@ const handlers: Record<string, (d: any) => Promise<unknown>> = {
         const bank = listDocs('questionBank').map(([p, v]) => ({ id: p.split('/')[1], ...(v as any) })).filter((q) => q.status === 'approved');
         const notes = Object.fromEntries(listDocs('menuOverrides').map(([p, v]) => [p.split('/')[1], (v as any).ingredientsNoteAr]).filter(([, n]) => typeof n === 'string' && n.trim()));
         const recipeQs = ingredientQuestions(allIngredients(notes)).filter((q) => !!q.menuItemId && q.menuItemId in notes);
-        const gen = factoryQuestions().filter((q) => !(q.id.startsWith('ing_') && q.menuItemId && q.menuItemId in notes));
-        drillKeys.set(id, pickDaily([...bank, ...jobQuestions(), ...proQuestions(), ...gen, ...recipeQs, ...academySeedQuestions(), ...scenarioQuestions()], familyOfPosition(emp?.positionId), new Set(), mulberry32(Date.now() % 2 ** 31), 5, { positionId: emp?.positionId, menuIds: focusMenuIds(emp?.positionId), themeTopic: themeOf(monthKey(date), withChallengeDefaults(getDoc('systemSettings/challenge') as never)).id, dayQid: dayTopic(date, themeOf(monthKey(date), withChallengeDefaults(getDoc('systemSettings/challenge') as never)).id)?.qid, styleWeights: { american: 1 } }));
+        const gen = [...factoryQuestions().filter((q) => !(q.id.startsWith('ing_') && q.menuItemId && q.menuItemId in notes)), ...dishSituations(notes), ...ladderQuestions()];
+        drillKeys.set(id, pickDaily([...bank, ...jobQuestions(), ...proQuestions(), ...gen, ...recipeQs, ...academySeedQuestions(), ...scenarioQuestions()], familyOfPosition(emp?.positionId), new Set(), mulberry32(Date.now() % 2 ** 31), 5, { positionId: emp?.positionId, ladderLevel: 2, menuIds: focusMenuIds(emp?.positionId), themeTopic: themeOf(monthKey(date), withChallengeDefaults(getDoc('systemSettings/challenge') as never)).id, dayQid: dayTopic(date, themeOf(monthKey(date), withChallengeDefaults(getDoc('systemSettings/challenge') as never)).id)?.qid, styleWeights: { american: 1 } }));
         setDocData(`dailyDrills/${id}`, { employeeId: c.eid, supervisorId: emp?.supervisorId ?? null, date, month: monthKey(date), status: 'in_progress', total: drillKeys.get(id)!.questions.length, served: [], results: [], servedAtMs: null });
       }
       cur = getDoc(`dailyDrills/${id}`);
@@ -358,7 +361,7 @@ const handlers: Record<string, (d: any) => Promise<unknown>> = {
       const served = [...cur.served];
       const results = [...cur.results];
       if (served.length > results.length) {
-        if (Date.now() > cur.servedAtMs + DAILY_SECONDS * 1000 + 4000) { results.push({ qid: served[served.length - 1].qid, correct: false, timedOut: true, answer: null }); setDocData(`dailyDrills/${id}`, { results }, true); }
+        if (Date.now() > cur.servedAtMs + drillSeconds(cur) * 1000 + 4000) { results.push({ qid: served[served.length - 1].qid, correct: false, timedOut: true, answer: null }); setDocData(`dailyDrills/${id}`, { results }, true); }
       } else if (!d?.peek && results.length < cur.total) {
         setDocData(`dailyDrills/${id}`, { served: [...served, drillKeys.get(id)!.questions[served.length]], servedAtMs: Date.now() }, true);
       }
@@ -372,14 +375,14 @@ const handlers: Record<string, (d: any) => Promise<unknown>> = {
     if (!cur || !k || cur.status !== 'in_progress' || d.index !== cur.results.length) throw new Error('السؤال ده اتجاوب عليه.');
     const q = cur.served[cur.served.length - 1] as SessionQuestion;
     const kk = k.key.find((x) => x.qid === q.qid)!;
-    const timedOut = Date.now() > cur.servedAtMs + DAILY_SECONDS * 1000 + 4000;
+    const timedOut = Date.now() > cur.servedAtMs + drillSeconds(cur) * 1000 + 4000;
     const answer: Answer = timedOut ? null : d.answer;
     const g = gradeOne(q, kk, answer);
     const results = [...cur.results, { qid: q.qid, correct: g.correct === true, timedOut, answer }];
     setDocData(`dailyDrills/${d.drillId}`, { results }, true);
     const done = results.length >= cur.total;
     if (done) finishDrill(d.drillId);
-    return { correct: g.correct === true, timedOut, correctText: correctText(q, kk), explanation: kk.explanation ?? '', done, score: results.filter((r) => r.correct).length, total: cur.total };
+    return { correct: g.correct === true, timedOut, correctText: correctText(q, kk), explanation: kk.explanation ?? '', say: kk.say ?? null, done, score: results.filter((r) => r.correct).length, total: cur.total };
   },
   async updateEmployee(d) {
     const c = await claims();

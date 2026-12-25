@@ -190,9 +190,16 @@ export function dishSituations(notes: Record<string, string | null | undefined> 
 
   // ───────────── who is close to whom ─────────────
   const common = (a: Dish, b: Dish) => [...a.toks].filter((k) => b.toks.has(k));
-  const near = (a: Dish, b: Dish) => {
+  const nearness = (a: Dish, b: Dish) => {
     const price = a.item.price && b.item.price ? Math.min(a.item.price, b.item.price) / Math.max(a.item.price, b.item.price) : 0.5;
     return common(a, b).length / Math.max(1, new Set([...a.toks, ...b.toks]).size) + (a.item.categoryId === b.item.categoryId ? 0.5 : 0) + (a.course === b.course ? 0.5 : 0) + (a.drink === b.drink ? 1 : 0) + price * 0.15;
+  };
+  // The same two dishes meet in many questions: how close they are is worked out once.
+  const pairs = new Map<Dish, Map<Dish, number>>(dishes.map((d) => [d, new Map()]));
+  const near = (a: Dish, b: Dish) => {
+    let s = pairs.get(a)!.get(b);
+    if (s === undefined) { s = nearness(a, b); pairs.get(a)!.set(b, s); pairs.get(b)!.set(a, s); }
+    return s;
   };
   /** The closest dishes of a list, in a stable order that is not always the same one. */
   const closest = (d: Dish, list: Dish[], n: number, rand: () => number, bonus: (x: Dish) => number = () => 0) =>
@@ -210,7 +217,8 @@ export function dishSituations(notes: Record<string, string | null | undefined> 
   const isBad = (d: Dish, n: Need) => hasAny(d, n.facts);
   const isOk = (d: Dish, n: Need) => looksClear(d, n.avoid);
   /** Would a new captain miss it? A plate of grilled meat hides nothing from someone who is fasting. */
-  const hidden = (d: Dish, n: Need) => isHidden(d, n.facts) && !(n.kind === 'diet' && d.course === 'main' && proofsOf(d, NOT_VEG).some((p) => !/شوربة|مرقة/.test(p.label)));
+  const hides = new Map(NEEDS.map((n) => [n.id, new Set(dishes.filter((d) => isHidden(d, n.facts) && !(n.kind === 'diet' && d.course === 'main' && proofsOf(d, NOT_VEG).some((p) => !/شوربة|مرقة/.test(p.label)))))]));
+  const hidden = (d: Dish, n: Need) => hides.get(n.id)!.has(d);
   const applies = (d: Dish, n: Need) => (d.drink ? n.id !== 'veg' : n.kind !== 'cup');
   const clear = new Map(NEEDS.map((n) => [n.id, dishes.filter((d) => isOk(d, n))]));
   const bad = new Map(NEEDS.map((n) => [n.id, dishes.filter((d) => d.known && isBad(d, n))]));

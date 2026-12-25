@@ -17,7 +17,7 @@ import { DINING_TRACKS, diningOfTrack, diningPositions } from './diningContent';
 import { JOB_DESCRIPTIONS } from './roles';
 import { focusOf } from './positionFocus';
 import { mulberry32, shuffle, type Question } from './exam';
-import { ingredientQuestions } from './ingredients';
+import { ingredientQuestions, recipeNotes } from './ingredients';
 import { knowledgeRows, topicById } from './data/knowledgeBank';
 
 function hash(s: string) { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
@@ -145,15 +145,18 @@ export function knowledgeQuestions(): Question[] {
   return out;
 }
 
-let cache: Question[] | null = null;
-/** All generated questions (computed once). */
+let cache: { menu: string; notes: unknown; qs: Question[] } | null = null;
+/** What the menu questions were built from: a branch with another menu on screen must not get the last one's dishes. */
+export const menuKey = () => MENU_ITEMS.map((i) => `${i.id}:${i.descAr ?? ''}`).join('|');
+/** All generated questions (computed once for the menu that is loaded and its approved recipes). */
 export function factoryQuestions(): Question[] {
-  if (!cache) {
+  const menu = menuKey(), notes = recipeNotes();
+  if (cache?.menu !== menu || cache.notes !== notes) {
     const all = [...knowledgeQuestions(), ...ingredientQuestions(), ...menuQuestions(), ...lessonQuestions([...LEARNING_PATHS, ...PRO_TRACKS, ...STYLE_TRACKS, ...DINING_TRACKS])];
     const seen = new Set<string>();
-    cache = all.filter((q) => (seen.has(q.id) ? false : (seen.add(q.id), true)));
+    cache = { menu, notes, qs: all.filter((q) => (seen.has(q.id) ? false : (seen.add(q.id), true))) };
   }
-  return cache;
+  return cache.qs;
 }
 
 /**

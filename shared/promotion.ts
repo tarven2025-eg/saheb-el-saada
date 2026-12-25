@@ -3,7 +3,9 @@
  * and the official promotion exam built from the bank of the position he wants to reach.
  */
 import { buildExam, shuffle, type BuildResult, type Question } from './exam';
-import { factoryQuestions } from './questionFactory';
+import { factoryQuestions, menuKey } from './questionFactory';
+import { dishSituations } from './dishSituations';
+import { recipeNotes } from './ingredients';
 import { proQuestions } from './proKnowledge';
 import { jobQuestions } from './jobTrack';
 import { scenarioQuestions } from './scenarios';
@@ -15,8 +17,13 @@ import type { DiningType, ServiceStyle } from './profile';
 
 export const PROMOTION = { questions: 20, seconds: 15 * 60, passPercent: 80, attemptsPerMonth: 2 } as const;
 
-let all: Question[] | null = null;
-const generated = () => (all ??= dedupe([...factoryQuestions(), ...proQuestions(), ...jobQuestions(), ...scenarioQuestions(), ...styleQuestions(), ...diningQuestions()]));
+let all: { menu: string; notes: unknown; qs: Question[] } | null = null;
+/** Built once for the menu that is loaded and its approved recipes: another branch's menu builds its own. */
+function generated(): Question[] {
+  const menu = menuKey(), notes = recipeNotes();
+  if (all?.menu !== menu || all.notes !== notes) all = { menu, notes, qs: dedupe([...dishSituations(), ...factoryQuestions(), ...proQuestions(), ...jobQuestions(), ...scenarioQuestions(), ...styleQuestions(), ...diningQuestions()]) };
+  return all.qs;
+}
 function dedupe(qs: Question[]) { const seen = new Set<string>(); return qs.filter((q) => (seen.has(q.id) ? false : (seen.add(q.id), true))); }
 
 /**
@@ -35,6 +42,12 @@ export function positionBank(positionId?: string | null, styles: readonly Servic
     && (q.competency !== 'menu' || !menu || (!!q.menuItemId && menu.has(q.menuItemId))));
 }
 
+/** Free practice: half of it real situations with the dishes for the positions that have them, the rest from everything else. */
+export function practiceDeck(bank: Question[], rand: () => number, n = 10): Question[] {
+  const real = shuffle(bank.filter((q) => q.source === 'situation'), rand).slice(0, Math.ceil(n / 2));
+  return shuffle([...real, ...shuffle(bank.filter((q) => q.source !== 'situation'), rand).slice(0, n - real.length)], rand);
+}
+
 /** 20 questions from the target position: its job, its department, its menu and its situations. */
 /** `ownMenu: false` = a restaurant with its own menu: the built-in (Saheb El Saada) menu questions are left out. */
 export function buildPromotionExam(targetPositionId: string, rand: () => number, avoid: Set<string> = new Set(), ownMenu = true, styles: readonly ServiceStyle[] = ['american'], dining?: DiningType | null): BuildResult {
@@ -50,7 +63,9 @@ export function buildPromotionExam(targetPositionId: string, rand: () => number,
   take(bank.filter((q) => q.competency === 'role'), 6);
   take(bank.filter((q) => q.source === 'pro_knowledge'), 5);
   take(bank.filter((q) => q.source === 'scenario'), 4);
-  take(bank.filter((q) => q.competency === 'menu'), 5);
+  // The menu: real situations with its dishes for the positions that have them, what is inside each dish for the others.
+  const situations = bank.filter((q) => q.source === 'situation');
+  take(situations.length ? situations : bank.filter((q) => q.competency === 'menu'), 5);
   take(bank, PROMOTION.questions);
   const counts = new Map<string, number>();
   picked.forEach((q) => counts.set(q.competency, (counts.get(q.competency) ?? 0) + 1));

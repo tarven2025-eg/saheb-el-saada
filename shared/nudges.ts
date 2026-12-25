@@ -2,6 +2,8 @@
  * Daily nudge messages for employees in Egyptian Arabic
  * (playful, never insulting, always for the employee's benefit).
  */
+import { DAILY_LENGTH_AR } from './daily';
+
 /** Name shown on the daily-message card (the mascot is not named after anyone). */
 export const MASCOT = 'رسالة النهارده';
 
@@ -45,7 +47,7 @@ export function pickNudge(c: NudgeCtx, daySeed: number): Nudge {
     hatshloh,
     { title: 'كوته عدّى وسأل عليك 👀', body: `يا ${n} ادخل اعمل تدريب النهارده قبل ما يشوفك 😅`, link: '/daily', mood: 'tease' },
     { title: 'البقشيش بيحب الشاطر 😉', body: `اللي عارف المنيو كويس بيرشّح أحسن وبيبيع أكتر. دقيقة واحدة يا ${n}`, link: '/menu/flashcards', mood: 'cheer' },
-    { title: 'قبل الشيفت 🍽️', body: `دقيقة تدريب دلوقتي = ولا غلطة في الأوردر بالليل. يلا يا ${n}`, link: '/daily', mood: 'cheer' },
+    { title: 'قبل الشيفت 🍽️', body: `${DAILY_LENGTH_AR} تدريب دلوقتي أحسن من غلطة في الأوردر بالليل. يلا يا ${n}`, link: '/daily', mood: 'cheer' },
     { title: 'إنت أشطر من كده 💪', body: `يا ${n} ورّينا الشطارة… 5 أسئلة وخلاص`, link: '/daily', mood: 'cheer' },
     { title: 'الموبايل في إيدك أصلًا 📱', body: `بدل ما تقلّب في الريلز يا ${n}، 5 أسئلة وارجع قلّب براحتك 😂`, link: '/daily', mood: 'tease' },
     { title: 'ده مش امتحان ثانوية عامة 😅', body: `يا ${n} دول 5 أسئلة بس ومحدش هيشيلك مادة. ادخل 😄`, link: '/daily', mood: 'tease' },
@@ -88,11 +90,11 @@ export const MORNING_LINES: { title: string; body: string }[] = [
 
 /** Night reminder for who hasn't trained yet. */
 export const EVENING_LINES: { title: string; body: string }[] = [
-  { title: 'لسه فاضل النهارده ⏰', body: 'أقل من دقيقة قبل ما اليوم يخلص… 5 أسئلة وخلاص 💪' },
-  { title: 'السلسلة مستنياك 🔥', body: 'متضيعش يومك… تدريب النهارده أقل من دقيقة 😉' },
+  { title: 'لسه فاضل النهارده ⏰', body: `${DAILY_LENGTH_AR} قبل ما اليوم يخلص… 5 أسئلة وخلاص 💪` },
+  { title: 'السلسلة مستنياك 🔥', body: `متضيعش يومك… تدريب النهارده ${DAILY_LENGTH_AR} بس 😉` },
   { title: 'قبل ما تنام 😴', body: 'خلّص الـ 5 أسئلة ونام وضميرك مرتاح 😂' },
   { title: 'اليوم قرّب يخلص 🌙', body: 'كوته لسه صاحي ومستنيك… متكسفهوش 😅' },
-  { title: 'آخر فرصة النهارده 🚨', body: 'قسمك بيخسر نقط من غيرك! دقيقة وتلحق' },
+  { title: 'آخر فرصة النهارده 🚨', body: 'قسمك بيخسر نقط من غيرك! 3 دقايق وتلحق' },
   { title: 'يا ساهر 🌃', body: 'طالما صاحي يبقى تدرّب… 5 أسئلة وارجع للمسلسل 😂' },
 ];
 

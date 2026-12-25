@@ -4,6 +4,7 @@ import { useQuestionBank } from '@/lib/hooks';
 import { call, errorMessage } from '@/lib/firebase';
 import { Link } from 'react-router-dom';
 import { Alert, Badge, Button, Card, Checkbox, Empty, Field, Input, Modal, PageHeader, Select, Spinner, Textarea, useToast } from '@/components/ui';
+import { SayLine } from '@/components/SayLine';
 import { COMPETENCIES, DIFFICULTY_LABELS, QUESTION_TYPES, ambiguityFlags, choiceCountsArray, validateQuestion, type Question, type QuestionType } from '@shared/exam';
 import { ROLE_FAMILIES, type RoleFamily } from '@shared/roles';
 import { matchesQuery } from '@shared/arabic';
@@ -29,11 +30,12 @@ function KnowledgeBrowser() {
       </div>
       {open && (
         <ol className="mt-4 space-y-2 text-sm">
-          {KNOWLEDGE[open].map(([d, q, correct, , why], i) => (
+          {KNOWLEDGE[open].map(([d, q, correct, , why, say], i) => (
             <li key={i} className="rounded-xl border border-line p-3">
               <p className="font-semibold"><span className="num text-muted">{i + 1}.</span> {q} <Badge>{DIFFICULTY_LABELS[d]}</Badge></p>
               <p className="mt-1 text-teal">✓ {correct}</p>
               <p className="text-xs text-muted">{why}</p>
+              <SayLine say={say} className="text-xs" />
             </li>
           ))}
         </ol>

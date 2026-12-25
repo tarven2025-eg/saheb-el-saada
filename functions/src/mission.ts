@@ -57,7 +57,7 @@ export const getMission = callable<{ start?: boolean; next?: boolean }, unknown>
     for (const q of pool) {
       const order = shuffle(q.choices!.map((_, i) => i), rand);
       questions.push({ qid: q.id, type: q.type, prompt: q.prompt, imageUrl: null, choices: order.map((i) => q.choices![i]), competency: q.competency, difficulty: q.difficulty });
-      key.push({ qid: q.id, correct: q.correct, choiceOrder: order, type: q.type, explanation: q.explanation, reference: q.reference });
+      key.push({ qid: q.id, correct: q.correct, choiceOrder: order, type: q.type, explanation: q.explanation, say: q.say ?? null, reference: q.reference });
     }
     await db.runTransaction(async (tx) => {
       const d = await tx.get(ref);
@@ -128,7 +128,7 @@ export const answerMissionQuestion = callable<{ index: number; answer: Answer },
     const g = gradeOne(q, kk, answer);
     results.push({ qid: q.qid, correct: g.correct === true, timedOut });
     tx.update(ref, { results });
-    return { correct: g.correct === true, timedOut, correctText: correctText(q, kk), explanation: kk.explanation ?? '', done: results.length >= (d.get('total') as number) };
+    return { correct: g.correct === true, timedOut, correctText: correctText(q, kk), explanation: kk.explanation ?? '', say: kk.say ?? null, done: results.length >= (d.get('total') as number) };
   });
   if (out.done) await closeIfDone(ref);
   return out;

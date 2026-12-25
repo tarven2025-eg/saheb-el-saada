@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { Grid3x3, Check, X, AlertTriangle, ClipboardCheck, Zap, HelpCircle, Megaphone, RefreshCw } from 'lucide-react';
 import { call, errorMessage } from '@/lib/firebase';
 import { Alert, Badge, Button, Card, Input, PageHeader, Spinner, cx, useToast } from '@/components/ui';
+import { SayLine } from '@/components/SayLine';
 import { STAGES, type SkillRow, type Stage } from '@shared/skills';
 import { COMPETENCIES } from '@shared/exam';
 import { addDays } from '@shared/srs';
@@ -11,7 +12,7 @@ interface Member { id: string; name: string; rows: SkillRow[]; trainedToday: boo
 interface Team {
   members: Member[]; mostMissed: { qid: string; prompt: string; correctText: string; wrong: number; people: number }[];
   pending: { id: string; employeeName: string; textAr: string; howAr: string; skill: string; week: string }[]; week: string; date: string;
-  dayTopic?: { qid: string; topicAr: string; prompt: string; answer: string; explanation: string } | null;
+  dayTopic?: { qid: string; topicAr: string; prompt: string; answer: string; explanation: string; say?: string } | null;
 }
 
 const CELL: Record<Stage, string> = {
@@ -69,6 +70,7 @@ export default function TeamSkills() {
               <p className="font-bold">{t.dayTopic.prompt}</p>
               <p>الإجابة: <b className="text-teal">{t.dayTopic.answer}</b></p>
               {t.dayTopic.explanation && <p className="text-muted">ليه: {t.dayTopic.explanation}</p>}
+              <SayLine say={t.dayTopic.say} />
               <p className="text-xs text-muted">قولها للفريق في دقيقة قبل الوردية، وبكرة موضوع جديد.</p>
             </div>
           </div>

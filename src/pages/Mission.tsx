@@ -7,6 +7,7 @@ import { useRestaurantProfile } from '@/lib/hooks';
 import { useAuth } from '@/lib/auth';
 import { kpiTrackFor } from '@shared/sections';
 import { Alert, Button, Card, PageHeader, Progress, Spinner, cx } from '@/components/ui';
+import { SayLine } from '@/components/SayLine';
 import { missionLessons } from '@shared/mission';
 import { topicById } from '@shared/data/knowledgeBank';
 import { localDate } from '@shared/dates';
@@ -17,7 +18,7 @@ interface Mine {
   question: SessionQuestion | null; deadlineMs: number | null; serverNowMs: number; seconds: number; correct: number; lastPercent: number | null;
 }
 interface MissionView { week: string; weekEnd: string; topic: { id: string; nameAr: string; icon: string }; maxAttempts: number; questions: number; seconds: number; mine: Mine | null }
-interface Feedback { correct: boolean; timedOut: boolean; correctText: string; explanation: string; done: boolean }
+interface Feedback { correct: boolean; timedOut: boolean; correctText: string; explanation: string; say?: string | null; done: boolean }
 
 const daysTo = (to: string) => Math.max(0, Math.round((Date.parse(`${to}T12:00:00Z`) - Date.parse(`${localDate()}T12:00:00Z`)) / 86400000));
 
@@ -42,6 +43,7 @@ function Lessons({ topicId, compact }: { topicId: string; compact?: boolean }) {
               <p className="text-sm font-semibold">{i + 1}. {l.prompt}</p>
               <p className="mt-1 text-sm"><CheckCircle2 className="me-1 inline size-4 text-teal" /><b>{l.correct}</b></p>
               <p className="mt-1 text-xs text-muted">{l.explanation}</p>
+              <SayLine say={l.say} className="text-xs" />
             </button>
           </li>
         ))}
@@ -181,6 +183,7 @@ export default function Mission() {
                   <p className="flex items-center gap-2 font-bold">{fb.correct ? <><CheckCircle2 className="size-5 text-teal" />صح 👏</> : <><XCircle className="size-5 text-crimson" />{fb.timedOut ? 'الوقت خلص' : 'مش دي'}</>}</p>
                   {!fb.correct && <p className="mt-1 text-sm">الصح: <b>{fb.correctText}</b></p>}
                   {fb.explanation && <p className="mt-1 text-sm text-muted">{fb.explanation}</p>}
+                  <SayLine say={fb.say} />
                 </div>
               )}
               {(fb || !m.question) && <Button size="lg" className="mt-4 w-full" loading={busy} onClick={() => load({ next: true })}>اللي بعده</Button>}

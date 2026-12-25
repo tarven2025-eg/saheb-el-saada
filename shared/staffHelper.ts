@@ -158,28 +158,49 @@ function findLesson(q: string) {
 }
 
 /** The hand-written knowledge bank (service, guests, food safety, coffee, English…): best matching facts. */
-let kbCache: { row: KnowledgeQuestion; q: string[]; all: string[] }[] | null = null;
+interface KbEntry { row: KnowledgeQuestion; q: string[]; a: string[]; why: string[] }
+let kbCache: { rows: KbEntry[]; seen: Map<string, number> } | null = null;
+/** «درجة» and «درجات», «الفوطة» and «الفوط»: one word without its ending. */
+const root = (w: string) => (w.length > 4 ? w.replace(/(?:ات|ين|ون|ها|هم|ه)$/, '') : w.length > 3 ? w.replace(/ه$/, '') : w);
 function kbIndex() {
-  if (!kbCache) kbCache = knowledgeRows().map((row) => ({ row, q: tokens(row.prompt), all: tokens(`${row.prompt} ${row.correct} ${row.explanation}`) }));
+  if (!kbCache) {
+    const rows = knowledgeRows().map((row) => ({ row, q: tokens(row.prompt).map(root), a: tokens(row.correct).map(root), why: tokens(`${row.explanation} ${row.say ?? ''}`).map(root) }));
+    const seen = new Map<string, number>();
+    for (const r of rows) for (const w of new Set([...r.q, ...r.a, ...r.why])) seen.set(w, (seen.get(w) ?? 0) + 1);
+    kbCache = { rows, seen };
+  }
   return kbCache;
 }
 const near = (a: string, b: string) => a === b || (a.length > 3 && b.length > 3 && (a.startsWith(b) || b.startsWith(a)));
+/**
+ * The questions are written as situations («ضيف أغمى عليه. تطلب رقم كام؟»), and he asks in his own words («رقم الإسعاف»): a word counts
+ * as much as it is rare (إسعاف says more than رقم), wherever it is in the row, and most of what he wrote has to be there.
+ */
 export function findKnowledge(question: string, max = 2): KnowledgeQuestion[] {
-  const qt = Array.from(new Set(tokens(question)));
+  const qt = Array.from(new Set(tokens(question).map(root)));
   if (!qt.length) return [];
-  const scored = kbIndex().map(({ row, q, all }) => {
+  const { rows, seen } = kbIndex();
+  const weight = qt.map((t) => {
+    let n = seen.get(t) ?? 0;
+    if (!n) for (const [w, c] of seen) if (near(w, t)) n = Math.max(n, c);
+    // A word the bank never uses shouldn't hide the row that answers the rest of his question.
+    return n ? Math.log(1 + rows.length / (1 + n)) : 2;
+  });
+  const all = weight.reduce((x, w) => x + w, 0);
+  const scored = rows.map(({ row, q, a, why }) => {
     let s = 0;
-    for (const t of qt) { if (q.some((w) => near(w, t))) s += 3; else if (all.some((w) => near(w, t))) s += 1; }
-    return { row, s: s / Math.sqrt(qt.length) };
-  }).filter((x) => x.s >= 3).sort((a, b) => b.s - a.s);
+    qt.forEach((t, i) => { s += weight[i] * (q.some((w) => near(w, t)) ? 1 : a.some((w) => near(w, t)) ? 0.9 : why.some((w) => near(w, t)) ? 0.7 : 0); });
+    // «ضيف» alone is in half the bank: it points to nothing.
+    return { row, s: s < 3 ? 0 : s / all };
+  }).filter((x) => x.s >= 0.58).sort((x, y) => y.s - x.s);
   if (!scored.length) return [];
   const top = scored[0].s;
-  return scored.filter((x) => x.s >= top * 0.8).slice(0, max).map((x) => x.row);
+  return scored.filter((x) => x.s >= top * 0.9).slice(0, max).map((x) => x.row);
 }
 function knowledgeReply(rows: KnowledgeQuestion[]): StaffReply {
   const t = topicById(rows[0].topic);
   return {
-    text: rows.map((r) => `❓ ${r.prompt}\n✅ ${r.correct}\n💡 ${r.explanation}`).join('\n\n'),
+    text: rows.map((r) => `❓ ${r.prompt}\n✅ ${r.correct}\n💡 ${r.explanation}${r.say ? `\n💬 قول كده: ${r.say}` : ''}`).join('\n\n'),
     links: [{ to: `/mission?study=${rows[0].topic}`, label: `ذاكر موضوع ${t?.nameAr ?? 'ده'} كامل` }],
   };
 }
@@ -202,6 +223,8 @@ function payReply(ctx: StaffHelperCtx): StaffReply {
 
 const FAQ: { keys: string[]; text: string | ((ctx: StaffHelperCtx) => string); links: StaffLink[] }[] = [
   { keys: ['الدعم', 'دعم فني', 'الدعم الفني', 'خدمه العملاء', 'اتواصل معاكم', 'رقم الدعم', 'ايميل الدعم', 'مشكله في الموقع', 'الموقع واقف', 'سيرفيو', 'بريجنزا', 'بريجانزا', 'ivra', 'ايفرا', 'إيفرا'], text: `لو فيه مشكلة في الموقع نفسه: الدعم الفني لـ IVRA على موبايل/واتساب ${SUPPORT.phone} أو إيميل ${SUPPORT.email}. أي حاجة تخص شغلك أو مرتبك كلّم مديرك الأول.`, links: [{ to: '/policies', label: 'الدعم والسياسات' }] },
+  // An emergency number has to be the first thing he reads, not one of several training questions.
+  { keys: ['رقم الاسعاف', 'رقم المطافي', 'رقم الحريق', 'رقم النجده', 'رقم الشرطه', 'رقم البوليس', 'رقم الطوارئ', 'ارقام الطوارئ', 'رقم طوارئ', 'رقم الغاز'], text: 'أرقام الطوارئ في مصر:\n🚑 الإسعاف 123\n🚒 المطافي 180\n🚓 النجدة 122\n🔥 طوارئ الغاز 129\nاطلب الرقم الأول، وبعدها بلّغ المشرف.', links: [{ to: '/mission?study=safety', label: 'ذاكر موضوع السلامة' }] },
   { keys: ['اجازه', 'اجازات', 'اذن', 'استاذن', 'استئذان', 'غياب', 'اغيب', 'بدل', 'تبديل', 'ابدل', 'شيفت', 'ورديه'], text: 'تطلب أجازة أو تبدّل شيفت مع زميلك من صفحة "الشيفتات والطلبات": في التبديل زميلك يوافق الأول وبعدين المشرف. لكل موظف 4 أيام أجازة في الشهر، واللي مبتاخدهوش بيتحسبلك فلوس في المرتب. الغياب من غير إذن بيتخصم.', links: [{ to: '/requests', label: 'الشيفتات والطلبات' }] },
   { keys: ['حضور', 'بصمه', 'تاخير', 'اتاخرت', 'متاخر', 'ميعاد'], text: 'الحضور بيترفع كل يوم من ملف المشرف. التأخير بيتحسب لوحده من ميعاد ورديتك بعد 10 دقايق سماح، والتأخير أو الغياب بإذن مبيتخصمش. أي غلط في حضورك كلّم مشرفك يصلحه.', links: [] },
   { keys: ['صورتي', 'صوره', 'بروفايل', 'رقمي', 'موبايلي', 'حسابي', 'بياناتي'], text: 'بياناتك وصورتك ورقمك من صفحة "ملفي".', links: [{ to: '/profile', label: 'ملفي' }] },

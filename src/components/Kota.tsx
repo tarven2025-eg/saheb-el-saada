@@ -43,6 +43,7 @@ export function KotaCard({ weekLeft }: { weekLeft: number }) {
     weekLeft,
     rankAhead: idx > 0 ? lb.data!.rows[idx - 1].name : null,
     itemName: main.length ? main[seed % main.length].nameAr : null,
+    itemPriced: !main.length || main[seed % main.length].price > 0,
   }, seed);
   const [perm, setPerm] = useState(pushPermission());
   const [busy, setBusy] = useState(false);

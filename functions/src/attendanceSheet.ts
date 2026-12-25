@@ -14,7 +14,8 @@ import { saturdayOf } from '../../shared/offSchedule';
 import { SECTIONS, isSectionId, sectionOf } from '../../shared/sections';
 import { withKpiDefaults, type KpiConfig } from '../../shared/kpi';
 import { activeLeaves, leaveFields } from './leaves';
-import { activeProfile } from './profile';
+import { profilesOfTeam } from './profile';
+import { kpiOn } from '../../shared/profile';
 
 interface PreviewRow {
   line: number; code: string; name: string; employeeId: string | null; employeeName: string | null;
@@ -250,10 +251,12 @@ export const uploadMonthAttendance = callable<{ rows: unknown; dryRun?: boolean;
   await audit(c, 'attendance.month_upload', 'attendanceUpload', `period_${from}_${to}`, { rows: rows.length, saved: ok.length, skippedLocked: writes.length - ok.length });
   // Each employee hears what the sheet says about him (only when there is something to fix).
   const okIds = new Set(ok.map((w) => w.data.employeeId as string));
-  const kpiOn = (await activeProfile()).evalMode !== 'none';
+  const profile = profilesOfTeam();
   const uidOf = new Map(emps.map((e) => [e.id, e.get('uid') as string | null]));
+  const scored = new Set<string>(); // people whose branch works with a KPI
+  for (const e of emps) if (kpiOn(await profile(e.data()))) scored.add(e.id);
   await Promise.all(employees.filter((e) => okIds.has(e.employeeId) && (e.absentUnexcused || e.late)).map((e) => notify(uidOf.get(e.employeeId), 'الحضور اتحدّث 📋',
-    [e.absentUnexcused ? `${e.absentUnexcused} يوم غياب بدون إذن (جزاء 3 أيام عن كل يوم)` : '', e.late ? `${e.late} مرة تأخير${kpiOn ? ' (بتأثر على الـKPI)' : ''}` : ''].filter(Boolean).join(' · ') + ` — من ${from} لحد ${to}`, '/pay', 'info')).map((p) => p.catch(() => 0)));
+    [e.absentUnexcused ? `${e.absentUnexcused} يوم غياب بدون إذن (جزاء 3 أيام عن كل يوم)` : '', e.late ? `${e.late} مرة تأخير${scored.has(e.employeeId) ? ' (بتأثر على الـKPI)' : ''}` : ''].filter(Boolean).join(' · ') + ` — من ${from} لحد ${to}`, '/pay', 'info')).map((p) => p.catch(() => 0)));
   if (offChecks.length) {
     const n = (k: OffCheck['kind']) => offChecks.filter((x) => x.kind === k).length;
     const parts = [n('too_many') && `${n('too_many')} موظف أخد أجازات أكتر من المسموح`, n('came_on_off') && `${n('came_on_off')} حضر يوم أجازته`, n('off_not_planned') && `${n('off_not_planned')} أجازة مش في الجدول`, n('absent_on_off') && `${n('absent_on_off')} غياب في يوم أجازة`, n('no_table') && `${n('no_table')} أسبوع من غير جدول`].filter(Boolean);

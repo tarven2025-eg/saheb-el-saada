@@ -3,38 +3,10 @@
  * (Auth + Firestore + Functions). Run with: npm run test:integration
  */
 import { describe, it, expect, beforeAll } from 'vitest';
-import { initializeApp, type FirebaseApp } from 'firebase/app';
-import { getAuth, connectAuthEmulator, signInWithCredential, GoogleAuthProvider, type Auth } from 'firebase/auth';
-import { getFunctions, connectFunctionsEmulator, httpsCallable } from 'firebase/functions';
-import { getFirestore, connectFirestoreEmulator, doc, getDoc, getDocs, collection, query, where, type Firestore } from 'firebase/firestore';
+import { doc, getDoc, getDocs, collection, query, where } from 'firebase/firestore';
 import { createHmac } from 'node:crypto';
 import { localDate, monthKey } from '../../shared/dates';
-
-const PROJECT = 'demo-saheb';
-const cfg = { apiKey: 'demo-key', authDomain: `${PROJECT}.firebaseapp.com`, projectId: PROJECT, appId: 'demo-app' };
-let n = 0;
-
-interface Client { app: FirebaseApp; auth: Auth; db: Firestore; call: <T = any>(name: string, data?: unknown) => Promise<T> }
-
-async function login(email: string, name: string): Promise<Client> {
-  const app = initializeApp(cfg, `app${n++}`);
-  const auth = getAuth(app);
-  connectAuthEmulator(auth, 'http://127.0.0.1:9099', { disableWarnings: true });
-  const db = getFirestore(app);
-  connectFirestoreEmulator(db, '127.0.0.1', 8080);
-  const fns = getFunctions(app, 'europe-west1');
-  connectFunctionsEmulator(fns, '127.0.0.1', 5001);
-  const idToken = JSON.stringify({ sub: `sub-${email}`, email, email_verified: true, name });
-  await signInWithCredential(auth, GoogleAuthProvider.credential(idToken));
-  const call = async <T,>(fn: string, data?: unknown) => (await httpsCallable(fns, fn)(data ?? {})).data as T;
-  const sync = await call<{ claimsChanged: boolean }>('syncAccount');
-  if (sync.claimsChanged) await auth.currentUser!.getIdToken(true);
-  return { app, auth, db, call };
-}
-
-const errCode = async (p: Promise<unknown>) => {
-  try { await p; return 'ok'; } catch (e: any) { return String(e.code ?? e.message); }
-};
+import { PROJECT, login, errCode, type Client } from './client';
 
 const today = localDate();
 const month = monthKey(today);
@@ -531,6 +503,22 @@ describe('backend end-to-end (emulators)', () => {
     expect(stamped).toBe(branchId);
     expect(await errCode(getDoc(doc(m.db, 'restaurants', rid, 'invites', inv.inviteId)))).toBe('ok');
 
+    // somebody asks to join: only the managers of that branch (and the GM) are told
+    const alerts = async (c: Client, name: string) => (await getDocs(query(col(c, 'notifications'), where('uid', '==', c.auth.currentUser!.uid)))).docs.filter((d) => String(d.get('bodyAr')).includes(name)).length;
+    await boss.call('setJoinPolicy', { codes: false });
+    const mainCode = (await getDoc(doc(boss.db, 'restaurants', rid))).get('joinCode') as string;
+    const b2Code = (await getDoc(doc(boss.db, 'restaurants', rid, 'branches', branchId))).get('code') as string;
+    const jMain = await login('join.main@gmail.com', 'كاشير الرئيسي الجديد');
+    const jB2 = await login('join.b2@gmail.com', 'كاشير التجمع الجديد');
+    await jMain.call('requestAccess', { restaurantCode: mainCode, fullName: 'كاشير الرئيسي الجديد', phone: '01001234571', shiftId: 'morning', positionId: 'cashier' });
+    await jB2.call('requestAccess', { restaurantCode: b2Code, fullName: 'كاشير التجمع الجديد', phone: '01001234572', shiftId: 'morning', positionId: 'cashier' });
+    expect([await alerts(boss, 'كاشير الرئيسي الجديد'), await alerts(boss, 'كاشير التجمع الجديد')]).toEqual([1, 1]);
+    expect([await alerts(m, 'كاشير الرئيسي الجديد'), await alerts(m, 'كاشير التجمع الجديد')]).toEqual([0, 1]);
+    expect(await errCode(m.call('reviewAccessRequest', { uid: jMain.auth.currentUser!.uid, approve: true }))).toContain('permission-denied');
+    const okB2 = await m.call<{ employeeId: string }>('reviewAccessRequest', { uid: jB2.auth.currentUser!.uid, approve: true });
+    const newB2 = await getDoc(doc(boss.db, 'restaurants', rid, 'employees', okB2.employeeId));
+    expect([newB2.get('branchId'), newB2.get('positionId'), newB2.get('accessRole')]).toEqual([branchId, 'cashier', 'staff']);
+
     // the GM still sees everything; giving him all branches back restores the full view
     expect(await ids(boss)).toEqual(expect.arrayContaining([wMain.id, wB2.id]));
     await boss.call('setBranchScope', { employeeId: mgr.id, branchId: null });
@@ -563,12 +551,54 @@ describe('backend end-to-end (emulators)', () => {
     expect(await errCode(emp.call('requestAccess', { restaurantCode: code, fullName: 'كابتن جديد', phone: '01001234568', shiftId: 'morning' }))).toContain('invalid-argument'); // no job picked
     const r = await emp.call<{ match: string }>('requestAccess', { restaurantCode: code, fullName: 'كابتن جديد', phone: '01001234568', shiftId: 'morning', positionId: 'captain' });
     expect(r.match).toBe('new');
+    // Nobody makes himself a manager from the join screen, and asking twice tells the managers once.
+    expect(await errCode(emp.call('requestAccess', { restaurantCode: code, fullName: 'كابتن جديد', phone: '01001234568', shiftId: 'morning', positionId: 'branch_manager' }))).toContain('invalid-argument');
+    await emp.call('requestAccess', { restaurantCode: code, fullName: 'كابتن جديد', phone: '01001234568', shiftId: 'morning', positionId: 'captain', note: 'تاني مرة' });
+    const told = await getDocs(query(collection(boss.db, `restaurants/${rid}/notifications`), where('uid', '==', boss.auth.currentUser!.uid)));
+    expect(told.docs.filter((d) => d.get('type') === 'access_request').length).toBe(1);
     const out = await boss.call<{ employeeId: string }>('reviewAccessRequest', { uid: emp.auth.currentUser!.uid, approve: true, positionId: 'captain', accessRole: 'staff' });
     const e = await getDoc(doc(boss.db, 'restaurants', rid, 'employees', out.employeeId));
     expect(e.get('fullName')).toBe('كابتن جديد');
     expect(e.get('positionId')).toBe('captain');
+    // Opening the join link again never touches the account that is already working.
+    expect(await errCode(emp.call('requestAccess', { restaurantCode: code, fullName: 'كابتن جديد', phone: '01001234568', shiftId: 'morning', positionId: 'captain' }))).toContain('already-exists');
+    expect((await getDoc(doc(emp.db, 'memberships', emp.auth.currentUser!.uid))).get('status')).toBe('active');
     // The owner can switch back to codes later.
     await boss.call('setJoinPolicy', { codes: true });
     expect((await emp.call<{ codes: boolean }>('lookupJoinCode', { code })).codes).toBe(true);
   }, 60000);
+  it('adding a branch step by step: same menu as the main branch or its own, with its own rule for staff codes', async () => {
+    const boss = await login('wizard.owner@gmail.com', 'صاحب فرع جديد');
+    const { rid, joinCode: main } = await boss.call<{ rid: string; joinCode: string }>('createRestaurant', { name: 'مطعم الفرع الجديد', managerName: 'صاحب فرع جديد', phone: '01001234567', city: 'القاهرة', address: 'شارع الهرم، الجيزة', ...SIGNUP, staffCodes: true });
+    await boss.auth.currentUser!.getIdToken(true);
+    expect(await errCode(boss.call('addBranch', { nameAr: 'فرع غلط', phone: '123' }))).toContain('invalid-argument');
+    const { branchId, joinCode } = await boss.call<{ branchId: string; joinCode: string }>('addBranch', { nameAr: 'فرع المعادي', city: 'القاهرة', address: 'شارع 9', phone: '01001234569', sameAsMain: true, staffCodes: false });
+    const branch = async () => (await getDoc(doc(boss.db, 'restaurants', rid, 'branches', branchId))).data()!;
+    expect(await branch()).toMatchObject({ nameAr: 'فرع المعادي', city: 'القاهرة', address: 'شارع 9', content: 'main', staffCodes: false });
+    expect((await branch()).setup).toBeUndefined(); // nothing left to set up
+    expect((await getDocs(collection(boss.db, `restaurants/${rid}/branches`))).docs.filter((d) => d.get('nameAr') === 'فرع غلط').length).toBe(0); // the refused one was never made
+
+    // the branch's staff join without codes while the main branch still asks for them
+    const emp = await login('wizard.staff@gmail.com', 'شيف المعادي');
+    const codes = async (code: string) => (await emp.call<{ codes: boolean }>('lookupJoinCode', { code })).codes;
+    expect([await codes(joinCode), await codes(main)]).toEqual([false, true]);
+    const me = { fullName: 'شيف المعادي', phone: '01001234570', shiftId: 'morning', positionId: 'commis_chef' };
+    expect(await errCode(emp.call('requestAccess', { ...me, restaurantCode: main }))).toContain('invalid-argument');
+    expect((await emp.call<{ match: string }>('requestAccess', { ...me, restaurantCode: joinCode })).match).toBe('new');
+    expect((await getDoc(doc(boss.db, 'restaurants', rid, 'accessRequests', emp.auth.currentUser!.uid))).get('branchId')).toBe(branchId);
+
+    // the owner changes his mind later: codes for this branch only, then its own menu, then back
+    expect(await errCode(boss.call('setJoinPolicy', { branchId: 'nope', codes: true }))).toContain('not-found');
+    expect(await errCode(boss.call('setJoinPolicy', { branchId }))).toContain('invalid-argument');
+    expect(await errCode(emp.call('setJoinPolicy', { branchId, codes: true }))).not.toBe('ok');
+    await boss.call('setJoinPolicy', { branchId, codes: true });
+    expect([await codes(joinCode), await codes(main)]).toEqual([true, true]);
+    expect((await getDoc(doc(boss.db, 'restaurants', rid))).get('joinPolicy')).toEqual({ autoLink: true, codes: true });
+    expect(await errCode(emp.call('setBranchContent', { branchId, content: 'own' }))).not.toBe('ok');
+    expect(await errCode(boss.call('setBranchContent', { branchId: 'saada-main', content: 'own' }))).toContain('invalid-argument');
+    await boss.call('setBranchContent', { branchId, content: 'own' });
+    expect((await branch()).content).toBe('own');
+    await boss.call('setBranchContent', { branchId, content: 'main' });
+    expect((await branch()).content).toBe('main');
+  }, 90000);
 });

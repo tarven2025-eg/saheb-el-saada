@@ -1,5 +1,5 @@
 import { dutiesOf, dutyAr } from '@shared/duties';
-import { normName } from '@shared/dailySheet';
+import { namesMatch, normName } from '@shared/dailySheet';
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { where } from 'firebase/firestore';
@@ -181,8 +181,13 @@ export default function Employees() {
   const { eid, user } = useAuth();
   const [tab, setTab] = useState<'list' | 'team' | 'requests' | 'invites'>('list');
   const emps = useCollection<Emp>('employees', [], 'all');
-  const requests = useCollection<{ fullName: string; email: string; positionId: string; phone?: string; note?: string; status: string; createdAt: unknown; employeeCode?: string; matchedEmployeeId?: string; matchedName?: string; match?: 'ok' | 'name_mismatch' | 'conflict' }>('accessRequests', [where('status', '==', 'pending')], 'rq');
+  const requests = useCollection<{ fullName: string; email: string; positionId: string; phone?: string; note?: string; status: string; createdAt: unknown; employeeCode?: string; matchedEmployeeId?: string; matchedName?: string; match?: 'ok' | 'name_mismatch' | 'conflict' | 'new'; branchId?: string }>('accessRequests', [where('status', '==', 'pending')], 'rq');
   const [bulkBusy, setBulkBusy] = useState(false);
+  // Joined without a code: the same person may already have a file with no account. The manager says if it is him,
+  // it is never picked for him (whoever is linked to a file sees its salary and penalties).
+  const twoWords = (s: string) => s.trim().split(/\s+/).length > 1;
+  const sameName = (r: { match?: string; fullName: string; branchId?: string }) => (r.match !== 'new' || !twoWords(r.fullName) ? []
+    : emps.data.filter((e) => !e.uid && e.status !== 'suspended' && (e.branchId ?? MAIN_BRANCH) === (r.branchId ?? MAIN_BRANCH) && twoWords(e.fullName) && namesMatch(r.fullName, e.fullName)));
   // A record asked for by more than one account is never approved in bulk: the manager reviews those by hand.
   const claims = new Map<string, number>();
   requests.data.forEach((r) => r.matchedEmployeeId && claims.set(r.matchedEmployeeId, (claims.get(r.matchedEmployeeId) ?? 0) + 1));
@@ -205,7 +210,7 @@ export default function Employees() {
   const [importing, setImporting] = useState(false);
   const [action, setAction] = useState<null | { kind: 'suspend' | 'activate' | 'transfer' | 'career' | 'invite' | 'unlink' | 'remove'; emp: Emp }>(null);
   const [actForm, setActForm] = useState({ reason: '', positionId: '', supervisorId: '', level: 'trainee', email: '', left: false, leftOn: '' });
-  const [approve, setApprove] = useState<null | { uid: string; positionId: string; accessRole: AccessRole; supervisorId: string; linkEmployeeId: string; reason: string; conflictWith: string[] }>(null);
+  const [approve, setApprove] = useState<null | { uid: string; positionId: string; accessRole: AccessRole; supervisorId: string; linkEmployeeId: string; reason: string; conflictWith: string[]; isNew: boolean; sameName: Emp[] }>(null);
   const { inBranch, multi, nameOf, selected } = useBranch();
   const empsHere = useMemo(() => emps.data.filter(inBranch), [emps.data, inBranch]);
   const list = useMemo(() => empsHere.filter((e) => (status === 'all' || e.status === status) && (sec === 'all' || (sec === 'none' ? !sectionOf(e) : sectionOf(e) === sec)) && (!q.trim() || normName(e.fullName).includes(normName(q)) || String(e.employeeCode ?? '').includes(q.trim()) || String(e.deviceUserId ?? '').includes(q.trim()) || !!e.email?.includes(q.trim().toLowerCase()))), [empsHere, q, status, sec]);
@@ -280,9 +285,9 @@ export default function Employees() {
                 <tr key={r.id}>
                   <td className="px-3 py-2 font-semibold">{r.fullName}<span className="block text-xs text-muted">{r.phone}{r.note ? ` · ${r.note}` : ''}</span></td>
                   <td className="px-3 py-2 num">{r.employeeCode ?? '—'}</td>
-                  <td className="px-3 py-2">{rec ? <>{rec.fullName}<span className="block text-xs text-muted">{positionById(rec.positionId)?.titleAr}</span>{rec.uid ? <Badge tone="crimson">متسجل بحساب تاني</Badge> : isConflict(r) ? <Badge tone="crimson">⚠️ أكتر من حساب كتب الكود ده — راجعه</Badge> : r.match === 'ok' ? <Badge tone="ok">مطابق</Badge> : <Badge tone="gold">الاسم مختلف — راجعه</Badge>}</> : <span className="text-muted">{positionById(r.positionId)?.titleAr ?? '—'}{(r as { match?: string }).match === 'new' && <Badge tone="teal">موظف جديد — من غير كود</Badge>}</span>}</td>
+                  <td className="px-3 py-2">{rec ? <>{rec.fullName}<span className="block text-xs text-muted">{positionById(rec.positionId)?.titleAr}</span>{rec.uid ? <Badge tone="crimson">متسجل بحساب تاني</Badge> : isConflict(r) ? <Badge tone="crimson">⚠️ أكتر من حساب كتب الكود ده — راجعه</Badge> : r.match === 'ok' ? <Badge tone="ok">مطابق</Badge> : <Badge tone="gold">الاسم مختلف — راجعه</Badge>}</> : <span className="text-muted">{positionById(r.positionId)?.titleAr ?? '—'}{r.match === 'new' && <Badge tone="teal">موظف جديد — من غير كود</Badge>}{sameName(r).length > 0 && <Badge tone="gold">في كشفك نفس الاسم</Badge>}</span>}</td>
                   <td className="px-3 py-2 text-xs" dir="ltr">{r.email}</td><td className="px-3 py-2 text-xs">{fmtDateTime(r.createdAt)}</td>
-                  <td className="px-3 py-2"><Button size="sm" onClick={() => setApprove({ uid: r.id, positionId: r.positionId, accessRole: 'staff', supervisorId: rec?.supervisorId ?? '', linkEmployeeId: rec && !rec.uid ? rec.id : '', reason: '', conflictWith: isConflict(r) ? requests.data.filter((x) => x.id !== r.id && x.matchedEmployeeId === r.matchedEmployeeId).map((x) => `${x.fullName} (${x.email})`) : [] })}>مراجعة</Button></td>
+                  <td className="px-3 py-2"><Button size="sm" onClick={() => setApprove({ uid: r.id, positionId: r.positionId, accessRole: 'staff', supervisorId: rec?.supervisorId ?? '', linkEmployeeId: rec && !rec.uid ? rec.id : '', reason: '', conflictWith: isConflict(r) ? requests.data.filter((x) => x.id !== r.id && x.matchedEmployeeId === r.matchedEmployeeId).map((x) => `${x.fullName} (${x.email})`) : [], isNew: r.match === 'new', sameName: sameName(r) })}>مراجعة</Button></td>
                 </tr>
               );
             })}
@@ -322,10 +327,14 @@ export default function Employees() {
       )}
       {approve && (
         <Modal open onClose={() => setApprove(null)} title="مراجعة طلب الانضمام" footer={<><Button variant="danger" disabled={!approve.reason} onClick={async () => { try { await call('reviewAccessRequest', { uid: approve.uid, approve: false, reason: approve.reason }); toast('ok', 'تم الرفض'); setApprove(null); } catch (e) { toast('error', errorMessage(e)); } }}>رفض</Button>
-          <Button onClick={async () => { try { const { conflictWith, ...a } = approve; await call('reviewAccessRequest', { ...a, approve: true, linkEmployeeId: a.linkEmployeeId || null, supervisorId: a.supervisorId || null, confirmConflict: conflictWith.length > 0 }); toast('ok', 'تم القبول وتفعيل الحساب'); setApprove(null); } catch (e) { toast('error', errorMessage(e)); } }}>قبول</Button></>}>
+          <Button onClick={async () => { try { const { conflictWith, isNew: _isNew, sameName: _sameName, ...a } = approve; await call('reviewAccessRequest', { ...a, approve: true, linkEmployeeId: a.linkEmployeeId || null, supervisorId: a.supervisorId || null, confirmConflict: conflictWith.length > 0 }); toast('ok', 'تم القبول وتفعيل الحساب'); setApprove(null); } catch (e) { toast('error', errorMessage(e)); } }}>قبول</Button></>}>
           <div className="space-y-3">
             {approve.conflictWith.length > 0 && <Alert tone="error" title="انتبه: الكود ده كتبه أكتر من حساب">كمان كتبه: {approve.conflictWith.join('، ')}. اتأكد من الموظف بنفسك (اسأله عن الإيميل بتاعه) واقبل الحساب الصح بس، وارفض التاني.</Alert>}
-            <Field label="سجله في كشف الموظفين" hint="الموقع بيختاره لوحده من الكود اللي كتبه الموظف"><Select value={approve.linkEmployeeId} onChange={(e) => setApprove({ ...approve, linkEmployeeId: e.target.value })}><option value="">إنشاء سجل جديد</option>{emps.data.filter((e) => !e.uid).map((e) => <option key={e.id} value={e.id}>{e.fullName} ({e.employeeCode})</option>)}</Select></Field>
+            {approve.sameName.length > 0 && !approve.linkEmployeeId && <Alert tone="warn" title="في كشفك ملف بنفس الاسم">
+              {approve.sameName.map((e) => <span key={e.id} className="mb-2 flex flex-wrap items-center gap-2">{e.fullName} — {positionById(e.positionId)?.titleAr}<Button size="sm" variant="secondary" onClick={() => setApprove({ ...approve, linkEmployeeId: e.id })}>هو نفسه</Button></span>)}
+              لو هو نفسه اربطه بملفه عشان ميبقاش ليه ملفين. لو مش هو، كمّل عادي ويتعمله ملف جديد.
+            </Alert>}
+            <Field label="سجله في كشف الموظفين" hint={approve.isNew ? 'دخل من غير كود: هيتعمله ملف جديد، إلا لو اخترت ملفه من هنا' : 'الموقع بيختاره لوحده من الكود اللي كتبه الموظف'}><Select value={approve.linkEmployeeId} onChange={(e) => setApprove({ ...approve, linkEmployeeId: e.target.value })}><option value="">إنشاء سجل جديد</option>{emps.data.filter((e) => !e.uid).map((e) => <option key={e.id} value={e.id}>{e.fullName} ({e.employeeCode})</option>)}</Select></Field>
             {!approve.linkEmployeeId && <Field label="الوظيفة"><PositionSelect value={approve.positionId} onChange={(v) => setApprove({ ...approve, positionId: v })} /></Field>}
             <Field label="الصلاحية"><Select value={approve.accessRole} onChange={(e) => setApprove({ ...approve, accessRole: e.target.value as AccessRole })}><option value="staff">موظف</option><option value="supervisor">مشرف / كابتن</option></Select></Field>
             <Field label="المشرف"><Select value={approve.supervisorId} onChange={(e) => setApprove({ ...approve, supervisorId: e.target.value })}><option value="">—</option>{emps.data.filter((e) => ['supervisor', 'manager', 'gm'].includes(e.accessRole)).map((e) => <option key={e.id} value={e.id}>{e.fullName}</option>)}</Select></Field>

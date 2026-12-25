@@ -25,6 +25,7 @@ import { positionById, roleLabel } from '@shared/roles';
 import { promotionTarget } from '@/lib/promo';
 import { GRADE_LABELS, type GradeKey } from '@shared/kpi';
 import type { MonthlyKpiDoc } from '@shared/types';
+import { isPrintedMenu } from '@shared/data/menu2026';
 
 const TILE_COLORS = ['bg-gradient-to-br from-coral to-gold-2', 'bg-gradient-to-br from-teal to-teal-2', 'bg-gradient-to-br from-gold to-gold-2', 'bg-gradient-to-br from-[#23855a] to-teal-2', 'bg-gradient-to-br from-teal-2 to-[#3b82f6]', 'bg-gradient-to-br from-crimson to-coral', 'bg-gradient-to-br from-[#7c5cc4] to-teal-2', 'bg-gradient-to-br from-gold-2 to-coral'];
 
@@ -183,7 +184,7 @@ function FullHome() {
             <Link to={`/academy/${pro.id}`}><Button variant="gold" className="mt-4 w-full">{proDone ? 'كمّل' : 'ابدأ'}</Button></Link>
           </Card>
         )}
-        {MAIN_ITEMS.length > 0 && <Card title={<span className="flex items-center gap-2"><BookOpen className="size-4 text-teal" />{focus.categories ? `منيو قسمك: ${focus.menuLabelAr}` : 'تعلم المنيو'}</span>} subtitle={`${MAIN_ITEMS.length} صنفًا من منيو 2026 الرسمي`}>
+        {MAIN_ITEMS.length > 0 && <Card title={<span className="flex items-center gap-2"><BookOpen className="size-4 text-teal" />{focus.categories ? `منيو قسمك: ${focus.menuLabelAr}` : 'تعلم المنيو'}</span>} subtitle={`${MAIN_ITEMS.length} صنفًا من ${isPrintedMenu() ? 'منيو 2026 الرسمي' : 'المنيو'}`}>
           <div className="flex items-end justify-between"><p className="text-3xl font-extrabold num">{mastery}%</p><p className="text-sm text-muted">نسبة الإتقان</p></div>
           <div className="my-3"><Progress value={mastery} /></div>
           <div className="flex flex-wrap gap-2 text-xs"><Badge tone="teal">مستحق للمراجعة: <span className="num">{due}</span></Badge><Badge tone="crimson">أصناف ضعيفة: <span className="num">{weak}</span></Badge></div>

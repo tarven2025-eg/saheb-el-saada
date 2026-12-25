@@ -8,7 +8,7 @@ import { Alert, Button, Spinner } from '@/components/ui';
 import { fmtNum, monthLabel } from '@/lib/format';
 import { cycleRangeAr, localDate, monthDays, monthKey } from '@shared/dates';
 import { slipOf, sheetRow, sheetHead, amountInWords, GRADE_AR, type PayRow } from '@shared/payReport';
-import { kpiPayMode, type EvalMode } from '@shared/profile';
+import { kpiPayMode, widestEvalMode, type EvalMode } from '@shared/profile';
 import { downloadXlsx } from '@/lib/xlsxWrite';
 import { useFeaturesOff } from '@/lib/platformConfig';
 import { FeatureOff } from '@/components/PlatformAnnouncement';
@@ -31,7 +31,7 @@ export default function PayPrint() {
   const { inBranch, current } = useBranch();
   const rows = useMemo(() => rowsAll?.filter(inBranch) ?? null, [rowsAll, inBranch]);
   const [evalMode, setEvalMode] = useState<EvalMode>('kpi_bonus');
-  const kmode = kpiPayMode({ evalMode });
+  const kmode = kpiPayMode({ evalMode: widestEvalMode((rows ?? []).map((r) => r.evalMode ?? evalMode), evalMode) });
   const head = useMemo(() => sheetHead(kmode), [kmode]);
   const [err, setErr] = useState('');
   useEffect(() => { setRows(null); call<{ rows: PayRow[]; evalMode?: EvalMode }>('paySheet', { month }).then((r) => { setRows(r.rows); if (r.evalMode) setEvalMode(r.evalMode); }).catch((e) => setErr(errorMessage(e))); }, [month]);

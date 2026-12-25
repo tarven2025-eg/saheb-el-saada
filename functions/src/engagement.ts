@@ -2,7 +2,7 @@
 import { callable, callerOf, db, FieldValue, HttpsError, audit, notify, pushTo, str, today, type Caller, scheduled, asSystem, assertAllBranches } from './common';
 import { pickNudge, shortName, MORNING_LINES, EVENING_LINES } from '../../shared/nudges';
 import { buildQueue } from '../../shared/srs';
-import { tenantMenu } from './menu';
+import { menusOfTeam } from './menu';
 import { isoWeek, monthKey, monthLabel, prevMonths } from '../../shared/dates';
 import { addDays } from '../../shared/srs';
 import { positionById, atLeast } from '../../shared/roles';
@@ -11,7 +11,8 @@ import { GRADE_LABELS, type KpiResult } from '../../shared/kpi';
 import { challengeProgress, themeOf, withChallengeDefaults } from '../../shared/challenge';
 import { assertPro } from './publicConfig';
 import { currentRid } from './common';
-import { activeProfile } from './profile';
+import { profilesOfTeam } from './profile';
+import { kpiOn } from '../../shared/profile';
 
 
 export const registerPushToken = callable<{ token: string; enabled?: boolean }, { ok: true }>(async (r) => {
@@ -62,8 +63,7 @@ export const refreshLeaderboardNow = callable<void, { count: number }>(async (r)
 
 /** Once a day: a friendly nudge to everyone who hasn't practised yet today. */
 export const dailyNudges = scheduled({ schedule: '0 13 * * *', timeZone: 'Africa/Cairo' }, async () => {
-  const mainItems = (await tenantMenu()).items.filter((i) => !i.isAddon);
-  const mainIds = mainItems.map((i) => i.id);
+  const menuOf = menusOfTeam();
   const day = today();
   const month = monthKey(day);
   const week = isoWeek(day);
@@ -79,14 +79,17 @@ export const dailyNudges = scheduled({ schedule: '0 13 * * *', timeZone: 'Africa
       db.collection('trainingAssignments').where('employeeId', '==', e.id).where('week', '==', week).get(),
     ]);
     const idx = lb?.findIndex((x) => x.eid === e.id) ?? -1;
+    const dishes = (await menuOf(e.data())).items.filter((i) => !i.isAddon); // his own branch's menu
+    const dish = dishes.length ? dishes[(seed + e.id.charCodeAt(1 % e.id.length)) % dishes.length] : null;
     const nudge = pickNudge({
       firstName: String(e.get('fullName') ?? '').split(/\s+/)[0],
       streak: (prog.get('streak') as number) ?? 0,
       studiedToday: (await db.collection('dailyDrills').doc(`${e.id}_${day}`).get()).get('status') === 'done',
-      dueCards: buildQueue(mainIds, (prog.get('cards') ?? {}) as never, day, { limit: 999, newLimit: 0 }).length,
+      dueCards: buildQueue(dishes.map((i) => i.id), (prog.get('cards') ?? {}) as never, day, { limit: 999, newLimit: 0 }).length,
       weekLeft: assigns.docs.filter((a) => a.get('status') !== 'completed').length,
       rankAhead: idx > 0 ? lb![idx - 1].name : null,
-      itemName: mainItems.length ? mainItems[(seed + e.id.charCodeAt(1 % e.id.length)) % mainItems.length].nameAr : null,
+      itemName: dish?.nameAr ?? null,
+      itemPriced: !dish || dish.price > 0,
     }, seed + e.id.charCodeAt(0));
     sent += await notify(e.get('uid'), nudge.title, nudge.body, nudge.link, 'nudge');
   }
@@ -95,15 +98,17 @@ export const dailyNudges = scheduled({ schedule: '0 13 * * *', timeZone: 'Africa
 
 /** Builds the monthly management summary and queues it as an e-mail (Firebase "Trigger Email" extension, `mail` collection). */
 async function sendMonthlyReport(actor: Caller | 'system', month: string) {
+  const [kpis, emps] = await Promise.all([db.collection('monthlyKPI').where('month', '==', month).get(), db.collection('employees').select('branchId').get()]);
+  const profile = profilesOfTeam();
+  const here = new Set<string>(); // only people whose branch works with a KPI
+  for (const d of emps.docs) if (kpiOn(await profile(d.data()))) here.add(d.id);
   // Without a KPI there is no score table: the managers are pointed to the attendance and training reports instead.
-  if ((await activeProfile()).evalMode === 'none') {
+  if (!here.size) {
     const ms = await db.collection('employees').where('accessRole', 'in', ['gm', 'manager']).where('status', '==', 'active').get();
     for (const m of ms.docs) await notify(m.get('uid'), 'تقرير الشهر جاهز 📊', `تقارير الحضور والتدريب لشهر ${monthLabel(month)} جاهزة في صفحة التقارير.`, '/reports', 'report');
     await audit(actor, 'report.monthly_email', 'mail', month, { recipients: 0, employees: 0, noKpi: true });
     return { recipients: 0, employees: 0 };
   }
-  const [kpis, emps] = await Promise.all([db.collection('monthlyKPI').where('month', '==', month).get(), db.collection('employees').select().get()]);
-  const here = new Set(emps.docs.map((d) => d.id));
   const rows = kpis.docs.filter((d) => here.has(d.get('employeeId'))).map((d) => ({ name: d.get('employeeName'), pos: positionById(d.get('positionId'))?.titleAr ?? '', r: d.get('result') as KpiResult, locked: d.get('locked') }))
     .sort((a, b) => b.r.total - a.r.total);
   const avg = rows.length ? rows.reduce((s, x) => s + x.r.total, 0) / rows.length : 0;

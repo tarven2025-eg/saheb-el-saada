@@ -4,10 +4,11 @@
  */
 import { DEFAULT_BRANCH } from '../../shared/roles';
 import { forgetMenu } from './menu';
+import { draftMenuQuestions } from './bank';
 import { geminiKey } from './keys';
 import { geminiGenerate, GEMINI_SECRET, type GPart, type GTool } from './gemini';
 import { getStorage } from 'firebase-admin/storage';
-import { callable, callerOf, db, tenantRoot, currentRid, FieldValue, HttpsError, audit, str, assertFileMatches, assertAllBranches, callerBranch, forgetBranchContent } from './common';
+import { callable, callerOf, db, tenantRoot, currentRid, FieldValue, HttpsError, audit, str, assertFileMatches, assertAllBranches, callerBranch, forgetBranchContent, withContentBranch } from './common';
 
 
 const bil = { type: 'object', properties: { ar: { type: 'string' }, en: { type: 'string' } }, required: ['ar', 'en'] };
@@ -40,7 +41,7 @@ const SETUP_TOOL: GTool = {
         items: {
           type: 'object',
           properties: {
-            categoryId: { type: 'string' }, nameAr: { type: 'string' }, nameEn: { type: 'string' }, price: { type: 'number' }, page: { type: 'integer' },
+            categoryId: { type: 'string' }, nameAr: { type: 'string' }, nameEn: { type: 'string' }, price: { type: ['number', 'null'], description: 'السعر المطبوع بالظبط، و null لو المنيو مش كاتب سعر للصنف' }, page: { type: 'integer' },
             descAr: { type: 'string' }, descEn: { type: 'string' }, components: { type: 'array', items: bil }, serves: { type: 'integer' },
           },
           required: ['categoryId', 'nameAr', 'nameEn', 'price', 'page'],
@@ -101,31 +102,41 @@ export const setupRestaurantAI = callable<{ menuPath?: string; files?: MenuFile[
   content.push({ text: `اسم المطعم: ${rest.get('name')}\nوصف المدير لطريقة الشغل:\n${description || '(مفيش وصف)'}\n\nاستخرج المنيو كامل كما هو مطبوع (الأسعار بالظبط، صفحة كل صنف)، وملف تعريف المطعم من الوصف. لو مفيش منيو مرفق رجّع categories و items فاضيين. سجّل النتيجة بأداة save_restaurant_setup.` });
 
   const res = await geminiGenerate({
-    system: 'You configure a restaurant-training platform. Transcribe the menu faithfully in Arabic and English; never guess missing prices, skip unreadable items. Write profile text in Egyptian Arabic.',
+    system: 'You configure a restaurant-training platform. Transcribe the menu faithfully in Arabic and English; never guess missing prices, skip unreadable items. An item with no printed price (a set menu, a tasting menu, an opening night) is still an item: return it with price null. Write profile text in Egyptian Arabic.',
     contents: [{ role: 'user', parts: content }], tools: [SETUP_TOOL], forceTool: SETUP_TOOL.name, maxOutputTokens: 60000, timeoutMs: 500000,
   });
   if (res.finishReason === 'MAX_TOKENS') throw new HttpsError('resource-exhausted', 'المنيو كبير جدًا. قسّمه لملفين وارفعهم واحد ورا التاني.');
   const input = res.calls[0]?.args;
+  // Items without a printed price are kept (price 0 = shown as «من غير سعر», never asked about).
+  const rows = (input as { items?: { price?: number | null }[] } | undefined)?.items;
+  if (Array.isArray(rows)) for (const i of rows) if (i && i.price == null) i.price = 0;
   if (!validSetup(input)) throw new HttpsError('internal', 'مقدرناش نقرا المنيو. جرّب ملف أوضح.');
   const out: SetupInput = input;
 
   const catIds = new Set(out.categories.map((x) => x.id));
-  const items = out.items.filter((i) => catIds.has(i.categoryId) && i.price >= 0).map((i, n) => ({ ...i, id: slug(i.nameEn || i.nameAr, n), currency: out.profile.currency || 'EGP' }));
+  // A branch's dishes carry the branch in their id: a price or recipe the manager changes on one menu never touches another.
+  const items = out.items.filter((i) => catIds.has(i.categoryId) && i.price >= 0).map((i, n) => ({ ...i, id: slug(i.nameEn || i.nameAr, n) + (branchId ? `_${branchId}` : ''), currency: out.profile.currency || 'EGP' }));
   if (items.length || !hasMenu) {
     if (items.length) await db.collection('menu').doc(branchId ?? 'current').set({ categories: out.categories, items, source: menuPath, updatedAt: FieldValue.serverTimestamp(), updatedBy: c.uid });
   }
   const p = out.profile;
-  if (p.serviceRatePercent != null || p.taxRatePercent != null) {
-    await db.collection('systemSettings').doc(branchId ? `billing_${branchId}` : 'billing').set({
+  const billRef = db.collection('systemSettings').doc(branchId ? `billing_${branchId}` : 'billing');
+  // Rates the owner typed himself in the branch's setup win over what was read from the menu.
+  const typed = !!branchId && !!(await billRef.get()).get('updatedBy');
+  if (!typed && (p.serviceRatePercent != null || p.taxRatePercent != null)) {
+    await billRef.set({
       ...(p.serviceRatePercent != null ? { serviceRatePercent: p.serviceRatePercent } : {}),
       ...(p.taxRatePercent != null ? { taxRatePercent: p.taxRatePercent } : {}),
       verified: false, notes: 'مستخرجة تلقائيًا من المنيو — راجعها.',
     }, { merge: true });
   }
   if (bRef) {
-    await bRef.set({ content: 'own', setup: { status: 'done', description, profile: p, menuItems: items.length, at: FieldValue.serverTimestamp() } }, { merge: true });
+    const menuItems = items.length || (bSnap?.get('setup.menuItems') as number | undefined) || 0; // a description alone keeps the menu uploaded before
+    await bRef.set({ content: 'own', setup: { status: 'done', description, profile: p, menuItems, at: FieldValue.serverTimestamp() } }, { merge: true });
     forgetBranchContent(branchId!);
     forgetMenu(`${rid}/${branchId}`);
+    // Its question bank, from its own dishes. The setup stands even if this fails: the bank page has a button for it.
+    if (items.length) await withContentBranch(branchId, () => draftMenuQuestions(c.uid, true)).catch((e) => console.warn('branch bank', branchId, e));
   } else {
     await db.collection('systemSettings').doc('general').set({ restaurantNameAr: rest.get('name') }, { merge: true });
     await tenantRoot().update({ setup: { status: 'done', description, profile: p, menuItems: items.length, at: FieldValue.serverTimestamp() } });

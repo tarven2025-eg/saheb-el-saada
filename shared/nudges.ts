@@ -15,6 +15,8 @@ export interface NudgeCtx {
   examAvailable?: boolean;
   /** A dish from this restaurant's own menu (so the joke is about their menu, not someone else's). */
   itemName?: string | null;
+  /** False when the menu prints no price for it (a set menu): then nobody is asked how much it costs. */
+  itemPriced?: boolean;
 }
 export interface Nudge { title: string; body: string; link: string; mood: 'tease' | 'cheer' | 'proud' }
 
@@ -62,7 +64,7 @@ export function pickNudge(c: NudgeCtx, daySeed: number): Nudge {
     options.push(
       { title: 'سؤال سريع ⚡', body: `فاكر "${dish}" فيه إيه؟ 😏 تعالى نراجع 3 أصناف بس يا ${n}`, link: '/menu/flashcards', mood: 'tease' },
       { title: 'الضيف مش هيستنى 😅', body: `يا ${n} لو ضيف سألك عن "${dish}" هتقوله إيه؟ ادخل جاوب`, link: '/menu/captain', mood: 'tease' },
-      { title: 'الشيف بيسأل 👨‍🍳', body: `مين عارف سعر "${dish}"؟ ادخل وريه إنك عارف يا ${n}`, link: '/menu/flashcards', mood: 'tease' },
+      { title: 'الشيف بيسأل 👨‍🍳', body: `${c.itemPriced === false ? `مين يوصف "${dish}" في جملة؟` : `مين عارف سعر "${dish}"؟`} ادخل وريه إنك عارف يا ${n}`, link: '/menu/flashcards', mood: 'tease' },
     );
   }
   if (c.streak >= 2) options.push({ title: 'السلسلة هتقطع 🔥', body: `يا ${n} بقالك ${c.streak} يوم ورا بعض… هتسيبهم يضيعوا؟ 😤`, link: '/daily', mood: 'tease' });

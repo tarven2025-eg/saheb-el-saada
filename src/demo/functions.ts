@@ -401,7 +401,7 @@ const handlers: Record<string, (d: any) => Promise<unknown>> = {
   async updateSettings(d) {
     const c = await claims();
     if (c.role !== 'gm') throw new Error('الإدارة العليا بس اللي يغير الإعدادات.');
-    setDocData(`systemSettings/${d.key}`, d.value, true);
+    setDocData(`systemSettings/${d.key}${d.branchId && d.branchId !== 'saada-main' ? `_${d.branchId}` : ''}`, d.key === 'profile' ? { ...d.value, setAtMs: Date.now() } : d.value, true);
     return { ok: true };
   },
   async attendanceTemplate() {
@@ -476,7 +476,10 @@ const handlers: Record<string, (d: any) => Promise<unknown>> = {
     return { branchId: id, joinCode: code };
   },
   async setBranchContent(d) { setDocData(`branches/${d.branchId}`, { content: d.content }, true); return { ok: true }; },
-  async setJoinPolicy(d) { return { ok: true, ...d }; },
+  async setJoinPolicy(d) {
+    if (d.branchId) setDocData(`branches/${d.branchId}`, { staffCodes: d.codes }, true);
+    return { ok: true };
+  },
   async setBranchScope(d) {
     const c = await claims();
     if (c.role !== 'gm') throw new Error('للمدير العام بس');

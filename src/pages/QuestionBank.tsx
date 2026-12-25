@@ -1,13 +1,15 @@
 import { useMemo, useState } from 'react';
 import { Library, Plus, CheckCheck, Archive, Wand2, Pencil, AlertTriangle } from 'lucide-react';
-import { useCollection } from '@/lib/hooks';
+import { useQuestionBank } from '@/lib/hooks';
 import { call, errorMessage } from '@/lib/firebase';
-import { Alert, Badge, Button, Card, Checkbox, Field, Input, Modal, PageHeader, Select, Spinner, Textarea, useToast } from '@/components/ui';
+import { Link } from 'react-router-dom';
+import { Alert, Badge, Button, Card, Checkbox, Empty, Field, Input, Modal, PageHeader, Select, Spinner, Textarea, useToast } from '@/components/ui';
 import { COMPETENCIES, DIFFICULTY_LABELS, QUESTION_TYPES, ambiguityFlags, choiceCountsArray, validateQuestion, type Question, type QuestionType } from '@shared/exam';
 import { ROLE_FAMILIES, type RoleFamily } from '@shared/roles';
 import { matchesQuery } from '@shared/arabic';
 import { fmtPct } from '@/lib/format';
 import { KNOWLEDGE, TOPICS, type TopicId } from '@shared/data/knowledgeBank';
+import { MENU_ITEMS, menuName } from '@shared/data/menu2026';
 
 const CHOICE_TYPES: QuestionType[] = ['mcq', 'image', 'ingredient', 'scenario', 'guest'];
 
@@ -80,7 +82,7 @@ function Editor({ init, onClose }: { init: Partial<Question>; onClose: () => voi
       {q.type === 'oral' && <Field label="معيار التقييم الشفهي" className="mt-3"><Textarea value={String(q.correct ?? '')} onChange={(e) => setQ({ ...q, correct: e.target.value })} /></Field>}
       <div className="mt-3 grid gap-3 sm:grid-cols-2">
         <Field label="الشرح"><Textarea value={q.explanation} onChange={(e) => setQ({ ...q, explanation: e.target.value })} /></Field>
-        <Field label="المرجع" hint="مثال: منيو 2026 – صفحة 7"><Textarea value={q.reference} onChange={(e) => setQ({ ...q, reference: e.target.value })} /></Field>
+        <Field label="المرجع" hint={`مثال: ${menuName()} – صفحة 7`}><Textarea value={q.reference} onChange={(e) => setQ({ ...q, reference: e.target.value })} /></Field>
       </div>
       <p className="mt-3 mb-1 text-sm font-bold">الوظائف</p>
       <div className="flex flex-wrap gap-3">
@@ -93,7 +95,7 @@ function Editor({ init, onClose }: { init: Partial<Question>; onClose: () => voi
 }
 
 export default function QuestionBank() {
-  const { data, loading } = useCollection<Question>('questionBank', [], 'qb');
+  const { data, loading } = useQuestionBank([], 'qb');
   const [f, setF] = useState({ q: '', status: 'all', competency: 'all', type: 'all', difficulty: 'all', role: 'all', flagged: false });
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [edit, setEdit] = useState<Partial<Question> | null>(null);
@@ -138,7 +140,11 @@ export default function QuestionBank() {
           <Button size="sm" variant="secondary" disabled={!sel.size} loading={busy} onClick={() => bulk('archived')}><Archive className="size-4" />أرشفة</Button>
         </div>
       </Card>
-      {loading ? <Spinner /> : (
+      {loading ? <Spinner /> : !data.length ? (
+        <div className="mt-4"><Empty title="بنك الأسئلة لسه فاضي" icon={<Library className="size-8" />}>
+          {MENU_ITEMS.length ? 'دوس «توليد مسودات من المنيو» فوق، والأسئلة هتتعمل من أصناف المنيو بتاعكم.' : <>ارفع المنيو من <Link to="/setup" className="font-bold text-teal underline">«مطعمي والاشتراك»</Link>، والأسئلة هتتولد من أصنافه.</>}
+        </Empty></div>
+      ) : (
         <div className="mt-4 space-y-2">
           {list.slice(0, 200).map((x) => {
             const flags = ambiguityFlags(x);

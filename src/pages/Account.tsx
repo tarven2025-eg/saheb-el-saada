@@ -130,7 +130,7 @@ export default function Account() {
           <Badge tone="teal"><Mail className="me-1 inline size-3" /><span dir="ltr">{u.email}</span></Badge>
           {hasGoogle(u) && <Badge>دخول بجوجل</Badge>}
           {hasPassword(u) && <Badge>دخول بالإيميل والباسورد</Badge>}
-          {u.metadata.lastSignInTime && <Badge>آخر دخول: {new Date(u.metadata.lastSignInTime).toLocaleString('ar-EG')}</Badge>}
+          {u.metadata?.lastSignInTime && <Badge>آخر دخول: {new Date(u.metadata?.lastSignInTime).toLocaleString('ar-EG')}</Badge>}
         </div>
 
         {hasPassword(u) && (

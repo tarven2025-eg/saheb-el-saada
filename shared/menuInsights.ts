@@ -21,6 +21,9 @@ export interface MenuOverride {
   available?: boolean;
 }
 
+/** A set menu (tasting menu, opening night) prints no prices: its items are saved with price 0. */
+export const priceText = (price: number, currency = 'ج.م') => (price > 0 ? `${price} ${currency}` : 'من غير سعر');
+
 export type MergedMenuItem = MenuItem & { override: MenuOverride; effectivePrice: number };
 
 export function mergeMenu(overrides: Record<string, MenuOverride>): MergedMenuItem[] {
@@ -69,7 +72,7 @@ export function similarItemTraps(items: MenuItem[] = MENU_ITEMS): TrapPair[] {
       if (!(sameAr || sameEn || jac >= 0.6)) continue;
       const differences: string[] = [];
       if (a.categoryId !== b.categoryId) differences.push(`القسم: ${categoryById(a.categoryId)?.nameAr} ↔ ${categoryById(b.categoryId)?.nameAr}`);
-      if (a.price !== b.price) differences.push(`السعر: ${a.price} ↔ ${b.price} ج.م`);
+      if (a.price > 0 && b.price > 0 && a.price !== b.price) differences.push(`السعر: ${a.price} ↔ ${b.price} ج.م`);
       if ((a.descAr ?? '') !== (b.descAr ?? '') && (a.descAr || b.descAr)) differences.push('الوصف/المكونات مختلفة');
       if ((a.serves ?? 1) !== (b.serves ?? 1)) differences.push('عدد الأفراد مختلف');
       if (!differences.length) continue;

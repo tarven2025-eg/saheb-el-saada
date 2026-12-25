@@ -43,6 +43,8 @@ export interface PickOptions {
   harder?: boolean;
   /** Menu items of his own section (bar = drinks, kitchen = food…). Undefined = whole menu; empty = no menu questions. */
   menuIds?: Set<string>;
+  /** A branch with a menu of its own: one question a day is always about its dishes (its team is learning a new menu). */
+  menuDaily?: boolean;
   /** His weakest skills (from the skill map): one question of each comes every day. */
   focus?: string[];
   /** This month's challenge topic: one question of it comes every day. */
@@ -92,7 +94,12 @@ export function pickDaily(bank: Question[], fam: RoleFamily, recent: Set<string>
   add(dayQ);
   const lv = opts.ladderLevel && ladder.length ? opts.ladderLevel : 0;
   const ladderById = new Map(ladder.map((q) => [q.id, q]));
-  shuffle(opts.retry ?? [], rand).slice(0, lv ? 1 : 2).forEach((id) => add(byId.get(id) ?? ladderById.get(id)));
+  const again = shuffle(opts.retry ?? [], rand);
+  const isDish = (q?: Question) => q?.competency === 'menu' && !!q.menuItemId;
+  // First a dish he got wrong lately. With a ladder it takes the «again» question's place, so the ladder keeps its three.
+  const dish = opts.menuDaily ? again.map((id) => byId.get(id)).find(isDish) ?? freshFirst(ok.filter(isDish))[0] : undefined;
+  add(dish);
+  again.slice(0, lv ? (dish ? 0 : 1) : 2).forEach((id) => add(byId.get(id) ?? ladderById.get(id)));
   if (lv) {
     // Captain ladder: 2 at his level + 1 a level above (at the top level: all 3 from it); fresh ones first.
     const at = (l: number) => freshFirst(ladder.filter((q) => q.level === l));

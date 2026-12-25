@@ -5,7 +5,7 @@ import { diningOfTrack, diningPositions } from './diningContent';
  * A bartender sees the drinks and bar desserts, a chef sees the food, a steward sees
  * hygiene and equipment. The full menu is always one tap away.
  */
-import { MENU_ITEMS, type MenuItem } from './data/menu2026';
+import { MENU_CATEGORIES, MENU_ITEMS, type MenuCategory, type MenuItem } from './data/menu2026';
 import { LEARNING_PATHS, type LearningPath } from './academy';
 import { jobTrack } from './jobTrack';
 import { proDeptsFor, proTrack, PRO_TRACKS } from './proKnowledge';
@@ -85,9 +85,36 @@ export function sectionTopics(positionId?: string | null): string[] | null {
 /** Floor-only practice (captain challenge, rush hour, listen-to-order, guest scenarios): waiters, captains, hosts, cashiers. */
 export const usesFloorPractice = (positionId?: string | null) => ['floor', 'cashier'].includes(focusGroup(positionId));
 
+/** The built-in menu's sections: their place is fixed in the lists above. */
+const BUILT_IN = new Set([...DRINKS, ...FOOD]);
+export const SWEETS = /حلو|ديسرت|ديزرت|تارت(?!ار)|كيك|جاتوه|مخبوز|معجنات|فطير|[اآ]يس كريم|dessert|sweet|pastr|patisserie|cake|bakery|ice cream|feteer/i;
+const CUPS = /قهو|كوفي|[اإ]سبريسو|لاتيه|شاي|[اأ]عشاب|سخن|ساخن|ميلك|coffee|espresso|latte|\btea|\bhot\b|iced|herbal|milkshake/i;
+export const sectionWords = (c: MenuCategory) => `${c.id.replace(/_/g, ' ')} ${c.nameAr} ${c.nameEn}`;
+
+/**
+ * Another restaurant's menu (or a branch's own one) names its sections its own way, so they are not in the lists above.
+ * They go to the kitchen, the bar… by what they are (food or drinks) and by their name; before this, the chef or the
+ * bartender of any other restaurant found nothing to learn in the menu.
+ */
+function ownSections(group: FocusGroup): string[] {
+  const own = MENU_CATEGORIES.filter((c) => !BUILT_IN.has(c.id) && c.group !== 'addons');
+  if (!own.length) return [];
+  const food = own.filter((c) => c.group === 'food'), drinks = own.filter((c) => c.group === 'drinks');
+  const sweets = food.filter((c) => SWEETS.test(sectionWords(c))), cups = drinks.filter((c) => CUPS.test(sectionWords(c)));
+  const listed = (g: MenuCategory['group']) => MENU_CATEGORIES.some((c) => c.group === g && FOCUS[group].categories?.includes(c.id));
+  const pick = group === 'kitchen' ? food
+    : group === 'bar' ? [...drinks, ...sweets]
+    // One «مشروبات» section or no sweets section at all: better the whole of it than nothing.
+    : group === 'barista' ? [...(cups.length || listed('drinks') ? cups : drinks), ...sweets]
+    : group === 'pastry' ? (sweets.length || listed('food') ? sweets : food)
+    : [];
+  return pick.map((c) => c.id);
+}
+
 export function focusOf(positionId?: string | null) {
   const group = focusGroup(positionId);
-  return { group, ...FOCUS[group] };
+  const def = FOCUS[group];
+  return { group, ...def, categories: def.categories && [...def.categories, ...ownSections(group)] };
 }
 
 /** Menu items this position should learn (all items for floor/cashier/management, none for steward/stores). */

@@ -6,7 +6,9 @@
  */
 import { normalizeArabic } from './arabic';
 import { SUPPORT } from './support';
-import { MENU_ITEMS, MENU_CATEGORIES, MENU_SOURCE, categoryById, type MenuItem } from './data/menu2026';
+import { priceText } from './menuInsights';
+import { MENU_ITEMS, MENU_CATEGORIES, MENU_SOURCE, categoryById, isPrintedMenu, type MenuItem } from './data/menu2026';
+import { DEFAULT_BILLING_POLICY, type BillingPolicy } from './billing';
 import { LEARNING_PATHS, type Block } from './academy';
 import { JOB_DESCRIPTIONS } from './roles';
 import { knowledgeRows, topicById, type KnowledgeQuestion } from './data/knowledgeBank';
@@ -29,7 +31,20 @@ export interface StaffHelperCtx {
   pay?: { total: number; kpiBonusEarned: number; kpiBonusMax: number; nextTier?: { atScore: number; gradeAr: string; extra: number } | null } | null;
   /** This week's mission: best score (null = not done yet). */
   missionBest?: number | null;
+  /** Service, tax and show fee of his branch, as the management set them. */
+  billing?: Partial<Pick<BillingPolicy, 'serviceRatePercent' | 'taxRatePercent' | 'showFeePerPerson'>> | null;
 }
+
+/** What is added to the prices: the note printed on the printed menu, else what the management set for this branch. */
+function addedToPrices(ctx: StaffHelperCtx): string {
+  if (isPrintedMenu()) return MENU_SOURCE.billingNoteAr;
+  const { serviceRatePercent: service, taxRatePercent: tax } = { ...DEFAULT_BILLING_POLICY, ...ctx.billing };
+  const parts = [service > 0 ? `${service}% خدمة` : '', tax > 0 ? `${tax}% ضريبة` : ''].filter(Boolean);
+  return parts.length ? `يضاف ${parts.join(' و ')}` : 'مفيش خدمة ولا ضريبة بتتضاف على الأسعار';
+}
+const showFeeLine = (ctx: StaffHelperCtx): string =>
+  isPrintedMenu() ? ` ${MENU_SOURCE.showFeeNoteAr}. قيمة رسوم الحفلة اسأل عنها المشرف.`
+    : ctx.billing?.showFeePerPerson ? ` ورسوم الحفلة ${ctx.billing.showFeePerPerson} ج.م لكل فرد.` : '';
 
 const n = normalizeArabic;
 const has = (q: string, ...words: string[]) => words.some((w) => q.includes(n(w)));
@@ -86,7 +101,7 @@ export function findItems(q: string, max = 4, drop: string[] = []): MenuItem[] {
   return scored.filter((x) => x.s >= best - 1).slice(0, max).map((x) => x.it);
 }
 
-const price = (it: MenuItem) => `${it.price} ج.م`;
+const price = (it: MenuItem) => priceText(it.price);
 function itemCard(it: MenuItem, o?: MenuOverrideLite): string {
   const cat = categoryById(it.categoryId);
   const lines = [`• ${it.nameAr} (${it.nameEn}) — ${price(it)} — قسم ${cat?.nameAr ?? ''}`];
@@ -184,14 +199,14 @@ function payReply(ctx: StaffHelperCtx): StaffReply {
   };
 }
 
-const FAQ: { keys: string[]; text: string; links: StaffLink[] }[] = [
+const FAQ: { keys: string[]; text: string | ((ctx: StaffHelperCtx) => string); links: StaffLink[] }[] = [
   { keys: ['الدعم', 'دعم فني', 'الدعم الفني', 'خدمه العملاء', 'اتواصل معاكم', 'رقم الدعم', 'ايميل الدعم', 'مشكله في الموقع', 'الموقع واقف', 'سيرفيو', 'بريجنزا', 'بريجانزا', 'ivra', 'ايفرا', 'إيفرا'], text: `لو فيه مشكلة في الموقع نفسه: الدعم الفني لـ IVRA على موبايل/واتساب ${SUPPORT.phone} أو إيميل ${SUPPORT.email}. أي حاجة تخص شغلك أو مرتبك كلّم مديرك الأول.`, links: [{ to: '/policies', label: 'الدعم والسياسات' }] },
   { keys: ['اجازه', 'اجازات', 'اذن', 'استاذن', 'استئذان', 'غياب', 'اغيب', 'بدل', 'تبديل', 'ابدل', 'شيفت', 'ورديه'], text: 'تطلب أجازة أو تبدّل شيفت مع زميلك من صفحة "الشيفتات والطلبات": في التبديل زميلك يوافق الأول وبعدين المشرف. لكل موظف 4 أيام أجازة في الشهر، واللي مبتاخدهوش بيتحسبلك فلوس في المرتب. الغياب من غير إذن بيتخصم.', links: [{ to: '/requests', label: 'الشيفتات والطلبات' }] },
   { keys: ['حضور', 'بصمه', 'تاخير', 'اتاخرت', 'متاخر', 'ميعاد'], text: 'الحضور بيترفع كل يوم من ملف المشرف. التأخير بيتحسب لوحده من ميعاد ورديتك بعد 10 دقايق سماح، والتأخير أو الغياب بإذن مبيتخصمش. أي غلط في حضورك كلّم مشرفك يصلحه.', links: [] },
   { keys: ['صورتي', 'صوره', 'بروفايل', 'رقمي', 'موبايلي', 'حسابي', 'بياناتي'], text: 'بياناتك وصورتك ورقمك من صفحة "ملفي".', links: [{ to: '/profile', label: 'ملفي' }] },
   { keys: ['بطاقات', 'فلاش', 'احفظ المنيو', 'مذاكره'], text: 'أحسن طريقة تحفظ بيها المنيو: بطاقات المنيو كل يوم 5 دقايق. الموقع بيكرر عليك الأصناف اللي بتغلط فيها لحد ما تثبت.', links: [{ to: '/menu/flashcards', label: 'بطاقات المنيو' }] },
-  { keys: ['كاشير', 'بوس', 'pos', 'نقطه البيع', 'الفاتوره', 'الحساب'], text: `تقدر تتدرب على عمل الطلب والفاتورة في محاكي نقطة البيع. وعلى أي فاتورة: ${MENU_SOURCE.billingNoteAr}.`, links: [{ to: '/menu/pos', label: 'محاكي نقطة البيع' }] },
-  { keys: ['نسبه الخدمه', 'الخدمه والضريبه', 'ضريبه', 'رسوم الحفله', 'رسوم العرض', '12%', '14%'], text: `${MENU_SOURCE.billingNoteAr}. ${MENU_SOURCE.showFeeNoteAr}. قيمة رسوم الحفلة اسأل عنها المشرف.`, links: [] },
+  { keys: ['كاشير', 'بوس', 'pos', 'نقطه البيع', 'الفاتوره', 'الحساب'], text: (ctx) => `تقدر تتدرب على عمل الطلب والفاتورة في محاكي نقطة البيع. وعلى أي فاتورة: ${addedToPrices(ctx)}.`, links: [{ to: '/menu/pos', label: 'محاكي نقطة البيع' }] },
+  { keys: ['نسبه الخدمه', 'الخدمه والضريبه', 'ضريبه', 'رسوم الحفله', 'رسوم العرض', '12%', '14%'], text: (ctx) => `${addedToPrices(ctx)}.${showFeeLine(ctx)}`, links: [] },
   { keys: ['الابطال', 'ترتيبي', 'ليدربورد', 'نقاطي', 'xp', 'شارات', 'شاره'], text: 'نقطك وشاراتك وترتيبك في "لوحة الأبطال". النقط بتيجي من تدريب اليوم والبطاقات والأكاديمية.', links: [{ to: '/leaderboard', label: 'لوحة الأبطال' }] },
   { keys: ['اكاديميه', 'دروس', 'درس', 'كورس'], text: 'في الأكاديمية 4 مسارات: الخدمة والخطوات الخمستاشر، الضيف ومنهج LAST، البيع، وسلامة الغذاء — ومسار مخصوص لوظيفتك.', links: [{ to: '/academy', label: 'الأكاديمية' }] },
   { keys: ['اشعارات', 'تنبيهات', 'اشعار'], text: 'الإشعارات بتظهر في الجرس فوق. فعّل الإشعارات على الموبايل علشان يوصلك تذكير التدريب ورسايل المشرف.', links: [] },
@@ -319,13 +334,13 @@ export function staffAnswer(question: string, ctx: StaffHelperCtx): StaffReply {
       return { text: items.map((i) => allergenLine(i, o(i))).join('\n'), links: [{ to: '/menu/reference', label: 'المنيو' }] };
     }
     if (has(q, 'سعر', 'بكام', 'كام', 'ثمن') && !has(q, 'فرق', 'مكونات', 'فيه ايه')) {
-      return { text: `${items.map((i) => `• ${i.nameAr} (${categoryById(i.categoryId)?.nameAr}): ${price(i)}`).join('\n')}\n(${MENU_SOURCE.billingNoteAr})`, links: [] };
+      return { text: `${items.map((i) => `• ${i.nameAr} (${categoryById(i.categoryId)?.nameAr}): ${price(i)}`).join('\n')}${items.some((i) => i.price > 0) ? `\n(${addedToPrices(ctx)})` : ''}`, links: [] };
     }
     const noDesc = items.some((i) => !i.descAr && !i.components?.length) && has(q, 'مكونات', 'فيه ايه', 'بيتعمل', 'معمول') ? '\n\nالمنيو مش مكتوب فيه مكونات بعض الأصناف دي. متخمنش للضيف — اسأل الشيف.' : '';
     return { text: `${items.map((i) => itemCard(i, o(i))).join('\n')}${noDesc}`, links: [{ to: '/menu/flashcards', label: 'احفظها بالبطاقات' }] };
   }
 
-  for (const f of FAQ) if (has(q, ...f.keys)) return { text: f.text, links: f.links };
+  for (const f of FAQ) if (has(q, ...f.keys)) return { text: typeof f.text === 'string' ? f.text : f.text(ctx), links: f.links };
 
   const priceAsked = has(q, 'سعر', 'بكام', 'ثمن');
   const lesson = findLesson(question);
@@ -333,7 +348,7 @@ export function staffAnswer(question: string, ctx: StaffHelperCtx): StaffReply {
   if (kb.length && (!lesson || lesson.score < 8)) return knowledgeReply(kb);
   if (lesson) return lessonReply(lesson.pathId, lesson.lessonId, lesson.title, lesson.lines, question);
   if (has(q, 'سعر', 'بكام', 'فيه ايه', 'فيها ايه', 'مكونات', 'بيتعمل', 'معمول')) {
-    return { text: `مالقتش صنف بالاسم ده في منيو 2026 الرسمي 🤔 اتأكد من الاسم زي ما هو مكتوب في المنيو، ولو الضيف بيسأل عن حاجة مش في المنيو قوله إنك هتسأل وارجعله.`, links: [{ to: '/menu/reference', label: 'دوّر في المنيو' }] };
+    return { text: `مالقتش صنف بالاسم ده في ${isPrintedMenu() ? 'منيو 2026 الرسمي' : 'المنيو'} 🤔 اتأكد من الاسم زي ما هو مكتوب في المنيو، ولو الضيف بيسأل عن حاجة مش في المنيو قوله إنك هتسأل وارجعله.`, links: [{ to: '/menu/reference', label: 'دوّر في المنيو' }] };
   }
 
   // Short chatter that isn't a question: answer like a person, not like an error.

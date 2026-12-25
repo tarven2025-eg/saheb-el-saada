@@ -11,7 +11,8 @@ import { withKpiDefaults, validateKpiConfig, type KpiConfig } from '../../shared
 import { computeOne } from './kpi';
 import { assertPro } from './publicConfig';
 import { currentRid } from './common';
-import { activeProfile } from './profile';
+import { profileOf } from './profile';
+import { kpiOn } from '../../shared/profile';
 
 /** Supervisors (by role or by position) and management. */
 async function raterOf(r: Parameters<typeof callerOf>[0]): Promise<Caller> {
@@ -66,7 +67,7 @@ export const saveDailyRating = callable<{ employeeId: string; date?: string; sco
   await db.collection('dailyRatings').doc(id).set({ employeeId: emp.id, employeeName: emp.get('fullName'), positionId: emp.get('positionId'), date, month, scores, percent, note, byUid: c.uid, byEid: c.eid, byName: c.name, updatedAt: FieldValue.serverTimestamp() });
   await audit(c, 'kpi.daily_rating', 'dailyRating', id, { percent });
   const stars = Math.round((1 + (percent / 100) * 4) * 10) / 10;
-  await tellEmployee(emp, c, 'daily_rating', `تقييمك يوم ${date} ⭐ ${stars} من 5`, ...(await (async () => { const on = (await activeProfile()).evalMode !== 'none'; return [note ? `ملاحظة: ${note}` : on ? 'التقييم ده بيدخل في الـKPI بتاعك.' : 'شكرًا على شغلك النهارده — كمّل كده.', on ? '/kpi' : '/profile'] as const; })()), 'info');
+  await tellEmployee(emp, c, 'daily_rating', `تقييمك يوم ${date} ⭐ ${stars} من 5`, ...(await (async () => { const on = kpiOn(await profileOf(emp.data())); return [note ? `ملاحظة: ${note}` : on ? 'التقييم ده بيدخل في الـKPI بتاعك.' : 'شكرًا على شغلك النهارده — كمّل كده.', on ? '/kpi' : '/profile'] as const; })()), 'info');
   const cfg = withKpiDefaults(await getSetting<Partial<KpiConfig>>('kpi', {}));
   if (!validateKpiConfig(cfg).length) await computeOne(c, emp.id, month, cfg).catch(() => null);
   return { percent };

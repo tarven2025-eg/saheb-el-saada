@@ -3,11 +3,14 @@
  * Built from the same numbers as "فلوسي" (paySheet rows). Tips are left out for now (paid apart).
  */
 import type { PayLine, PayAdjustment } from './pay';
+import type { EvalMode } from './profile';
 
 export type PayDaysInfo = { cycleDays: number; presentDays: number; offDays: number; offUnused: number; excusedAbsences: number; unexcusedAbsences: number; lateArrivals: number; lateMinutes: number };
 export type PayKpiInfo = { total: number; grade: string; components: { labelAr: string; rawPercent: number | null }[] };
 export interface PayRow {
   branchId?: string | null;
+  /** How his branch uses the KPI. */
+  evalMode?: EvalMode;
   employeeId: string; code: string; name: string; position: string; shift?: string | null;
   /** The employee's section (الصالة، البار…); null = not placed in one. */
   section?: string | null;

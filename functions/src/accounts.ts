@@ -215,13 +215,18 @@ async function requestAccessIn(r: CallableRequest<JoinInput>): Promise<{ ok: tru
   const noCodes = typeof bStaffCodes === 'boolean' ? !bStaffCodes : (await tenantRoot().get()).get('joinPolicy.codes') === false;
   if (!code && noCodes) {
     const pos = positionById(r.data.positionId);
-    if (!pos) throw new HttpsError('invalid-argument', 'اختار وظيفتك.');
+    // Managers are added by the owner (by email), never by picking a manager's job here.
+    if (!pos || pos.defaultAccess !== 'staff') throw new HttpsError('invalid-argument', 'اختار وظيفتك.');
     const uid = r.auth.uid;
-    await db.collection('accessRequests').doc(uid).set({
+    // No code vouches for this request, so it must never touch an account that already works here.
+    if ((await gdb.collection('memberships').doc(uid).get()).get('status') === 'active') throw new HttpsError('already-exists', 'حسابك شغال في المطعم خلاص. حدّث الصفحة.');
+    const reqRef = db.collection('accessRequests').doc(uid);
+    const waiting = (await reqRef.get()).get('status') === 'pending'; // the managers were told already
+    await reqRef.set({
       uid, email: lower(r.auth.token.email), fullName, employeeCode: null, matchedEmployeeId: null, matchedName: null, match: 'new',
       positionId: pos.id, phone, shiftId, note: str(r.data.note, 500), branchId, status: 'pending', createdAt: FieldValue.serverTimestamp(),
     });
-    await notifyRole('manager', 'طلب انضمام جديد', `${fullName} (${pos.titleAr}) عاوز ينضم — وافق عليه عشان يبدأ يتدرب`, '/employees?tab=requests', 'access_request');
+    if (!waiting) await notifyRole('manager', 'طلب انضمام جديد', `${fullName} (${pos.titleAr}) عاوز ينضم — وافق عليه عشان يبدأ يتدرب`, '/employees?tab=requests', 'access_request', branchId);
     await gdb.collection('memberships').doc(uid).set({ rid: currentRid(), status: 'pending', role: null, eid: null, match: 'new', matchedName: null, reason: null, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
     return { ok: true, match: 'new', matchedName: null };
   }
@@ -265,7 +270,7 @@ async function requestAccessIn(r: CallableRequest<JoinInput>): Promise<{ ok: tru
       await db.collection('users').doc(uid).set({ status: 'active' }, { merge: true });
       await addHistory(found.id, 'system', 'account_linked', `دخل بنفسه بالكود ${code} والاسم مطابق للكشف (${email})`);
       await audit('system', 'access.auto_link', 'employee', found.id, { uid, email, code });
-      await notifyRole('manager', 'موظف دخل بنفسه', `${found.get('fullName')} (كود ${code}) دخل بحساب ${email}. لو مش هو، افصل الحساب من ملفه.`, `/employees/${found.id}`, 'access_request');
+      await notifyRole('manager', 'موظف دخل بنفسه', `${found.get('fullName')} (كود ${code}) دخل بحساب ${email}. لو مش هو، افصل الحساب من ملفه.`, `/employees/${found.id}`, 'access_request', (found.get('branchId') as string | undefined) ?? DEFAULT_BRANCH.id);
       return { ok: true, match, matchedName: found.get('fullName'), linked: true };
     }
     throw new HttpsError('already-exists', 'الكود ده لسه متسجل بحساب تاني. كلّم المشرف.');
@@ -275,7 +280,7 @@ async function requestAccessIn(r: CallableRequest<JoinInput>): Promise<{ ok: tru
     positionId, phone, shiftId, note: str(r.data.note, 500), branchId,
     status: 'pending', createdAt: FieldValue.serverTimestamp(),
   });
-  await notifyRole('manager', match === 'conflict' ? '⚠️ أكتر من حساب كتب نفس الكود' : 'طلب انضمام جديد', `${fullName} (كود ${code})${match === 'ok' ? ' — مطابق للملف' : match === 'conflict' ? ' — فيه حساب تاني كتب نفس الكود، راجعهم بنفسك' : ' — الاسم مختلف عن الملف'}`, '/employees?tab=requests', 'access_request');
+  await notifyRole('manager', match === 'conflict' ? '⚠️ أكتر من حساب كتب نفس الكود' : 'طلب انضمام جديد', `${fullName} (كود ${code})${match === 'ok' ? ' — مطابق للملف' : match === 'conflict' ? ' — فيه حساب تاني كتب نفس الكود، راجعهم بنفسك' : ' — الاسم مختلف عن الملف'}`, '/employees?tab=requests', 'access_request', branchId);
   await gdb.collection('memberships').doc(r.auth.uid).set({ rid: currentRid(), status: 'pending', role: null, eid: null, match, matchedName: match === 'ok' ? found.get('fullName') : null, reason: null, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
   return { ok: true, match, matchedName: match === 'ok' ? found.get('fullName') : null };
 }

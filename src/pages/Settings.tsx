@@ -11,6 +11,7 @@ import { validateKpiConfig, type KpiConfig } from '@shared/kpi';
 import { LEARNING_PATHS } from '@shared/academy';
 import { PRACTICAL_TEMPLATES, PRACTICAL_CATEGORIES, type Competency } from '@shared/practical';
 import { MENU_SOURCE } from '@shared/data/menu2026';
+import { usesBuiltInMenu } from '@/lib/tenantMenu';
 import { TOPICS } from '@shared/data/knowledgeBank';
 import { themeOf, withChallengeDefaults, type ChallengeConfig } from '@shared/challenge';
 import { localDate, monthKey, cycleStartDay, normalizeCycleStart, cycleRangeAr, monthLabel } from '@shared/dates';
@@ -26,7 +27,7 @@ function useSave() {
 
 function Billing() {
   const { restaurant } = useAuth();
-  const saada = !!restaurant?.isSaada;
+  const saada = !!restaurant?.isSaada && usesBuiltInMenu(); // not on a branch with a menu of its own
   const raw = useBillingPolicy();
   // The built-in notes/source describe Saheb El Saada's printed menu; other restaurants start clean.
   const cur = saada || raw.notes !== DEFAULT_BILLING_POLICY.notes ? raw : { ...raw, notes: '' };

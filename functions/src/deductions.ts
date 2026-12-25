@@ -6,14 +6,15 @@
  *   The AI reads names + amounts; they are matched to the waiters/captains (the positions that see فلوسي)
  *   and, after a review, saved as advances that come off their pay.
  */
-import { callable, callerOf, callerFor, db, FieldValue, HttpsError, audit, notify, tellEmployee, getSetting, str, req, isMonth, today, type Caller, currentRid, assertFileMatches, assertInCallerBranch } from './common';
+import { callable, callerOf, callerFor, db, FieldValue, HttpsError, audit, notify, tellEmployee, getSetting, str, req, isMonth, today, type Caller, currentRid, assertFileMatches, assertInCallerBranch, branchOfData, ownContentBranch, withContentBranch } from './common';
 import { geminiGenerate, GEMINI_SECRET, type GTool } from './gemini';
 import { rateFor, withPayDefaults, penaltyAmount, daysAr, seesPay, type PayConfig } from '../../shared/pay';
 import { monthKey } from '../../shared/dates';
 import { dutiesOf } from '../../shared/duties';
 import { positionById, isTrainingOnly, givesPenaltiesToAll } from '../../shared/roles';
-import { isDeductionType, validDiscount, MAX_DEDUCTION, orderBill, deductionReason, type DeductionLine } from '../../shared/deductions';
-import { tenantMenu } from './menu';
+import { DEDUCTION_TYPES, isDeductionType, validDiscount, MAX_DEDUCTION, orderBill, deductionReason, type AddedRates, type DeductionLine } from '../../shared/deductions';
+import { DEFAULT_BILLING_POLICY } from '../../shared/billing';
+import { isBuiltInMenu, tenantMenu } from './menu';
 import { penaltyScope, refuseOn, type Scope } from './sections';
 import { sectionOf } from '../../shared/sections';
 import { uploadScope, advancesDay, sectionMembers, secAr, sectionsOn } from './sectionUploads';
@@ -105,6 +106,7 @@ export const addDeduction = callable<{ employeeId: string; type: string; items?:
   const note = str(r.data.note, 300);
   const emp = await targetFor(c, r.data.employeeId, scope);
   let lines: DeductionLine[] = [];
+  let rates: AddedRates = DEFAULT_BILLING_POLICY;
   let discount = 0;
   let bill: ReturnType<typeof orderBill> | null = null;
   let amount: number;
@@ -113,7 +115,10 @@ export const addDeduction = callable<{ employeeId: string; type: string; items?:
     if (!validDiscount(discount)) throw new HttpsError('invalid-argument', 'الخصم على الأوردر من 10٪ لـ 50٪.');
     const raw = Array.isArray(r.data.items) ? r.data.items.slice(0, 30) : [];
     if (!raw.length) throw new HttpsError('invalid-argument', 'اختار الصنف من المنيو.');
+    // The dish and its price come from the menu the manager is looking at: it must be the employee's own.
+    if (await ownContentBranch() !== await withContentBranch(branchOfData(emp.data()), ownContentBranch)) throw new HttpsError('failed-precondition', 'الموظف ده بيشتغل على منيو فرع تاني. اختار فرعه من فوق الأول عشان الخصم يتحسب بأسعار المنيو بتاعه.');
     const menu = await tenantMenu();
+    if (!isBuiltInMenu(menu)) rates = await getSetting('billing', DEFAULT_BILLING_POLICY);
     const over = new Map((await db.collection('menuOverrides').get()).docs.map((d) => [d.id, d.get('price')]));
     const merged = new Map<string, DeductionLine>();
     for (const x of raw) {
@@ -127,14 +132,15 @@ export const addDeduction = callable<{ employeeId: string; type: string; items?:
       merged.set(item.id, { itemId: item.id, nameAr: item.nameAr, price, qty: Math.min(50, (prev?.qty ?? 0) + qty) });
     }
     lines = [...merged.values()];
-    bill = orderBill(lines, discount);
+    if (lines.some((l) => !(l.price > 0))) throw new HttpsError('failed-precondition', `الصنف ده من غير سعر في المنيو. سجّل الخصم من «${DEDUCTION_TYPES.other.ar}» واكتب المبلغ.`);
+    bill = orderBill(lines, discount, rates);
     amount = bill.total;
   } else {
     amount = Math.round(Number(r.data.amount));
     if (type === 'other' && !note) throw new HttpsError('invalid-argument', 'اكتب سبب الخصم.');
   }
   if (!(amount >= 1 && amount <= MAX_DEDUCTION)) throw new HttpsError('invalid-argument', `المبلغ من 1 لـ ${MAX_DEDUCTION.toLocaleString('en-US')} جنيه.`);
-  const reasonAr = deductionReason(type, lines, discount, note);
+  const reasonAr = deductionReason(type, lines, discount, note, rates);
   const month = monthKey(today());
   const ref = await db.collection('payAdjustments').add({ employeeId: emp.id, month, kind: 'deduction', dtype: type, items: lines, discount, bill, note, amount, reasonAr, byName: c.name, byUid: c.uid, createdAt: FieldValue.serverTimestamp() });
   await audit(c, 'pay.deduction', 'payAdjustment', ref.id, { employeeId: emp.id, month, type, amount, reasonAr, bySection: scope?.section ?? null });

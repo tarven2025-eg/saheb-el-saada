@@ -3,7 +3,9 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { doc, onSnapshot, collection, query, where, type QueryConstraint, getDocs, setDoc, serverTimestamp } from 'firebase/firestore';
 import { db, errorMessage, tp, getCurrentBranch } from './firebase';
 import { BRANCH_FILTERED } from '@shared/branchScope';
-import { branchSettingPath, useContentVersion, getViewBranch } from './tenantMenu';
+import { branchSettingPath, contentState, useContentVersion, getViewBranch } from './tenantMenu';
+import { bankOf, type Question } from '@shared/exam';
+import { MENU_ITEMS } from '@shared/data/menu2026';
 import { DEFAULT_BRANCH } from '@shared/roles';
 const MAIN_BRANCH_ID = DEFAULT_BRANCH.id;
 import { useAuth } from './auth';
@@ -71,6 +73,13 @@ export function useMenu(): { items: MergedMenuItem[]; overrides: Record<string, 
   // Approved recipes feed every ingredient question and card on this device.
   useMemo(() => setRecipeNotes(Object.fromEntries(data.map((d) => [d.id, d.ingredientsNoteAr]))), [data]);
   return { items, overrides, loading };
+}
+
+/** The question bank of the branch on screen: its own when it has a menu of its own (see bankOf). */
+export function useQuestionBank(constraints: QueryConstraint[], key: string) {
+  const { data, loading } = useCollection<Question>('questionBank', constraints, key);
+  const { own, branch, version } = contentState();
+  return { loading, data: useMemo(() => bankOf(data, own ? branch : null, MENU_ITEMS), [data, version]) }; // eslint-disable-line react-hooks/exhaustive-deps
 }
 
 export function useBillingPolicy(): BillingPolicy {

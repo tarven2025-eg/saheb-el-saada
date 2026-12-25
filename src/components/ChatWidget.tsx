@@ -7,6 +7,7 @@ import { Send, X, Sparkles, RotateCcw, Paperclip, FileSpreadsheet, Check, Ban, L
 import { useAuth } from '@/lib/auth';
 import { call, db, errorMessage, tp } from '@/lib/firebase';
 import { useKpiOn } from '@/lib/hooks';
+import { branchSettingPath } from '@/lib/tenantMenu';
 import { readRows } from '@/lib/sheetFile';
 import { previewFileAction, runAiAction, undoAiAction, type ChatFile, type UndoInfo } from '@/lib/aiActions';
 import { AI_ACTION_LABEL, AI_ACTION_SENSITIVE, sheetToText, type ActionState, type ProposedAction } from '@shared/aiActions';
@@ -92,7 +93,7 @@ export function ChatPanel({ className, onClose }: { className?: string; onClose?
     const eid = employee?.id;
     const today = localDate(); const month = monthKey(today);
     const safe = async <T,>(f: () => Promise<T>, d: T) => { try { return await f(); } catch { return d; } };
-    const [kpi, daily, drill, prog, ov, mission, pay] = await Promise.all([
+    const [kpi, daily, drill, prog, ov, mission, pay, billing] = await Promise.all([
       safe(async () => (eid ? (await getDoc(doc(db, tp('monthlyKPI'), `${eid}_${month}`))).data() : undefined), undefined),
       safe(async () => (eid ? (await getDoc(doc(db, tp('dailyStats'), `${eid}_${month}`))).data() : undefined), undefined),
       safe(async () => (eid ? (await getDoc(doc(db, tp('dailyDrills'), `${eid}_${today}`))).data() : undefined), undefined),
@@ -100,6 +101,7 @@ export function ChatPanel({ className, onClose }: { className?: string; onClose?
       safe(async () => Object.fromEntries((await getDocs(collection(db, tp('menuOverrides')))).docs.map((d) => [d.id, d.data()])), {}),
       safe(async () => (eid ? (await getDoc(doc(db, tp('missions'), `${eid}_${missionWeek(today)}`))).data() : undefined), undefined),
       safe(async () => await call<{ enabled: boolean; hasRate?: boolean; total: number; kpiBonusEarned: number; kpiBonusMax: number; nextTier?: { atScore: number; gradeAr: string; extra: number } | null }>('myPay'), null),
+      safe(async () => (await getDoc(doc(db, tp(branchSettingPath('billing'))))).data() ?? null, null),
     ]);
     const cards = ((prog?.cards ?? {}) as Record<string, CardState>);
     staffCtx.current = {
@@ -111,6 +113,7 @@ export function ChatPanel({ className, onClose }: { className?: string; onClose?
       overrides: ov as StaffHelperCtx['overrides'],
       missionBest: eid ? ((mission?.best as number | undefined) ?? null) : undefined,
       pay: pay && pay.enabled && pay.hasRate ? pay : null,
+      billing: billing as StaffHelperCtx['billing'],
     };
     return staffCtx.current;
   }

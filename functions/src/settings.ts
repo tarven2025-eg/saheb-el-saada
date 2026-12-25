@@ -11,6 +11,7 @@ import { DEFAULT_BILLING_POLICY, type BillingPolicy } from '../../shared/billing
 import { withKpiDefaults, validateKpiConfig, type KpiConfig } from '../../shared/kpi';
 import { summarizeMonth } from '../../shared/attendance';
 import { tenantMenu } from './menu';
+import { priceText } from '../../shared/menuInsights';
 import { LEARNING_PATHS } from '../../shared/academy';
 import { PRACTICAL_TEMPLATES, type Competency, PRACTICAL_CATEGORIES } from '../../shared/practical';
 import { atLeast, POSITIONS } from '../../shared/roles';
@@ -177,7 +178,7 @@ async function contextFor(c: Caller, month: string, date?: string): Promise<{ te
   const menu = await tenantMenu();
   const catName = (id: string) => menu.categories.find((x) => x.id === id)?.nameAr ?? '';
   lines.push(menu.items.length ? `# المنيو الرسمي للمطعم (المصدر الوحيد لأسماء وأسعار وأوصاف الأصناف؛ الحساسية والمكونات الكاملة غير متوفرة)` : '# المطعم لسه مرفعش المنيو');
-  for (const i of menu.items) lines.push(`- ${i.nameAr} | ${i.nameEn} | ${i.price} ${menu.currency} | ${catName(i.categoryId)}${i.descAr ? ' | ' + i.descAr : ''}${i.serves ? ' | يكفي فردين' : ''}`);
+  for (const i of menu.items) lines.push(`- ${i.nameAr} | ${i.nameEn} | ${priceText(i.price, menu.currency)} | ${catName(i.categoryId)}${i.descAr ? ' | ' + i.descAr : ''}${i.serves ? ' | يكفي فردين' : ''}`);
   const scopeEmployees = (atLeast(c.role, 'manager')
     ? (await db.collection('employees').where('status', 'in', ['active', 'invited', 'unlinked']).get()).docs
     : [...(await db.collection('employees').where('supervisorId', '==', c.eid).get()).docs, await db.collection('employees').doc(c.eid).get()]

@@ -8,7 +8,8 @@ import { localDate, monthKey, monthDays, dayInMonth, prevMonthKey } from '../../
 import { expectedTrainingDays } from '../../shared/daily';
 import { addDays } from '../../shared/srs';
 import { expectedMissionWeeks } from '../../shared/mission';
-import { activeProfile } from './profile';
+import { profilesOfTeam } from './profile';
+import { kpiOn } from '../../shared/profile';
 
 export async function gatherInputs(employeeId: string, month: string, cfg: KpiConfig): Promise<KpiInputs> {
   const [sessions, assessments, days, assignments, manual, daily, ratings] = await Promise.all([
@@ -112,18 +113,28 @@ export async function computeOne(c: Caller, employeeId: string, month: string, c
   return { employeeId, total: result.total };
 }
 
+/** Everyone who can have a monthly score: working staff, without the management and the training-only jobs. */
+const kpiStaff = async () => (await db.collection('employees').where('status', 'in', ['active', 'invited', 'unlinked']).get()).docs.filter((d) => !['gm', 'manager'].includes(d.get('accessRole')) && !isTrainingOnly(d.get('positionId'), currentRid()));
+/** A restaurant, or a branch, that works without a KPI (ظبّط إيفرا على مطعمك → «من غير تقييم») has nothing to compute. */
+async function withKpi<T extends FirebaseFirestore.DocumentSnapshot>(staff: T[]): Promise<T[]> {
+  const profile = profilesOfTeam();
+  const out: T[] = [];
+  for (const e of staff) if (kpiOn(await profile(e.data()))) out.push(e);
+  return out;
+}
+
 export const computeMonthlyKpi = callable<{ month: string; employeeId?: string }, { computed: number; skippedLocked: number }>(async (r) => {
-  if ((await activeProfile()).evalMode === 'none') throw new HttpsError('failed-precondition', 'مطعمك شغال من غير KPI — تقدر تغيّر ده من الإعدادات › مطعمي.');
   const c = callerOf(r, 'manager');
   if (!isMonth(r.data.month)) throw new HttpsError('invalid-argument', 'الشهر غير صحيح');
   const cfg = withKpiDefaults(await getSetting<Partial<KpiConfig>>('kpi', {}));
   const errs = validateKpiConfig(cfg);
   if (errs.length) throw new HttpsError('failed-precondition', `إعدادات KPI غير صالحة: ${errs.join('، ')}`);
-  const ids = r.data.employeeId ? [r.data.employeeId] : (await db.collection('employees').where('status', 'in', ['active', 'invited', 'unlinked']).get()).docs.filter((d) => !['gm', 'manager'].includes(d.get('accessRole')) && !isTrainingOnly(d.get('positionId'), currentRid())).map((d) => d.id);
+  const people = r.data.employeeId ? [await db.collection('employees').doc(r.data.employeeId).get()] : (await kpiStaff()).filter((e) => inCallerBranch(e.id, e.data()));
+  const scored = await withKpi(people);
+  if (people.length && !scored.length) throw new HttpsError('failed-precondition', 'مطعمك شغال من غير KPI — تقدر تغيّر ده من الإعدادات › مطعمي.');
   let computed = 0, skippedLocked = 0;
-  for (const id of ids) {
-    if (!r.data.employeeId && callerBranch()) { const e = await db.collection('employees').doc(id).get(); if (!inCallerBranch(id, e.data())) continue; }
-    const res = await computeOne(c, id, r.data.month, cfg);
+  for (const e of scored) {
+    const res = await computeOne(c, e.id, r.data.month, cfg);
     if ('skipped' in res) skippedLocked++;
     else computed++;
   }
@@ -197,22 +208,19 @@ export async function recomputeMonths(months: string[]) {
 async function computeAll(month: string) {
   const cfg = withKpiDefaults(await getSetting<Partial<KpiConfig>>('kpi', {}));
   if (validateKpiConfig(cfg).length) return 0;
-  const emps = (await db.collection('employees').where('status', 'in', ['active', 'invited', 'unlinked']).get()).docs.filter((d) => !['gm', 'manager'].includes(d.get('accessRole')) && !isTrainingOnly(d.get('positionId'), currentRid()));
   let n = 0;
-  for (const e of emps) { const r = await computeOne(systemCaller(), e.id, month, cfg); if (!('skipped' in r)) n++; }
+  for (const e of await withKpi(await kpiStaff())) { const r = await computeOne(systemCaller(), e.id, month, cfg); if (!('skipped' in r)) n++; }
   return n;
 }
 
 /** KPI computes itself every morning (after the attendance day closes) — no button needed. */
 export const autoComputeKpi = scheduled({ schedule: '0 7 * * *', timeZone: 'Africa/Cairo' }, async () => {
-  // A restaurant that works without a KPI (ظبّط إيفرا على مطعمك → «من غير تقييم») has nothing to compute.
-  if ((await activeProfile()).evalMode === 'none') return;
   const today = localDate();
   const months = [monthKey(today)];
   // First days of a new month: keep finishing last month too (until the manager locks it).
   if (dayInMonth(today).index <= 5) months.push(prevMonthKey(months[0]));
   for (const m of months) {
     const n = await computeAll(m);
-    await audit('system', 'kpi.auto_compute', 'monthlyKPI', m, { computed: n });
+    if (n) await audit('system', 'kpi.auto_compute', 'monthlyKPI', m, { computed: n });
   }
 });

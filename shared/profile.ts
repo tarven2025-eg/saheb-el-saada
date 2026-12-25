@@ -81,6 +81,9 @@ export function validateProfile(p: Partial<RestaurantProfile>): string[] {
 
 /** The KPI is used at all (pages, monthly score). */
 export const kpiOn = (p: Pick<RestaurantProfile, 'evalMode'>) => p.evalMode !== 'none';
+/** One pay sheet can hold people of branches that evaluate differently: its KPI columns show when any of them needs them. `empty` = nobody on it. */
+export const widestEvalMode = (modes: EvalMode[], empty: EvalMode): EvalMode =>
+  !modes.length ? empty : modes.includes('kpi_bonus') ? 'kpi_bonus' : modes.includes('kpi_score') ? 'kpi_score' : 'none';
 /** The KPI moves money (the bonus line on the payslip). */
 export const kpiPays = (p: Pick<RestaurantProfile, 'evalMode'>) => p.evalMode === 'kpi_bonus';
 /** The evaluation system as the pay calculation sees it. */

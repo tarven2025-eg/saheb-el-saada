@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { computePay, withPayDefaults } from '../../shared/pay';
 import { sheetHead, sheetRow, SHEET_HEAD, type PayRow } from '../../shared/payReport';
-import { kpiPayMode } from '../../shared/profile';
+import { kpiPayMode, widestEvalMode } from '../../shared/profile';
 
 /* «فلوسي» and the payslip follow the restaurant's evaluation system (ظبّط إيفرا على مطعمك). */
 describe('pay by evaluation mode', () => {
@@ -13,6 +13,11 @@ describe('pay by evaluation mode', () => {
     expect(kpiPayMode({ evalMode: 'kpi_bonus' })).toBe('pay');
     expect(kpiPayMode({ evalMode: 'kpi_score' })).toBe('score');
     expect(kpiPayMode({ evalMode: 'none' })).toBe('off');
+    // one sheet, branches that work differently: the bonus column stays as long as one of them needs it
+    expect(widestEvalMode(['none', 'kpi_bonus', 'kpi_score'], 'none')).toBe('kpi_bonus');
+    expect(widestEvalMode(['none', 'kpi_score'], 'kpi_bonus')).toBe('kpi_score');
+    expect(widestEvalMode(['none', 'none'], 'kpi_bonus')).toBe('none');
+    expect(widestEvalMode([], 'none')).toBe('none'); // a new restaurant without staff yet
   });
   it('pay: a KPI bonus line; final only once the KPI is locked', () => {
     const r = computePay({ ...base, kpi, kpiMode: 'pay', cycleOver: true }, cfg);

@@ -7,6 +7,7 @@ import { LEARNING_PATHS } from '@shared/academy';
 import { PRO_TRACKS } from '@shared/proKnowledge';
 import { JOB_DESCRIPTIONS } from '@shared/roles';
 import { scoreMatch } from '@shared/arabic';
+import { priceText } from '@shared/menuInsights';
 import { useAuth } from '@/lib/auth';
 import { fetchAll } from '@/lib/hooks';
 import { navFor } from './Layout';
@@ -31,7 +32,7 @@ export function SearchPalette({ onClose }: { onClose: () => void }) {
     for (const n of navFor(can, employee?.positionId, navX)) { const s = scoreMatch(n.label, q); if (s) out.push({ key: 'p' + n.to, title: n.label, sub: 'صفحة', to: n.to, kind: 'page', score: s + 5 }); }
     for (const i of MENU_ITEMS) {
       const s = Math.max(scoreMatch(i.nameAr, q), scoreMatch(i.nameEn, q), scoreMatch(i.descAr ?? '', q) / 3);
-      if (s) out.push({ key: 'm' + i.id, title: `${i.nameAr} · ${i.nameEn}`, sub: `${categoryById(i.categoryId)?.nameAr} · ${i.price} ج.م`, to: `/menu/reference?item=${i.id}`, kind: 'menu', score: s });
+      if (s) out.push({ key: 'm' + i.id, title: `${i.nameAr} · ${i.nameEn}`, sub: `${categoryById(i.categoryId)?.nameAr} · ${priceText(i.price)}`, to: `/menu/reference?item=${i.id}`, kind: 'menu', score: s });
     }
     for (const p of [...LEARNING_PATHS, ...PRO_TRACKS]) for (const l of p.lessons) {
       const s = scoreMatch(l.titleAr, q);

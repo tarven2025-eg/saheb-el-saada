@@ -1,6 +1,6 @@
 /** Each restaurant's menu: Saheb El Saada uses the built-in printed menu; every other restaurant its own (from the AI setup). */
 import { MENU_ITEMS, MENU_CATEGORIES, type MenuItem, type MenuCategory } from '../../shared/data/menu2026';
-import { currentRid, db, ownContentBranch } from './common';
+import { branchOfData, currentRid, db, ownContentBranch, withContentBranch } from './common';
 
 const BUILT_IN = new Set(['saada', 'demo']);
 const cache = new Map<string, { at: number; items: MenuItem[]; categories: MenuCategory[] }>();
@@ -23,6 +23,16 @@ export async function tenantMenu(): Promise<TenantMenu> {
   return { items, categories, currency: currencyOf(items) };
 }
 const currencyOf = (items: MenuItem[]) => String((items[0] as MenuItem & { currency?: string } | undefined)?.currency ?? 'ج.م');
+
+/** Each employee's menu for work that goes through the whole team: his own branch's, read once per branch. */
+export function menusOfTeam() {
+  const read = new Map<string, Promise<TenantMenu>>();
+  return (emp: { branchId?: unknown } | undefined | null) => {
+    const b = branchOfData(emp);
+    if (!read.has(b)) read.set(b, withContentBranch(b, () => tenantMenu()));
+    return read.get(b)!;
+  };
+}
 
 /**
  * The shared question generators read the built-in menu arrays. For another restaurant, swap its menu in,

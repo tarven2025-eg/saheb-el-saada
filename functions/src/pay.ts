@@ -1,6 +1,6 @@
 /** "فلوسي" (expected monthly pay) + staff requests (day off / shift swap). */
 import { onDocumentUpdated } from 'firebase-functions/v2/firestore';
-import { withTenant, callable, callerOf, callerFor, db, gdb, FieldValue, HttpsError, audit, notify, tellEmployee, getSetting, str, req, isMonth, isDate, today, currentRid, setTenantCycleStart, type Caller, assertInCallerBranch, assertAllBranches } from './common';
+import { withTenant, callable, callerOf, callerFor, db, gdb, FieldValue, HttpsError, audit, notify, tellEmployee, getSetting, str, req, isMonth, isDate, today, currentRid, setTenantCycleStart, type Caller, assertInCallerBranch, assertAllBranches, branchOfData } from './common';
 import { computePay, leftPart, rateFor, withPayDefaults, accrue, seesPay, ADJ_KINDS, selfKpiBonus, SELF_PAY_MIN, SELF_PAY_MAX, type PayAdjustment, type PayConfig, type PayRate, type PayResult } from '../../shared/pay';
 import { shiftEndMs } from '../../shared/dates';
 import type { ShiftDef } from '../../shared/attendance';
@@ -12,8 +12,8 @@ import { sectionOf } from '../../shared/sections';
 import { nextStatus, type RequestAction, type StaffRequest, type StaffRequestType } from '../../shared/requests';
 import { loadShifts } from './attendanceSheet';
 import { payslipFor } from './payslips';
-import { activeProfile } from './profile';
-import { kpiPayMode, type EvalMode } from '../../shared/profile';
+import { activeProfile, profileOf } from './profile';
+import { kpiPayMode, widestEvalMode, type EvalMode } from '../../shared/profile';
 
 /** End of the employee's shift on `date` (no shift set → the restaurant's first shift, else midnight). */
 function endFor(emp: FirebaseFirestore.DocumentSnapshot, shifts: ShiftDef[]) {
@@ -63,8 +63,9 @@ async function payFor(emp: FirebaseFirestore.DocumentSnapshot, month: string, cf
 }
 
 type PayCfg = PayConfig & { kpiMode?: 'pay' | 'score' | 'off' };
-async function loadCfg() {
-  const [cfg, kcfg, profile] = await Promise.all([getSetting<Partial<PayConfig>>('pay', {}), getSetting<Partial<KpiConfig>>('kpi', {}), activeProfile()]);
+/** Give the employee when it is about one person: the KPI follows his own branch, whichever branch the manager is looking at. */
+async function loadCfg(emp?: { branchId?: unknown }) {
+  const [cfg, kcfg, profile] = await Promise.all([getSetting<Partial<PayConfig>>('pay', {}), getSetting<Partial<KpiConfig>>('kpi', {}), emp ? profileOf(emp) : activeProfile()]);
   // A restaurant that doesn't link the KPI to money (or doesn't use the KPI) gets no KPI bonus line.
   return { cfg: { ...withPayDefaults(cfg), kpiMode: kpiPayMode(profile) } as PayCfg, kcfg: withKpiDefaults(kcfg), evalMode: profile.evalMode as EvalMode };
 }
@@ -81,7 +82,7 @@ export const myPay = callable<{ month?: string; employeeId?: string }, unknown>(
   if (!emp.exists) throw new HttpsError('not-found', 'الموظف غير موجود');
   assertInCallerBranch(emp.id, emp.data());
   if (!canSee(c, emp)) throw new HttpsError('permission-denied', 'مرتبات الزملاء مش متاحة.');
-  const { cfg, kcfg, evalMode } = await loadCfg();
+  const { cfg, kcfg, evalMode } = await loadCfg(emp.data());
   const pos = emp.get('positionId') as string;
   const rid = currentRid();
   if (isTrainingOnly(pos, rid)) return { enabled: false, hidden: true, month };
@@ -140,7 +141,7 @@ export const reviewSelfPay = callable<{ employeeId: string; approve: boolean; ba
     await pay.set({ employeeRates: { [emp.id]: { base, kpiBonus } } }, { merge: true });
     await ref.update({ selfPay: { base, kpiBonus, status: 'confirmed', atMs: Date.now(), note }, updatedAt: FieldValue.serverTimestamp() });
     await audit(c, 'pay.self_confirm', 'employee', emp.id, { base, kpiBonus });
-    const { cfg: pc } = await loadCfg();
+    const { cfg: pc } = await loadCfg(emp.data());
     if (emp.get('uid')) await notify(emp.get('uid'), 'مرتبك اتأكد ✅', pc.kpiMode === 'pay' ? `المدير أكّد مرتبك ${base} ج — والـ KPI الكامل ${kpiBonus} ج.` : `المدير أكّد مرتبك ${base} ج.`, '/pay');
   } else {
     await ref.update({ 'selfPay.status': 'rejected', 'selfPay.note': note, updatedAt: FieldValue.serverTimestamp() });
@@ -153,7 +154,8 @@ export const reviewSelfPay = callable<{ employeeId: string; approve: boolean; ba
 export const paySheet = callable<{ month: string }, unknown>(async (r) => {
   const c = callerOf(r, 'manager');
   if (!isMonth(r.data.month)) throw new HttpsError('invalid-argument', 'الشهر غير صحيح');
-  const { cfg, kcfg, evalMode } = await loadCfg();
+  // Each branch may link the KPI to money, only score it, or work without it.
+  const byBranch = new Map<string, Awaited<ReturnType<typeof loadCfg>>>();
   const lb = await lbOf(r.data.month);
   const shifts = await loadShifts();
   // People who left during this cycle stay on its sheet (they're paid up to their last working day).
@@ -163,12 +165,15 @@ export const paySheet = callable<{ month: string }, unknown>(async (r) => {
     .filter((d) => d.get('accessRole') !== 'gm' && !isTrainingOnly(d.get('positionId'), currentRid()));
   const rows = [];
   for (const e of emps) {
+    const b = branchOfData(e.data());
+    if (!byBranch.has(b)) byBranch.set(b, await loadCfg(e.data()));
+    const { cfg, kcfg, evalMode } = byBranch.get(b)!;
     const p = await payFor(e, r.data.month, cfg, kcfg, lb, shifts);
     const leftOn = e.get('status') === 'suspended' ? (e.get('leftOn') as string) : null;
-    rows.push({ employeeId: e.id, branchId: (e.get('branchId') as string | undefined) ?? null, code: e.get('employeeCode') ?? '', name: leftOn ? `${e.get('fullName')} (ساب — آخر يوم ${leftOn})` : e.get('fullName'), leftOn, positionId: e.get('positionId'), section: sectionOf(e.data()), position: positionById(e.get('positionId'))?.titleAr ?? '', shift: shifts.find((x) => x.id === e.get('shiftId'))?.nameAr ?? null, ...p });
+    rows.push({ evalMode, employeeId: e.id, branchId: (e.get('branchId') as string | undefined) ?? null, code: e.get('employeeCode') ?? '', name: leftOn ? `${e.get('fullName')} (ساب — آخر يوم ${leftOn})` : e.get('fullName'), leftOn, positionId: e.get('positionId'), section: sectionOf(e.data()), position: positionById(e.get('positionId'))?.titleAr ?? '', shift: shifts.find((x) => x.id === e.get('shiftId'))?.nameAr ?? null, ...p });
   }
   await audit(c, 'pay.sheet_view', 'payroll', r.data.month, { rows: rows.length });
-  return { month: r.data.month, evalMode, rows };
+  return { month: r.data.month, evalMode: widestEvalMode(rows.map((x) => x.evalMode), (await activeProfile()).evalMode), rows };
 });
 
 export const addPayAdjustment = callable<{ employeeId: string; month: string; kind: PayAdjustment['kind']; amount: number; reasonAr: string }, { id: string }>(async (r) => {

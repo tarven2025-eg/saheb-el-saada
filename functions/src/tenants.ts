@@ -206,9 +206,19 @@ export const rotateJoinCode = callable<{ branchId?: string }, { joinCode: string
 });
 
 /** Manager: let staff whose code + name match the roster in at once, or approve every join by hand. */
-export const setJoinPolicy = callable<{ autoLink?: boolean; codes?: boolean }, { ok: true }>(async (r) => {
+export const setJoinPolicy = callable<{ autoLink?: boolean; codes?: boolean; branchId?: string }, { ok: true }>(async (r) => {
   const c = callerOf(r, 'manager');
   assertAllBranches();
+  // One branch's own rule (its staff have codes or not); the main branch follows the restaurant's.
+  const branchId = str(r.data.branchId, 60);
+  if (branchId && branchId !== DEFAULT_BRANCH.id) {
+    if (typeof r.data.codes !== 'boolean') throw new HttpsError('invalid-argument', 'مفيش تغيير.');
+    const bRef = db.collection('branches').doc(branchId);
+    if (!(await bRef.get()).exists) throw new HttpsError('not-found', 'الفرع مش موجود.');
+    await bRef.set({ staffCodes: r.data.codes }, { merge: true });
+    await audit(c, 'joinpolicy.update', 'branch', branchId, { codes: r.data.codes });
+    return { ok: true };
+  }
   // codes = the staff have codes in the restaurant (false: they join with their details and a manager approves them).
   const p: Record<string, boolean> = {};
   if (typeof r.data.autoLink === 'boolean') p.autoLink = r.data.autoLink;

@@ -11,7 +11,7 @@ import { buildQueue, newCard, review, isWeak, type Grade } from '@shared/srs';
 import { shuffle } from '@shared/exam';
 import { XP_RULES } from '@shared/gamification';
 import { localDate } from '@shared/dates';
-import { mandatoryGuestQuestions } from '@shared/menuInsights';
+import { mandatoryGuestQuestions, priceText } from '@shared/menuInsights';
 
 type Level = 1 | 2 | 3;
 type Mode = 'due' | 'weak' | 'random';
@@ -28,7 +28,7 @@ function ItemDetails({ item }: { item: MenuItem }) {
           <p className="mt-1 text-xs text-muted">المصدر: {SOURCE_LABEL[ing.source]}</p>
         </div>
       ) : item.descAr ? <p className="font-semibold">{item.descAr}</p> : <p className="text-muted">المنيو مكتوبش مكونات للصنف ده — المدير يقدر يضيفها من مرجع المنيو.</p>}
-      <p className="text-muted">{categoryById(item.categoryId)?.nameAr} · صفحة <span className="num">{item.page}</span>{item.serves === 2 && ' · يكفي فردين'} · <span className="num">{item.price}</span> ج.م</p>
+      <p className="text-muted">{categoryById(item.categoryId)?.nameAr} · صفحة <span className="num">{item.page}</span>{item.serves === 2 && ' · يكفي فردين'} · <span className="num">{priceText(item.price)}</span></p>
       {qs.length > 0 && <ul className="list-disc ps-5 text-gold">{qs.map((q) => <li key={q}>{q}</li>)}</ul>}
     </div>
   );

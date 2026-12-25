@@ -8,7 +8,7 @@ import { call, errorMessage } from '@/lib/firebase';
 import { Alert, Badge, Button, Card, Checkbox, Field, Input, Modal, PageHeader, Select, Textarea, useToast } from '@/components/ui';
 import { MENU_CATEGORIES, MENU_ITEMS, MENU_SOURCE, categoryById } from '@shared/data/menu2026';
 import { usesBuiltInMenu } from '@/lib/tenantMenu';
-import { mandatoryGuestQuestions, searchMenu, similarItemTraps, type MergedMenuItem } from '@shared/menuInsights';
+import { mandatoryGuestQuestions, priceText, searchMenu, similarItemTraps, type MergedMenuItem } from '@shared/menuInsights';
 
 function EditOverride({ item, onClose }: { item: MergedMenuItem; onClose: () => void }) {
   const { role } = useAuth();
@@ -44,7 +44,7 @@ function EditOverride({ item, onClose }: { item: MergedMenuItem; onClose: () => 
         <Field label="معلومات التقديم"><Input value={f.servingInfoAr} onChange={(e) => setF({ ...f, servingInfoAr: e.target.value })} /></Field>
         <Field label="أسئلة إضافية للضيف (سطر لكل سؤال)"><Textarea value={f.extraGuestQuestions} onChange={(e) => setF({ ...f, extraGuestQuestions: e.target.value })} /></Field>
         <Field label="أخطاء طلب شائعة (سطر لكل خطأ)"><Textarea value={f.commonMistakes} onChange={(e) => setF({ ...f, commonMistakes: e.target.value })} /></Field>
-        {role === 'gm' && <Field label="تحديث السعر (صاحب المطعم فقط)" hint={`السعر الأصلي في المنيو: ${item.price} ج.م — اتركه فارغًا لاستخدامه`}><Input type="number" value={f.price} onChange={(e) => setF({ ...f, price: e.target.value })} /></Field>}
+        {role === 'gm' && <Field label="تحديث السعر (صاحب المطعم فقط)" hint={`السعر الأصلي في المنيو: ${priceText(item.price)} — اتركه فارغًا لاستخدامه`}><Input type="number" value={f.price} onChange={(e) => setF({ ...f, price: e.target.value })} /></Field>}
         <Checkbox checked={f.available} onChange={(v) => setF({ ...f, available: v })} label="الصنف متاح حاليًا" />
         <Checkbox checked={f.verified} onChange={(v) => setF({ ...f, verified: v })} label="تم التحقق من بيانات الصنف بالكامل" />
         <Field label="السبب / المصدر (إلزامي)"><Input value={f.reason} onChange={(e) => setF({ ...f, reason: e.target.value })} /></Field>
@@ -83,7 +83,7 @@ export default function MenuReference() {
                 <button key={i.id} onClick={() => setParams({ item: i.id })} className="rounded-xl border border-line p-3 text-start hover:border-teal">
                   <div className="flex items-start justify-between gap-2">
                     <div><p className="font-bold">{i.nameAr}</p><p className="text-xs text-muted" dir="ltr">{i.nameEn}</p></div>
-                    <p className="num font-extrabold text-teal shrink-0">{i.effectivePrice}</p>
+                    <p className="num font-extrabold text-teal shrink-0">{i.effectivePrice > 0 ? i.effectivePrice : <span className="text-xs font-normal text-muted">{priceText(0)}</span>}</p>
                   </div>
                   {i.descAr && <p className="mt-1 line-clamp-2 text-xs text-muted">{i.descAr}</p>}
                   <div className="mt-2 flex flex-wrap gap-1">
@@ -103,7 +103,7 @@ export default function MenuReference() {
           <div className="grid gap-4 md:grid-cols-2">
             <div className="space-y-2 text-sm">
               <p dir="ltr" className="text-muted text-end">{open.nameEn}</p>
-              <p className="text-3xl font-extrabold num text-teal">{open.effectivePrice} ج.م {open.override.price != null && <span className="text-sm text-muted">(المطبوع {open.price})</span>}</p>
+              <p className="text-3xl font-extrabold num text-teal">{priceText(open.effectivePrice)} {open.override.price != null && <span className="text-sm text-muted">(المطبوع {priceText(open.price)})</span>}</p>
               <p><b>القسم:</b> {categoryById(open.categoryId)?.nameAr} · <b>صفحة المنيو:</b> <span className="num">{open.page}</span></p>
               {open.serves && <p><b>يكفي:</b> فردين</p>}
               <p><b>الوصف:</b> {open.descAr ?? <span className="text-muted">لا يوجد وصف في المنيو</span>}</p>

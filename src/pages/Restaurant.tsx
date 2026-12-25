@@ -5,9 +5,10 @@ import { doc, onSnapshot } from 'firebase/firestore';
 import { Store, Copy, XCircle, Plus, Sparkles, Upload, CreditCard, MessageCircle, RefreshCw, ShieldCheck, ImagePlus, Trash2 } from 'lucide-react';
 import { shrinkLogo } from '@/lib/image';
 import { useAuth } from '@/lib/auth';
-import { useRestaurantProfile } from '@/lib/hooks';
+import { useDocData, useRestaurantProfile } from '@/lib/hooks';
 import { ProfileForm } from './ProfileSetup';
 import { normPhone } from '@shared/phone';
+import { latinDigits } from '@shared/dailySheet';
 import { useBranch, ALL, MAIN_BRANCH } from '@/lib/branch';
 import { useCollection } from '@/lib/hooks';
 import { call, db, errorMessage } from '@/lib/firebase';
@@ -15,7 +16,8 @@ import { Alert, Badge, Button, Card, Checkbox, Field, Input, Modal, PageHeader, 
 import { PLANS, EXTRA_BRANCH_EGP, fmtEgp, usdOf, trialDaysLeft, planActive, paidExtraBranches, freeBranchesOf, type RestaurantPlan } from '@shared/plans';
 
 type RestaurantDoc = { name: string; joinCode: string; plan: RestaurantPlan; ownerUid: string; joinPolicy?: { autoLink?: boolean; codes?: boolean }; setup?: { status: string; profile?: { summaryAr?: string }; menuItems?: number }; logo?: string };
-type Branch = { id: string; nameAr: string; code: string; active: boolean; content?: 'own' | 'main'; setup?: { status?: string } };
+type Branch = { id: string; nameAr: string; code: string; active: boolean; content?: 'own' | 'main'; setup?: { status?: string; menuItems?: number }; staffCodes?: boolean };
+type WizardBranch = { id: string; code: string; name: string; staffCodes: boolean };
 
 const joinLink = (code: string) => `${window.location.origin}/join/${code}`;
 
@@ -24,7 +26,16 @@ export default function Restaurant() {
   const toast = useToast();
   const [r, setR] = useState<RestaurantDoc | null>(null);
   const branches = useCollection<Branch>('branches', [], 'branches');
-  const [wizard, setWizard] = useState<{ id?: string; code?: string; name?: string } | null>(null);
+  const [wizard, setWizard] = useState<WizardBranch | 'new' | null>(null);
+  // A branch is ready once it has its own menu; its staff have codes or not on their own, else like the restaurant.
+  const branchReady = (b: Branch) => b.setup?.status === 'done' && !!b.setup.menuItems;
+  const codesOf = (b: Branch) => (typeof b.staffCodes === 'boolean' ? b.staffCodes : r?.joinPolicy?.codes !== false);
+  const openWizard = (b: Branch) => setWizard({ id: b.id, code: b.code ?? '', name: b.nameAr, staffCodes: codesOf(b) });
+  const setBranchCodes = async (b: Branch) => {
+    const codes = !codesOf(b);
+    if (!window.confirm(codes ? `موظفين ${b.nameAr} هيدخلوا بأكوادهم من كشف الفرع. نكمل؟` : `موظفين ${b.nameAr} هيدخلوا من غير أكواد: كل واحد يبعت بياناته وإنت توافق عليه. نكمل؟`)) return;
+    try { await call('setJoinPolicy', { branchId: b.id, codes }); toast('ok', 'اتغيّر'); } catch (e) { toast('error', errorMessage(e)); }
+  };
   const setContent = async (branchId: string, content: 'main' | 'own') => {
     if (!window.confirm(content === 'main' ? 'الفرع ده هيمشي على منيو وأسئلة وطريقة خدمة الفرع الرئيسي. نكمل؟' : 'الفرع ده هيبقى ليه منيو خاص، وهيبدأ فاضي لحد ما تجهزه. نكمل؟')) return false;
     try { await call('setBranchContent', { branchId, content }); toast('ok', 'اتغيّر'); return true; } catch (e) { toast('error', errorMessage(e)); return false; }
@@ -51,7 +62,7 @@ export default function Restaurant() {
           </> : <p className="text-sm text-muted">كود الانضمام لسه مش جاهز — دوس «كود جديد» تحت.</p>}
           <p className="text-xs text-muted">المديرين: ضيفهم من صفحة الموظفين بإيميلهم، وهيدخلوا علطول بنفس الإيميل.</p>
         </div>
-        <JoinSecurity autoLink={r.joinPolicy?.autoLink !== false} codes={r.joinPolicy?.codes !== false} />
+        <JoinSecurity autoLink={r.joinPolicy?.autoLink !== false} codes={r.joinPolicy?.codes !== false} multi={(branches.data?.filter((b) => b.active).length ?? 1) > 1} />
       </Card>
 
       <AiSetup main={r.setup} />
@@ -62,20 +73,20 @@ export default function Restaurant() {
             {branches.data.filter((b) => b.active).map((b) => (
               <li key={b.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
                 <span className="font-medium">{b.nameAr}
-                  {b.id !== MAIN_BRANCH && <span className="ms-2 text-xs font-normal text-muted">{b.content === 'main' ? 'نفس منيو الرئيسي' : b.setup?.status === 'done' ? 'منيو خاص — متجهّز' : 'منيو خاص — لسه محتاج تجهيز'}</span>}
-                  {can('gm') && b.id !== MAIN_BRANCH && b.content !== 'main' && b.setup?.status !== 'done' && <>
-                    <Button size="sm" variant="secondary" className="ms-2" onClick={() => setWizard({ id: b.id, code: b.code ?? '', name: b.nameAr })}>كمّل تجهيز الفرع</Button>
+                  {b.id !== MAIN_BRANCH && <span className="ms-2 text-xs font-normal text-muted">{b.content === 'main' ? 'نفس منيو الرئيسي' : branchReady(b) ? 'منيو خاص — متجهّز' : 'منيو خاص — لسه محتاج تجهيز'} · {codesOf(b) ? 'موظفينه بأكواد' : 'موظفينه من غير أكواد'}{can('gm') && <button type="button" className="ms-1 text-teal underline" onClick={() => setBranchCodes(b)}>غيّر</button>}</span>}
+                  {can('gm') && b.id !== MAIN_BRANCH && b.content !== 'main' && !branchReady(b) && <>
+                    <Button size="sm" variant="secondary" className="ms-2" onClick={() => openWizard(b)}>كمّل تجهيز الفرع</Button>
                     <Button size="sm" variant="ghost" onClick={() => setContent(b.id, 'main')}>خليه نفس منيو الرئيسي</Button>
                   </>}
-                  {can('gm') && b.id !== MAIN_BRANCH && b.content === 'main' && <Button size="sm" variant="ghost" className="ms-2" onClick={async () => { if (await setContent(b.id, 'own')) setWizard({ id: b.id, code: b.code ?? '', name: b.nameAr }); }}>خليه بمنيو خاص</Button>}
+                  {can('gm') && b.id !== MAIN_BRANCH && b.content === 'main' && <Button size="sm" variant="ghost" className="ms-2" onClick={async () => { if (await setContent(b.id, 'own') && !branchReady(b)) openWizard(b); }}>خليه بمنيو خاص</Button>}
                 </span>
                 <span className="flex items-center gap-2"><b dir="ltr">{b.code}</b><Button size="sm" variant="ghost" onClick={() => copy(joinLink(b.code))}><Copy className="size-4" />لينك</Button><RotateButton branchId={b.id} /></span>
               </li>
             ))}
           </ul>
         )}
-        {can('gm') && <Button className="mt-3" onClick={() => setWizard({})}><Plus className="size-4" />إضافة فرع جديد</Button>}
-        {wizard && <BranchWizard resume={wizard.id ? wizard as { id: string; code: string; name: string } : undefined} codes={r.joinPolicy?.codes !== false} onClose={() => setWizard(null)} />}
+        {can('gm') && <Button className="mt-3" onClick={() => setWizard('new')}><Plus className="size-4" />إضافة فرع جديد</Button>}
+        {wizard && <BranchWizard resume={wizard === 'new' ? undefined : wizard} codes={r.joinPolicy?.codes !== false} onClose={() => setWizard(null)} />}
       </Card>
 
       {can('gm') && <Subscription plan={r.plan} days={days} branches={Math.max(1, branches.data?.filter((b) => b.active).length ?? 1)} />}
@@ -97,7 +108,7 @@ function RotateButton({ branchId }: { branchId?: string }) {
   );
 }
 
-function JoinSecurity({ autoLink, codes }: { autoLink: boolean; codes: boolean }) {
+function JoinSecurity({ autoLink, codes, multi }: { autoLink: boolean; codes: boolean; multi: boolean }) {
   const toast = useToast();
   const [busy, setBusy] = useState(false);
   const setCodes = async (v: boolean) => {
@@ -123,6 +134,7 @@ function JoinSecurity({ autoLink, codes }: { autoLink: boolean; codes: boolean }
               className={`rounded-full border px-3 py-1.5 text-sm font-semibold ${v === codes ? 'border-teal bg-teal-soft text-teal' : 'border-line hover:border-teal'}`}>{label}</button>
           ))}
         </div>
+        {multi && <p className="mt-1 text-xs text-muted">تقدر تختار حاجة تانية لأي فرع من كارت «الفروع» تحت.</p>}
       </div>
       {codes && <Checkbox checked={!autoLink} disabled={busy} label="ماحدش يدخل غير بموافقتي (حتى لو الكود والاسم مطابقين)" onChange={async (v) => {
         setBusy(true);
@@ -140,20 +152,28 @@ function JoinSecurity({ autoLink, codes }: { autoLink: boolean; codes: boolean }
  * branch's menu and service; if not, the branch starts empty and is set up from scratch (service style, service & tax,
  * its own menu). It can be left half-way and finished later («كمّل تجهيز الفرع»).
  */
-function BranchWizard({ resume, codes, onClose }: { resume?: { id: string; code: string; name: string }; codes: boolean; onClose: () => void }) {
+function BranchWizard({ resume, codes, onClose }: { resume?: WizardBranch; codes: boolean; onClose: () => void }) {
   const toast = useToast();
   const { on: profileOn } = useRestaurantProfile();
-  const [step, setStep] = useState<'info' | 'kind' | 'profile' | 'billing' | 'menu' | 'done'>(resume ? (profileOn ? 'profile' : 'billing') : 'info');
+  const [step, setStep] = useState<'open' | 'info' | 'kind' | 'profile' | 'billing' | 'menu' | 'done'>(resume ? 'open' : 'info');
   const [f, setF] = useState({ nameAr: '', city: '', address: '', phone: '' });
   const [same, setSame] = useState<boolean | null>(null);
-  const [staffCodes, setStaffCodes] = useState<boolean>(codes);
+  const [staffCodes, setStaffCodes] = useState<boolean>(resume?.staffCodes ?? codes);
   const [made, setMade] = useState<{ id: string; code: string; name: string } | null>(resume ?? null);
-  const [bill, setBill] = useState({ service: '', tax: '' });
+  // What is already saved for this branch: shown again, so coming back never wipes it.
+  const savedProfile = useDocData<{ setAtMs?: number }>(made && profileOn ? `systemSettings/profile_${made.id}` : null);
+  const savedBill = useDocData<{ serviceRatePercent?: number; taxRatePercent?: number }>(made ? `systemSettings/billing_${made.id}` : null);
+  const [typedBill, setBill] = useState<{ service: string; tax: string } | null>(null);
+  const bill = typedBill ?? { service: String(savedBill.data?.serviceRatePercent ?? ''), tax: String(savedBill.data?.taxRatePercent ?? '') };
+  // Coming back later opens the first step that is still missing.
+  useEffect(() => {
+    if (step === 'open' && !savedProfile.loading && !savedBill.loading) setStep(profileOn && !savedProfile.data?.setAtMs ? 'profile' : !savedBill.data ? 'billing' : 'menu');
+  }, [step, profileOn, savedProfile.loading, savedProfile.data, savedBill.loading, savedBill.data]);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const phoneBad = !!f.phone.trim() && !normPhone(f.phone);
   const steps = same === true ? ['البيانات', 'المنيو والخدمة', 'خلصنا'] : ['البيانات', 'المنيو والخدمة', ...(profileOn ? ['طريقة الخدمة'] : []), 'الخدمة والضريبة', 'المنيو', 'خلصنا'];
-  const idx = { info: 0, kind: 1, profile: 2, billing: profileOn ? 3 : 2, menu: profileOn ? 4 : 3, done: same === true ? 2 : steps.length - 1 }[step];
+  const idx = { open: 2, info: 0, kind: 1, profile: 2, billing: profileOn ? 3 : 2, menu: profileOn ? 4 : 3, done: same === true ? 2 : steps.length - 1 }[step];
   const create = async () => {
     setBusy(true); setErr(null);
     try {
@@ -173,11 +193,13 @@ function BranchWizard({ resume, codes, onClose }: { resume?: { id: string; code:
   };
   const link = made ? joinLink(made.code) : '';
   const pct = (v: string) => v === '' || (Number(v) >= 0 && Number(v) <= 50);
+  const digits = (v: string) => latinDigits(v).replace(/[٫,]/g, '.').replace(/[^\d.]/g, ''); // «١٢» and «12%» are fine too
   return (
     <Modal open wide onClose={onClose} title={made ? `تجهيز ${made.name}` : 'إضافة فرع جديد'}>
       <div className="mb-4 flex flex-wrap gap-1.5">
         {steps.map((t, i) => <span key={t} className={`rounded-full px-3 py-1 text-xs font-bold ${i === idx ? 'bg-teal text-white' : i < idx ? 'bg-teal/15 text-teal' : 'bg-line/60 text-muted'}`}>{i + 1}. {t}</span>)}
       </div>
+      {step === 'open' && <Spinner />}
       {step === 'info' && (
         <div className="space-y-3">
           <p className="text-sm text-muted">هنجهّز الفرع خطوة بخطوة زي ما عملت حساب مطعمك أول مرة. تقدر تقفل في أي وقت وتكمّل بعدين.</p>
@@ -224,17 +246,18 @@ function BranchWizard({ resume, codes, onClose }: { resume?: { id: string; code:
         <div className="space-y-3">
           <p className="text-sm text-muted">نسبة الخدمة والضريبة في {made.name}. بتظهر للموظفين في المنيو وفي أسئلة الحساب. لو مفيش، سيبها فاضية.</p>
           <div className="grid grid-cols-2 gap-3">
-            <Field label="الخدمة %" error={!pct(bill.service) ? 'من 0 لـ 50' : undefined}><Input value={bill.service} onChange={(e) => setBill({ ...bill, service: e.target.value })} inputMode="decimal" dir="ltr" placeholder="12" /></Field>
-            <Field label="الضريبة %" error={!pct(bill.tax) ? 'من 0 لـ 50' : undefined}><Input value={bill.tax} onChange={(e) => setBill({ ...bill, tax: e.target.value })} inputMode="decimal" dir="ltr" placeholder="14" /></Field>
+            <Field label="الخدمة %" error={!pct(bill.service) ? 'من 0 لـ 50' : undefined}><Input value={bill.service} onChange={(e) => setBill({ ...bill, service: digits(e.target.value) })} inputMode="decimal" dir="ltr" placeholder="12" /></Field>
+            <Field label="الضريبة %" error={!pct(bill.tax) ? 'من 0 لـ 50' : undefined}><Input value={bill.tax} onChange={(e) => setBill({ ...bill, tax: digits(e.target.value) })} inputMode="decimal" dir="ltr" placeholder="14" /></Field>
           </div>
           {err && <Alert tone="error">{err}</Alert>}
-          <div className="flex justify-between gap-2"><Button variant="ghost" onClick={() => setStep('menu')}>مش عارف دلوقتي</Button><Button loading={busy} disabled={!pct(bill.service) || !pct(bill.tax)} onClick={saveBill}>التالي</Button></div>
+          <div className="flex flex-wrap justify-between gap-2"><span>{profileOn && <Button variant="ghost" onClick={() => setStep('profile')}>رجوع</Button>}<Button variant="ghost" onClick={() => setStep('menu')}>مش عارف دلوقتي</Button></span><Button loading={busy} disabled={!pct(bill.service) || !pct(bill.tax)} onClick={saveBill}>التالي</Button></div>
         </div>
       )}
       {step === 'menu' && made && (
         <div className="space-y-2">
           <p className="text-sm text-muted">ارفع منيو {made.name} واكتب وصفه. منه بيتعمل المنيو اللي الموظفين بيذاكروه، والأسئلة اليومية والتدريب وبنك الأسئلة على أصنافه هو بس. لو منيو الافتتاح مؤقت ارفعه دلوقتي، ولما الرسمي يجهز أعد التجهيز من الكارت.</p>
           <AiSetup main={undefined} fixedBranch={made.id} onDone={() => setStep('done')} />
+          <Button variant="ghost" size="sm" onClick={() => setStep('billing')}>رجوع</Button>
           <Button variant="ghost" size="sm" onClick={() => setStep('done')}>هرفع المنيو بعدين</Button>
         </div>
       )}
@@ -279,6 +302,8 @@ function AiSetup({ main, fixedBranch, onDone }: { main: SetupInfo; fixedBranch?:
       const payload = files.length ? await prepareMenuFiles(files, setStep) : [];
       setStep('الذكاء الاصطناعي بيقرا المنيو… ده ممكن ياخد دقيقة أو اتنين، متقفلش الصفحة.');
       const r = await call<{ items: number; categories: number }>('setupRestaurantAI', { files: payload, description: desc, branchId: isMain ? null : target });
+      // Files were read but nothing came out of them: say so and stay here, instead of moving on without a menu.
+      if (files.length && !r.items) { toast('error', 'مقدرناش نطلّع أصناف من الملف ده. جرّب PDF أوضح أو صور للصفحات.'); setBusy(false); setStep(''); return; }
       toast('ok', r.items ? `تمام — اتضاف ${r.items} صنف في ${r.categories} قسم` : 'تمام — اتظبط ملف المطعم');
       if (onDone) onDone(); else setTimeout(() => window.location.reload(), 1200);
     } catch (e) { toast('error', e instanceof Error && !('code' in e) ? e.message : errorMessage(e)); }

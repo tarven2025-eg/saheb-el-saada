@@ -5,7 +5,8 @@ import { usePrefs } from '@/lib/prefs';
 import { Badge, Button, Checkbox, cx } from '@/components/ui';
 import { SERVICE_STEPS, RED_FLAGS, GUEST_SCENARIOS, GUEST_PERSONALITIES, HACCP_HAZARDS, EQUIPMENT_CHECKLIST, type ExerciseId } from '@shared/academy';
 import { shuffle } from '@shared/exam';
-import { MENU_ITEMS } from '@shared/data/menu2026';
+import { isPrintedMenu } from '@shared/data/menu2026';
+import { upsellCases } from '@shared/upsell';
 import { XP_RULES } from '@shared/gamification';
 import { localDate } from '@shared/dates';
 
@@ -147,31 +148,17 @@ function Personalities() {
 
 function Upsell() {
   const { prev, finish } = useFinish('upsell_simulator');
-  const p = (id: string) => MENU_ITEMS.find((i) => i.id === id)!;
-  const cases = [
-    { situation: `ضيف طلب "${p('single_espresso').nameAr}" (${p('single_espresso').price} ج.م).`, options: [
-      { t: `"تحبها ${p('double_espresso').nameAr}؟" (${p('double_espresso').price} ج.م)`, best: true, why: 'ترقية صغيرة لنفس الاختيار (Upgrade).' },
-      { t: '"عايز حاجة تانية؟"', best: false, why: 'سؤال مغلق يسهل رفضه.' },
-      { t: 'ترشيح طبق رئيسي كبير', best: false, why: 'لا يناسب احتياج الضيف الحالي.' } ] },
-    { situation: 'طاولة 4 أفراد انتهت من الشواية وتنتظر الفاتورة.', options: [
-      { t: `"تحبوا تختموا بـ ${p('om_ali_classic').nameAr} ولا ${p('cheesecake').nameAr}؟"`, best: true, why: 'اختيار بين بديلين في لحظة مناسبة.' },
-      { t: 'تقديم الفاتورة فورًا دون عرض شيء', best: false, why: 'فرصة بيع ضائعة إن لم يكن الضيف مستعجلًا.' },
-      { t: '"عندنا حلويات كتير، شوفوا المنيو"', best: false, why: 'لا يساعد الضيف على القرار.' } ] },
-    { situation: `ضيف طلب "${p('nutella_banana_feteer').nameAr}".`, options: [
-      { t: `"تحب نضيف ${p('addon_sf_ishta').nameAr} عليها؟" (+${p('addon_sf_ishta').price} ج.م)`, best: true, why: 'إضافة مكملة من قائمة الإضافات الرسمية (Add-on).' },
-      { t: 'اقتراح تغيير الطلب لفطيرة أغلى', best: false, why: 'يغيّر اختيار الضيف بدل تكميله.' },
-      { t: 'عدم اقتراح شيء', best: false, why: 'لا يوجد ضغط في عرض إضافة مناسبة بلطف.' } ] },
-  ];
-  const opts = useMemo(() => cases.map((c) => shuffle(c.options, Math.random)), []); // eslint-disable-line react-hooks/exhaustive-deps
+  const cases = useMemo(() => upsellCases(Math.random).map((c) => ({ ...c, options: shuffle(c.options, Math.random) })), []);
   const [ans, setAns] = useState<Record<number, number>>({});
-  const score = cases.filter((_, i) => opts[i][ans[i]]?.best).length / cases.length;
+  const score = cases.filter((c, i) => c.options[ans[i]]?.best).length / cases.length;
+  if (!cases.length) return <Shell title="محاكي البيع الإضافي" prev={prev}><p className="text-sm text-muted">المواقف هنا بتتعمل من أصناف المنيو بتاعكم، وهتظهر أول ما الإدارة ترفعه.</p></Shell>;
   return (
-    <Shell title="محاكي البيع الإضافي (أسعار من المنيو الرسمي)" prev={prev}>
+    <Shell title={`محاكي البيع الإضافي (${isPrintedMenu() ? 'أسعار من المنيو الرسمي' : 'من أصناف المنيو بتاعكم'})`} prev={prev}>
       <div className="space-y-3">
         {cases.map((c, i) => (
           <div key={i} className="rounded-xl bg-surface p-3">
             <p className="font-semibold text-sm mb-2">{c.situation}</p>
-            {opts[i].map((o, j) => (
+            {c.options.map((o, j) => (
               <button key={j} disabled={ans[i] != null} onClick={() => setAns({ ...ans, [i]: j })} className={cx('mb-1 w-full rounded-lg border p-2 text-start text-sm', ans[i] != null && o.best ? 'border-ok bg-teal-soft' : ans[i] === j ? 'border-crimson bg-crimson-soft' : 'border-line hover:border-teal')}>
                 {o.t}{ans[i] != null && (o.best || ans[i] === j) && <span className="block text-xs text-muted">{o.why}</span>}
               </button>

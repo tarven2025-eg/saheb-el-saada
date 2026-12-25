@@ -3,18 +3,15 @@
  * Answer keys live in `examKeys/{sessionId}` which no client can read.
  */
 import { randomInt } from 'node:crypto';
-import { callable, callerOf, db, FieldValue, HttpsError, audit, notify, notifyRole, getEmployee, assertCanManageEmployee, str, req, isMonth, today, type Caller, scheduled } from './common';
+import { callable, callerOf, db, FieldValue, HttpsError, audit, notify, notifyRole, getEmployee, ownContentBranch, assertCanManageEmployee, str, req, isMonth, today, type Caller, scheduled } from './common';
 import { buildExam, gradeSession, mulberry32, pickOralFollowUps, validateQuestion, summarize, type ExamTemplate, type Question, type SessionKeyEntry, type SessionQuestion, type Answer, type GradedItem, EXAM_KINDS } from '../../shared/exam';
-import { generateMenuQuestions } from '../../shared/menuQuestions';
-import { tenantMenu, withMenuSync } from './menu';
+import { bankQuestions, countsMap, draftMenuQuestions, inUse, saveDrafts } from './bank';
 import { academySeedQuestions } from '../../shared/academy';
 import { jobQuestions } from '../../shared/jobTrack';
 import { familyOfPosition, atLeast, positionById } from '../../shared/roles';
 import { monthKey } from '../../shared/dates';
 
 const GRACE_MS = 15_000;
-/** Firestore can't increment array elements → choice counts are stored as a map {"0": n, ...}. */
-const countsMap = (n: number) => Object.fromEntries(Array.from({ length: n }, (_, i) => [String(i), 0]));
 
 // ───────────── Question bank ─────────────
 
@@ -24,14 +21,15 @@ export const upsertQuestion = callable<{ question: Partial<Question> }, { id: st
   const errs = validateQuestion(q);
   if (errs.length) throw new HttpsError('invalid-argument', errs.join('، '));
   const ref = q.id ? db.collection('questionBank').doc(q.id) : db.collection('questionBank').doc();
-  const prev = await ref.get();
+  const [prev, own] = await Promise.all([ref.get(), ownContentBranch()]);
+  if (prev.exists && !inUse(prev, own)) throw new HttpsError('failed-precondition', 'السؤال ده في بنك أسئلة فرع تاني. اختار الفرع بتاعه من فوق الأول.');
   const clean: Record<string, unknown> = {
     type: q.type, roles: q.roles, competency: q.competency, difficulty: q.difficulty, prompt: str(q.prompt, 1500), imageUrl: q.imageUrl ?? null,
     choices: q.choices?.map((x) => str(x, 500)) ?? null, correct: q.correct ?? null, explanation: str(q.explanation, 1500), reference: str(q.reference, 300),
     // any edit sends the question back to draft → must be re-approved before official use
     status: 'draft', approvedBy: null, lastReviewedAt: null, updatedAt: FieldValue.serverTimestamp(), updatedBy: c.uid,
   };
-  if (!prev.exists) Object.assign(clean, { author: c.name, authorUid: c.uid, source: 'manual', createdAt: FieldValue.serverTimestamp(), stats: { attempts: 0, correct: 0, choiceCounts: countsMap(q.choices?.length ?? 0) } });
+  if (!prev.exists) Object.assign(clean, { author: c.name, authorUid: c.uid, source: 'manual', ...(own ? { branchId: own } : {}), createdAt: FieldValue.serverTimestamp(), stats: { attempts: 0, correct: 0, choiceCounts: countsMap(q.choices?.length ?? 0) } });
   else if (JSON.stringify(prev.get('choices')) !== JSON.stringify(clean.choices)) clean.stats = { attempts: 0, correct: 0, choiceCounts: countsMap(q.choices?.length ?? 0) };
   await ref.set(clean, { merge: true });
   await audit(c, prev.exists ? 'question.update' : 'question.create', 'question', ref.id);
@@ -42,12 +40,13 @@ export const setQuestionStatus = callable<{ ids: string[]; status: 'approved' | 
   const c = callerOf(r, 'manager');
   if (!['approved', 'archived', 'draft'].includes(r.data.status)) throw new HttpsError('invalid-argument', 'حالة غير صحيحة');
   const ids = (r.data.ids ?? []).slice(0, 500);
+  const own = await ownContentBranch();
   let updated = 0;
   for (let i = 0; i < ids.length; i += 400) {
     const batch = db.batch();
     const snaps = await db.getAll(...ids.slice(i, i + 400).map((id) => db.collection('questionBank').doc(id)));
     for (const s of snaps) {
-      if (!s.exists) continue;
+      if (!s.exists || !inUse(s, own)) continue;
       if (r.data.status === 'approved') {
         const errs = validateQuestion(s.data() as Question);
         if (errs.length) continue;
@@ -64,21 +63,7 @@ export const setQuestionStatus = callable<{ ids: string[]; status: 'approved' | 
 /** Imports draft questions generated from the official menu / academy seed. Never overwrites existing ones. */
 export const generateQuestionDrafts = callable<{ source: 'menu' | 'academy' }, { created: number; skipped: number }>(async (r) => {
   const c = callerOf(r, 'manager');
-  const menu = await tenantMenu();
-  const qs = r.data.source === 'academy' ? [...academySeedQuestions(), ...jobQuestions()] : withMenuSync(menu, () => generateMenuQuestions());
-  let created = 0, skipped = 0;
-  for (let i = 0; i < qs.length; i += 300) {
-    const chunk = qs.slice(i, i + 300);
-    const refs = chunk.map((q) => db.collection('questionBank').doc(q.id));
-    const existing = await db.getAll(...refs);
-    const batch = db.batch();
-    chunk.forEach((q, j) => {
-      if (existing[j].exists) { skipped++; return; }
-      batch.set(refs[j], { ...q, stats: { attempts: 0, correct: 0, choiceCounts: countsMap(q.choices?.length ?? 0) }, createdAt: FieldValue.serverTimestamp(), importedBy: c.uid });
-      created++;
-    });
-    await batch.commit();
-  }
+  const { created, skipped } = r.data.source === 'academy' ? await saveDrafts([...academySeedQuestions(), ...jobQuestions()], c.uid) : await draftMenuQuestions(c.uid);
   await audit(c, 'question.generate_drafts', 'questionBank', r.data.source, { created, skipped });
   return { created, skipped };
 });
@@ -146,8 +131,7 @@ export const startExam = callable<{ templateId: string; eventId?: string; access
   const used = mine.docs.filter((d) => d.get('status') !== 'voided' && (scope === 'lifetime' || d.get('month') === month)).length;
   if (tpl.mode === 'official' && used >= tpl.maxAttempts) throw new HttpsError('resource-exhausted', `استنفدت عدد المحاولات المسموحة (${tpl.maxAttempts}).`);
 
-  const bankSnap = await db.collection('questionBank').where('status', '==', 'approved').get();
-  const bank = bankSnap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Question, 'id'>) })) as Question[];
+  const bank = await bankQuestions('approved');
   const avoid = new Set<string>(mine.docs.flatMap((d) => (d.get('questions') as SessionQuestion[]).map((q) => q.qid)));
   const built = buildExam(bank, tpl, mulberry32(randomInt(2 ** 31)), avoid);
   if (!built.questions.length) throw new HttpsError('failed-precondition', 'لا توجد أسئلة معتمدة كافية لهذا الاختبار. راجع بنك الأسئلة.');

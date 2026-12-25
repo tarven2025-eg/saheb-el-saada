@@ -17,7 +17,7 @@ import type { PayslipLine } from '@shared/payslip';
 import { PayslipUpload } from '@/components/PayslipUpload';
 import { AdjustModal } from '@/components/PayAdjustModal';
 import { sheetHead, sheetRow, type PayRow } from '@shared/payReport';
-import { kpiPayMode, type EvalMode } from '@shared/profile';
+import { kpiPayMode, widestEvalMode, type EvalMode } from '@shared/profile';
 import { useRestaurantProfile } from '@/lib/hooks';
 import { downloadXlsx } from '@/lib/xlsxWrite';
 
@@ -25,7 +25,7 @@ type SelfPay = { canSet: true; base: number | null; kpiBonus: number | null; sta
 type Payslip = { month: string; lines: PayslipLine[]; net: number; atMs: number };
 type Slip = { payslip?: Payslip | null; lastPayslipMonth?: string | null };
 type MyPay = (({ enabled: true; name: string; position: string; month: string; evalMode?: EvalMode; selfPay?: SelfPay } & PayResult & { adjustments: (PayAdjustment & { id: string })[] }) | { enabled: false; hidden?: boolean; month: string }) & Slip;
-type SheetRow = PayResult & { employeeId: string; branchId?: string | null; code: string; name: string; position: string; adjustments: (PayAdjustment & { id: string })[] };
+type SheetRow = PayResult & { employeeId: string; branchId?: string | null; evalMode?: EvalMode; code: string; name: string; position: string; adjustments: (PayAdjustment & { id: string })[] };
 
 const egp = (n: number) => `${fmtNum(n)} ج`;
 const prevMonth = (m: string) => { const [y, mm] = m.split('-').map(Number); const d = new Date(y, mm - 2, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; };
@@ -170,7 +170,7 @@ function PaySheet() {
   const { inBranch, current } = useBranch();
   const rows = useMemo(() => rowsAll?.filter(inBranch) ?? null, [rowsAll, inBranch]);
   const [evalMode, setEvalMode] = useState<EvalMode>('kpi_bonus');
-  const mode = kpiPayMode({ evalMode });
+  const mode = kpiPayMode({ evalMode: widestEvalMode((rows ?? []).map((r) => r.evalMode ?? evalMode), evalMode) });
   const [err, setErr] = useState('');
   const [edit, setEdit] = useState<SheetRow | null>(null);
   const load = useCallback(() => { setErr(''); call<{ rows: SheetRow[]; evalMode?: EvalMode }>('paySheet', { month }).then((r) => { setRows(r.rows); if (r.evalMode) setEvalMode(r.evalMode); setEdit((e) => (e ? r.rows.find((x) => x.employeeId === e.employeeId) ?? null : null)); }).catch((e) => setErr(errorMessage(e))); }, [month]);

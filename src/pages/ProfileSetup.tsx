@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Check, Star } from 'lucide-react';
 import { call, errorMessage } from '@/lib/firebase';
-import { useRestaurantProfile } from '@/lib/hooks';
+import { useDocData, useRestaurantProfile } from '@/lib/hooks';
 import { Alert, Badge, Button, Card, PageHeader, Spinner, cx, useToast } from '@/components/ui';
 import {
   DINING_TYPES, EVAL_MODES, SERVICE_STYLES, STYLE_KEYS, styleWeights, usedStyles, withProfileDefaults,
@@ -123,8 +123,9 @@ export function ProfileForm({ flat, onSaved, branchId }: { flat?: boolean; onSav
   const { selected, nameOf } = useBranch();
   const forBranch = branchId ?? (selected !== ALL && selected !== MAIN_BRANCH ? selected : null);
   const current = useRestaurantProfile();
-  // A new branch starts from scratch, never from another branch's answers.
-  const { profile, loading } = branchId ? { profile: withProfileDefaults(null), loading: false } : current;
+  // A new branch starts from scratch (or from what was saved for it), never from another branch's answers.
+  const saved = useDocData<Partial<RestaurantProfile>>(branchId ? `systemSettings/profile_${branchId}` : null);
+  const { profile, loading } = branchId ? { profile: withProfileDefaults(saved.data), loading: saved.loading } : current;
   const [d, setD] = useState<Draft>(profile);
   const [step, setStep] = useState(0);
   const [touchedStyles, setTouchedStyles] = useState(false);

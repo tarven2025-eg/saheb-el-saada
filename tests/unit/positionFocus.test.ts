@@ -9,6 +9,7 @@ import { jobQuestions } from '../../shared/jobTrack';
 import { mulberry32 } from '../../shared/exam';
 import { MENU_ITEMS } from '../../shared/data/menu2026';
 import { familyOfPosition } from '../../shared/roles';
+import { withOwnMenu } from './withOwnMenu';
 
 const bank = [...generateMenuQuestions(), ...academySeedQuestions(), ...jobQuestions(), ...proQuestions()];
 const catOf = new Map(MENU_ITEMS.map((i) => [i.id, i.categoryId]));
@@ -82,5 +83,51 @@ describe('sections and promotion', () => {
     expect(allowedCategories('housekeeping')).toBeNull(); // promotion to waiter = whole menu
     expect(canReadJob('housekeeping', 'waiter')).toBe(true);
     expect(canReadJob('housekeeping', 'chef_de_partie')).toBe(false);
+  });
+});
+
+const sectionsOf = (p: string) => [...new Set(focusMenuItems(p).map((i) => i.categoryId))].sort();
+
+describe('a menu with its own section names', () => {
+  it('every job finds its part of it', () => withOwnMenu([
+    ['cold_starters', 'مقبلات باردة وتارتار', 'Cold starters & tartare', 'food'], ['main_course', 'الطبق الرئيسي', 'Main course', 'food'], ['petits_fours', 'الحلو', 'Dessert', 'food'],
+    ['hot_drinks', 'مشروبات سخنة', 'Hot drinks', 'drinks'], ['signature', 'مشروبات الدار', 'Signature', 'drinks'], ['extras', 'إضافات', 'Extras', 'addons'],
+  ], () => {
+    expect(sectionsOf('commis_chef')).toEqual(['cold_starters', 'main_course', 'petits_fours']);
+    expect(sectionsOf('bartender')).toEqual(['hot_drinks', 'petits_fours', 'signature']);
+    expect(sectionsOf('barista')).toEqual(['hot_drinks', 'petits_fours']);
+    expect(sectionsOf('pastry_chef')).toEqual(['petits_fours']);
+    expect(sectionsOf('captain')).toHaveLength(5);
+    expect(sectionsOf('steward')).toEqual([]);
+  }));
+  it('one drinks section and sweets under the usual name: nobody is left with nothing, nobody gets another job\'s part', () => withOwnMenu([
+    ['mains', 'الأطباق', 'Mains', 'food'], ['desserts', 'الحلو', 'Desserts', 'food'], ['beverages', 'المشروبات', 'Beverages', 'drinks'],
+  ], () => {
+    expect(sectionsOf('barista')).toEqual(['beverages', 'desserts']);
+    expect(sectionsOf('pastry_chef')).toEqual(['desserts']);
+    expect(sectionsOf('commis_chef')).toEqual(['desserts', 'mains']);
+  }));
+  it('a branch with its own menu asks about its dishes every day, next to the three ladder questions', async () => {
+    const { ladderQuestions } = await import('../../shared/captainLadder');
+    const general = [...academySeedQuestions(), ...jobQuestions(), ...proQuestions(), ...ladderQuestions()].filter((q) => q.competency !== 'menu');
+    await withOwnMenu([['mains', 'الأطباق', 'Mains', 'food'], ['beverages', 'المشروبات', 'Beverages', 'drinks'], ['breads', 'الخبز', 'Breads', 'food']], () => {
+      const own = generateMenuQuestions().filter(isAutoGradable);
+      const all = [...general, ...own];
+      const wrong = own.find((q) => q.menuItemId === 'mains_1')!.id;
+      const ladderWrong = general.find((q) => q.source === 'ladder' && q.positions?.includes('captain'))!.id;
+      for (const p of ['captain', 'commis_chef', 'bartender']) for (let s = 1; s <= 10; s++) {
+        const { key } = pickDaily(all, familyOfPosition(p), new Set(), mulberry32(s), 5, { positionId: p, menuIds: focusMenuIds(p), ladderLevel: 1, menuDaily: true, retry: [ladderWrong] });
+        const qs = key.map((k) => all.find((q) => q.id === k.qid)!);
+        expect(qs, p).toHaveLength(5);
+        expect(qs.filter((q) => q.menuItemId).length, p).toBeGreaterThanOrEqual(1);
+        expect(qs.filter((q) => q.source === 'ladder').length, p).toBe(3);
+      }
+      // a dish he got wrong comes back first
+      expect(pickDaily(all, 'captain', new Set(), mulberry32(4), 5, { positionId: 'captain', ladderLevel: 1, menuDaily: true, retry: [ladderWrong, wrong] }).key.map((k) => k.qid)).toContain(wrong);
+      // a steward has no dishes to learn: his day stays as it was
+      const st = pickDaily(all, familyOfPosition('steward'), new Set(), mulberry32(4), 5, { positionId: 'steward', menuIds: focusMenuIds('steward'), ladderLevel: 1, menuDaily: true });
+      expect(st.key).toHaveLength(5);
+      expect(st.key.some((k) => all.find((q) => q.id === k.qid)!.menuItemId)).toBe(false);
+    });
   });
 });

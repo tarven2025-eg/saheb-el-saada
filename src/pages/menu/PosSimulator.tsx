@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Calculator, Plus, Minus, Trash2, RefreshCw, Check } from 'lucide-react';
 import { useBillingPolicy, useMenu, useProgress } from '@/lib/hooks';
@@ -7,7 +7,7 @@ import { Alert, Button, Card, Checkbox, Field, Input, PageHeader, Select, Tabs, 
 import { fmtMoney } from '@/lib/format';
 import { computeBill, type BillLine } from '@shared/billing';
 import { MENU_CATEGORIES, categoryById } from '@shared/data/menu2026';
-import { searchMenu } from '@shared/menuInsights';
+import { priceText, searchMenu } from '@shared/menuInsights';
 import { shuffle } from '@shared/exam';
 import { XP_RULES } from '@shared/gamification';
 
@@ -52,15 +52,16 @@ export default function PosSimulator() {
   }
   const missingChoices = lines.filter((l) => l.needsChoice && !l.choice).length;
 
-  // Cashier exercise
+  // Cashier exercise (a set menu prints no prices: its dishes can't be added up)
+  const priced = useMemo(() => items.filter((i) => !i.isAddon && i.effectivePrice > 0), [items]);
   const [ex, setEx] = useState(() => newExercise());
   const [answer, setAnswer] = useState('');
   const [checked, setChecked] = useState<null | boolean>(null);
   function newExercise() {
-    const pool = items.length ? items.filter((i) => !i.isAddon) : [];
-    const picks = shuffle(pool, Math.random).slice(0, 2 + Math.floor(Math.random() * 3));
+    const picks = shuffle(priced, Math.random).slice(0, 2 + Math.floor(Math.random() * 3));
     return { lines: picks.map((i) => ({ itemId: i.id, nameAr: i.nameAr, unitPrice: i.effectivePrice, qty: 1 + Math.floor(Math.random() * 2) })), guests: 2 + Math.floor(Math.random() * 3), show: policy.showFeePerPerson != null && Math.random() < 0.4 };
   }
+  useEffect(() => { if (priced.length && !ex.lines.length) setEx(newExercise()); }, [priced]); // eslint-disable-line react-hooks/exhaustive-deps
   const exBill = computeBill(ex.lines, { guests: ex.guests, attendingShow: ex.show }, policy);
 
   return (
@@ -79,7 +80,7 @@ export default function PosSimulator() {
                 <button key={i.id} onClick={() => add(i.id)} className="rounded-lg border border-line p-2 text-start hover:border-teal">
                   <p className="text-sm font-semibold">{i.nameAr}</p>
                   <p className="text-xs text-muted">{categoryById(i.categoryId)?.nameAr}</p>
-                  <p className="text-sm num font-bold text-teal">{i.effectivePrice} ج.م</p>
+                  <p className="text-sm num font-bold text-teal">{priceText(i.effectivePrice)}</p>
                 </button>
               ))}
             </div>
@@ -114,6 +115,8 @@ export default function PosSimulator() {
             <BillView lines={lines} guests={guests} show={show} />
           </Card>
         </div>
+      ) : !priced.length ? (
+        <Card title="احسب الإجمالي المستحق"><p className="text-sm text-muted">المنيو ده مفيهوش أصناف بأسعار، فمفيش فاتورة تتحسب. التمرين هيشتغل أول ما تتحط الأسعار.</p></Card>
       ) : (
         <Card title="احسب الإجمالي المستحق" subtitle="تمرين: احسب الفاتورة يدويًا ثم تحقق" actions={<Button size="sm" variant="secondary" onClick={() => { setEx(newExercise()); setAnswer(''); setChecked(null); }}><RefreshCw className="size-4" />طلب جديد</Button>}>
           <ul className="mb-3 text-sm space-y-1">{ex.lines.map((l) => <li key={l.itemId} className="flex justify-between"><span>{l.qty} × {l.nameAr}</span><span className="num">{l.unitPrice} ج.م</span></li>)}</ul>

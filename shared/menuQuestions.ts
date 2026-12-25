@@ -3,11 +3,11 @@
  * Every generated question cites the menu page and must be approved by a
  * manager before it can be used in an official exam.
  */
-import { MENU_ITEMS, MENU_CATEGORIES, categoryById, type MenuItem } from './data/menu2026';
+import { MENU_ITEMS, MENU_CATEGORIES, categoryById, menuName, type MenuItem } from './data/menu2026';
 import { shuffle, mulberry32, type Question } from './exam';
 import { ingredientsOf } from './ingredients';
 
-const ref = (i: MenuItem) => `منيو 2026 – صفحة ${i.page} – ${categoryById(i.categoryId)?.nameAr}`;
+const ref = (i: MenuItem) => `${menuName()} – صفحة ${i.page} – ${categoryById(i.categoryId)?.nameAr}`;
 
 function distractors<T>(pool: T[], correct: T, n: number, rand: () => number): T[] {
   return shuffle(Array.from(new Set(pool.filter((p) => p !== correct))), rand).slice(0, n);

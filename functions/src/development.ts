@@ -3,12 +3,12 @@
  * surprise assessments, development meetings, improvement plans, training assignments.
  */
 import { randomInt } from 'node:crypto';
-import { callable, callerOf, db, FieldValue, HttpsError, audit, notify, getEmployee, assertCanManageEmployee, isMonthLocked, str, req, isDate, today, type Caller, scheduled, asSystem, branchOfData, withContentBranch } from './common';
+import { callable, callerOf, db, FieldValue, HttpsError, audit, notify, getEmployee, assertCanManageEmployee, isMonthLocked, str, req, isDate, today, type Caller, scheduled, asSystem } from './common';
 import { withStyleCompetencies } from '../../shared/serviceStyleContent';
 import { usedStyles } from '../../shared/profile';
 import { activeProfile } from './profile';
 import { templateById, scoreAssessment, weakCompetencies, type CompetencyRating, type Competency } from '../../shared/practical';
-import { tenantMenu, withMenuSync } from './menu';
+import { menusOfTeam, withMenuSync } from './menu';
 import { LEARNING_PATHS } from '../../shared/academy';
 import { weeklyActivities } from '../../shared/micro';
 import { isoWeek, monthKey } from '../../shared/dates';
@@ -137,12 +137,12 @@ export const assignSurpriseAssessment = callable<{ employeeId: string; kind: key
   let promptAr = str(r.data.promptAr, 1000);
   let menuItemId: string | null = null;
   if (r.data.kind === 'menu_item' && !promptAr) {
-    const menu = await tenantMenu();
+    const menu = await menusOfTeam()(emp); // a dish of his own branch, whichever branch the manager is looking at
     const pool = menu.items.filter((i) => !i.isAddon);
     if (!pool.length) throw new HttpsError('failed-precondition', 'لسه مفيش منيو للمطعم. ارفع المنيو من صفحة "مطعمي" الأول.');
     const it = pool[randomInt(pool.length)];
     menuItemId = it.id;
-    promptAr = `اشرح للضيف صنف "${it.nameAr}" (${it.nameEn}): السعر ${it.price} ${menu.currency}، القسم، الوصف المطبوع، وأي خيارات يجب سؤال الضيف عنها.`;
+    promptAr = `اشرح للضيف صنف "${it.nameAr}" (${it.nameEn}): ${it.price > 0 ? `السعر ${it.price} ${menu.currency}، ` : ''}القسم، الوصف المطبوع، وأي خيارات يجب سؤال الضيف عنها.`;
   }
   if (!promptAr) promptAr = SURPRISE_KINDS[r.data.kind];
   const ref = await db.collection('surpriseAssessments').add({
@@ -277,13 +277,11 @@ export const completeTrainingAssignment = callable<{ id: string }, { ok: true }>
 async function generateWeekly(actor: Caller | 'system') {
   const week = isoWeek(today());
   const emps = await db.collection('employees').where('status', '==', 'active').get();
-  const menus = new Map<string, Awaited<ReturnType<typeof tenantMenu>>>();
+  const menuOf = menusOfTeam();
   let created = 0;
   for (const e of emps.docs) {
     // Each employee trains on his own branch's menu.
-    const br = branchOfData(e.data());
-    if (!menus.has(br)) menus.set(br, await withContentBranch(br, () => tenantMenu()));
-    const tmenu = menus.get(br)!;
+    const tmenu = await menuOf(e.data());
     const menuItems = tmenu.items;
     const exists = await db.collection('trainingAssignments').where('employeeId', '==', e.id).where('week', '==', week).where('assignedBy', '==', 'system').limit(1).get();
     if (!exists.empty) continue;

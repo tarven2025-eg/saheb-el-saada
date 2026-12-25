@@ -51,6 +51,8 @@ export interface Question {
   lastReviewedAt: string | null;
   approvedBy?: string | null;
   menuItemId?: string | null;
+  /** The branch whose bank it is in: a branch with a menu of its own. None = the main bank. */
+  branchId?: string | null;
   /** Only for these positions (e.g. questions from one job description). */
   positions?: string[];
   source?: 'manual' | 'menu_generator' | 'academy_seed' | 'ai_draft' | 'job_description' | 'pro_knowledge' | 'scenario' | 'knowledge' | 'ladder';
@@ -273,6 +275,15 @@ export function choiceCountsArray(c: number[] | Record<string, number> | undefin
 }
 
 /** Flags questions that look ambiguous from answer statistics. */
+/**
+ * The question bank of a branch. One with its own menu has its own questions (`own` = its id); the main branch and
+ * the branches on its menu share the rest. A question about a dish that is no longer on the menu is left out.
+ */
+export function bankOf<T extends Pick<Question, 'branchId' | 'menuItemId'>>(all: T[], own: string | null, dishes: { id: string }[]): T[] {
+  const onMenu = new Set(dishes.map((d) => d.id));
+  return all.filter((q) => (q.branchId || null) === own && (!q.menuItemId || onMenu.has(q.menuItemId)));
+}
+
 export function ambiguityFlags(q: Question): string[] {
   const s = q.stats;
   const flags: string[] = [];

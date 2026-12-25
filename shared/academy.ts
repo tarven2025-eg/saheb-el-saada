@@ -15,7 +15,8 @@ export type Block =
   | { kind: 'text'; ar: string }
   | { kind: 'list'; titleAr?: string; items: string[] }
   | { kind: 'steps'; items: { title: string; detail: string; timing?: string }[] }
-  | { kind: 'cards'; items: { title: string; subtitle?: string; points: string[] }[] }
+  /** `printedNote`: true of the printed menu only (its prices); shown after the first point while that menu is in use. */
+  | { kind: 'cards'; items: { title: string; subtitle?: string; points: string[]; printedNote?: string }[] }
   | { kind: 'tip'; ar: string }
   | { kind: 'exercise'; exerciseId: ExerciseId };
 
@@ -240,8 +241,8 @@ export const LEARNING_PATHS: LearningPath[] = [
           {
             kind: 'cards', items: [
               { title: 'اختيار بين بديلين', points: ['بدل "تحب حلو؟" قل: "تحب تختم بأم علي ولا تشيز كيك؟"', 'السبب: السؤال المغلق بنعم/لا يسهل الرفض، والبديلان يسهلان القرار.'] },
-              { title: 'الترقية (Upgrade)', points: ['"تحبها دوبل؟" عند طلب الإسبريسو (سنجل 70 / دوبل 95 حسب المنيو)', 'السبب: الضيف قرر الصنف بالفعل، والترقية خطوة صغيرة.'] },
-              { title: 'الإضافة (Add-on)', points: ['"تحب نضيف نوتيلا على الفطيرة؟" (إضافة نوتيلا 60 ج.م حسب المنيو)', 'السبب: الإضافة تكمّل اختيار الضيف بدل تغييره.'] },
+              { title: 'الترقية (Upgrade)', points: ['"تحبها دوبل؟" عند طلب الإسبريسو', 'السبب: الضيف قرر الصنف بالفعل، والترقية خطوة صغيرة.'], printedNote: 'سنجل 70 / دوبل 95 حسب المنيو' },
+              { title: 'الإضافة (Add-on)', points: ['"تحب نضيف نوتيلا على الفطيرة؟"', 'السبب: الإضافة تكمّل اختيار الضيف بدل تغييره.'], printedNote: 'إضافة نوتيلا 60 ج.م حسب المنيو' },
               { title: 'الوصف الحسي الصادق', points: ['استخدم الوصف المطبوع في المنيو فقط', 'لا تخترع مكونات أو طرق تحضير غير مؤكدة'] },
               { title: 'المجموعات', points: ['رشّح الأطباق التي "تكفي فردين" والتشكيلات للمجموعات', 'السبب: قيمة أفضل للمجموعة وتجربة مشاركة.'] },
             ],

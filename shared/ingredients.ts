@@ -7,11 +7,11 @@
  *  2. the official 2026 menu (printed description / platter components);
  *  3. standard international recipes for classics the menu doesn't describe (espresso drinks, etc.).
  */
-import { MENU_ITEMS, categoryById, type MenuItem } from './data/menu2026';
+import { MENU_ITEMS, categoryById, menuName, type MenuItem } from './data/menu2026';
 import { mulberry32, shuffle, type Question } from './exam';
 
 export type IngredientSource = 'manager' | 'menu' | 'standard';
-export const SOURCE_LABEL: Record<IngredientSource, string> = { manager: 'وصفة المطعم المعتمدة', menu: 'منيو 2026', standard: 'الوصفة القياسية العالمية' };
+export const SOURCE_LABEL: Record<IngredientSource, string> = { manager: 'وصفة المطعم المعتمدة', get menu() { return menuName(); }, standard: 'الوصفة القياسية العالمية' };
 
 /** Printed descriptions that don't split cleanly, written out by hand (same words as the menu). */
 const FIXED: Record<string, string[]> = {

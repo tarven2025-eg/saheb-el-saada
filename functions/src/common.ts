@@ -405,14 +405,21 @@ export async function notify(uid: string | null | undefined, titleAr: string, bo
   return pushTo(uid, titleAr, bodyAr, link, type);
 }
 
-export async function notifyRole(minRole: AccessRole, titleAr: string, bodyAr: string, link = '/', type = 'info') {
+/** `branchId`: about one branch's people, so a manager limited to another branch doesn't get it. */
+export async function notifyRole(minRole: AccessRole, titleAr: string, bodyAr: string, link = '/', type = 'info', branchId?: string) {
   const roles: AccessRole[] = minRole === 'gm' ? ['gm'] : minRole === 'manager' ? ['gm', 'manager'] : ['gm', 'manager', 'supervisor'];
   const snap = await db.collection('users').where('role', 'in', roles).where('status', '==', 'active').get();
-  await Promise.all(snap.docs.map((d) => notify(d.id, titleAr, bodyAr, link, type)));
+  let docs = snap.docs;
+  if (branchId) {
+    const limited = await db.collection('employees').where('branchScope', '!=', null).get();
+    const elsewhere = new Set(limited.docs.filter((e) => e.get('branchScope') !== branchId).map((e) => e.get('uid') as string));
+    docs = docs.filter((d) => !elsewhere.has(d.id));
+  }
+  await Promise.all(docs.map((d) => notify(d.id, titleAr, bodyAr, link, type)));
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-export type EmployeeRecord = { id: string } & Record<string, any>;
+export type EmployeeRecord = { id: string; branchId?: string } & Record<string, any>;
 export async function getEmployee(id: string): Promise<EmployeeRecord> {
   const s = await db.collection('employees').doc(id).get();
   if (!s.exists) throw new HttpsError('not-found', 'الموظف غير موجود.');

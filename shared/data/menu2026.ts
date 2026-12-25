@@ -520,6 +520,12 @@ add('soft_drinks', 26, [
 
 export const MENU_ITEMS: MenuItem[] = items;
 
+const PRINTED_FIRST = items[0];
+/** Is this printed menu the one in use? (No for another restaurant, or a branch with a menu of its own.) */
+export const isPrintedMenu = () => MENU_ITEMS[0] === PRINTED_FIRST;
+/** How a question or a fact names the menu it came from. */
+export const menuName = () => (isPrintedMenu() ? 'منيو 2026' : 'المنيو');
+
 /** Live counts (the arrays are swapped for a restaurant's own menu at sign-in). */
 export const MENU_STATS = {
   get categories() { return MENU_CATEGORIES.length; },

@@ -1,11 +1,11 @@
 import { useMemo, useState } from 'react';
 import { where } from 'firebase/firestore';
 import { FileCheck2, Plus, Trash2, Pencil, KeyRound, DoorOpen, DoorClosed, RefreshCw } from 'lucide-react';
-import { useCollection } from '@/lib/hooks';
+import { useCollection, useQuestionBank } from '@/lib/hooks';
 import { call, errorMessage } from '@/lib/firebase';
 import { localDate } from '@shared/dates';
 import { Alert, Badge, Button, Card, Checkbox, Field, Input, Modal, PageHeader, Select, Table, Tabs, Textarea, useToast } from '@/components/ui';
-import { COMPETENCIES, EXAM_KINDS, DIFFICULTY_LABELS, type ExamTemplate, type PoolRule, type Question, type ExamKind } from '@shared/exam';
+import { COMPETENCIES, EXAM_KINDS, DIFFICULTY_LABELS, type ExamTemplate, type PoolRule, type ExamKind } from '@shared/exam';
 import { ROLE_FAMILIES, type RoleFamily } from '@shared/roles';
 import type { EmployeeDoc } from '@shared/types';
 
@@ -141,7 +141,7 @@ export default function ExamAdmin() {
   const [tab, setTab] = useState<'templates' | 'events' | 'paper' | 'coverage'>('templates');
   const tpls = useCollection<ExamTemplate>('examTemplates', [], 't');
   const emps = useCollection<EmployeeDoc>('employees', [], 'e');
-  const approved = useCollection<Question>('questionBank', [where('status', '==', 'approved')], 'ap');
+  const approved = useQuestionBank([where('status', '==', 'approved')], 'ap');
   const [edit, setEdit] = useState<Partial<ExamTemplate> | null>(null);
   const coverage = useMemo(() => {
     const m: Record<string, Record<number, number>> = {};

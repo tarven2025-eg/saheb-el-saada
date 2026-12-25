@@ -19,6 +19,7 @@ import { styleWeights } from '../../shared/profile';
 import { activeProfile } from './profile';
 import { focusMenuIds, sectionCompetencies } from '../../shared/positionFocus';
 import { tenantMenu, withMenuSync, isBuiltInMenu, type TenantMenu } from './menu';
+import { bankQuestions, generatedId } from './bank';
 import { familyOfPosition } from '../../shared/roles';
 import { monthKey } from '../../shared/dates';
 import { themeOf, withChallengeDefaults } from '../../shared/challenge';
@@ -83,8 +84,8 @@ async function recipeQuestions() {
 }
 
 async function loadBank(): Promise<{ bank: Question[]; menu: TenantMenu }> {
-  const [recipes, { generated, menu }, snap] = await Promise.all([recipeQuestions(), bankFor(), db.collection('questionBank').get()]);
-  const all = snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<Question, 'id'>) })) as Question[];
+  const [recipes, { generated, menu }, stored, own] = await Promise.all([recipeQuestions(), bankFor(), bankQuestions(), ownContentBranch()]);
+  const all = stored.map((q) => ({ ...q, id: generatedId(own, q.id) }));
   const approved = all.filter((q) => q.status === 'approved' && isAutoGradable(q));
   // Generated questions are always available (built only from the official menu, job descriptions and academy);
   // a manager can still archive any of them from the question bank.
@@ -92,12 +93,6 @@ async function loadBank(): Promise<{ bank: Question[]; menu: TenantMenu }> {
   const have = new Set(approved.map((q) => q.id));
   const replaced = (q: Question) => q.id.startsWith('ing_') && !!q.menuItemId && recipes.items.has(q.menuItemId);
   const bank = [...approved, ...generated.filter((q) => !blocked.has(q.id) && !have.has(q.id) && !replaced(q)), ...recipes.qs];
-  // A branch with its own menu never gets questions about another branch's dishes.
-  if (await ownContentBranch()) {
-    const ids = new Set(menu.items.map((i) => i.id));
-    const mine = new Set(generated.map((q) => q.id));
-    return { bank: bank.filter((q) => mine.has(q.id) || (isMenuQuestion(q) ? ids.has((q as Question & { menuItemId?: string }).menuItemId ?? '') : true)), menu };
-  }
   return { bank, menu };
 }
 
@@ -162,7 +157,7 @@ export const getDailyDrill = callable<{ peek?: boolean }, DrillView | { drillId:
     const savedLadder = totals.get('ladder') as { level?: number } | undefined;
     const ladderLevel = emp.positionId && LADDER_POSITIONS.includes(emp.positionId)
       ? (savedLadder?.level ?? startLevel(totals.get('days') ?? 0, totals.get('correct') ?? 0, totals.get('total') ?? 0)) : undefined;
-    Object.assign(opts, { ladderLevel });
+    Object.assign(opts, { ladderLevel, menuDaily: !!(await ownContentBranch()) });
     const only = sectionCompetencies(emp.positionId) ?? undefined;
     let { questions, key } = pickDaily(bank, fam, recent, mulberry32(randomInt(2 ** 31)), DAILY_QUESTIONS, { ...opts, onlyCompetencies: only });
     if (questions.length < DAILY_QUESTIONS && only) ({ questions, key } = pickDaily(bank, fam, recent, mulberry32(randomInt(2 ** 31)), DAILY_QUESTIONS, opts));

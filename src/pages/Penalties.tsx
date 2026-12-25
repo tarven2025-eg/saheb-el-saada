@@ -3,8 +3,10 @@ import { Gavel, Minus, Plus, Trash2, X } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
 import { call, errorMessage } from '@/lib/firebase';
 import { Alert, Button, Card, Empty, Field, Input, PageHeader, Spinner, Tabs, cx, useToast } from '@/components/ui';
-import { useMenu } from '@/lib/hooks';
-import { DEDUCTION_TYPES, DISCOUNT_CHOICES, SERVICE_PCT, TAX_PCT, orderBill, type DeductionType } from '@shared/deductions';
+import { useMenu, useBillingPolicy } from '@/lib/hooks';
+import { DEDUCTION_TYPES, DISCOUNT_CHOICES, orderBill, type DeductionType } from '@shared/deductions';
+import { DEFAULT_BILLING_POLICY } from '@shared/billing';
+import { usesBuiltInMenu } from '@/lib/tenantMenu';
 import { useAuth } from '@/lib/auth';
 import { fmtNum, monthLabel } from '@/lib/format';
 import { PENALTY_DAYS, daysAr, penaltyAmount } from '@shared/pay';
@@ -169,7 +171,9 @@ function DeductionsPanel() {
     setMq('');
   };
   const setQty = (id: string, d: number) => setLines((ls) => ls.map((l) => l.itemId === id ? { ...l, qty: Math.max(0, Math.min(50, l.qty + d)) } : l).filter((l) => l.qty > 0));
-  const bill = orderBill(lines, discount);
+  const billing = useBillingPolicy();
+  const rates = usesBuiltInMenu() ? DEFAULT_BILLING_POLICY : billing;
+  const bill = orderBill(lines, discount, rates);
   const total = type === 'menu_item' ? bill.total : Math.round(Number(amount) || 0);
   const ready = !!pick && total >= 1 && (type === 'menu_item' ? lines.length > 0 : true) && (type !== 'other' || !!note.trim());
 
@@ -208,8 +212,8 @@ function DeductionsPanel() {
                   {mq.trim() && (
                     <ul className="mt-2 max-h-64 divide-y divide-line overflow-auto rounded-xl border border-line">
                       {found.map((i) => (
-                        <li key={i.id}><button onClick={() => addItem(i)} className="flex w-full items-center justify-between gap-2 px-3 py-2 text-start hover:bg-surface-2">
-                          <span className="font-semibold">{i.nameAr}</span><span className="num text-xs text-muted">{fmtNum(i.effectivePrice)} ج</span>
+                        <li key={i.id}><button onClick={() => addItem(i)} disabled={!(i.effectivePrice > 0)} className="flex w-full items-center justify-between gap-2 px-3 py-2 text-start hover:bg-surface-2 disabled:hover:bg-transparent">
+                          <span className="font-semibold">{i.nameAr}</span><span className="num text-xs text-muted">{i.effectivePrice > 0 ? `${fmtNum(i.effectivePrice)} ج` : `من غير سعر في المنيو: سجّله من «${DEDUCTION_TYPES.other.ar}» بالمبلغ`}</span>
                         </button></li>
                       ))}
                       {!found.length && <li className="px-3 py-2 text-sm text-muted">مفيش صنف بالاسم ده</li>}
@@ -242,8 +246,8 @@ function DeductionsPanel() {
                   <div className="space-y-1 rounded-xl bg-surface-2 p-3 text-sm">
                     <p className="flex justify-between"><span>الأصناف</span><span className="num">{fmtNum(bill.subtotal)} ج</span></p>
                     {discount > 0 && <p className="flex justify-between text-teal"><span>خصم {discount}٪</span><span className="num">−{fmtNum(bill.discount)} ج</span></p>}
-                    <p className="flex justify-between text-muted"><span>خدمة {SERVICE_PCT}٪</span><span className="num">+{fmtNum(bill.service)} ج</span></p>
-                    <p className="flex justify-between text-muted"><span>ضريبة {TAX_PCT}٪</span><span className="num">+{fmtNum(bill.tax)} ج</span></p>
+                    {rates.serviceRatePercent > 0 && <p className="flex justify-between text-muted"><span>خدمة {rates.serviceRatePercent}٪</span><span className="num">+{fmtNum(bill.service)} ج</span></p>}
+                    {rates.taxRatePercent > 0 && <p className="flex justify-between text-muted"><span>ضريبة {rates.taxRatePercent}٪</span><span className="num">+{fmtNum(bill.tax)} ج</span></p>}
                     <p className="flex justify-between border-t border-line pt-1 font-bold"><span>على الموظف</span><span className="num">{fmtNum(bill.total)} ج</span></p>
                   </div>
                 )}

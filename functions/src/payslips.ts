@@ -5,7 +5,7 @@
  */
 import { callable, callerOf, db, FieldValue, HttpsError, audit, notify, str, isMonth, currentRid, assertAllBranches, branchesInView, branchOfData } from './common';
 import { branchDocId } from '../../shared/branchScope';
-import { employeeFinder, notFoundReason } from './attendanceSheet';
+import { employeeFinder, notFoundReason, otherBranchPeople } from './attendanceSheet';
 import { isSaadaRules, isTrainingOnly, positionById } from '../../shared/roles';
 import { payslipOf, PAYSLIP_MAX_ROWS, PAYSLIP_MAX_COLUMNS, type ColKind, type PayslipColumn, type PayslipFileRow, type PayslipLine } from '../../shared/payslip';
 import { selfKpiBonus, SELF_PAY_MIN, SELF_PAY_MAX } from '../../shared/pay';
@@ -29,7 +29,7 @@ function cleanInput(raw: { columns?: unknown; rows?: unknown }): { columns: Pays
   return { columns, rows };
 }
 
-type PreviewRow = { line: number; name: string; code: string; employeeId: string | null; employeeName: string | null; net: number; base: number | null; problem: string | null };
+type PreviewRow = { line: number; name: string; code: string; employeeId: string | null; employeeName: string | null; net: number; base: number | null; problem: string | null; /** found by his code, but the file calls him something else */ warn?: string };
 
 export const uploadPayslips = callable<{ month: string; columns: unknown; rows: unknown; assign?: Record<string, string>; setBase?: boolean; dryRun?: boolean; fileName?: string }, {
   rows: PreviewRow[]; missing: { id: string; name: string }[]; employees: { id: string; name: string; position: string }[]; saved: number; previous: { count: number; byName: string; atMs: number } | null;
@@ -44,7 +44,7 @@ export const uploadPayslips = callable<{ month: string; columns: unknown; rows: 
   const empSnap = await db.collection('employees').where('status', 'in', ['active', 'invited', 'unlinked']).get();
   const emps = empSnap.docs.filter((e) => e.get('accessRole') !== 'gm');
   const byId = new Map(emps.map((e) => [e.id, e]));
-  const find = employeeFinder(emps);
+  const find = employeeFinder(emps, await otherBranchPeople());
   const assign = r.data.assign && typeof r.data.assign === 'object' ? r.data.assign : {};
 
   const seen = new Set<string>();
@@ -55,14 +55,15 @@ export const uploadPayslips = callable<{ month: string; columns: unknown; rows: 
     const pick = assign[String(i)];
     let emp: FirebaseFirestore.QueryDocumentSnapshot | undefined;
     let problem: string | null = null;
+    let warn: string | undefined;
     if (pick === '') problem = 'اتشال (مش هيتوزع)';
     else if (pick) { emp = byId.get(pick); if (!emp) problem = 'الموظف المختار مش موجود'; }
-    else { const m = find(row); emp = m.emp; if (!emp) problem = notFoundReason(m.reason); }
+    else { const m = find(row); emp = m.emp; warn = m.warn; if (!emp) problem = notFoundReason(m.reason); }
     if (emp && seen.has(emp.id)) { problem = 'نفس الموظف متكرر في الملف (اتاخد أول سطر)'; emp = undefined; }
     if (emp && isTrainingOnly(emp.get('positionId'), rid)) { problem = 'وظيفته تدريب بس — مش بيشوف فلوسي'; emp = undefined; }
     if (emp && !lines.length) { problem = 'السطر مفيهوش أرقام'; emp = undefined; }
     if (emp) { seen.add(emp.id); writes.push({ emp, lines, net, base, fileName: row.name }); }
-    preview.push({ line: i, name: row.name, code: row.code, employeeId: emp?.id ?? null, employeeName: emp ? String(emp.get('fullName') ?? '') : null, net, base, problem });
+    preview.push({ line: i, name: row.name, code: row.code, employeeId: emp?.id ?? null, employeeName: emp ? String(emp.get('fullName') ?? '') : null, net, base, problem, ...(emp && warn ? { warn } : {}) });
   });
   const missing = emps.filter((e) => !seen.has(e.id) && !isTrainingOnly(e.get('positionId'), rid)).map((e) => ({ id: e.id, name: String(e.get('fullName') ?? '') }));
   const employees = emps.filter((e) => !isTrainingOnly(e.get('positionId'), rid)).map((e) => ({ id: e.id, name: String(e.get('fullName') ?? ''), position: positionById(e.get('positionId'))?.titleAr ?? '' }))

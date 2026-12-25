@@ -26,6 +26,7 @@ import { addDays as addD } from '@shared/srs';
 import { deptBoard, weeklyReport, weekStart } from '@shared/competition';
 import { focusMenuIds } from '@shared/positionFocus';
 import { evaluateRow, pickShift, normCode, normName, type SheetRow } from '@shared/dailySheet';
+import { NOT_ON_SITE, codeHolder, sheetFinder, type CodedPerson } from '@shared/staffCodes';
 import { DEFAULT_SHIFTS, type ShiftDef } from '@shared/attendance';
 import { POSITIONS, positionById } from '@shared/roles';
 import { computePay, rateFor, withPayDefaults, daysAr } from '@shared/pay';
@@ -35,6 +36,9 @@ import { addDays } from '@shared/srs';
 import { missionTopic, missionWeek, weekEnd, MISSION_ATTEMPTS, MISSION_QUESTIONS, MISSION_SECONDS } from '@shared/mission';
 import { propose, type AiScope } from '@shared/aiPropose';
 import type { ProposedAction } from '@shared/aiActions';
+
+/** An employee the way the staff-code rules read him. */
+const coded = (e: any): CodedPerson => ({ id: e.id, name: e.fullName, positionId: e.positionId, aliases: e.sheetNames ?? [], branchId: e.branchId ?? 'saada-main', codes: [e.employeeCode, e.deviceUserId].filter(Boolean) });
 
 // Preview-only copy of the daily-training server logic (answer keys stay in memory here).
 const drillKeys = new Map<string, { questions: SessionQuestion[]; key: SessionKeyEntry[] }>();
@@ -417,15 +421,17 @@ const handlers: Record<string, (d: any) => Promise<unknown>> = {
     const sh = shifts.length ? shifts : DEFAULT_SHIFTS;
     const emps = listDocs('employees').map(([p, v]) => ({ id: p.split('/')[1], ...(v as any) })).filter((e) => e.accessRole !== 'gm' && e.status !== 'suspended');
     const seen = new Set<string>();
+    const find = sheetFinder(emps.map(coded));
     const rows = (d.rows as SheetRow[]).map((row) => {
-      const emp = emps.find((e) => (row.code && normCode(e.employeeCode) === normCode(row.code))) ?? (row.name ? emps.filter((e) => normName(e.fullName) === normName(row.name)).at(0) : undefined);
+      const { id, reason, warn } = find(row);
+      const emp = emps.find((e) => e.id === id);
       const base = { line: row.line, code: row.code, name: row.name, time: row.time, status: row.status, note: row.note };
-      if (!emp) return { ...base, employeeId: null, employeeName: null, labelAr: '—', lateMinutes: 0, excused: false, problem: 'مش متسجل في الموقع' };
+      if (!emp) return { ...base, employeeId: null, employeeName: null, labelAr: '—', lateMinutes: 0, excused: false, problem: reason ?? NOT_ON_SITE };
       if (seen.has(emp.id)) return { ...base, employeeId: emp.id, employeeName: emp.fullName, labelAr: '—', lateMinutes: 0, excused: false, problem: 'متكرر في الملف (اتحسب أول سطر بس)' };
       seen.add(emp.id);
       const day = evaluateRow(d.date, row, pickShift(row.time, sh.find((x) => x.id === emp.shiftId) ?? null, sh));
       if (!d.dryRun) setDocData(`attendanceDays/${emp.id}_${d.date}`, { date: d.date, month: monthKey(d.date), employeeId: emp.id, employeeName: emp.fullName, supervisorId: emp.supervisorId ?? null, shiftId: day.shiftId, scheduledStart: day.scheduledStart, scheduledEnd: null, firstIn: day.firstIn, lastOut: null, punches: [], workedMinutes: 0, lateMinutes: day.lateMinutes, earlyLeaveMinutes: 0, overtimeMinutes: 0, status: day.status, flags: day.flags, excused: day.excused, note: row.note || null, source: 'daily_sheet', uploadedByName: demoCurrent()?.displayName });
-      return { ...base, employeeId: emp.id, employeeName: emp.fullName, labelAr: day.labelAr, lateMinutes: day.lateMinutes, excused: day.excused, problem: null };
+      return { ...base, employeeId: emp.id, employeeName: emp.fullName, labelAr: day.labelAr, lateMinutes: day.lateMinutes, excused: day.excused, problem: null, ...(warn ? { warn } : {}) };
     });
     const counts: Record<string, number> = {};
     for (const r of rows) { const k = r.problem ? 'مشكلة' : r.labelAr; counts[k] = (counts[k] ?? 0) + 1; }
@@ -449,7 +455,8 @@ const handlers: Record<string, (d: any) => Promise<unknown>> = {
   async importEmployees(d) {
     const c = await claims();
     if (!['gm', 'manager'].includes(c.role)) throw new Error('غير مصرح');
-    const codes = new Set(listDocs('employees').map(([, v]) => normCode((v as any).employeeCode)));
+    const branchId = d.branchId || 'saada-main'; // every branch has its own codes
+    const codes = new Set(listDocs('employees').map(([, v]) => v as any).filter((e) => (e.branchId ?? 'saada-main') === branchId).map((e) => normCode(e.employeeCode)));
     const skipped: { code: string; name: string; reason: string }[] = [];
     const toAdd: { code: string; name: string; positionId: string }[] = [];
     for (const r of d.rows as { code: string; name: string; position?: string }[]) {
@@ -460,7 +467,7 @@ const handlers: Record<string, (d: any) => Promise<unknown>> = {
       const pos = p ? POSITIONS.find((x) => normName(x.titleAr) === p || normName(x.titleAr).includes(p)) : undefined;
       toAdd.push({ code: r.code, name: r.name, positionId: pos?.id ?? 'waiter' });
     }
-    if (!d.dryRun) for (const e of toAdd) { const pos = POSITIONS.find((x) => x.id === e.positionId)!; setDocData(`employees/${newId()}`, { employeeCode: e.code, fullName: e.name, positionId: e.positionId, department: pos.department, family: pos.family, accessRole: 'staff', status: 'unlinked', supervisorId: null, shiftId: null, careerLevel: 'trainee', branchId: 'saada-main' }); }
+    if (!d.dryRun) for (const e of toAdd) { const pos = POSITIONS.find((x) => x.id === e.positionId)!; setDocData(`employees/${newId()}`, { employeeCode: e.code, fullName: e.name, positionId: e.positionId, department: pos.department, family: pos.family, accessRole: 'staff', status: 'unlinked', supervisorId: null, shiftId: null, careerLevel: 'trainee', branchId }); }
     return { added: d.dryRun ? 0 : toAdd.length, skipped, toAdd };
   },
   async remindUntrained() {
@@ -500,6 +507,11 @@ const handlers: Record<string, (d: any) => Promise<unknown>> = {
     if (d.positionId) { const p = POSITIONS.find((x) => x.id === d.positionId); if (!p) throw new Error('الوظيفة غلط'); Object.assign(patch, { positionId: p.id, department: p.department, family: p.family }); }
     if (d.supervisorId !== undefined) patch.supervisorId = d.supervisorId || null;
     if (d.branchId) patch.branchId = d.branchId;
+    if (d.branchId && d.employeeCode) {
+      const who = codeHolder(listDocs('employees').map(([p, v]) => coded({ id: p.split('/')[1], ...(v as any) })), d.employeeCode, d.branchId, d.id);
+      if (who) throw new Error(`كود ${d.employeeCode} مع ${who.name} في الفرع الجديد. اكتبله كود تاني هناك.`);
+      patch.employeeCode = d.employeeCode;
+    }
     if (d.shiftId !== undefined) patch.shiftId = d.shiftId || null;
     setDocData(`employees/${d.id}`, patch, true);
     return { ok: true, payFrom: null };

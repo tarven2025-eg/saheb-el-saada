@@ -370,7 +370,8 @@ export function jobPositions(job: unknown): string[] | null {
 
 export interface MatchEmp { id: string; name: string; positionId?: string | null; aliases?: string[] }
 const TOKEN_FIX: Record<string, string> = { 'على': 'علي', 'السيد': 'سيد' };
-const nameTokens = (s: unknown) => normName(s).replace(/عبد /g, 'عبد').replace(/ابو /g, 'ابو').replace(/ الدين/g, 'الدين').replace(/ة/g, 'ه').replace(/ى/g, 'ي')
+/** The parts of a name, spelled one way («عبد الله» = «عبدالله», «السيد» = «سيد»). */
+export const nameTokens = (s: unknown) => normName(s).replace(/عبد /g, 'عبد').replace(/ابو /g, 'ابو').replace(/ الدين/g, 'الدين').replace(/ة/g, 'ه').replace(/ى/g, 'ي')
   .split(' ').filter(Boolean).map((t) => TOKEN_FIX[t] ?? t);
 
 /**

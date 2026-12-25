@@ -281,7 +281,7 @@ describe('backend end-to-end (emulators)', () => {
     expect(await errCode(getDoc(doc(other.db, `restaurants/${RID}/employees`, waiterId)))).toContain('permission-denied');
     const list = await other.call<any>('syncAccount');
     expect(list.rid).not.toBe(RID);
-    expect(await errCode(other.call('requestAccess', { restaurantCode: 'NOPE00', employeeCode: '1', fullName: 'x', phone: '01001234567', shiftId: 'morning' }))).not.toBe('ok');
+    expect(await errCode(other.call('requestAccess', { restaurantCode: 'NOPE00', employeeCode: '1', fullName: 'حد بيخمن', phone: '01001234567', shiftId: 'morning' }))).not.toBe('ok');
   });
 
   it('joining: the restaurant code shows the restaurant name; wrong codes lock the account for a while', async () => {
@@ -290,7 +290,7 @@ describe('backend end-to-end (emulators)', () => {
     expect(info.restaurantName).toBe('مطعم تجربة');
     for (let i = 0; i < 6; i++) expect(await errCode(guess.call('lookupJoinCode', { code: `ZZZZ${i}9` }))).toContain('not-found');
     expect(await errCode(guess.call('lookupJoinCode', { code: JOIN }))).toContain('resource-exhausted');
-    expect(await errCode(guess.call('requestAccess', { restaurantCode: JOIN, employeeCode: '1', fullName: 'x', phone: '01001234567', shiftId: 'morning' }))).toContain('resource-exhausted');
+    expect(await errCode(guess.call('requestAccess', { restaurantCode: JOIN, employeeCode: '1', fullName: 'حد بيخمن', phone: '01001234567', shiftId: 'morning' }))).toContain('resource-exhausted');
   }, 60000);
 
   it('a manager can replace a leaked code and require approval for every join', async () => {
@@ -435,6 +435,8 @@ describe('backend end-to-end (emulators)', () => {
     const sup = await boss.call<{ id: string }>('createEmployee', { fullName: 'مشرف ينتقل', positionId: 'supervisor', accessRole: 'supervisor', deviceUserId: '7' });
     const w = await boss.call<{ id: string }>('createEmployee', { fullName: 'ويتر في فريقه', positionId: 'waiter', supervisorId: sup.id, deviceUserId: '8' });
     await boss.call('setEmployeeDuties', { employeeId: sup.id, duties: ['attendance_upload'] });
+    // the main branch's 8 is free on the new branch's device, until somebody there takes it
+    await boss.call('createEmployee', { fullName: 'ويتر الفرع الجديد', positionId: 'waiter', branchId, deviceUserId: '8' });
     // a bad branch, a taken fingerprint ID and a missing reason are refused
     expect(await errCode(boss.call('transferEmployee', { id: sup.id, branchId: 'nope', reason: 'نقل' }))).toContain('not-found');
     expect(await errCode(boss.call('transferEmployee', { id: sup.id, branchId, deviceUserId: '8', reason: 'نقل' }))).toContain('already-exists');
@@ -457,6 +459,81 @@ describe('backend end-to-end (emulators)', () => {
     expect(sheet.rows.find((x) => x.employeeId === sup.id)?.branchId).toBe(branchId);
     expect(sheet.rows.find((x) => x.employeeId === w.id)?.branchId).toBe('saada-main');
   }, 120000);
+  it('staff codes: every branch numbers its own staff, the full name says who joins, and a row of a file never lands on the wrong person', async () => {
+    const boss = await login('codes.owner@gmail.com', 'صاحب الأكواد');
+    const { rid, joinCode } = await boss.call<{ rid: string; joinCode: string }>('createRestaurant', { name: 'مطعم الأكواد', managerName: 'صاحب الأكواد', phone: '01001234567', city: 'القاهرة', address: 'شارع الهرم، الجيزة', ...SIGNUP, staffCodes: true });
+    await boss.auth.currentUser!.getIdToken(true);
+    const { branchId, joinCode: joinB2 } = await boss.call<{ branchId: string; joinCode: string }>('addBranch', { nameAr: 'فرع الزمالك', sameAsMain: true, staffCodes: true });
+    const emp = async (id: string) => (await getDoc(doc(boss.db, 'restaurants', rid, 'employees', id))).data()!;
+    const add = async (fullName: string, employeeCode: string, branch = 'saada-main', more: object = {}) => (await boss.call<{ id: string }>('createEmployee', { fullName, employeeCode, positionId: 'waiter', branchId: branch, ...more })).id;
+
+    // the same number in two branches is two people; twice in one branch is refused, however it is written
+    const ahmed = await add('أحمد محمد علي', '101');
+    const mostafa = await add('مصطفى عادل جابر', '101', branchId);
+    expect(await errCode(add('حد تاني هنا', '101'))).toContain('already-exists');
+    expect(await errCode(add('حد تاني هناك', '٠١٠١', branchId))).toContain('already-exists');
+    // a fingerprint number works the same way
+    const karim = await add('كريم حسن سالم', '102', 'saada-main', { deviceUserId: '9' });
+    expect(await errCode(add('حد تاني هنا', '9'))).toContain('already-exists');
+    const nada = await add('ندى سمير فتحي', '9', branchId);
+    expect(await errCode(boss.call('updateEmployee', { id: ahmed, patch: { deviceUserId: '9' } }))).toContain('already-exists');
+    expect(await errCode(boss.call('updateEmployee', { id: mostafa, patch: { deviceUserId: '8' } }))).toBe('ok');
+
+    // joining: a first name confirms nobody, a wrong name is refused, and the name picks between the two
+    const person = (email: string, fullName: string) => login(email, fullName).then((c) => ({ c, join: (restaurantCode: string, name = fullName, employeeCode = '101') => c.call<any>('requestAccess', { restaurantCode, employeeCode, fullName: name, phone: '01001234567', shiftId: 'morning' }) }));
+    const a = await person('codes.ahmed@gmail.com', 'أحمد محمد علي');
+    expect(await errCode(a.join(joinCode, 'أحمد'))).toContain('invalid-argument');
+    expect(await errCode(a.join(joinCode, 'حد غلط خالص'))).toContain('permission-denied');
+    expect((await a.join(joinCode)).linked).toBe(true);
+    expect((await emp(ahmed)).uid).toBe(a.c.auth.currentUser!.uid);
+    expect((await emp(mostafa)).uid).toBeNull();
+    // he opened the other branch's link: still his own record, in his own branch, and the shift he picked there isn't his
+    const m = await person('codes.mostafa@gmail.com', 'مصطفى عادل جابر');
+    expect((await m.join(joinCode)).linked).toBe(true);
+    expect(await emp(mostafa)).toMatchObject({ uid: m.c.auth.currentUser!.uid, branchId, shiftId: null });
+    expect((await getDoc(doc(boss.db, 'restaurants', rid, 'accessRequests', m.c.auth.currentUser!.uid))).get('branchId')).toBe(branchId);
+    // a record somebody took stays his, even from the other branch's link
+    const again = await person('codes.again@gmail.com', 'أحمد محمد علي');
+    expect(await errCode(again.join(joinCode))).toContain('already-exists');
+    expect(await errCode(again.join(joinB2))).toContain('already-exists');
+
+    // the attendance file: every branch on screen → the name decides, and a code alone is asked about
+    const row = (line: number, code: string, name: string) => ({ line, code, name, time: '09:00', status: 'normal', note: '' });
+    const day = async (rows: object[], more: object = {}) => (await boss.call<any>('uploadDailyAttendance', { date: today, rows, dryRun: true, ...more })).rows.map((x: any) => [x.employeeId, x.problem, x.warn ?? null]);
+    expect(await day([row(1, '101', 'أحمد محمد'), row(2, '101', 'مصطفى عادل'), row(3, '102', '')])).toEqual([[ahmed, null, null], [mostafa, null, null], [karim, null, null]]);
+    const [[nobody, asked]] = await day([row(1, '101', '')]);
+    expect(nobody).toBeNull();
+    expect(asked).toContain('اكتب الاسم جنب الكود');
+    // one branch on screen → its own people, a row of the other branch is reported, and a nickname is flagged
+    const b2 = { _vb: branchId, _cb: branchId };
+    expect(await day([row(1, '101', '')], b2)).toEqual([[mostafa, null, null]]);
+    expect(await day([row(1, '101', 'أحمد محمد علي')], b2)).toEqual([[null, 'الاسم من فرع تاني، والكود هنا بتاع «مصطفى عادل جابر»', null]]);
+    expect(await day([row(1, '101', 'ندى سمير')], b2)).toEqual([[null, 'الكود بتاع «مصطفى عادل جابر»، والاسم بتاع «ندى سمير فتحي»', null]]);
+    expect(await day([row(1, '101', 'دودو')], b2)).toEqual([[mostafa, null, 'الكود بتاع «مصطفى عادل جابر»']]);
+    const whole = await boss.call<any>('uploadMonthAttendance', { rows: [{ ...row(4, '101', 'دودو'), date: today }, { ...row(5, '9', 'ندى سمير'), date: today }], dryRun: true, ...b2 });
+    expect([whole.employees.length, whole.problems, whole.warnings]).toEqual([2, [], [{ line: 4, code: '101', name: 'دودو', warn: 'الكود بتاع «مصطفى عادل جابر»' }]]);
+
+    // the staff file: read against the branch it is for
+    const file = [{ code: '102', name: 'سارة إبراهيم فؤاد' }, { code: '101', name: 'حد جديد خالص' }, { code: '300', name: 'كريم حسن سالم' }, { code: '102', name: 'اسم متكرر الكود' }];
+    expect(await errCode(boss.call('importEmployees', { rows: file, dryRun: true, branchId: 'nope' }))).toContain('not-found');
+    const seen = await boss.call<any>('importEmployees', { rows: file, dryRun: true, branchId });
+    expect(seen.toAdd.map((x: any) => x.name)).toEqual(['سارة إبراهيم فؤاد']);
+    expect(seen.skipped.map((x: any) => x.reason)).toEqual(['الكود مع «مصطفى عادل جابر» في الفرع ده', 'متسجل في «مطعم الأكواد – الفرع الرئيسي». لو هو نفس الشخص انقله من ملفه، ولو حد تاني ضيفه لوحده', 'الكود متكرر في الملف']);
+    expect((await boss.call<any>('importEmployees', { rows: file, branchId })).added).toBe(1);
+    const sara = (await getDocs(query(collection(boss.db, `restaurants/${rid}/employees`), where('fullName', '==', 'سارة إبراهيم فؤاد')))).docs[0];
+    expect([sara.get('branchId'), sara.get('employeeCode'), (await emp(karim)).deviceUserId]).toEqual([branchId, '102', '9']);
+
+    // moving to a branch where somebody has his code: a new one is asked for, and the old one is free again
+    expect(await errCode(boss.call('transferEmployee', { id: ahmed, branchId, reason: 'نقل' }))).toContain('already-exists');
+    expect(await errCode(boss.call('transferEmployee', { id: ahmed, branchId, employeeCode: '9', reason: 'نقل' }))).toContain('already-exists');
+    expect((await emp(ahmed)).branchId).toBe('saada-main');
+    await boss.call('transferEmployee', { id: ahmed, branchId, employeeCode: '150', reason: 'نقل' });
+    expect(await emp(ahmed)).toMatchObject({ branchId, employeeCode: '150', uid: a.c.auth.currentUser!.uid });
+    expect(await errCode(add('موظف جديد مكانه', '101'))).toBe('ok');
+    // moving inside the same branch never touches the code, and an unchanged code is fine where it is free
+    await boss.call('transferEmployee', { id: nada, branchId: 'saada-main', deviceUserId: null, employeeCode: '209', reason: 'نقل' });
+    expect(await emp(nada)).toMatchObject({ branchId: 'saada-main', employeeCode: '209' });
+  }, 180000);
   it('branch managers: see and act on their branch only; GM and all-branch managers are not affected', async () => {
     const boss = await login('scope.owner@gmail.com', 'صاحب فرعين');
     const { rid } = await boss.call<{ rid: string }>('createRestaurant', { name: 'مطعم فرعين', managerName: 'صاحب فرعين', phone: '01001234567', city: 'القاهرة', address: 'شارع الهرم، الجيزة', ...SIGNUP });

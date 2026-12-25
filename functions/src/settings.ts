@@ -10,6 +10,7 @@ import { callable, callerOf, db, FieldValue, HttpsError, audit, str, req, isMont
 import { DEFAULT_BILLING_POLICY, type BillingPolicy } from '../../shared/billing';
 import { withKpiDefaults, validateKpiConfig, type KpiConfig } from '../../shared/kpi';
 import { summarizeMonth } from '../../shared/attendance';
+import { normCode } from '../../shared/dailySheet';
 import { tenantMenu } from './menu';
 import { priceText } from '../../shared/menuInsights';
 import { LEARNING_PATHS } from '../../shared/academy';
@@ -183,6 +184,8 @@ async function contextFor(c: Caller, month: string, date?: string): Promise<{ te
     ? (await db.collection('employees').where('status', 'in', ['active', 'invited', 'unlinked']).get()).docs
     : [...(await db.collection('employees').where('supervisorId', '==', c.eid).get()).docs, await db.collection('employees').doc(c.eid).get()]
   ).filter((e) => e.exists && e.get('status') !== 'suspended');
+  const names = callerBranch() ? null : await branchNames(); // only when several branches are on screen
+  const inBranch = names && names.size > 1 ? (e: FirebaseFirestore.DocumentSnapshot) => names.get(branchOfData(e.data())) ?? 'الفرع الرئيسي' : null;
   const scope: AiScope = { role: c.role, eid: c.eid, employees: new Map(), shifts: new Map(), requests: new Map(), hasFile: false };
   for (const e of scopeEmployees) {
     scope.employees.set(e.id, { name: String(e.get('fullName') ?? ''), code: String(e.get('employeeCode') ?? ''), supervisorId: e.get('supervisorId') ?? null, uid: e.get('uid') ?? null, accessRole: e.get('accessRole'), positionId: e.get('positionId') });
@@ -221,12 +224,16 @@ async function contextFor(c: Caller, month: string, date?: string): Promise<{ te
     const trainedToday = drill.exists && drill.get('status') === 'done';
     const comps = kpi.exists ? ((kpi.get('result.components') ?? []) as { labelAr: string; earnedPoints: number | null; maxPoints: number }[]).map((x) => `${x.labelAr} ${x.earnedPoints ?? '—'}/${x.maxPoints}`).join('، ') : '';
     stats.push({ id: e.id, name: `${e.get('fullName')} (${e.get('employeeCode') ?? ''})`, kpi: kpi.exists ? Number(kpi.get('result.total')) : null, late: sm.lateArrivals, absent: sm.unexcusedAbsences, trainedToday, dailyDays: daily.exists ? Number(daily.get('days') ?? 0) : 0, registered: !!e.get('uid'), supervisorId: e.get('supervisorId') ?? null, staff: e.get('accessRole') === 'staff' });
-    lines.push(`- [id:${e.id}] ${e.get('fullName')} | كود ${e.get('employeeCode') ?? '—'} | وظيفة ${e.get('positionId')} | ${roleAr[e.get('accessRole')] ?? ''} | المشرف: ${scope.employees.get(e.get('supervisorId'))?.name ?? (e.get('supervisorId') ? 'مشرف خارج البيانات' : 'مفيش')} | الوردية: ${shiftName(e.get('shiftId'))} | ${e.get('uid') ? 'مسجل في الموقع' : 'لسه مسجلش في الموقع'} | KPI: ${kpi.exists ? `${kpi.get('result.total')}/100 (${kpi.get('result.gradeAr')})${comps ? ` [${comps}]` : ''}` : 'غير محسوب'} | حضور ${sm.presentDays} يوم | أجازة ${sm.offDays} (غير مأخوذة ${sm.offUnused}) | تأخير ${sm.lateArrivals} يوم | غياب بدون إذن ${sm.unexcusedAbsences} | ${dailyTxt} | تدرب النهارده: ${trainedToday ? 'أيوه' : 'لأ'} | أصناف ضعيفة: ${weakItems.slice(0, 5).map((i) => i!.nameAr).join('، ') || 'لا يوجد'} | خطط تطوير مفتوحة: ${plans.docs.filter((p) => ['proposed', 'active'].includes(p.get('status'))).length}`);
+    lines.push(`- [id:${e.id}] ${e.get('fullName')} | كود ${e.get('employeeCode') ?? '—'}${inBranch ? ` | ${inBranch(e)}` : ''} | وظيفة ${e.get('positionId')} | ${roleAr[e.get('accessRole')] ?? ''} | المشرف: ${scope.employees.get(e.get('supervisorId'))?.name ?? (e.get('supervisorId') ? 'مشرف خارج البيانات' : 'مفيش')} | الوردية: ${shiftName(e.get('shiftId'))} | ${e.get('uid') ? 'مسجل في الموقع' : 'لسه مسجلش في الموقع'} | KPI: ${kpi.exists ? `${kpi.get('result.total')}/100 (${kpi.get('result.gradeAr')})${comps ? ` [${comps}]` : ''}` : 'غير محسوب'} | حضور ${sm.presentDays} يوم | أجازة ${sm.offDays} (غير مأخوذة ${sm.offUnused}) | تأخير ${sm.lateArrivals} يوم | غياب بدون إذن ${sm.unexcusedAbsences} | ${dailyTxt} | تدرب النهارده: ${trainedToday ? 'أيوه' : 'لأ'} | أصناف ضعيفة: ${weakItems.slice(0, 5).map((i) => i!.nameAr).join('، ') || 'لا يوجد'} | خطط تطوير مفتوحة: ${plans.docs.filter((p) => ['proposed', 'active'].includes(p.get('status'))).length}`);
   }
   // Same names → the assistant must ask which one.
   const dupNames = new Map<string, string[]>();
   for (const e of scopeEmployees) { const k = String(e.get('fullName') ?? '').split(/\s+/).slice(0, 2).join(' '); dupNames.set(k, [...(dupNames.get(k) ?? []), `${e.get('fullName')} (${e.get('employeeCode') ?? ''})`]); }
   const dup = [...dupNames.values()].filter((v) => v.length > 1);
+  // Every branch numbers its own staff, so a code alone may mean two people.
+  const dupCodes = new Map<string, string[]>();
+  if (inBranch) for (const e of scopeEmployees) { const k = normCode(e.get('employeeCode')); if (k) dupCodes.set(k, [...(dupCodes.get(k) ?? []), `${e.get('employeeCode')}: ${e.get('fullName')} (${inBranch(e)})`]); }
+  const sameCode = [...dupCodes.values()].filter((v) => v.length > 1);
   const ranked = (f: (x: (typeof stats)[number]) => number, min = 1) => stats.filter((x) => f(x) >= min).sort((a, b) => f(b) - f(a)).map((x) => `${x.name}: ${f(x)}`).join('، ') || 'مفيش';
   const supNames = stats.filter((x) => ['supervisor', 'manager'].includes(String(scopeEmployees.find((e) => e.id === x.id)?.get('accessRole'))));
   lines.push(
@@ -241,6 +248,7 @@ async function contextFor(c: Caller, month: string, date?: string): Promise<{ te
       `- حجم فريق كل مشرف: ${supNames.map((s) => `${s.name}: ${stats.filter((x) => x.supervisorId === s.id).length}`).join('، ') || 'مفيش مشرفين'}`,
     ] : []),
     `- أسماء متشابهة (لازم تسأل المستخدم يقصد مين بالكود): ${dup.map((v) => v.join(' / ')).join(' — ') || 'مفيش'}`,
+    ...(sameCode.length ? [`- نفس الكود في أكتر من فرع (لازم تسأل المستخدم يقصد مين بالاسم): ${sameCode.map((v) => v.join(' / ')).join(' — ')}`] : []),
   );
   if (date) lines.push(`\n# حضور يوم ${date} (من ملف المشرف)`, ...dayLines);
   if (catWeak.size) lines.push(`\n# أقسام المنيو الأضعف (عدد الأصناف الضعيفة): ${[...catWeak.entries()].sort((a, b) => b[1] - a[1]).map(([k, v]) => `${catName(k)}: ${v}`).join('، ')}`);

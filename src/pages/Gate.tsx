@@ -3,6 +3,7 @@ import { doc, onSnapshot } from 'firebase/firestore';
 import { LogIn, Clock, ShieldOff, RefreshCw, Building2, UserRound, MailCheck, Eye } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
 import { normPhone } from '@shared/phone';
+import { isFullName } from '@shared/staffCodes';
 import { call, db, errorMessage, IS_DEMO } from '@/lib/firebase';
 import { Alert, Button, Card, Field, Input, useToast } from '@/components/ui';
 import { BrandLogo } from '@/components/BrandLogo';
@@ -253,7 +254,7 @@ function JoinRestaurant({ initialCode, onBack, onDone }: { initialCode: string; 
           </select>
         </Field>
       ) : <Field label="كودك في المطعم" hint="نفس الكود اللي في كشف الموظفين (اسأل المشرف لو مش عارفه)"><Input value={f.employeeCode} onChange={(e) => setF({ ...f, employeeCode: e.target.value })} placeholder="مثال: 105" dir="ltr" /></Field>}
-      <Field label="اسمك بالكامل" hint={noCodes ? 'اسمك الحقيقي عشان المدير يعرفك' : 'زي ما هو مكتوب في كشف المطعم'}><Input value={f.fullName} onChange={(e) => setF({ ...f, fullName: e.target.value })} /></Field>
+      <Field label="اسمك بالكامل" error={f.fullName.trim() && !isFullName(f.fullName) ? 'اكتب اسمك بالكامل، مش الاسم الأول بس' : undefined} hint={noCodes ? 'اسمك الحقيقي عشان المدير يعرفك' : 'زي ما هو مكتوب في كشف المطعم، عشان نتأكد إن الكود بتاعك'}><Input value={f.fullName} onChange={(e) => setF({ ...f, fullName: e.target.value })} /></Field>
       <Field label="رقم الموبايل" error={f.phone.trim() && !normPhone(f.phone) ? 'الرقم مش صحيح' : undefined}><Input value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} dir="ltr" inputMode="tel" placeholder="01xxxxxxxxx" /></Field>
       <div>
         <p className="mb-1 text-sm font-semibold">الشيفت بتاعك</p>
@@ -267,7 +268,7 @@ function JoinRestaurant({ initialCode, onBack, onDone }: { initialCode: string; 
         </div>
       </div>
       {err && <Alert tone="error">{err}</Alert>}
-      <Button className="w-full" loading={busy} onClick={submit} disabled={(noCodes ? !f.positionId : !f.employeeCode.trim()) || !f.fullName.trim() || !normPhone(f.phone) || !f.shiftId}>{noCodes ? 'ابعت طلب الانضمام' : 'ادخل'}</Button>
+      <Button className="w-full" loading={busy} onClick={submit} disabled={(noCodes ? !f.positionId : !f.employeeCode.trim()) || !isFullName(f.fullName) || !normPhone(f.phone) || !f.shiftId}>{noCodes ? 'ابعت طلب الانضمام' : 'ادخل'}</Button>
       <Button variant="ghost" size="sm" onClick={onBack}>رجوع</Button>
     </div>
   );

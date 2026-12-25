@@ -6,7 +6,7 @@
  * Rows with altCodes: the file wasn't sure which fingerprint code is theirs; the join page accepts any of them (the name decides).
  */
 import { onDocumentCreated } from 'firebase-functions/v2/firestore';
-import { db, gdb, withTenant, FieldValue } from './common';
+import { db, gdb, withTenant, FieldValue, branchOfData } from './common';
 import { nextEmployeeCode } from './accounts';
 import { DEFAULT_BRANCH, POSITIONS, positionFromTitle } from '../../shared/roles';
 import { normCode, normName } from '../../shared/dailySheet';
@@ -20,7 +20,9 @@ export const staffImport = onDocumentCreated({ document: 'servioMeta/{id}', regi
   if (!rid || !Array.isArray(rows) || !(await gdb.collection('restaurants').doc(rid).get()).exists) { await ref.update({ status: 'failed', error: 'rid/rows missing' }); return; }
   if (branchId !== DEFAULT_BRANCH.id && !(await gdb.collection('restaurants').doc(rid).collection('branches').doc(String(branchId)).get()).exists) { await ref.update({ status: 'failed', error: 'branch not found' }); return; }
   const result = await withTenant(rid, async () => {
-    const existing = (await db.collection('employees').get()).docs;
+    // Every branch numbers its own staff: only this branch's codes and names count.
+    const everyone = (await db.collection('employees').get()).docs;
+    const existing = everyone.filter((e) => branchOfData(e.data()) === branchId);
     const codes = new Set(existing.flatMap((e) => [e.get('employeeCode'), e.get('deviceUserId')].filter(Boolean).map(normCode)));
     const added: string[] = []; const skipped: { name: string; reason: string }[] = []; const attached: string[] = [];
     for (const r of rows.slice(0, 1000)) {
@@ -35,6 +37,7 @@ export const staffImport = onDocumentCreated({ document: 'servioMeta/{id}', regi
         codes.add(normCode(code)); attached.push(`${name} ← ${code}`); continue;
       }
       if (same.length) { skipped.push({ name, reason: 'الاسم موجود بالفعل' }); continue; }
+      if (everyone.some((e) => branchOfData(e.data()) !== branchId && normName(e.get('fullName')) === normName(name))) { skipped.push({ name, reason: 'متسجل في فرع تاني' }); continue; }
       const positionId = positionFromTitle(r.position ?? '') ?? 'waiter';
       const pos = POSITIONS.find((p) => p.id === positionId)!;
       const alt = (r.altCodes ?? []).map((c) => normCode(c)).filter(Boolean);

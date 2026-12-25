@@ -33,7 +33,7 @@ export function dayLabel(d: Pick<Day, 'status' | 'lateMinutes' | 'excused'>): [s
 const statusOf = (d: Day): SheetStatus => (d.status === 'off' ? 'off' : d.excused ? 'permission' : d.status === 'absent' ? 'absent' : 'normal');
 
 interface Preview {
-  rows: { line: number; code: string; name: string; employeeId: string | null; employeeName: string | null; time: string | null; status: SheetStatus; labelAr: string; lateMinutes: number; excused: boolean; problem: string | null; note: string }[];
+  rows: { line: number; code: string; name: string; employeeId: string | null; employeeName: string | null; time: string | null; status: SheetStatus; labelAr: string; lateMinutes: number; excused: boolean; problem: string | null; note: string; /** found by his code, but the file calls him something else */ warn?: string }[];
   missing: { id: string; name: string; code: string }[];
   saved: number;
   counts: Record<string, number>;
@@ -63,6 +63,21 @@ function OffChecks({ checks }: { checks?: OffCheck[] }) {
           );
         })}
         {!all && checks.length > 6 && <button type="button" className="mt-2 font-bold underline" onClick={() => setAll(true)}>اعرض الكل</button>}
+      </Alert>
+    </div>
+  );
+}
+
+/** Found by the code while the file has another name: saved for the code's owner, so whoever uploads must see it first. */
+function NameWarnings({ rows }: { rows?: { line: number; code: string; name: string; warn?: string }[] }) {
+  const list = (rows ?? []).filter((r) => r.warn);
+  if (!list.length) return null;
+  return (
+    <div className="mb-3">
+      <Alert tone="warn" title={`${list.length === 1 ? 'اسم مش راكب' : `${list.length} أسماء مش راكبة`} على الكود — راجع قبل ما تحفظ`}>
+        {list.slice(0, 10).map((r) => <p key={r.line}>سطر <span className="num">{r.line}</span>: {r.code} {r.name} — {r.warn}</p>)}
+        {list.length > 10 && <p>و{list.length - 10} كمان…</p>}
+        <p className="mt-1 text-xs">لو هو نفس الشخص احفظ عادي. لو حد تاني صلّح الكود أو الاسم في الملف وارفعه تاني.</p>
       </Alert>
     </div>
   );
@@ -148,13 +163,14 @@ function UploadDay() {
         <Card title={saved ? 'اتحفظ ✅' : 'راجع قبل الحفظ'} subtitle={file} actions={!saved ? <Button loading={busy === 'save'} onClick={save} disabled={!prev.rows.some((r) => r.employeeId && !r.problem)}><CheckCircle2 className="size-4" />تأكيد وحفظ</Button> : <Button variant="secondary" loading={busy === 'ai'} onClick={aiSummary}><Sparkles className="size-4" />ملخص بالذكاء الاصطناعي</Button>}>
           <div className="mb-3 flex flex-wrap gap-2">{Object.entries(prev.counts).map(([k, v]) => <Badge key={k} tone={LABEL_TONE[k] ?? 'neutral'}>{k}: <span className="num">{v}</span></Badge>)}</div>
           <OffChecks checks={prev.offChecks} />
+          <NameWarnings rows={prev.rows} />
           {problems.length > 0 && <div className="mb-3"><Alert tone="warn" title={`${problems.length} سطر فيهم مشكلة ومش هيتحفظوا`}>{problems.slice(0, 10).map((p) => <p key={p.line}>سطر {p.line}: {p.code} {p.name} — {p.problem}</p>)}{problems.some((p) => p.problem === 'مش متسجل في الموقع') && <p className="mt-1">ضيف الموظفين دول من صفحة الموظفين (استيراد من Excel) وبعدين ارفع تاني.</p>}</Alert></div>}
           {prev.missing.length > 0 && <p className="mb-3 text-sm text-muted">موظفين مش موجودين في الملف ({prev.missing.length}): {prev.missing.slice(0, 15).map((m) => m.name).join('، ')}{prev.missing.length > 15 ? '…' : ''} — مش هيتسجلهم حاجة النهارده.</p>}
           <Table head={['سطر', 'الكود', 'الموظف', 'وقت الحضور', 'النتيجة', 'ملاحظات']} empty={!prev.rows.length}>
             {prev.rows.map((r) => (
               <tr key={r.line} className={r.problem ? 'bg-crimson-soft' : ''}>
                 <td className="px-3 py-1.5 num">{r.line}</td><td className="px-3 py-1.5 num">{r.code}</td>
-                <td className="px-3 py-1.5 font-semibold">{r.employeeName ?? r.name}</td>
+                <td className="px-3 py-1.5 font-semibold">{r.employeeName ?? r.name}{r.warn && <span className="block text-xs font-semibold text-gold">في الملف: {r.name}</span>}</td>
                 <td className="px-3 py-1.5 num">{r.time ?? '—'}</td>
                 <td className="px-3 py-1.5">{r.problem ? <Badge tone="crimson">{r.problem}</Badge> : <Badge tone={LABEL_TONE[r.labelAr] ?? 'neutral'}>{r.lateMinutes ? `${r.labelAr} (${r.lateMinutes} د)` : r.labelAr}</Badge>}</td>
                 <td className="px-3 py-1.5 text-xs text-muted">{r.note}</td>
@@ -174,6 +190,7 @@ interface MonthPreview {
   problems: { line: number; code: string; name: string; date: string; problem: string }[];
   missing: { id: string; name: string; code: string }[];
   offChecks?: OffCheck[];
+  warnings?: { line: number; code: string; name: string; warn: string }[];
 }
 /** Period that ends on the 25th: the 26th of the month before → the 25th. */
 function periodDates(end25: string) {
@@ -267,6 +284,7 @@ function UploadMonth() {
         <Card title={saved ? 'اتحفظ ✅' : 'راجع قبل الحفظ'} subtitle={`${file} · من ${prev.from} لحد ${prev.to}`} actions={!saved && <Button loading={busy === 'save'} onClick={save} disabled={!prev.employees.length}><CheckCircle2 className="size-4" />تأكيد وحفظ</Button>}>
           <div className="mb-3 flex flex-wrap gap-2">{Object.entries(prev.counts).map(([k, v]) => <Badge key={k} tone={LABEL_TONE[k] ?? 'neutral'}>{k}: <span className="num">{v}</span></Badge>)}</div>
           <OffChecks checks={prev.offChecks} />
+          <NameWarnings rows={prev.warnings} />
           {prev.problems.length > 0 && <div className="mb-3"><Alert tone="warn" title={`${prev.problems.length} سطر فيهم مشكلة ومش هيتحفظوا`}>{prev.problems.slice(0, 10).map((p) => <p key={p.line}>سطر {p.line}: {p.code} {p.name} {p.date} — {p.problem}</p>)}</Alert></div>}
           {prev.missing.length > 0 && <p className="mb-3 text-sm text-muted">موظفين مش موجودين في الملف ({prev.missing.length}): {prev.missing.slice(0, 15).map((m) => m.name).join('، ')}{prev.missing.length > 15 ? '…' : ''}</p>}
           <Table head={['الكود', 'الموظف', 'الأيام', 'حضور', 'تأخير بدون إذن', 'تأخير بإذن', 'أجازة', 'غياب بإذن', 'غياب بدون إذن']} empty={!prev.employees.length}>

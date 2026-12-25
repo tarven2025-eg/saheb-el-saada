@@ -8,7 +8,7 @@ import { localDate, monthKey } from '@shared/dates';
 import { parsePayslipSheet, COL_KIND_AR, type ColKind, type ParsedPayslips } from '@shared/payslip';
 import { toCsv } from '@shared/csv';
 
-type Row = { line: number; name: string; code: string; employeeId: string | null; employeeName: string | null; net: number; base: number | null; problem: string | null };
+type Row = { line: number; name: string; code: string; employeeId: string | null; employeeName: string | null; net: number; base: number | null; problem: string | null; warn?: string };
 type Res = { rows: Row[]; missing: { id: string; name: string }[]; employees: { id: string; name: string; position: string }[]; saved: number; previous: { count: number; byName: string; atMs: number } | null };
 
 const prevMonth = (m: string) => { const [y, mm] = m.split('-').map(Number); const d = new Date(y, mm - 2, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; };
@@ -115,6 +115,7 @@ export function PayslipUpload() {
                   <div className="min-w-0 flex-1">
                     <p className="truncate font-semibold">{r.name || '—'} {r.code && <span className="num text-xs text-muted">({r.code})</span>}</p>
                     {r.problem ? <p className="flex items-center gap-1 text-xs text-crimson"><AlertTriangle className="size-3" /> {r.problem}</p> : <p className="text-xs text-teal">← {r.employeeName}</p>}
+                    {r.warn && <p className="flex items-center gap-1 text-xs font-semibold text-gold"><AlertTriangle className="size-3" /> الاسم في الملف مش اسمه — اتأكد إنه هو</p>}
                   </div>
                   <span className="num w-20 text-end font-bold">{fmtNum(r.net)}</span>
                   <Select value={assign[String(r.line)] ?? (r.employeeId ?? '')} onChange={(e) => setAssign({ ...assign, [String(r.line)]: e.target.value })} className="w-full sm:w-56" aria-label={`الموظف لسطر ${r.name}`}>

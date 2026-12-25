@@ -59,7 +59,7 @@ function EmployeeForm({ init, preset, emps, onClose }: { init?: Emp; preset?: { 
         {br.branches.length > 1 && (init
           ? <Field label="الفرع" hint="بيتغيّر من زرار «نقل» عشان المرتب والبصمة والمشرف يتظبطوا معاه"><Input value={br.nameOf(init.branchId)} disabled /></Field>
           : <Field label="الفرع"><Select value={branchId} onChange={(e) => setBranchId(e.target.value)}>{br.branches.map((b) => <option key={b.id} value={b.id}>{b.nameAr}</option>)}</Select></Field>)}
-        {!init && <Field label="كود الموظف" hint="اتركه فارغًا للتوليد التلقائي"><Input dir="ltr" value={f.employeeCode} onChange={(e) => setF({ ...f, employeeCode: e.target.value })} /></Field>}
+        {!init && <Field label="كود الموظف" hint={`اتركه فارغًا للتوليد التلقائي${br.branches.length > 1 ? '. نفس الكود ينفع في فرع تاني، بس مش مرتين في نفس الفرع' : ''}`}><Input dir="ltr" value={f.employeeCode} onChange={(e) => setF({ ...f, employeeCode: e.target.value })} /></Field>}
         <Field label="بريد Google" hint="الدعوة تعمل فقط عند الدخول بنفس البريد الموثّق"><Input dir="ltr" type="email" value={f.email ?? ''} onChange={(e) => setF({ ...f, email: e.target.value })} disabled={!!init?.uid} /></Field>
         <Field label="الوظيفة"><PositionSelect value={f.positionId} onChange={(v) => setF({ ...f, positionId: v, accessRole: init ? f.accessRole : positionById(v)!.defaultAccess === 'gm' ? 'manager' : positionById(v)!.defaultAccess })} /></Field>
         <Field label="الصلاحية في النظام"><Select value={f.accessRole} onChange={(e) => setF({ ...f, accessRole: e.target.value as AccessRole })}>{roles.map((r) => <option key={r} value={r}>{ACCESS_ROLES[r].ar}</option>)}</Select></Field>
@@ -81,28 +81,42 @@ function EmployeeForm({ init, preset, emps, onClose }: { init?: Emp; preset?: { 
 /** One-time import of the employees list from Excel (code + name, optional job title). */
 function ImportEmployees({ onClose }: { onClose: () => void }) {
   const toast = useToast();
+  const br = useBranch();
+  const [branchId, setBranchId] = useState(br.selected !== ALL ? br.selected : MAIN_BRANCH);
   const [rows, setRows] = useState<{ code: string; name: string; position: string }[] | null>(null);
   const [res, setRes] = useState<{ toAdd: { code: string; name: string; positionId: string }[]; skipped: { code: string; name: string; reason: string }[] } | null>(null);
   const [err, setErr] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
+  const to = br.multi ? { branchId } : {};
   async function pick(f: File) {
     setBusy(true); setErr([]); setRes(null);
     try {
       const p = parseEmployeeSheet(await readRows(f));
       setErr(p.errors); setRows(p.rows);
-      if (p.rows.length) setRes(await call('importEmployees', { rows: p.rows, dryRun: true }));
+      if (p.rows.length) setRes(await call('importEmployees', { rows: p.rows, dryRun: true, ...to }));
     } catch (e) { setErr([errorMessage(e)]); }
+    setBusy(false);
+  }
+  // Another branch has other codes and people: the list is checked again.
+  async function toBranch(id: string) {
+    setBranchId(id);
+    if (!rows?.length) return;
+    setBusy(true); setRes(null);
+    try { setRes(await call('importEmployees', { rows, dryRun: true, branchId: id })); } catch (e) { setErr([errorMessage(e)]); }
     setBusy(false);
   }
   async function save() {
     setBusy(true);
-    try { const r = await call<{ added: number }>('importEmployees', { rows }); toast('ok', `اتضاف ${r.added} موظف`); onClose(); } catch (e) { toast('error', errorMessage(e)); }
+    try { const r = await call<{ added: number }>('importEmployees', { rows, ...to }); toast('ok', `اتضاف ${r.added} موظف${br.multi ? ` في ${br.nameOf(branchId)}` : ''}`); onClose(); } catch (e) { toast('error', errorMessage(e)); }
     setBusy(false);
   }
   return (
     <Modal open wide onClose={onClose} title="استيراد الموظفين من Excel" footer={<><Button variant="secondary" onClick={onClose}>إلغاء</Button><Button loading={busy} disabled={!res?.toAdd.length} onClick={save}>إضافة {res?.toAdd.length ?? 0} موظف</Button></>}>
       <div className="space-y-3">
         <p className="text-sm">الملف لازم يكون فيه عمود <b>الكود</b> وعمود <b>الاسم</b>، وعمود <b>الوظيفة</b> لو موجود. الكود ده هو اللي هيتكتب في ملف الحضور اليومي.</p>
+        {br.multi && (br.selected === ALL
+          ? <Field label="الموظفين دول في أنهي فرع؟" hint="كل فرع ليه أكواده، فالملف بيتراجع على موظفين الفرع ده بس"><Select value={branchId} disabled={busy} onChange={(e) => toBranch(e.target.value)}>{br.branches.map((b) => <option key={b.id} value={b.id}>{b.nameAr}</option>)}</Select></Field>
+          : <p className="text-sm">هيتضافوا في <b>{br.nameOf(branchId)}</b>.</p>)}
         <Input type="file" accept=".xlsx,.csv,.xls" onChange={(e) => { const f = e.target.files?.[0]; if (f) pick(f); e.target.value = ''; }} />
         {err.length > 0 && <Alert tone="warn">{err.map((x) => <p key={x}>{x}</p>)}</Alert>}
         {res && (
@@ -283,7 +297,7 @@ export default function Employees() {
               const rec = emps.data.find((e) => e.id === r.matchedEmployeeId);
               return (
                 <tr key={r.id}>
-                  <td className="px-3 py-2 font-semibold">{r.fullName}<span className="block text-xs text-muted">{r.phone}{r.note ? ` · ${r.note}` : ''}</span></td>
+                  <td className="px-3 py-2 font-semibold">{r.fullName}<span className="block text-xs text-muted">{multi && selected === ALL ? `${nameOf(r.branchId)} · ` : ''}{r.phone}{r.note ? ` · ${r.note}` : ''}</span></td>
                   <td className="px-3 py-2 num">{r.employeeCode ?? '—'}</td>
                   <td className="px-3 py-2">{rec ? <>{rec.fullName}<span className="block text-xs text-muted">{positionById(rec.positionId)?.titleAr}</span>{rec.uid ? <Badge tone="crimson">متسجل بحساب تاني</Badge> : isConflict(r) ? <Badge tone="crimson">⚠️ أكتر من حساب كتب الكود ده — راجعه</Badge> : r.match === 'ok' ? <Badge tone="ok">مطابق</Badge> : <Badge tone="gold">الاسم مختلف — راجعه</Badge>}</> : <span className="text-muted">{positionById(r.positionId)?.titleAr ?? '—'}{r.match === 'new' && <Badge tone="teal">موظف جديد — من غير كود</Badge>}{sameName(r).length > 0 && <Badge tone="gold">في كشفك نفس الاسم</Badge>}</span>}</td>
                   <td className="px-3 py-2 text-xs" dir="ltr">{r.email}</td><td className="px-3 py-2 text-xs">{fmtDateTime(r.createdAt)}</td>
@@ -334,7 +348,7 @@ export default function Employees() {
               {approve.sameName.map((e) => <span key={e.id} className="mb-2 flex flex-wrap items-center gap-2">{e.fullName} — {positionById(e.positionId)?.titleAr}<Button size="sm" variant="secondary" onClick={() => setApprove({ ...approve, linkEmployeeId: e.id })}>هو نفسه</Button></span>)}
               لو هو نفسه اربطه بملفه عشان ميبقاش ليه ملفين. لو مش هو، كمّل عادي ويتعمله ملف جديد.
             </Alert>}
-            <Field label="سجله في كشف الموظفين" hint={approve.isNew ? 'دخل من غير كود: هيتعمله ملف جديد، إلا لو اخترت ملفه من هنا' : 'الموقع بيختاره لوحده من الكود اللي كتبه الموظف'}><Select value={approve.linkEmployeeId} onChange={(e) => setApprove({ ...approve, linkEmployeeId: e.target.value })}><option value="">إنشاء سجل جديد</option>{emps.data.filter((e) => !e.uid).map((e) => <option key={e.id} value={e.id}>{e.fullName} ({e.employeeCode})</option>)}</Select></Field>
+            <Field label="سجله في كشف الموظفين" hint={approve.isNew ? 'دخل من غير كود: هيتعمله ملف جديد، إلا لو اخترت ملفه من هنا' : 'الموقع بيختاره لوحده من الكود اللي كتبه الموظف'}><Select value={approve.linkEmployeeId} onChange={(e) => setApprove({ ...approve, linkEmployeeId: e.target.value })}><option value="">إنشاء سجل جديد</option>{emps.data.filter((e) => !e.uid).map((e) => <option key={e.id} value={e.id}>{e.fullName} ({e.employeeCode}{multi && selected === ALL ? ` — ${nameOf(e.branchId)}` : ''})</option>)}</Select></Field>
             {!approve.linkEmployeeId && <Field label="الوظيفة"><PositionSelect value={approve.positionId} onChange={(v) => setApprove({ ...approve, positionId: v })} /></Field>}
             <Field label="الصلاحية"><Select value={approve.accessRole} onChange={(e) => setApprove({ ...approve, accessRole: e.target.value as AccessRole })}><option value="staff">موظف</option><option value="supervisor">مشرف / كابتن</option></Select></Field>
             <Field label="المشرف"><Select value={approve.supervisorId} onChange={(e) => setApprove({ ...approve, supervisorId: e.target.value })}><option value="">—</option>{emps.data.filter((e) => ['supervisor', 'manager', 'gm'].includes(e.accessRole)).map((e) => <option key={e.id} value={e.id}>{e.fullName}</option>)}</Select></Field>

@@ -12,7 +12,9 @@ import { callable, callerOf, db, gdb, auth, currentRid, tenantRoot, withTenant, 
 import { DEFAULT_BRANCH, positionById, isSaadaRules, isAccessRole, atLeast, isStewardSection, isStewardArea, STEWARD_AREAS, isGeneralManager, type AccessRole } from '../../shared/roles';
 import { CAREER_LEVELS } from '../../shared/career';
 import { loadShifts } from './attendanceSheet';
-import { namesMatch, normCode, normName } from '../../shared/dailySheet';
+import { namesMatch, normCode } from '../../shared/dailySheet';
+import { codeHolder, findJoiner, isFullName } from '../../shared/staffCodes';
+import { allCoded, assertCodesFree, codedPerson } from './staffCodes';
 import type { CallableRequest } from 'firebase-functions/v2/https';
 import { ensureLegacyMigrated } from './legacyMigration';
 import { platformBlock } from '../../shared/platform';
@@ -198,6 +200,8 @@ async function requestAccessIn(r: CallableRequest<JoinInput>): Promise<{ ok: tru
   if (!r.auth) throw new HttpsError('unauthenticated', 'يجب تسجيل الدخول.');
   if (r.auth.token.email_verified !== true) throw new HttpsError('permission-denied', 'البريد غير موثّق.');
   const fullName = req(str(r.data.fullName, 120), 'الاسم مطلوب');
+  // The name is what confirms him (another branch can have the same code), and a first name alone confirms nobody.
+  if (!isFullName(fullName)) throw new HttpsError('invalid-argument', 'اكتب اسمك بالكامل، مش الاسم الأول بس.');
   const phone = normPhone(r.data.phone);
   if (!phone) throw new HttpsError('invalid-argument', 'اكتب رقم موبايل صحيح (مثال: 01xxxxxxxxx).');
   let branchId = DEFAULT_BRANCH.id;
@@ -231,7 +235,7 @@ async function requestAccessIn(r: CallableRequest<JoinInput>): Promise<{ ok: tru
     return { ok: true, match: 'new', matchedName: null };
   }
   if (!code) throw new HttpsError('invalid-argument', 'اكتب كودك في المطعم.');
-  const hit = await findByCode(code, fullName);
+  const hit = await findByCode(code, fullName, branchId);
   if (!hit) { await recordJoinFail(r.auth.uid); throw new HttpsError('not-found', 'الكود ده مش موجود عندنا. اتأكد منه من المشرف.'); }
   const found = hit.doc;
   if (found.get('uid') && found.get('uid') !== r.auth.uid) throw new HttpsError('already-exists', 'الكود ده متسجل بحساب تاني. كلّم المشرف.');
@@ -247,6 +251,9 @@ async function requestAccessIn(r: CallableRequest<JoinInput>): Promise<{ ok: tru
     throw new HttpsError('permission-denied', 'الكود ده متسجل باسم موظف تاني، ومينفعش تدخل بيه. اتأكد من كودك واسمك زي ما هما في كشف المطعم، أو كلّم المشرف.');
   }
   const positionId = positionById(found.get('positionId'))?.id ?? (positionById(r.data.positionId)?.id ?? 'waiter');
+  // He opened another branch's link: his own branch is the one in his record, and the shift he picked there isn't his.
+  const ownBranch = branchOfData(found.data());
+  const ownShift = ownBranch === branchId ? shiftId : null;
   // Code + name match the roster, nobody else claimed it, and it is a staff/supervisor record: link at once, no waiting.
   // Management records (manager / owner) still go to a manager by hand.
   const fileRole = (found.get('accessRole') as AccessRole | undefined) ?? 'staff';
@@ -255,43 +262,38 @@ async function requestAccessIn(r: CallableRequest<JoinInput>): Promise<{ ok: tru
     const uid = r.auth.uid;
     const email = lower(r.auth.token.email);
     // A "possible" code becomes his device code only if it isn't somebody else's own code.
-    const takenByOther = hit.viaAlt && (await allEmployees().get()).docs.some((e) => e.id !== found.id && [e.get('employeeCode'), e.get('deviceUserId')].some((k) => k && normCode(k) === normCode(code)));
+    const takenByOther = hit.viaAlt && !!codeHolder(await allCoded(), code, ownBranch, found.id);
     const linked = await db.runTransaction(async (tx) => {
       const e = await tx.get(found.ref);
       if (e.get('uid')) return false;
-      tx.update(found.ref, { uid, email, status: 'active', accessRole: fileRole, ...(hit.viaAlt ? (takenByOther ? { altCodes: FieldValue.arrayRemove(code) } : { deviceUserId: normCode(code), altCodes: [] }) : {}), phone, ...(!e.get('shiftId') ? { shiftId } : {}), updatedAt: FieldValue.serverTimestamp() });
-      tx.set(db.collection('accessRequests').doc(uid), { uid, email, fullName, employeeCode: code, matchedEmployeeId: found.id, matchedName: found.get('fullName'), match, positionId, branchId, phone, shiftId, status: 'approved', reviewedBy: 'auto', employeeId: found.id, createdAt: FieldValue.serverTimestamp(), reviewedAt: FieldValue.serverTimestamp() });
+      tx.update(found.ref, { uid, email, status: 'active', accessRole: fileRole, ...(hit.viaAlt ? (takenByOther ? { altCodes: FieldValue.arrayRemove(code) } : { deviceUserId: normCode(code), altCodes: [] }) : {}), phone, ...(!e.get('shiftId') && ownShift ? { shiftId: ownShift } : {}), updatedAt: FieldValue.serverTimestamp() });
+      tx.set(db.collection('accessRequests').doc(uid), { uid, email, fullName, employeeCode: code, matchedEmployeeId: found.id, matchedName: found.get('fullName'), match, positionId, branchId: ownBranch, phone, shiftId: ownShift, status: 'approved', reviewedBy: 'auto', employeeId: found.id, createdAt: FieldValue.serverTimestamp(), reviewedAt: FieldValue.serverTimestamp() });
       return true;
     });
     if (linked) {
-      // The code is now known to be his: it stops being a "possible code" for anybody else.
-      if (hit.viaAlt && !takenByOther) for (const o of (await allEmployees().where('altCodes', 'array-contains', normCode(code)).get()).docs) await o.ref.update({ altCodes: FieldValue.arrayRemove(normCode(code)) });
+      // The code is now known to be his: it stops being a "possible code" for anybody else in his branch.
+      if (hit.viaAlt && !takenByOther) for (const o of (await allEmployees().where('altCodes', 'array-contains', normCode(code)).get()).docs) if (branchOfData(o.data()) === ownBranch) await o.ref.update({ altCodes: FieldValue.arrayRemove(normCode(code)) });
       await setClaims(uid, fileRole, found.id);
       await db.collection('users').doc(uid).set({ status: 'active' }, { merge: true });
       await addHistory(found.id, 'system', 'account_linked', `دخل بنفسه بالكود ${code} والاسم مطابق للكشف (${email})`);
       await audit('system', 'access.auto_link', 'employee', found.id, { uid, email, code });
-      await notifyRole('manager', 'موظف دخل بنفسه', `${found.get('fullName')} (كود ${code}) دخل بحساب ${email}. لو مش هو، افصل الحساب من ملفه.`, `/employees/${found.id}`, 'access_request', (found.get('branchId') as string | undefined) ?? DEFAULT_BRANCH.id);
+      await notifyRole('manager', 'موظف دخل بنفسه', `${found.get('fullName')} (كود ${code}) دخل بحساب ${email}. لو مش هو، افصل الحساب من ملفه.`, `/employees/${found.id}`, 'access_request', ownBranch);
       return { ok: true, match, matchedName: found.get('fullName'), linked: true };
     }
     throw new HttpsError('already-exists', 'الكود ده لسه متسجل بحساب تاني. كلّم المشرف.');
   }
   await db.collection('accessRequests').doc(r.auth.uid).set({
     uid: r.auth.uid, email: lower(r.auth.token.email), fullName, employeeCode: code, matchedEmployeeId: found.id, matchedName: found.get('fullName'), match,
-    positionId, phone, shiftId, note: str(r.data.note, 500), branchId,
+    positionId, phone, shiftId: ownShift, note: str(r.data.note, 500), branchId: ownBranch,
     status: 'pending', createdAt: FieldValue.serverTimestamp(),
   });
-  await notifyRole('manager', match === 'conflict' ? '⚠️ أكتر من حساب كتب نفس الكود' : 'طلب انضمام جديد', `${fullName} (كود ${code})${match === 'ok' ? ' — مطابق للملف' : match === 'conflict' ? ' — فيه حساب تاني كتب نفس الكود، راجعهم بنفسك' : ' — الاسم مختلف عن الملف'}`, '/employees?tab=requests', 'access_request', branchId);
+  await notifyRole('manager', match === 'conflict' ? '⚠️ أكتر من حساب كتب نفس الكود' : 'طلب انضمام جديد', `${fullName} (كود ${code})${match === 'ok' ? ' — مطابق للملف' : match === 'conflict' ? ' — فيه حساب تاني كتب نفس الكود، راجعهم بنفسك' : ' — الاسم مختلف عن الملف'}`, '/employees?tab=requests', 'access_request', ownBranch);
   await gdb.collection('memberships').doc(r.auth.uid).set({ rid: currentRid(), status: 'pending', role: null, eid: null, match, matchedName: match === 'ok' ? found.get('fullName') : null, reason: null, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
   return { ok: true, match, matchedName: match === 'ok' ? found.get('fullName') : null };
 }
 
 type JoinMatch = 'ok' | 'name_mismatch' | 'conflict' | 'new';
 
-/**
- * The record for a code. Besides the record's own code, a record can carry "possible codes" (altCodes) when the staff
- * file wasn't sure which fingerprint code is whose. Several people may share a possible code: the typed name decides.
- * ambiguous = more than one record fits equally well (the manager decides; nobody is linked automatically).
- */
 /** The shift the new employee picked: one of his branch's (or the defaults when the restaurant has none). */
 async function joinShift(v: unknown, branchId: string): Promise<string> {
   const id = str(v, 60);
@@ -299,33 +301,15 @@ async function joinShift(v: unknown, branchId: string): Promise<string> {
   return id;
 }
 
-async function findByCode(code: string, fullName = ''): Promise<{ doc: FirebaseFirestore.QueryDocumentSnapshot; ambiguous: boolean; viaAlt: boolean } | undefined> {
-  const want = normCode(code);
-  if (!want) return undefined;
-  const s = await allEmployees().where('status', 'in', ['active', 'invited', 'unlinked', 'suspended']).get();
-  const isOwn = (e: FirebaseFirestore.QueryDocumentSnapshot) => [e.get('employeeCode'), e.get('deviceUserId')].some((k) => k && normCode(k) === want);
-  const isAlt = (e: FirebaseFirestore.QueryDocumentSnapshot) => ((e.get('altCodes') as string[] | undefined) ?? []).some((k) => normCode(k) === want);
-  const own = s.docs.filter(isOwn);
-  const alts = s.docs.filter((e) => !isOwn(e) && isAlt(e));
-  if (!own.length && !alts.length) return undefined;
-  // Everyone who carries this code (as his own or as one of his "possible" codes): the typed name decides who it is.
-  const all = [...own, ...alts];
-  const free = all.filter((e) => !e.get('uid'));
-  const named = (free.length ? free : all).filter((e) => fullName && namesMatch(fullName, e.get('fullName')));
-  if (named.length === 1) return { doc: named[0], ambiguous: false, viaAlt: !isOwn(named[0]) };
-  if (named.length > 1) {
-    // Two people with the same name share this code: the own-code holder wins, otherwise a manager decides.
-    const o = named.filter(isOwn);
-    return o.length === 1 ? { doc: o[0], ambiguous: false, viaAlt: false } : { doc: named[0], ambiguous: true, viaAlt: !isOwn(named[0]) };
-  }
-  // Nobody with this code has that name → the caller refuses (name mismatch). Report the closest record.
-  if (own.length) return { doc: own[0], ambiguous: false, viaAlt: false };
-  const pool = free.length ? free : alts;
-  const toks = (x: unknown) => normName(x).replace(/عبد /g, 'عبد').split(' ').filter(Boolean);
-  const typed = toks(fullName);
-  const score = (e: FirebaseFirestore.QueryDocumentSnapshot) => toks(e.get('fullName')).filter((t) => typed.includes(t)).length;
-  const ranked = [...pool].sort((a, b) => score(b) - score(a));
-  return { doc: ranked[0], ambiguous: false, viaAlt: true };
+/**
+ * The record for a code. Besides the record's own code, a record can carry "possible codes" (altCodes) when the staff
+ * file wasn't sure which fingerprint code is whose, and another branch can use the same code: the typed name decides.
+ * ambiguous = more than one record fits equally well (the manager decides; nobody is linked automatically).
+ */
+async function findByCode(code: string, fullName: string, branchId: string): Promise<{ doc: FirebaseFirestore.QueryDocumentSnapshot; ambiguous: boolean; viaAlt: boolean } | undefined> {
+  const { docs } = await allEmployees().where('status', 'in', ['active', 'invited', 'unlinked', 'suspended']).get();
+  const hit = findJoiner(docs.map(codedPerson), code, fullName, branchId);
+  return hit && { doc: docs.find((d) => d.id === hit.person.id)!, ambiguous: hit.ambiguous, viaAlt: hit.viaAlt };
 }
 
 /** True for top management and for the person whose job is المدير العام. */
@@ -389,12 +373,6 @@ function cleanEmployee(d: Partial<EmployeeInput>) {
   return out;
 }
 
-async function assertUniqueDeviceUser(deviceUserId: unknown, exceptId?: string) {
-  if (!deviceUserId) return;
-  const s = await allEmployees().where('deviceUserId', '==', deviceUserId).limit(2).get();
-  if (s.docs.some((d) => d.id !== exceptId)) throw new HttpsError('already-exists', 'رقم الموظف على جهاز البصمة مستخدم لموظف آخر.');
-}
-
 export const createEmployee = callable<EmployeeInput & { invite?: boolean; isDemo?: boolean }, { id: string; employeeCode: string; inviteId?: string }>(async (r) => {
   const c = callerOf(r, 'manager');
   const data = cleanEmployee(r.data);
@@ -402,10 +380,11 @@ export const createEmployee = callable<EmployeeInput & { invite?: boolean; isDem
   req(data.positionId, 'الوظيفة مطلوبة');
   const role = (data.accessRole as AccessRole) ?? 'staff';
   assertRoleGrant(c, role);
-  await assertUniqueDeviceUser(data.deviceUserId);
-  const code = str(r.data.employeeCode, 20) || (await nextEmployeeCode());
-  const dup = await allEmployees().where('employeeCode', '==', code).limit(1).get();
-  if (!dup.empty) throw new HttpsError('already-exists', 'كود الموظف مستخدم بالفعل.');
+  const branchId = branchOfData(data), people = await allCoded();
+  const typed = str(r.data.employeeCode, 20);
+  await assertCodesFree(branchId, { code: typed, device: data.deviceUserId }, undefined, people);
+  let code = typed || (await nextEmployeeCode());
+  while (!typed && codeHolder(people, code, branchId)) code = await nextEmployeeCode();
   const ref = db.collection('employees').doc();
   await ref.set({
     employeeCode: code, photoURL: null, email: null, employmentDate: null, supervisorId: null, shiftId: null, weeklyOffDays: [],
@@ -527,7 +506,7 @@ export const updateEmployee = callable<{ id: string; patch: Partial<EmployeeInpu
     if (emp.id === c.eid) throw new HttpsError('permission-denied', 'لا يمكنك تغيير صلاحيتك بنفسك.');
   }
   if (patch.supervisorId && patch.supervisorId === emp.id) throw new HttpsError('invalid-argument', 'لا يمكن أن يكون الموظف مشرفًا على نفسه.');
-  if (patch.deviceUserId !== undefined) await assertUniqueDeviceUser(patch.deviceUserId, emp.id);
+  if (patch.deviceUserId && patch.deviceUserId !== emp.deviceUserId) await assertCodesFree(branchOfData(emp), { device: patch.deviceUserId }, emp.id);
   const before: Record<string, unknown> = {};
   for (const k of Object.keys(patch)) before[k] = emp[k] ?? null;
   await db.collection('employees').doc(emp.id).update({ ...patch, updatedAt: FieldValue.serverTimestamp() });
@@ -643,6 +622,8 @@ type TransferIn = {
   newBase?: number | null; newKpiBonus?: number | null; payFrom?: 'thisMonth' | 'nextMonth';
   /** His ID on the new branch's fingerprint device (the old branch's ID doesn't work there). */
   deviceUserId?: string | null;
+  /** His code in the new branch, when it isn't the one he has (somebody there may have it already). */
+  employeeCode?: string | null;
   /** Drop his duties / section roles from the old branch. */
   clearDuties?: boolean;
   /** Who takes over the people he supervised in the old branch (null = leave them with no supervisor, undefined = keep). */
@@ -669,11 +650,18 @@ export const transferEmployee = callable<TransferIn, { ok: true; payFrom: string
   if (supervisorId && supervisorId === emp.id) throw new HttpsError('invalid-argument', 'الموظف ميبقاش مشرف على نفسه.');
   const patch: Record<string, unknown> = cleanEmployee({ positionId: r.data.positionId ?? emp.positionId, branchId, supervisorId });
   if (r.data.shiftId !== undefined) patch.shiftId = str(r.data.shiftId ?? '', 60) || null;
-  if (moved) { patch.deviceUserId = str(r.data.deviceUserId ?? '', 40) || null; await assertUniqueDeviceUser(patch.deviceUserId, emp.id); }
+  if (moved) {
+    patch.deviceUserId = str(r.data.deviceUserId ?? '', 40) || null;
+    const code = str(r.data.employeeCode ?? '', 20) || String(emp.employeeCode ?? '');
+    const who = codeHolder(await allCoded(), code, branchId, emp.id);
+    if (who) throw new HttpsError('already-exists', `كود ${code} مع ${who.name} في الفرع الجديد. اكتبله كود تاني هناك.`);
+    await assertCodesFree(branchId, { device: patch.deviceUserId }, emp.id);
+    if (code !== emp.employeeCode) patch.employeeCode = code;
+  }
   const dutiesBefore = { duties: (emp as unknown as { duties?: string[] }).duties ?? [], managesSection: (emp as { managesSection?: string | null }).managesSection ?? null, sectionDuty: (emp as { sectionDuty?: string | null }).sectionDuty ?? null };
   const dropDuties = moved && r.data.clearDuties === true;
   if (dropDuties) Object.assign(patch, { duties: [], managesSection: null, sectionDuty: null, canUploadOffSchedule: false });
-  const before = { positionId: emp.positionId, branchId: oldBranch, supervisorId: emp.supervisorId ?? null, shiftId: emp.shiftId ?? null, deviceUserId: emp.deviceUserId ?? null };
+  const before = { positionId: emp.positionId, branchId: oldBranch, supervisorId: emp.supervisorId ?? null, shiftId: emp.shiftId ?? null, deviceUserId: emp.deviceUserId ?? null, employeeCode: emp.employeeCode ?? null };
 
   // Salary change (optional): from this pay month or the next one; months before keep the old rate.
   let payNote: { before: PayRate | null; after: PayRate; fromMonth: string } | null = null;
@@ -711,7 +699,7 @@ export const transferEmployee = callable<TransferIn, { ok: true; payFrom: string
     teamMoved = team.size;
   }
   const branchName = async (id: string) => id === DEFAULT_BRANCH.id ? 'الفرع الرئيسي' : String((await db.collection('branches').doc(id).get()).get('nameAr') ?? id);
-  const what = [moved ? `من ${await branchName(oldBranch)} لـ ${await branchName(branchId)}` : '', patch.positionId !== emp.positionId ? `الوظيفة: ${positionById(String(patch.positionId))?.titleAr ?? patch.positionId}` : '', payNote ? `المرتب ${payNote.before?.base ?? '—'} ← ${payNote.after.base} ج من شهر ${payNote.fromMonth}` : ''].filter(Boolean).join(' · ');
+  const what = [moved ? `من ${await branchName(oldBranch)} لـ ${await branchName(branchId)}` : '', patch.positionId !== emp.positionId ? `الوظيفة: ${positionById(String(patch.positionId))?.titleAr ?? patch.positionId}` : '', patch.employeeCode ? `الكود بقى ${patch.employeeCode}` : '', payNote ? `المرتب ${payNote.before?.base ?? '—'} ← ${payNote.after.base} ج من شهر ${payNote.fromMonth}` : ''].filter(Boolean).join(' · ');
   await addHistory(emp.id, c, 'transfer', `نقل${what ? ` (${what})` : ''}: ${reason}`, { before, after: patch, pay: payNote, dutiesBefore: dropDuties ? dutiesBefore : null, teamMoved });
   if (moved) {
     // His records move with him; a branch manager moved to another branch now manages that one.

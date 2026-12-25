@@ -10,6 +10,7 @@ import { scoreMatch } from '@shared/arabic';
 import { priceText } from '@shared/menuInsights';
 import { useAuth } from '@/lib/auth';
 import { fetchAll } from '@/lib/hooks';
+import { ALL, useBranch } from '@/lib/branch';
 import { navFor } from './Layout';
 import { cx } from './ui';
 
@@ -18,13 +19,15 @@ interface Hit { key: string; title: string; sub: string; to: string; kind: 'page
 export function SearchPalette({ onClose }: { onClose: () => void }) {
   const [q, setQ] = useState('');
   const [sel, setSel] = useState(0);
-  const [emps, setEmps] = useState<{ id: string; fullName: string; employeeCode: string }[]>([]);
+  const [emps, setEmps] = useState<{ id: string; fullName: string; employeeCode: string; branchId?: string }[]>([]);
+  const { multi, selected, nameOf } = useBranch();
+  const several = multi && selected === ALL; // the same code can be in two branches
   const { can, employee } = useAuth();
   const navX = useNavExtra();
   const nav = useNavigate();
   const ref = useRef<HTMLInputElement>(null);
   useEffect(() => { ref.current?.focus(); }, []);
-  useEffect(() => { if (can('manager')) fetchAll<{ fullName: string; employeeCode: string }>('employees').then(setEmps).catch(() => undefined); }, [can]);
+  useEffect(() => { if (can('manager')) fetchAll<{ fullName: string; employeeCode: string; branchId?: string }>('employees').then(setEmps).catch(() => undefined); }, [can]);
 
   const hits = useMemo<Hit[]>(() => {
     if (!q.trim()) return navFor(can, employee?.positionId, navX).slice(0, 8).map((n) => ({ key: n.to, title: n.label, sub: 'صفحة', to: n.to, kind: 'page', score: 1 }));
@@ -39,9 +42,9 @@ export function SearchPalette({ onClose }: { onClose: () => void }) {
       if (s) out.push({ key: 'l' + l.id, title: l.titleAr, sub: p.titleAr, to: `/academy/${p.id}/${l.id}`, kind: 'lesson', score: s });
     }
     for (const j of JOB_DESCRIPTIONS) { const s = Math.max(scoreMatch(j.titleAr, q), scoreMatch(j.titleEn, q)); if (s) out.push({ key: 'j' + j.id, title: j.titleAr, sub: `الوصف الوظيفي · ${j.titleEn}`, to: `/academy/jobs/${j.id}`, kind: 'job', score: s }); }
-    for (const e of emps) { const s = Math.max(scoreMatch(e.fullName, q), scoreMatch(e.employeeCode ?? '', q)); if (s) out.push({ key: 'e' + e.id, title: e.fullName, sub: `موظف · ${e.employeeCode}`, to: `/employees/${e.id}`, kind: 'employee', score: s }); }
+    for (const e of emps) { const s = Math.max(scoreMatch(e.fullName, q), scoreMatch(e.employeeCode ?? '', q)); if (s) out.push({ key: 'e' + e.id, title: e.fullName, sub: `موظف · ${e.employeeCode}${several ? ` · ${nameOf(e.branchId)}` : ''}`, to: `/employees/${e.id}`, kind: 'employee', score: s }); }
     return out.sort((a, b) => b.score - a.score).slice(0, 30);
-  }, [q, can, emps, JSON.stringify(navX)]);
+  }, [q, can, emps, several, JSON.stringify(navX)]);
 
   useEffect(() => setSel(0), [q]);
   const go = (h?: Hit) => { if (!h) return; onClose(); nav(h.to); };

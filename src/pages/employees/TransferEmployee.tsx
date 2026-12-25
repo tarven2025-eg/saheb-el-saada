@@ -27,7 +27,7 @@ export function TransferEmployee({ emp, emps, onClose }: { emp: Emp; emps: Emp[]
   const cfg = withPayDefaults(pay.data);
   const now = monthKey(localDate());
   const cur = rateFor(cfg, emp.id, emp.positionId, now);
-  const [f, setF] = useState({ branchId: from, positionId: emp.positionId, supervisorId: emp.supervisorId ?? '', shiftId: emp.shiftId ?? '', deviceUserId: '', changePay: false, base: '', kpiBonus: '', payFrom: 'nextMonth' as 'thisMonth' | 'nextMonth', clearDuties: true, teamTo: '', reason: '' });
+  const [f, setF] = useState({ branchId: from, positionId: emp.positionId, supervisorId: emp.supervisorId ?? '', shiftId: emp.shiftId ?? '', employeeCode: emp.employeeCode ?? '', deviceUserId: '', changePay: false, base: '', kpiBonus: '', payFrom: 'nextMonth' as 'thisMonth' | 'nextMonth', clearDuties: true, teamTo: '', reason: '' });
   const [busy, setBusy] = useState(false);
   const shifts = useShifts(f.branchId);
   const shiftId = shifts.data.some((s) => s.id === f.shiftId) ? f.shiftId : ''; // the new branch has its own shifts
@@ -53,7 +53,7 @@ export function TransferEmployee({ emp, emps, onClose }: { emp: Emp; emps: Emp[]
     try {
       const r = await call<{ payFrom: string | null }>('transferEmployee', {
         id: emp.id, branchId: f.branchId, positionId: f.positionId, supervisorId: f.supervisorId || null, shiftId: shiftId || null, reason: f.reason,
-        ...(moved ? { deviceUserId: f.deviceUserId || null, clearDuties: f.clearDuties, ...(team.length ? { teamTo: f.teamTo || null } : {}) } : {}),
+        ...(moved ? { employeeCode: f.employeeCode.trim() || null, deviceUserId: f.deviceUserId || null, clearDuties: f.clearDuties, ...(team.length ? { teamTo: f.teamTo || null } : {}) } : {}),
         ...(f.changePay ? { newBase: Number(f.base), newKpiBonus: f.kpiBonus === '' ? null : Number(f.kpiBonus), payFrom: f.payFrom } : {}),
       });
       toast('ok', moved ? `${emp.fullName} اتنقل لـ ${nameOf(f.branchId)}${r.payFrom ? ` — والمرتب الجديد من شهر ${r.payFrom}` : ''}` : 'تم النقل وتسجيله');
@@ -79,6 +79,7 @@ export function TransferEmployee({ emp, emps, onClose }: { emp: Emp; emps: Emp[]
             <Select value={f.supervisorId} onChange={(e) => setF({ ...f, supervisorId: e.target.value })}><option value="">—</option>{bosses(inNew).map((e) => <option key={e.id} value={e.id}>{e.fullName}</option>)}</Select>
           </Field>
           <Field label="الوردية"><Select value={shiftId} onChange={(e) => setF({ ...f, shiftId: e.target.value })}><option value="">بدون (مطابقة تلقائية)</option>{shifts.data.map((s) => <option key={s.id} value={s.id}>{s.nameAr} ({s.start}–{s.end})</option>)}</Select></Field>
+          {moved && <Field label="كوده في الفرع الجديد" hint={`كل فرع ليه أكواده. لو ${emp.employeeCode || 'كوده'} مع حد تاني هناك الموقع هيقولك`}><Input dir="ltr" value={f.employeeCode} onChange={(e) => setF({ ...f, employeeCode: e.target.value })} /></Field>}
           {moved && <Field label="رقمه على جهاز بصمة الفرع الجديد" hint={emp.deviceUserId ? `رقمه القديم (${emp.deviceUserId}) هيتشال لأنه بتاع جهاز الفرع القديم` : 'سيبه فاضي لو لسه متسجلش على الجهاز'}><Input dir="ltr" value={f.deviceUserId} onChange={(e) => setF({ ...f, deviceUserId: e.target.value })} /></Field>}
         </div>
 

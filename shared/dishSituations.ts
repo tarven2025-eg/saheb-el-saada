@@ -139,6 +139,9 @@ interface Dish extends DishFacts {
 }
 
 function hash(s: string) { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
+/** The same words said to a lady: «تحب تجرب؟» → «تحبي تجربي؟». */
+const HER: Record<string, string> = { تحب: 'تحبي', بتحب: 'بتحبي', تجرب: 'تجربي', تجربه: 'تجربيه', تشوف: 'تشوفي', تستنى: 'تستني', تطلب: 'تطلبي', ليك: 'ليكي' };
+const toHer = (s: string) => s.replace(/[ء-ي\u064B-\u0652]+/g, (w) => HER[w] ?? w);
 const joinAnd = (a: string[]) => (a.length < 2 ? a[0] ?? '' : `${a.slice(0, -1).join(' و')} و${a[a.length - 1]}`);
 const uniq = <T,>(a: T[]) => Array.from(new Set(a));
 const fih = (d: Dish) => (d.fem ? 'فيها' : 'فيه');
@@ -176,9 +179,10 @@ export function dishSituations(notes: Record<string, string | null | undefined> 
     // Too long to read on a phone between two tables, or not enough real choices: better no question.
     if (w.length < min || ids.has(id) || prompt.length > 160 || [right, ...w].some((c) => c.length > 110)) return;
     ids.add(id);
-    const choices = shuffle([right, ...w], mulberry32(hash(`${id}#`)));
+    const said = /ضيفة/.test(prompt) && !/ضيف(?!ة)/.test(prompt) ? toHer : (x: string) => x; // the guest is a lady
+    const choices = shuffle([right, ...w], mulberry32(hash(`${id}#`))).map(said);
     out.push({
-      id, type: 'mcq', roles: ['all'], positions, competency: 'menu', difficulty: level, prompt, choices, correct: choices.indexOf(right), explanation: why, ...(say ? { say } : {}),
+      id, type: 'mcq', roles: ['all'], positions, competency: 'menu', difficulty: level, prompt, choices, correct: choices.indexOf(said(right)), explanation: why, ...(say ? { say: said(say) } : {}),
       reference: d.ref, status: 'draft', author: 'system:situations', lastReviewedAt: null, menuItemId: d.id, source: 'situation', topic: `sit_${fam}`,
       stats: { attempts: 0, correct: 0, choiceCounts: choices.map(() => 0) },
     });

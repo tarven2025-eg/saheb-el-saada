@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { callable, callerOf, db, gdb, tenantRoot, currentRid, getEmployee, isMonth, audit, FieldValue, HttpsError, str, today, assertRate } from './common';
 import { tenantMenu } from './menu';
+import { brandFor } from './brand';
 import { prevMonths } from '../../shared/dates';
 import { familyOfPosition } from '../../shared/roles';
 import { withFloor, practicalBySkill, skillMap, skillsForFamily, type SkillStats } from '../../shared/skills';
@@ -83,14 +84,14 @@ export const getSetupProgress = callable<Record<string, never>, { steps: SetupSt
 /** The employee publishes his "ready for the floor" certificate (only if the server says he earned it). */
 export const issueCertificate = callable<Record<string, never>, { code: string }>(async (r) => {
   const c = callerOf(r, 'staff');
-  const emp = (await getEmployee(c.eid)) as unknown as { fullName: string; positionId: string; employmentDate?: string | null; certificateCode?: string };
+  const emp = (await getEmployee(c.eid)) as unknown as { fullName: string; positionId: string; branchId?: string; employmentDate?: string | null; certificateCode?: string };
   if (emp.certificateCode) return { code: emp.certificateCode };
-  const [sk, pa, totals, fc, root] = await Promise.all([
+  const [sk, pa, totals, fc, brand] = await Promise.all([
     db.collection('skillStats').doc(c.eid).get(),
     db.collection('practicalAssessments').where('employeeId', '==', c.eid).get(),
     db.collection('dailyTotals').doc(c.eid).get(),
     db.collection('floorChallenges').where('employeeId', '==', c.eid).get(),
-    tenantRoot().get(),
+    brandFor(emp.branchId),
   ]);
   const assessments = pa.docs.map((d) => d.data() as Parameters<typeof practicalBySkill>[0][number]).filter((a) => a.status !== 'voided');
   const o = onboardingStatus({
@@ -102,7 +103,7 @@ export const issueCertificate = callable<Record<string, never>, { code: string }
   const rows = skillMap(sk.get('skills') as SkillStats | undefined, withFloor(practicalBySkill(assessments), sk.get('floor') as Record<string, number> | undefined), skillsForFamily(familyOfPosition(emp.positionId), emp.positionId));
   const code = randomBytes(6).toString('base64url');
   const cert = {
-    name: emp.fullName, restaurant: (root.get('name') as string) ?? '', issued: today(),
+    name: emp.fullName, restaurant: brand.name, issued: today(),
     days: (totals.get('days') as number) ?? 0, accuracy: o.accuracy,
     skills: rows.filter((x) => ['mastered', 'applies', 'understands'].includes(x.stage)).map((x) => `${x.labelAr} (${STAGES[x.stage].ar})`),
     rid: currentRid(), eidHash: createHash('sha256').update(String(c.eid)).digest('hex').slice(0, 16), revoked: false,

@@ -6,6 +6,7 @@ import { AuthDialog, GoogleG, type AuthMode } from '@/components/AuthDialog';
 import { Alert, Button, Input } from '@/components/ui';
 import { BrandLogo } from '@/components/BrandLogo';
 import { SupportCard } from '@/components/SupportCard';
+import { LogoImg } from '@/lib/brand';
 
 const isSaadaHost = () => /saheb-el-saada|sahebelsaada/i.test(location.hostname);
 
@@ -50,7 +51,7 @@ export function SignIn({ onAbout }: { onAbout?: () => void }) {
       <div className="ambient" aria-hidden />
       <div className="relative w-full max-w-sm">
         <div className="text-center">
-          {saada
+          {last?.logo ? <LogoImg logo={last.logo} tone={last.logoTone} name={last.restaurant ?? ''} className="mx-auto h-20 w-auto max-w-[240px]" /> : saada
             ? <img src="/brand/saada-logo.webp" alt="صاحب السعادة" className="mx-auto h-20 w-auto" />
             : <BrandLogo className="mx-auto h-16" />}
           <h1 className="mt-4 text-2xl font-black">{last ? `أهلاً تاني يا ${last.name.split(/\s+/)[0]} 👋` : 'أهلاً بيك 👋'}</h1>

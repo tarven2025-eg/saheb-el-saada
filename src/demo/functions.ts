@@ -472,8 +472,12 @@ const handlers: Record<string, (d: any) => Promise<unknown>> = {
     const c = await claims();
     if (c.role !== 'gm') throw new Error('للمدير العام بس');
     const id = newId(); const code = 'DEMO' + id.slice(0, 4).toUpperCase();
-    setDocData(`branches/${id}`, { nameAr: d.nameAr, code, active: true, city: d.city || null, address: d.address || null, content: d.sameAsMain ? 'main' : 'own', ...(d.sameAsMain ? {} : { setup: { status: 'pending' } }), ...(typeof d.staffCodes === 'boolean' ? { staffCodes: d.staffCodes } : {}) });
+    setDocData(`branches/${id}`, { nameAr: d.nameAr, code, active: true, city: d.city || null, address: d.address || null, content: d.sameAsMain ? 'main' : 'own', ...(d.sameAsMain ? {} : { setup: { status: 'pending' } }), ...(typeof d.staffCodes === 'boolean' ? { staffCodes: d.staffCodes } : {}), ...(d.logo ? { logo: d.logo, logoTone: d.logoTone ?? null } : {}) });
     return { branchId: id, joinCode: code };
+  },
+  async setRestaurantLogo(d) {
+    if (d.branchId) setDocData(`branches/${d.branchId}`, { logo: d.logo, logoTone: d.logoTone ?? null }, true);
+    return { ok: true };
   },
   async setBranchContent(d) { setDocData(`branches/${d.branchId}`, { content: d.content }, true); return { ok: true }; },
   async setJoinPolicy(d) {

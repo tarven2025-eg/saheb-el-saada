@@ -400,6 +400,22 @@ html.brand-saada.dark .bg-teal.text-white, html.brand-saada.dark .from-teal.text
   .promo-cert-inner { padding: 18px 48px; }
 }
 
+/* ───────────── Uploaded logos (src/lib/brand.tsx) ─────────────
+ * A see-through logo drawn in dark colours vanishes on a dark background, and a light one on a light background:
+ * only there it gets a plate behind it. */
+.logo-dark { --plate: #fffdf7; }
+.logo-light { --plate: #22302e; }
+.logo-light.logo-on-paper,
+html:not(.dark) .logo-light.logo-on-page,
+html:not(.dark, .brand-saada, .ui-play, .ui-focus, .ui-calm) .logo-light.logo-on-header,
+html.ui-minimal:not(.dark) .logo-light.logo-on-header,
+html.dark .logo-dark:is(.logo-on-page, .logo-on-header),
+html:is(.brand-saada:not(.ui-minimal), .ui-play, .ui-focus, .ui-calm) .logo-dark.logo-on-header {
+  background: var(--plate); padding: 4px 8px; border-radius: 8px;
+  -webkit-print-color-adjust: exact; print-color-adjust: exact;
+}
+@media print { .logo-light.logo-on-page { background: var(--plate); padding: 4px 8px; border-radius: 8px; -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
+
 /* ═════════════ Site looks (shared/uiStyle.ts). No class = classic. Placed last so they win over the brand look. ═════════════ */
 
 /* ── حماسي (play): teal + orange accent, round chunky buttons ── */

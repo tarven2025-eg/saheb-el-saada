@@ -6,11 +6,13 @@ import { callable, callerOf, db, tenantRoot, HttpsError, audit, notify, req, tod
 import { atLeast, positionById } from '../../shared/roles';
 import { careerLabel } from '../../shared/career';
 import { certSerial, type PromotionCert } from '../../shared/promotionCert';
+import { brandFor } from './brand';
 
 export async function issuePromotionCert(emp: EmployeeRecord, c: Caller | null, kind: 'position' | 'level', fromAr: string, toAr: string): Promise<string> {
   const date = today();
   const root = tenantRoot();
   const ref = db.collection('promotionCerts').doc();
+  const brand = await brandFor(emp.branchId);
   let serial = '';
   await db.runTransaction(async (tx) => {
     const r = await tx.get(root);
@@ -19,7 +21,7 @@ export async function issuePromotionCert(emp: EmployeeRecord, c: Caller | null, 
     tx.set(root, { promoCertSeq: n }, { merge: true });
     tx.set(ref, {
       serial, employeeId: emp.id, employeeName: String(emp.fullName ?? ''), employeeCode: emp.employeeCode ?? null,
-      kind, fromAr, toAr, date, restaurantName: String(r.get('name') ?? ''), byName: c?.name ?? null, byEid: c?.eid ?? null, createdAt: new Date(),
+      kind, fromAr, toAr, date, restaurantName: brand.name, ...(brand.own ? { brandBranch: emp.branchId } : {}), byName: c?.name ?? null, byEid: c?.eid ?? null, createdAt: new Date(),
     });
   });
   if (c) await audit(c, 'promotion.certificate', 'employee', emp.id, { certId: ref.id, serial, kind, fromAr, toAr });
@@ -44,7 +46,9 @@ export const getPromotionCert = callable<{ id: string }, PromotionCert>(async (r
   const d = await db.collection('promotionCerts').doc(req(r.data.id, 'الشهادة مطلوبة')).get();
   if (!d.exists) throw new HttpsError('not-found', 'الشهادة مش موجودة.');
   if (d.get('employeeId') !== c.eid && !atLeast(c.role, 'manager')) throw new HttpsError('permission-denied', 'الشهادة دي مش بتاعتك.');
-  return toCert(d);
+  const own = d.get('brandBranch') as string | undefined; // issued in the name of a branch: its logo goes with it
+  const brand = own ? await brandFor(own) : null;
+  return { ...toCert(d), logo: brand?.own ? brand.logo : null, logoTone: brand?.own ? brand.tone : null };
 });
 
 /** For promotions that happened before certificates existed: management issues one for the current job. */

@@ -3,7 +3,8 @@
  * and HR records a structured interview. Grading and the timer are enforced here, never in the browser.
  */
 import { randomBytes, randomInt } from 'node:crypto';
-import { callable, callerOf, db, gdb, withTenant, tenantRoot, FieldValue, HttpsError, audit, notifyRole, str, req, assertRate } from './common';
+import { callable, callerOf, callerBranch, contentBranch, db, gdb, withTenant, tenantRoot, FieldValue, HttpsError, audit, notifyRole, str, req, assertRate } from './common';
+import { brandFor } from './brand';
 import { positionById } from '../../shared/roles';
 import { gradeOne, mulberry32, type Answer, type SessionKeyEntry, type SessionQuestion } from '../../shared/exam';
 import { knowledgeQuestions } from '../../shared/questionFactory';
@@ -42,7 +43,7 @@ export const createCandidate = callable<{ fullName: string; phone?: string; posi
   const phone = r.data.phone ? normPhone(r.data.phone) : null;
   const ref = cands().doc();
   await ref.set({
-    fullName, phone: phone || null, positionId: pos.id, note: str(r.data.note, 300) || null, status: 'new' as CandidateStatus,
+    fullName, phone: phone || null, positionId: pos.id, branchId: callerBranch() ?? contentBranch(), note: str(r.data.note, 300) || null, status: 'new' as CandidateStatus,
     test: null, interview: null, decision: null, createdBy: c.uid, createdByName: c.name, createdAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp(),
   });
   const token = await issueToken(ref.id);
@@ -97,7 +98,7 @@ export const getCandidate = callable<{ id: string }, unknown>(async (r) => {
   }
   return {
     id: s.id, fullName: s.get('fullName'), phone: s.get('phone'), positionId: s.get('positionId'), note: s.get('note'), status: s.get('status'), token: s.get('token'),
-    decision: s.get('decision'), decisionNote: s.get('decisionNote') ?? null,
+    decision: s.get('decision'), decisionNote: s.get('decisionNote') ?? null, restaurantName: (await brandFor(s.get('branchId'))).name,
     test: t ? { percent: t.percent ?? null, total: t.questions?.length ?? 0, answered: t.results?.length ?? 0, finishedAtMs: t.finishedAtMs ?? null,
       byCompetency: Object.entries(t.byCompetency ?? {}).map(([k, v]) => ({ competency: k, labelAr: COMPETENCIES[k] ?? k, ...v })), review } : null,
     interview: s.get('interview') ?? null,
@@ -147,7 +148,7 @@ export const candidateTest = callable<{ token: string; action: 'state' | 'start'
     const cid = t.get('cid') as string;
     const ref = cands().doc(cid);
     const kref = keys().doc(cid);
-    const restaurantName = ((await tenantRoot().get()).get('name') as string) ?? '';
+    const restaurantName = (await brandFor((await ref.get()).get('branchId'))).name; // the branch he is applying to
     const now = () => Date.now();
     let finished: { name: string; pos: string; percent: number } | null = null;
     const view = await db.runTransaction(async (tx) => {

@@ -7,11 +7,12 @@ import {
 } from 'firebase/auth';
 import { doc, onSnapshot } from 'firebase/firestore';
 import { auth, db, call, googleProvider, errorMessage, setCurrentRid, setCurrentBranch, tp } from './firebase';
-import { atLeast, familyOfPosition, type AccessRole, type RoleFamily } from '@shared/roles';
+import { atLeast, familyOfPosition, DEFAULT_BRANCH, type AccessRole, type RoleFamily } from '@shared/roles';
 import type { EmployeeDoc } from '@shared/types';
 import { loadTenantMenu } from './tenantMenu';
 import type { RestaurantPlan } from '@shared/plans';
 import { cleanTheme, type PlatformTheme } from '@shared/platformConfig';
+import type { LogoTone } from '@shared/brand';
 
 type Status = 'loading' | 'signed_out' | 'verify' | 'onboarding' | 'pending' | 'active' | 'suspended' | 'review' | 'blocked' | 'error';
 interface AuthState {
@@ -37,8 +38,11 @@ interface AuthState {
   can: (min: AccessRole) => boolean;
   /** The signed-in user's restaurant (name shown in the header, reports, assistant). */
   restaurant: RestaurantInfo | null;
+  /** Staff: their own branch's record (null = main branch or none, undefined = still loading). Managers: always null, they pick a branch. */
+  myBranch: BranchInfo | null | undefined;
 }
-export interface RestaurantInfo { id: string; name: string; isSaada: boolean; setupDone: boolean; plan: RestaurantPlan | null; /** Duty → employee ids the GM gave it to (shared/duties.ts). */ dutyHolders: Record<string, string[]>; /** Default look picked by the manager (shared/uiStyle.ts). */ uiStyle: RestaurantStyle | null; /** Logo the manager uploaded (data URL); null = none. */ logo: string | null; /** Set by the platform owner: this restaurant's own theme / feature switches. */ platformTheme: PlatformTheme | null; platformFeatures: Record<string, boolean> }
+export interface BranchInfo { id: string; nameAr?: string; logo?: string | null; logoTone?: LogoTone }
+export interface RestaurantInfo { id: string; name: string; isSaada: boolean; setupDone: boolean; plan: RestaurantPlan | null; /** Duty → employee ids the GM gave it to (shared/duties.ts). */ dutyHolders: Record<string, string[]>; /** Default look picked by the manager (shared/uiStyle.ts). */ uiStyle: RestaurantStyle | null; /** Logo the manager uploaded (data URL); null = none. */ logo: string | null; logoTone?: LogoTone; /** Set by the platform owner: this restaurant's own theme / feature switches. */ platformTheme: PlatformTheme | null; platformFeatures: Record<string, boolean> }
 const Ctx = createContext<AuthState>(null as never);
 const features = (v: unknown): Record<string, boolean> => (v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).filter(([, x]) => typeof x === 'boolean')) as Record<string, boolean> : {});
 
@@ -52,6 +56,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [employee, setEmployee] = useState<AuthState['employee']>(null);
   const [error, setError] = useState<string | null>(null);
   const [restaurant, setRestaurant] = useState<RestaurantInfo | null>(null);
+  const [branchDoc, setBranchDoc] = useState<BranchInfo | null>(null);
 
   const sync = useCallback(async (u: User) => {
     try {
@@ -90,6 +95,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return onSnapshot(doc(db, tp('employees'), eid), (s) => { const e = s.exists() ? ({ id: s.id, ...(s.data() as EmployeeDoc) }) : null; document.documentElement.classList.toggle('easy-read', (e as { easyRead?: boolean } | null)?.easyRead === true); setEmployee(e); }, () => setEmployee(null));
   }, [eid, status]);
 
+  // Staff of a branch that goes by its own name and logo see those (src/lib/brand.tsx).
+  const staffBranch = status === 'active' && role && !atLeast(role, 'manager') && employee?.branchId && employee.branchId !== DEFAULT_BRANCH.id ? employee.branchId : null;
+  useEffect(() => {
+    if (!staffBranch) return;
+    return onSnapshot(doc(db, tp('branches'), staffBranch), (s) => setBranchDoc({ ...(s.data() ?? {}), id: staffBranch }), () => setBranchDoc({ id: staffBranch }));
+  }, [staffBranch]);
+  const myBranch = !staffBranch ? null : branchDoc?.id === staffBranch ? branchDoc : undefined;
+
   // The GM changed this manager's branch: get a fresh token (new `br`) and reload so every list follows it.
   useEffect(() => {
     if (role !== 'manager' || !employee || !user) return;
@@ -112,7 +125,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         const d = (s.data?.() ?? {}) as { uiStyle?: string; name?: string; setup?: { status?: string }; plan?: RestaurantPlan; payCycleStartDay?: number; dutyHolders?: Record<string, string[]>; logo?: unknown };
         const cs = normalizeCycleStart(d.payCycleStartDay);
         setCycleStartResolver(() => cs);
-        setRestaurant({ id: rid, name: d.name || fallback, isSaada, setupDone: isSaada || d.setup?.status === 'done', plan: d.plan ?? null, dutyHolders: d.dutyHolders && typeof d.dutyHolders === 'object' ? d.dutyHolders : {}, uiStyle: isRestaurantStyle(d.uiStyle) ? d.uiStyle : null, logo: !isSaada && typeof d.logo === 'string' && d.logo.startsWith('data:image/') ? d.logo : null, platformTheme: cleanTheme((d as { platformTheme?: unknown }).platformTheme), platformFeatures: features((d as { platformFeatures?: unknown }).platformFeatures) });
+        setRestaurant({ id: rid, name: d.name || fallback, isSaada, setupDone: isSaada || d.setup?.status === 'done', plan: d.plan ?? null, dutyHolders: d.dutyHolders && typeof d.dutyHolders === 'object' ? d.dutyHolders : {}, uiStyle: isRestaurantStyle(d.uiStyle) ? d.uiStyle : null, logo: !isSaada && typeof d.logo === 'string' && d.logo.startsWith('data:image/') ? d.logo : null, logoTone: (d as { logoTone?: LogoTone }).logoTone ?? null, platformTheme: cleanTheme((d as { platformTheme?: unknown }).platformTheme), platformFeatures: features((d as { platformFeatures?: unknown }).platformFeatures) });
       },
       () => setRestaurant({ id: rid, name: fallback, isSaada, setupDone: true, plan: null, dutyHolders: {}, uiStyle: null, logo: null, platformTheme: null, platformFeatures: {} }));
   }, [rid, status]);
@@ -161,7 +174,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     family: familyOfPosition(employee?.positionId),
     signIn, emailSignIn, emailSignUp, resetPassword, resendVerification, signOut: () => fbSignOut(auth), refresh,
     can: (min) => atLeast(role, min),
-    restaurant,
+    restaurant, myBranch,
   };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

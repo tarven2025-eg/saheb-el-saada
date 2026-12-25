@@ -9,8 +9,9 @@ import { GitBranch } from 'lucide-react';
 import { useAuth } from './auth';
 import { useCollection } from './hooks';
 import { DEFAULT_BRANCH } from '@shared/roles';
+import type { LogoTone } from '@shared/brand';
 
-export type Branch = { id: string; nameAr: string; code?: string; active?: boolean; /** set up on its own (menu, service, billing) */ content?: 'own' | 'main'; setup?: { status?: string; profile?: { summaryAr?: string }; menuItems?: number } };
+export type Branch = { id: string; nameAr: string; code?: string; active?: boolean; /** set up on its own (menu, service, billing) */ content?: 'own' | 'main'; /** its own logo: its people see its name and logo, not the restaurant's */ logo?: string | null; logoTone?: LogoTone; setup?: { status?: string; profile?: { summaryAr?: string }; menuItems?: number } };
 export const ALL = 'all';
 export const MAIN_BRANCH = DEFAULT_BRANCH.id;
 
@@ -50,7 +51,9 @@ export function useBranch() {
   const ids = useMemo(() => new Set(branches.map((b) => b.id)), [branches]);
   const inBranch = useMemo(() => inBranchOf(selected, ids), [selected, ids]);
   const nameOf = (id?: string | null) => branches.find((b) => b.id === (id && ids.has(id) ? id : MAIN_BRANCH))?.nameAr ?? 'الفرع الرئيسي';
-  return { branches, selected, multi, inBranch, nameOf, current: branches.find((b) => b.id === selected) ?? null, select: (id: string) => setSelectedBranch(rid, id) };
+  // A branch is picked but the list isn't here yet.
+  const pending = isMgr && q.loading && !q.data.length && (!!branchScope || stored !== ALL);
+  return { branches, selected, multi, inBranch, nameOf, pending, current: branches.find((b) => b.id === selected) ?? null, select: (id: string) => setSelectedBranch(rid, id) };
 }
 
 /** Header control: shown only to managers of a restaurant with more than one branch. */

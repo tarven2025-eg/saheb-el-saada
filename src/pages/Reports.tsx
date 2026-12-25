@@ -4,6 +4,7 @@ import { where } from 'firebase/firestore';
 import { FileSpreadsheet, FileText, Printer, Download, Mail } from 'lucide-react';
 import { call, errorMessage } from '@/lib/firebase';
 import { useAuth } from '@/lib/auth';
+import { useBrand } from '@/lib/brand';
 import { useCollection, useKpiConfig, useKpiOn } from '@/lib/hooks';
 import { Button, Card, Field, Input, PageHeader, Select, Table, useToast } from '@/components/ui';
 import { monthLabel } from '@/lib/format';
@@ -36,7 +37,7 @@ function download(name: string, content: string, type: string) {
 }
 
 export default function Reports() {
-  const { employee, restaurant } = useAuth();
+  const { employee } = useAuth();
   const toast = useToast();
   const cfg = useKpiConfig();
   const [report, setReport] = useState<ReportId>('performance');
@@ -96,7 +97,7 @@ export default function Reports() {
   }, [report, staff, kpis.data, days.data, assigns.data, prog.data, month, cfg]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const title = `${REPORTS[report]} — ${monthLabel(month)}`;
-  const brand = restaurant?.isSaada ? 'صاحب السعادة – مسرح ومطعم' : (restaurant?.name ?? '');
+  const brand = useBrand().full;
   const generatedAt = new Date().toLocaleString('ar-EG-u-nu-latn');
   const exportCsv = () => download(`${report}-${month}.csv`, toCsv([[title], [`${brand} · أُنشئ ${generatedAt}`], [], table.head, ...table.rows]), 'text/csv;charset=utf-8');
   const exportTxt = () => download(`${report}-${month}.txt`, toTxtReport(`${brand} – ${title}`, [
@@ -120,7 +121,7 @@ export default function Reports() {
         <div className="print-only mb-4">
           <div className="flex items-center justify-between border-b-2 border-black pb-2">
             <div><h1 className="text-2xl font-bold">{brand}</h1><p>{title}</p></div>
-            <RestaurantMark className="h-14" />
+            <RestaurantMark on="paper" className="h-14" />
           </div>
           <p className="mt-1 text-xs">تاريخ الإنشاء: {generatedAt} · أنشأه: {employee?.fullName}</p>
         </div>

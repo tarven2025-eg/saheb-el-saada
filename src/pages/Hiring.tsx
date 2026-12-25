@@ -9,7 +9,7 @@ import { CANDIDATE_PASS_PCT, CANDIDATE_QUESTIONS, CANDIDATE_SECONDS, CANDIDATE_S
 
 type Row = { id: string; fullName: string; phone: string | null; positionId: string; status: CandidateStatus; decision: Decision | null; testPercent: number | null; interviewPercent: number | null; overall: number | null; createdAtMs: number | null };
 type Detail = {
-  id: string; fullName: string; phone: string | null; positionId: string; note: string | null; status: CandidateStatus; token: string; decision: Decision | null; decisionNote: string | null;
+  id: string; fullName: string; phone: string | null; positionId: string; note: string | null; status: CandidateStatus; token: string; decision: Decision | null; decisionNote: string | null; restaurantName: string;
   test: { percent: number | null; total: number; answered: number; finishedAtMs: number | null; byCompetency: { competency: string; labelAr: string; n: number; correct: number }[]; review: { prompt: string; chosen: string | null; right: string; correct: boolean; late: boolean }[] } | null;
   interview: { scores: Record<string, number>; notes: string | null; percent: number | null; byName: string; atMs: number } | null;
 };
@@ -91,7 +91,6 @@ function CandidateList() {
 
 function CandidatePage({ id }: { id: string }) {
   const toast = useToast();
-  const { restaurant } = useAuth();
   const [d, setD] = useState<Detail | null>(null);
   const [err, setErr] = useState('');
   const [scores, setScores] = useState<Record<string, number>>({});
@@ -108,7 +107,7 @@ function CandidatePage({ id }: { id: string }) {
 
   const url = applyUrl(d.token);
   const posAr = positionById(d.positionId)?.titleAr ?? '';
-  const msg = `أهلاً ${d.fullName} 👋\nده امتحان الشغل بتاع ${restaurant?.name ?? 'المطعم'} لوظيفة ${posAr}.\n${CANDIDATE_QUESTIONS} سؤال، كل سؤال ${CANDIDATE_SECONDS} ثانية — افتحه وانت فاضي ومركّز:\n${url}`;
+  const msg = `أهلاً ${d.fullName} 👋\nده امتحان الشغل بتاع ${d.restaurantName || 'المطعم'} لوظيفة ${posAr}.\n${CANDIDATE_QUESTIONS} سؤال، كل سؤال ${CANDIDATE_SECONDS} ثانية — افتحه وانت فاضي ومركّز:\n${url}`;
   const livePct = interviewPercent(scores);
   const renew = async () => { try { await call('renewCandidateLink', { id }); toast('ok', 'اتعمل لينك جديد'); load(); } catch (e) { toast('error', errorMessage(e)); } };
   const save = async () => {

@@ -4,6 +4,8 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { Printer, FileSpreadsheet, ArrowRight } from 'lucide-react';
 import { call, errorMessage } from '@/lib/firebase';
 import { useAuth } from '@/lib/auth';
+import { LogoImg, useBrandOf } from '@/lib/brand';
+import type { Brand } from '@shared/brand';
 import { Alert, Button, Spinner } from '@/components/ui';
 import { fmtNum, monthLabel } from '@/lib/format';
 import { cycleRangeAr, localDate, monthDays, monthKey } from '@shared/dates';
@@ -40,8 +42,9 @@ export default function PayPrint() {
   const secLabel = (x: string) => (isSectionId(x) ? `${SECTIONS[x].icon} ${SECTIONS[x].ar}` : 'بدون قسم');
   const list = useMemo(() => (rows ?? []).filter((r) => (!only || r.employeeId === only) && (!sec || (sec === 'none' ? !isSectionId(r.section) : r.section === sec))).sort((a, b) => Number(b.hasRate) - Number(a.hasRate) || a.code.localeCompare(b.code, 'en', { numeric: true })), [rows, only, sec]);
   const priced = list.filter((r) => r.hasRate);
-  const name = `${restaurant?.name ?? 'المطعم'}${current ? ` – ${current.nameAr}` : ''}`;
-  const logo = restaurant?.logo ?? (restaurant?.isSaada ? '/brand/saada-logo.webp' : null);
+  // A branch with its own logo pays in its own name; the others in the restaurant's (plus the branch on screen).
+  const headOf = (b: Brand) => ({ name: b.own ? b.name : `${b.name || 'المطعم'}${current ? ` – ${current.nameAr}` : ''}`, logo: b.logo ?? (restaurant?.isSaada ? '/brand/saada-logo.webp' : null), uploaded: !!b.logo, tone: b.tone });
+  const brandOf = useBrandOf(), screen = headOf(brandOf(current?.id));
   const range = cycleRangeAr(month);
   const printedOn = new Date().toLocaleDateString('ar-EG-u-nu-latn');
   const sheet = useMemo(() => {
@@ -64,6 +67,7 @@ export default function PayPrint() {
         .pp-band { display: flex; justify-content: space-between; align-items: center; gap: 12px; background: var(--em); color: #f5efe2; border-radius: 16px; padding: 12px 18px; position: relative; overflow: hidden; }
         .pp-band::after { content: ""; position: absolute; inset: auto -40px -60px auto; width: 180px; height: 180px; border-radius: 50%; background: radial-gradient(circle, #e0a82e33, transparent 70%); }
         .pp-band .pp-logo { max-height: 52px; max-width: 170px; object-fit: contain; display: block; background: #fff8; border-radius: 10px; padding: 3px 6px; }
+        .pp-band .pp-logo.logo-light { background: none; } .pp-band .pp-logo.logo-dark { background: #fffdf7; }
         .pp-brand { font-size: 21px; font-weight: 800; color: #fff; line-height: 1.3; } .pp-sub { font-size: 11.5px; opacity: .8; }
         .pp-ttl { text-align: left; } .pp-ttl b { display: block; font-size: 24px; font-weight: 900; color: var(--gold2); line-height: 1.2; }
         .pp-pill { display: inline-block; margin-top: 4px; border: 1px solid #f0cc7088; border-radius: 999px; padding: 1px 10px; font-size: 11.5px; }
@@ -138,11 +142,11 @@ export default function PayPrint() {
       {rows && mode === 'slips' && !priced.length && <div className="mx-auto max-w-xl"><Alert tone="info">مفيش موظفين ليهم مرتب متسجل الشهر ده.</Alert></div>}
 
       {rows && mode === 'slips' && priced.map((r) => {
-        const s = slipOf(r); const d = r.days;
+        const s = slipOf(r); const d = r.days; const { name, logo, tone } = headOf(brandOf(r.branchId));
         return (
           <section key={r.employeeId} className="pp-page">
             <div className="pp-band">
-              <div>{logo && <img src={logo} alt="" className="pp-logo" />}{!logo && <div className="pp-brand">{name}</div>}<div className="pp-sub">{logo ? name : 'ورقة قبض — توضع في ظرف الموظف'}</div></div>
+              <div>{logo && <LogoImg logo={logo} tone={tone} name="" on="band" className="pp-logo" />}{!logo && <div className="pp-brand">{name}</div>}<div className="pp-sub">{logo ? name : 'ورقة قبض — توضع في ظرف الموظف'}</div></div>
               <div className="pp-ttl"><b>قسيمة مرتب</b><span className="pp-pill">شهر {monthLabel(month)}{range ? ` · ${range}` : ''}</span></div>
             </div>
             <div className="pp-info">
@@ -192,7 +196,7 @@ export default function PayPrint() {
       {rows && mode === 'sheet' && (
         <div className="pp-sheet">
           <div className="pp-head" style={{ marginBottom: 8 }}>
-            <div>{restaurant?.logo && <img src={restaurant.logo} alt="" className="pp-logo" />}<div className="pp-brand">{name}</div><div className="pp-muted">كشف المرتبات {sec ? `— ${secLabel(sec)}` : 'الكامل'} — {list.length} موظف</div></div>
+            <div>{screen.uploaded && <LogoImg logo={screen.logo!} tone={screen.tone} name="" on="paper" className="pp-logo" />}<div className="pp-brand">{screen.name}</div><div className="pp-muted">كشف المرتبات {sec ? `— ${secLabel(sec)}` : 'الكامل'} — {list.length} موظف</div></div>
             <div className="pp-title"><b>شهر {monthLabel(month)}</b><span className="pp-muted">{range} · اتطبع {printedOn}</span></div>
           </div>
           <table className="pp-grid">

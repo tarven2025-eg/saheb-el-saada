@@ -6,6 +6,8 @@ import { normPhone } from '@shared/phone';
 import { call, db, errorMessage, IS_DEMO } from '@/lib/firebase';
 import { Alert, Button, Card, Field, Input, useToast } from '@/components/ui';
 import { BrandLogo } from '@/components/BrandLogo';
+import { LogoImg } from '@/lib/brand';
+import type { LogoTone } from '@shared/brand';
 import { SupportCard } from '@/components/SupportCard';
 import { SIGNUP_CHOICES, type SignupInfo } from '@shared/signup';
 import { DINING_TYPES, EVAL_MODES, SERVICE_STYLES, STYLE_KEYS, type DiningType, type EvalMode, type ServiceStyle } from '@shared/profile';
@@ -203,7 +205,7 @@ function JoinRestaurant({ initialCode, onBack, onDone }: { initialCode: string; 
   const { user } = useAuth();
   const toast = useToast();
   const [f, setF] = useState({ restaurantCode: initialCode, employeeCode: '', fullName: user?.displayName ?? '', phone: '', shiftId: '', positionId: '' });
-  const [found, setFound] = useState<{ restaurantName: string; logo?: string | null; branchName: string | null; codes?: boolean; shifts: { id: string; nameAr: string; start: string; end: string }[] } | null>(null);
+  const [found, setFound] = useState<{ restaurantName: string; logo?: string | null; logoTone?: LogoTone; branchName: string | null; codes?: boolean; shifts: { id: string; nameAr: string; start: string; end: string }[] } | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
@@ -240,7 +242,7 @@ function JoinRestaurant({ initialCode, onBack, onDone }: { initialCode: string; 
   return (
     <div className="space-y-3">
       <p className="text-sm font-bold">خطوة 2 من 2 — بياناتك</p>
-      {found.logo && <img src={found.logo} alt={found.restaurantName} className="mx-auto max-h-20 max-w-[220px] object-contain" />}
+      {found.logo && <LogoImg logo={found.logo} tone={found.logoTone} name={found.restaurantName} className="mx-auto max-h-20 max-w-[220px]" />}
       <Alert tone="ok" title={found.restaurantName}>{found.branchName ? `فرع: ${found.branchName}. ` : ''}لو ده مش مطعمك <button className="underline" onClick={() => { setFound(null); setErr(null); }}>غيّر الكود</button>.</Alert>
       {noCodes && <Alert tone="info">مطعمك مش بيستخدم أكواد للموظفين: اكتب بياناتك، والطلب هيوصل للمدير يوافق عليه وبعدها تبدأ تتدرب.</Alert>}
       {noCodes ? (

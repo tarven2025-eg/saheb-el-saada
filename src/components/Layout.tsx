@@ -2,6 +2,8 @@ import { PushPrompt } from './PushPrompt';
 import { useContentVersion } from '@/lib/tenantMenu';
 import { MoodToggle } from './MoodToggle';
 import { BranchBar, BranchContentSync } from '@/lib/branch';
+import { LogoImg, useBrand } from '@/lib/brand';
+import { brandOf } from '@shared/brand';
 import { ErrorBoundary } from './ErrorBoundary';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
@@ -66,12 +68,14 @@ function ManagerBanners() {
   );
 }
 
-/** Restaurant logo: Saheb El Saada has its own; others show the logo their manager uploaded, else their initial. */
-export function RestaurantMark({ className }: { className?: string }) {
+/** The logo of the place on screen: a branch's own if it has one, else the restaurant's (Saheb El Saada's is built in; no logo = the initial). */
+export function RestaurantMark({ className, on = 'page' }: { className?: string; on?: 'page' | 'header' | 'paper' }) {
   const { restaurant } = useAuth();
-  if (restaurant?.id === 'saada' || restaurant?.id === 'demo') return <img src="/brand/saada-logo.webp" alt="صاحب السعادة" width={420} height={144} className={cx('w-auto', className)} />;
-  if (!restaurant || restaurant.isSaada) return <img src="/logo.png" alt="صاحب السعادة" className={cx('w-auto rounded-md', className)} />;
-  if (restaurant.logo) return <img src={restaurant.logo} alt={restaurant.name} className={cx('w-auto max-w-[160px] rounded-md object-contain', className)} />;
+  const brand = useBrand();
+  if (brand.loading || !restaurant) return <span className={cx('inline-block aspect-square', className)} aria-hidden />;
+  if (brand.own) return <LogoImg logo={brand.logo!} tone={brand.tone} name={brand.name} on={on} className={cx('w-auto max-w-[160px] rounded-md', className)} />;
+  if (restaurant.isSaada) return <img src="/brand/saada-logo.webp" alt="صاحب السعادة" width={420} height={144} className={cx('w-auto', className)} />;
+  if (brand.logo) return <LogoImg logo={brand.logo} tone={brand.tone} name={brand.name} on={on} className={cx('w-auto max-w-[160px] rounded-md', className)} />;
   return <span className={cx('grid aspect-square place-items-center rounded-xl bg-gradient-to-br from-teal to-teal-2 text-lg font-black text-white', className)}>{restaurant.name.trim().charAt(0) || 'S'}</span>;
 }
 
@@ -378,7 +382,8 @@ function LiveDemoBanner() {
 }
 
 export function Layout() {
-  const { employee, role, user, signOut, can, restaurant } = useAuth();
+  const { employee, role, user, signOut, can, restaurant, branchScope } = useAuth();
+  const brand = useBrand();
   const contentV = useContentVersion();
   const navX = useNavExtra();
   const navKey = JSON.stringify(navX);
@@ -400,10 +405,11 @@ export function Layout() {
   useEffect(() => { applyStyle(effectiveStyle(uiChoice, restaurant?.uiStyle, can('supervisor'))); }, [uiChoice, restaurant?.uiStyle, can]);
   // Remember this account on this device → one-tap sign-in next time (never for the shared live demo).
   useEffect(() => {
-    if (!user?.email || restaurant?.id === 'demo') return;
+    if (!user?.email || restaurant?.id === 'demo' || brand.loading) return;
     const google = user.providerData.some((p) => p.providerId === 'google.com');
-    saveLastLogin({ name: employee?.fullName?.split(/\s–\s|–/).pop()?.trim() || user.displayName || user.email, email: user.email, photo: user.photoURL ?? null, method: google ? 'google' : 'password', restaurant: restaurant?.name ?? null, restaurantId: restaurant?.id ?? null });
-  }, [user, employee?.fullName, restaurant?.id, restaurant?.name]);
+    const home = can('manager') && !branchScope ? brandOf(restaurant) : brand; // a manager of every branch belongs to none of them
+    saveLastLogin({ name: employee?.fullName?.split(/\s–\s|–/).pop()?.trim() || user.displayName || user.email, email: user.email, photo: user.photoURL ?? null, method: google ? 'google' : 'password', restaurant: home.name || null, restaurantId: restaurant?.id ?? null, ...(home.own ? { logo: home.logo, logoTone: home.tone } : {}) });
+  }, [user, employee?.fullName, restaurant?.id, restaurant?.name, branchScope, brand.loading, brand.name, brand.own, brand.logo, brand.tone]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const h = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && (e.key === 'k' || e.key === 'K' || e.key === 'ن')) { e.preventDefault(); setSearch(true); } };
     window.addEventListener('keydown', h);
@@ -428,9 +434,9 @@ export function Layout() {
         <div className="mx-auto flex h-16 max-w-[1500px] items-center gap-1.5 px-2 sm:gap-2 sm:px-4">
           <button className="lg:hidden rounded-lg p-2 hover:bg-surface-2" onClick={() => setDrawer(true)} aria-label="القائمة"><MenuIcon className="size-5" /></button>
           <NavLink to="/" className="flex min-w-0 shrink items-center gap-2">
-            <RestaurantMark className="h-9 max-w-[32vw] object-contain" />
+            <RestaurantMark on="header" className="h-9 max-w-[32vw] object-contain" />
             <span className="hidden sm:block leading-tight">
-              <span className="block max-w-56 truncate font-display text-lg font-bold text-teal">{restaurant?.isSaada ? 'صاحب السعادة' : restaurant?.name ?? ''}</span>
+              <span className="block max-w-56 truncate font-display text-lg font-bold text-teal">{brand.loading ? '' : brand.short}</span>
               <span className="block text-[11px] text-muted">نظام التدريب والأداء · IVRA</span>
             </span>
           </NavLink>
@@ -467,7 +473,7 @@ export function Layout() {
           <BranchContentSync />
           <div key={`${loc.pathname}:${contentV}`} className="page-enter"><ErrorBoundary>{kitchenBlocked ? <Navigate to="/" replace /> : pageOff ? <FeatureOff /> : pageLocked && proPage ? <ProLocked feature={proPage} manager={can('manager')} /> : <Outlet />}</ErrorBoundary></div>
           <footer className="mt-10 border-t border-line pt-4 text-center text-xs text-muted no-print">
-            {restaurant?.isSaada ? 'صاحب السعادة – مسرح ومطعم' : restaurant?.name} · نظام التدريب وإدارة الأداء · <span className="font-semibold" dir="ltr">IVRA</span>
+            {brand.loading ? '' : `${brand.full} · `}نظام التدريب وإدارة الأداء · <span className="font-semibold" dir="ltr">IVRA</span>
             <SupportCard compact className="mt-2" />
           </footer>
         </main>

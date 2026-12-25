@@ -9,6 +9,8 @@ import { seedSharedContent, SEED_VERSION } from './seed';
 import { normPhone } from '../../shared/phone';
 import { assertJoinAllowed, recordJoinFail } from './joinGuard';
 import { DEFAULT_BRANCH } from '../../shared/roles';
+import { brandOf, type LogoTone } from '../../shared/brand';
+import { logoFields, type LogoInput } from './brand';
 import { DEFAULT_SHIFTS } from '../../shared/attendance';
 import { TRIAL_DAYS, PLANS, branchesAllowed, freeBranchesOf, type RestaurantPlan } from '../../shared/plans';
 import { isDiningType, validateProfile, withProfileDefaults, type DiningType, type RestaurantProfile } from '../../shared/profile';
@@ -107,11 +109,12 @@ export const createRestaurant = callable<{ name: string; city?: string; address?
   });
 }, { always: true, timeoutSeconds: 300, memory: '512MiB' });
 
-export const addBranch = callable<{ nameAr: string; city?: string; address?: string; phone?: string; sameAsMain?: boolean; staffCodes?: boolean }, { branchId: string; joinCode: string }>(async (r) => {
+export const addBranch = callable<{ nameAr: string; city?: string; address?: string; phone?: string; sameAsMain?: boolean; staffCodes?: boolean } & LogoInput, { branchId: string; joinCode: string }>(async (r) => {
   const c = callerOf(r, 'gm');
   assertAllBranches();
   const nameAr = str(r.data.nameAr, 80);
   if (nameAr.length < 2) throw new HttpsError('invalid-argument', 'اكتب اسم الفرع.');
+  const logo = r.data.logo ? logoFields(r.data) : {}; // checked before anything is created
   const rest = await tenantRoot().get();
   const plan = rest.get('plan') as RestaurantPlan;
   // the main branch always exists, even for older restaurants that have no branch document for it
@@ -134,7 +137,7 @@ export const addBranch = callable<{ nameAr: string; city?: string; address?: str
     nameAr, code: joinCode, active: true, createdAt: FieldValue.serverTimestamp(),
     city: str(r.data.city, 60) || null, address: str(r.data.address, 200) || null, phone,
     content: own ? 'own' : 'main', ...(own ? { setup: { status: 'pending' } } : {}),
-    ...(typeof r.data.staffCodes === 'boolean' ? { staffCodes: r.data.staffCodes } : {}),
+    ...(typeof r.data.staffCodes === 'boolean' ? { staffCodes: r.data.staffCodes } : {}), ...logo,
   });
   await tenantRoot().update({ branchCount: count + 1 });
   await audit(c, 'branch.create', 'branch', bRef.id, { nameAr });
@@ -158,8 +161,8 @@ export const setBranchContent = callable<{ branchId: string; content: 'main' | '
 
 /* ───────────── Joining safely ───────────── */
 
-/** Employee typed a restaurant code: show the restaurant + branch name so he confirms it's his. */
-export const lookupJoinCode = callable<{ code: string }, { restaurantName: string; logo: string | null; branchName: string | null; codes: boolean; shifts: { id: string; nameAr: string; start: string; end: string }[] }>(async (r) => {
+/** Employee typed a restaurant code: show the restaurant + branch name so he confirms it's his (a branch with its own logo shows only its own). */
+export const lookupJoinCode = callable<{ code: string }, { restaurantName: string; logo: string | null; logoTone: LogoTone; branchName: string | null; codes: boolean; shifts: { id: string; nameAr: string; start: string; end: string }[] }>(async (r) => {
   if (!r.auth) throw new HttpsError('unauthenticated', 'يجب تسجيل الدخول.');
   await assertJoinAllowed(r.auth.uid);
   const code = str(r.data.code, 20).toUpperCase().replace(/[^A-Z0-9]/g, '');
@@ -176,10 +179,10 @@ export const lookupJoinCode = callable<{ code: string }, { restaurantName: strin
   const shifts = (sh.empty ? DEFAULT_SHIFTS : sh.docs.map((d) => ({ id: d.id, ...(d.data() as any) })))
     .filter((x: any) => x.active !== false)
     .map((x: any) => ({ id: x.id as string, nameAr: String(x.nameAr ?? x.id), start: String(x.start ?? ''), end: String(x.end ?? '') }));
-  const logo = typeof rest.get('logo') === 'string' ? (rest.get('logo') as string) : null;
+  const brand = brandOf(rest.data(), b?.id, b?.data());
   // A branch can have its own rule (its staff have codes or not); otherwise the restaurant's.
   const codes = typeof b?.get('staffCodes') === 'boolean' ? (b.get('staffCodes') as boolean) : rest.get('joinPolicy.codes') !== false;
-  return { restaurantName: rest.get('name') as string, logo, branchName: b?.exists ? (b.get('nameAr') as string) : null, codes, shifts };
+  return { restaurantName: brand.name, logo: brand.logo, logoTone: brand.tone, branchName: b?.exists && !brand.own ? (b.get('nameAr') as string) : null, codes, shifts };
 }, { always: true });
 
 /** Manager: new join code (the old one stops working at once) — for a leaked code. */

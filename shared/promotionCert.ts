@@ -1,6 +1,7 @@
 /** Promotion certificate: issued when an employee moves up (higher job or higher career level). */
 import { growthPositions } from './positionFocus';
 import { CAREER_LEVELS } from './career';
+import type { LogoTone } from './brand';
 
 export interface PromotionCert {
   id: string;
@@ -13,6 +14,10 @@ export interface PromotionCert {
   toAr: string;
   date: string;
   restaurantName: string;
+  /** Set when it was issued in the name of a branch that goes by its own name and logo. */
+  brandBranch?: string;
+  logo?: string | null;
+  logoTone?: LogoTone;
   byName: string | null;
 }
 

@@ -3,8 +3,9 @@ import { isRestaurantStyle } from '../../shared/uiStyle';
  * "My account": a signed-in person changes their own details. Email and password changes happen in Firebase Auth on the
  * device after re-entering the password (or re-confirming Google); the server only mirrors the verified email.
  */
-import { callable, callerOf, db, gdb, auth, tenantRoot, currentRid, FieldValue, HttpsError, audit, addHistory, notify, str, assertAllBranches } from './common';
-import { atLeast } from '../../shared/roles';
+import { callable, callerOf, callerBranch, db, gdb, auth, tenantRoot, currentRid, FieldValue, HttpsError, audit, addHistory, notify, str, assertAllBranches } from './common';
+import { atLeast, DEFAULT_BRANCH } from '../../shared/roles';
+import { logoFields, type LogoInput } from './brand';
 import { normPhone } from '../../shared/phone';
 
 export const updateMyAccount = callable<{ fullName?: string; phone?: string; easyRead?: boolean; employmentDate?: string | null }, { ok: true }>(async (r) => {
@@ -148,19 +149,22 @@ export const setMyLoginEmail = callable<{ email: string; remove?: boolean }, { o
   return { ok: true, extra: await altFor(c.rid, c.eid) };
 });
 
-/** Restaurant logo (a small image the browser already shrank), shown to everyone in the restaurant. null removes it. */
-export const LOGO_MAX = 150_000;
-export const setRestaurantLogo = callable<{ logo: string | null }, { ok: true }>(async (r) => {
+/** The restaurant's logo, or (branchId) one branch's own: its people then see the branch's name and logo. null removes it. */
+export const setRestaurantLogo = callable<LogoInput & { logo: string | null; branchId?: string }, { ok: true }>(async (r) => {
   const c = callerOf(r, 'manager');
-  assertAllBranches();
-  const rid = currentRid()!;
-  if (rid === 'saada' || rid === 'demo') throw new HttpsError('failed-precondition', 'صاحب السعادة ليه اللوجو بتاعه.');
-  const logo = r.data.logo;
-  if (logo !== null) {
-    if (typeof logo !== 'string' || !/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(logo)) throw new HttpsError('invalid-argument', 'الصورة دي مش مدعومة، جرّب PNG أو JPG.');
-    if (logo.length > LOGO_MAX) throw new HttpsError('invalid-argument', 'الصورة كبيرة — جرّب صورة أصغر.');
+  const rid = currentRid()!, logo = r.data.logo, branchId = str(r.data.branchId, 60);
+  const fields = logo === null ? { logo: FieldValue.delete(), logoTone: FieldValue.delete() } : logoFields(r.data);
+  if (branchId && branchId !== DEFAULT_BRANCH.id) {
+    if (callerBranch() && callerBranch() !== branchId) throw new HttpsError('permission-denied', 'تقدر تغيّر لوجو فرعك بس.');
+    const ref = db.collection('branches').doc(branchId);
+    if (!(await ref.get()).exists) throw new HttpsError('not-found', 'الفرع مش موجود.');
+    await ref.set(fields, { merge: true });
+    await audit(c, logo ? 'branch.logo_set' : 'branch.logo_removed', 'branch', branchId, { size: logo?.length ?? 0 });
+    return { ok: true };
   }
-  await tenantRoot().set({ logo: logo ?? FieldValue.delete(), updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+  assertAllBranches();
+  if (rid === 'saada' || rid === 'demo') throw new HttpsError('failed-precondition', 'صاحب السعادة ليه اللوجو بتاعه.');
+  await tenantRoot().set({ ...fields, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
   await audit(c, logo ? 'restaurant.logo_set' : 'restaurant.logo_removed', 'restaurant', rid, { size: logo?.length ?? 0 });
   return { ok: true };
 });

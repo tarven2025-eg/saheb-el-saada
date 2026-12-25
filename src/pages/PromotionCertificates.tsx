@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 import { Award, Printer, ChevronLeft } from 'lucide-react';
 import { call, errorMessage } from '@/lib/firebase';
 import { useAuth } from '@/lib/auth';
+import { LogoImg } from '@/lib/brand';
 import { Alert, Button, Card, PageHeader, Spinner, useToast } from '@/components/ui';
 import { fmtDate } from '@/lib/format';
 import type { PromotionCert } from '@shared/promotionCert';
@@ -72,10 +73,12 @@ function CertView({ id }: { id: string }) {
 }
 
 /** The promotion certificate itself (also used by the manager's preview). */
-export function PromotionCertSheet({ c }: { c: Pick<PromotionCert, 'restaurantName' | 'employeeName' | 'employeeCode' | 'kind' | 'fromAr' | 'toAr' | 'date' | 'serial'> }) {
+export function PromotionCertSheet({ c }: { c: Pick<PromotionCert, 'restaurantName' | 'brandBranch' | 'logo' | 'logoTone' | 'employeeName' | 'employeeCode' | 'kind' | 'fromAr' | 'toAr' | 'date' | 'serial'> }) {
   const { restaurant } = useAuth();
   const name = c.restaurantName || restaurant?.name || '';
-  const saada = restaurant?.id === 'saada' || restaurant?.id === 'demo';
+  const own = !!c.brandBranch; // issued in the name of a branch that goes by its own name and logo
+  const saada = !own && !!restaurant?.isSaada;
+  const logo = own ? c.logo : restaurant?.logo, tone = own ? c.logoTone : restaurant?.logoTone;
   const unit = c.kind === 'level' ? 'مستوى' : 'وظيفة';
   // The sheet is a fixed 1050px A4 page; on narrow screens shrink it to fit (print ignores this).
   const box = useRef<HTMLDivElement>(null);
@@ -95,7 +98,7 @@ export function PromotionCertSheet({ c }: { c: Pick<PromotionCert, 'restaurantNa
         <div className="promo-cert-inner">
           <span className="pc-corner pc-tr">✦</span><span className="pc-corner pc-tl">✦</span><span className="pc-corner pc-br">✦</span><span className="pc-corner pc-bl">✦</span>
           <div className="pc-head">
-            {saada ? <img src="/brand/saada-logo.webp" alt={name} className="pc-logo" /> : restaurant?.logo ? <><img src={restaurant.logo} alt={name} className="pc-logo" style={{ objectFit: 'contain' }} /><p className="pc-rname">{name}</p></> : <p className="pc-rname">{name}</p>}
+            {saada ? <img src="/brand/saada-logo.webp" alt={name} className="pc-logo" /> : logo ? <><LogoImg logo={logo} tone={tone} name={name} on="paper" className="pc-logo" /><p className="pc-rname">{name}</p></> : <p className="pc-rname">{name}</p>}
           </div>
           <h1 className="pc-title">شهادة ترقية</h1>
           <p className="pc-line">يتشرّف {saada ? 'مطعم ومسرح صاحب السعادة' : name} بمنح هذه الشهادة إلى</p>

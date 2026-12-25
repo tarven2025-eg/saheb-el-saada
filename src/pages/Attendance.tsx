@@ -3,6 +3,7 @@ import { useBranch } from '@/lib/branch';
 import { where } from 'firebase/firestore';
 import { CalendarCheck, FileSpreadsheet, Download, Pencil, Sparkles, CheckCircle2, Plus } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
+import { useBrand } from '@/lib/brand';
 import { useDuties } from '@/lib/duties';
 import { useCollection, useDocData, useKpiConfig, useKpiOn } from '@/lib/hooks';
 import { call, errorMessage } from '@/lib/firebase';
@@ -380,7 +381,7 @@ function Shifts() {
 
 /** Monthly sheet: each employee with days attended / days off, and the KPI that is computed automatically from it. */
 function Sheet() {
-  const { restaurant } = useAuth();
+  const brand = useBrand();
   const [month, setMonth] = useState(monthKey(localDate()));
   const emps = useCollection<EmployeeDoc>('employees', [], 'sheet-e');
   const { inBranch } = useBranch();
@@ -396,7 +397,7 @@ function Sheet() {
     const k = kpis.data.find((x) => x.employeeId === e.id);
     return [e.employeeCode, e.fullName, positionById(e.positionId)?.titleAr ?? '', s.presentDays, s.lateArrivals, ds.filter((d) => d.lateMinutes > 0 && d.excused).length, s.offDays, s.offUnused, ds.filter((d) => d.status === 'absent' && d.excused).length, s.unexcusedAbsences, ...(kpiOn ? [k ? k.result.total : '—', k ? k.result.gradeAr : 'لسه بيتحسب'] : [])];
   });
-  const exportFile = () => downloadCsv(`كشف-الحضور-${month}.csv`, toCsv([[`كشف الحضور والأجازات — ${monthLabel(month)}`], [restaurant?.isSaada ? 'صاحب السعادة – مسرح ومطعم' : (restaurant?.name ?? '')], [], head, ...rows]));
+  const exportFile = () => downloadCsv(`كشف-الحضور-${month}.csv`, toCsv([[`كشف الحضور والأجازات — ${monthLabel(month)}`], [brand.full], [], head, ...rows]));
   return (
     <Card title={`كشف ${monthLabel(month)}`} subtitle={`لكل موظف ${allow} أيام أجازة في الشهر (يوم كل أسبوع)، واللي مياخدهاش بتتحسبله في المرتب.${kpiOn ? ' الـKPI بيتحسب لوحده كل يوم الصبح.' : ''}`} actions={<><Input type="month" value={month} onChange={(e) => setMonth(e.target.value)} className="w-44" /><Button onClick={exportFile} disabled={!rows.length}><FileSpreadsheet className="size-4" />تصدير Excel</Button></>}>
       <Table head={head} empty={!rows.length}>

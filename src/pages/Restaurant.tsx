@@ -3,7 +3,9 @@ import { prepareMenuFiles } from '@/lib/menuFiles';
 import { useEffect, useState } from 'react';
 import { doc, onSnapshot } from 'firebase/firestore';
 import { Store, Copy, XCircle, Plus, Sparkles, Upload, CreditCard, MessageCircle, RefreshCw, ShieldCheck, ImagePlus, Trash2 } from 'lucide-react';
-import { shrinkLogo } from '@/lib/image';
+import { shrinkLogo, type ShrunkLogo } from '@/lib/image';
+import { LogoImg } from '@/lib/brand';
+import type { LogoTone } from '@shared/brand';
 import { useAuth } from '@/lib/auth';
 import { useDocData, useRestaurantProfile } from '@/lib/hooks';
 import { ProfileForm } from './ProfileSetup';
@@ -15,18 +17,19 @@ import { call, db, errorMessage } from '@/lib/firebase';
 import { Alert, Badge, Button, Card, Checkbox, Field, Input, Modal, PageHeader, Spinner, Textarea, useToast } from '@/components/ui';
 import { PLANS, EXTRA_BRANCH_EGP, fmtEgp, usdOf, trialDaysLeft, planActive, paidExtraBranches, freeBranchesOf, type RestaurantPlan } from '@shared/plans';
 
-type RestaurantDoc = { name: string; joinCode: string; plan: RestaurantPlan; ownerUid: string; joinPolicy?: { autoLink?: boolean; codes?: boolean }; setup?: { status: string; profile?: { summaryAr?: string }; menuItems?: number }; logo?: string };
-type Branch = { id: string; nameAr: string; code: string; active: boolean; content?: 'own' | 'main'; setup?: { status?: string; menuItems?: number }; staffCodes?: boolean };
+type RestaurantDoc = { name: string; joinCode: string; plan: RestaurantPlan; ownerUid: string; joinPolicy?: { autoLink?: boolean; codes?: boolean }; setup?: { status: string; profile?: { summaryAr?: string }; menuItems?: number }; logo?: string; logoTone?: LogoTone };
+type Branch = { id: string; nameAr: string; code: string; active: boolean; content?: 'own' | 'main'; setup?: { status?: string; menuItems?: number }; staffCodes?: boolean; logo?: string | null; logoTone?: LogoTone };
 type WizardBranch = { id: string; code: string; name: string; staffCodes: boolean };
 
 const joinLink = (code: string) => `${window.location.origin}/join/${code}`;
 
 export default function Restaurant() {
-  const { rid, can } = useAuth();
+  const { rid, can, branchScope } = useAuth();
   const toast = useToast();
   const [r, setR] = useState<RestaurantDoc | null>(null);
   const branches = useCollection<Branch>('branches', [], 'branches');
   const [wizard, setWizard] = useState<WizardBranch | 'new' | null>(null);
+  const [logoOf, setLogoOf] = useState<string | null>(null); // the branch whose logo is open
   // A branch is ready once it has its own menu; its staff have codes or not on their own, else like the restaurant.
   const branchReady = (b: Branch) => b.setup?.status === 'done' && !!b.setup.menuItems;
   const codesOf = (b: Branch) => (typeof b.staffCodes === 'boolean' ? b.staffCodes : r?.joinPolicy?.codes !== false);
@@ -51,7 +54,11 @@ export default function Restaurant() {
       <SetupChecklist />
       {!planActive(r.plan) && <Alert tone="error" title="الاشتراك انتهى">الموظفين مش هيقدروا يكملوا تدريب لحد ما تجدد الاشتراك.</Alert>}
 
-      {rid !== 'saada' && rid !== 'demo' && <LogoCard name={r.name} logo={typeof r.logo === 'string' ? r.logo : null} />}
+      {rid !== 'saada' && rid !== 'demo' && (
+        <Card title="لوجو المطعم" subtitle="بيظهر لكل الموظفين فوق في الموقع، وفي صفحة الانضمام، والشهادات وورق القبض">
+          <LogoEditor name={r.name} logo={r.logo} tone={r.logoTone} />
+        </Card>
+      )}
 
       <Card title="انضمام الموظفين" subtitle="ابعت اللينك أو الكود للموظفين — كل واحد يدخل بجوجل ويكتب كوده مرة واحدة">
         <div className="space-y-2">
@@ -72,7 +79,12 @@ export default function Restaurant() {
           <ul className="divide-y divide-line">
             {branches.data.filter((b) => b.active).map((b) => (
               <li key={b.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
-                <span className="font-medium">{b.nameAr}
+                {b.id !== MAIN_BRANCH && (!branchScope || branchScope === b.id) && (
+                  <button type="button" onClick={() => setLogoOf(b.id)} title="لوجو الفرع" className="grid h-12 w-20 shrink-0 place-items-center rounded-xl border border-dashed border-line bg-canvas p-1 text-[11px] font-bold text-teal hover:border-teal">
+                    {b.logo ? <LogoImg logo={b.logo} tone={b.logoTone} name={`لوجو ${b.nameAr}`} className="max-h-10 max-w-full" /> : <span className="flex flex-col items-center gap-0.5"><ImagePlus className="size-4" />لوجو الفرع</span>}
+                  </button>
+                )}
+                <span className="min-w-0 flex-1 basis-40 font-medium">{b.nameAr}
                   {b.id !== MAIN_BRANCH && <span className="ms-2 text-xs font-normal text-muted">{b.content === 'main' ? 'نفس منيو الرئيسي' : branchReady(b) ? 'منيو خاص — متجهّز' : 'منيو خاص — لسه محتاج تجهيز'} · {codesOf(b) ? 'موظفينه بأكواد' : 'موظفينه من غير أكواد'}{can('gm') && <button type="button" className="ms-1 text-teal underline" onClick={() => setBranchCodes(b)}>غيّر</button>}</span>}
                   {can('gm') && b.id !== MAIN_BRANCH && b.content !== 'main' && !branchReady(b) && <>
                     <Button size="sm" variant="secondary" className="ms-2" onClick={() => openWizard(b)}>كمّل تجهيز الفرع</Button>
@@ -86,6 +98,12 @@ export default function Restaurant() {
           </ul>
         )}
         {can('gm') && <Button className="mt-3" onClick={() => setWizard('new')}><Plus className="size-4" />إضافة فرع جديد</Button>}
+        {branches.data.filter((b) => b.id === logoOf).map((b) => (
+          <Modal key={b.id} open onClose={() => setLogoOf(null)} title={`لوجو ${b.nameAr}`}>
+            <LogoEditor name={b.nameAr} logo={b.logo} tone={b.logoTone} branchId={b.id} />
+            <p className="mt-3 text-sm text-muted">{b.logo ? `كل اللي شغالين في الفرع ده بيشوفوا «${b.nameAr}» واللوجو ده بس: في الموقع وصفحة الانضمام والشهادات وورق القبض.` : `من غير لوجو خاص، الفرع بيظهر باسم ولوجو ${r.name}. أول ما ترفع لوجو هيظهر باسمه «${b.nameAr}» ولوجوه هو.`}</p>
+          </Modal>
+        ))}
         {wizard && <BranchWizard resume={wizard === 'new' ? undefined : wizard} codes={r.joinPolicy?.codes !== false} onClose={() => setWizard(null)} />}
       </Card>
 
@@ -159,6 +177,7 @@ function BranchWizard({ resume, codes, onClose }: { resume?: WizardBranch; codes
   const [f, setF] = useState({ nameAr: '', city: '', address: '', phone: '' });
   const [same, setSame] = useState<boolean | null>(null);
   const [staffCodes, setStaffCodes] = useState<boolean>(resume?.staffCodes ?? codes);
+  const [logo, setLogo] = useState<ShrunkLogo | null>(null);
   const [made, setMade] = useState<{ id: string; code: string; name: string } | null>(resume ?? null);
   // What is already saved for this branch: shown again, so coming back never wipes it.
   const savedProfile = useDocData<{ setAtMs?: number }>(made && profileOn ? `systemSettings/profile_${made.id}` : null);
@@ -177,7 +196,7 @@ function BranchWizard({ resume, codes, onClose }: { resume?: WizardBranch; codes
   const create = async () => {
     setBusy(true); setErr(null);
     try {
-      const r = await call<{ branchId: string; joinCode: string }>('addBranch', { ...f, phone: f.phone.trim() || undefined, sameAsMain: same === true, staffCodes });
+      const r = await call<{ branchId: string; joinCode: string }>('addBranch', { ...f, phone: f.phone.trim() || undefined, sameAsMain: same === true, staffCodes, ...logo });
       setMade({ id: r.branchId, code: r.joinCode, name: f.nameAr.trim() });
       setStep(same ? 'done' : profileOn ? 'profile' : 'billing');
     } catch (e) { setErr(errorMessage(e)); }
@@ -207,6 +226,15 @@ function BranchWizard({ resume, codes, onClose }: { resume?: WizardBranch; codes
           <Field label="المدينة (اختياري)"><Input value={f.city} onChange={(e) => setF({ ...f, city: e.target.value })} placeholder="مثلاً: القاهرة" /></Field>
           <Field label="عنوان الفرع (اختياري)"><Input value={f.address} onChange={(e) => setF({ ...f, address: e.target.value })} placeholder="الشارع، المنطقة" /></Field>
           <Field label="تليفون الفرع (اختياري)" error={phoneBad ? 'الرقم مش صحيح' : undefined}><Input value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} dir="ltr" inputMode="tel" placeholder="01xxxxxxxxx" /></Field>
+          <div>
+            <p className="mb-1 text-sm font-semibold">لوجو الفرع (اختياري)</p>
+            <div className="flex flex-wrap items-center gap-3">
+              {logo && <span className="grid h-16 w-32 place-items-center rounded-xl border border-dashed border-line bg-canvas p-1"><LogoImg logo={logo.logo} tone={logo.logoTone} name="لوجو الفرع" className="max-h-14 max-w-full" /></span>}
+              <PickLogo label={logo ? 'غيّر اللوجو' : 'ارفع لوجو الفرع'} onPick={setLogo} />
+              {logo && <Button size="sm" variant="ghost" onClick={() => setLogo(null)}><Trash2 className="size-4" />شيله</Button>}
+            </div>
+            <p className="mt-1 text-xs text-muted">لو الفرع ليه اسم ولوجو لوحده ارفعه، وموظفينه هيشوفوا اسمه ولوجوه بس. لو سبته فاضي هيظهر اسم ولوجو المطعم.</p>
+          </div>
           <div className="flex justify-end"><Button disabled={f.nameAr.trim().length < 2 || phoneBad} onClick={() => setStep('kind')}>التالي</Button></div>
         </div>
       )}
@@ -343,39 +371,46 @@ function AiSetup({ main, fixedBranch, onDone }: { main: SetupInfo; fixedBranch?:
   );
 }
 
-/** Restaurant logo: the manager / GM uploads it once and every employee sees it. */
-function LogoCard({ name, logo }: { name: string; logo: string | null }) {
+/** «ارفع لوجو»: picks a picture from the device and hands it back ready to save. */
+function PickLogo({ label, busy, onPick }: { label: string; busy?: boolean; onPick: (l: ShrunkLogo) => unknown }) {
   const toast = useToast();
-  const [busy, setBusy] = useState(false);
+  const [reading, setReading] = useState(false);
   const pick = async (file?: File) => {
     if (!file) return;
+    setReading(true);
+    try { await onPick(await shrinkLogo(file)); } catch (e) { toast('error', errorMessage(e)); }
+    setReading(false);
+  };
+  const wait = busy || reading;
+  return (
+    <label className={`inline-flex cursor-pointer items-center gap-2 rounded-xl bg-teal px-4 py-2 text-sm font-bold text-white ${wait ? 'pointer-events-none opacity-60' : ''}`}>
+      <ImagePlus className="size-4" />{wait ? 'لحظة…' : label}
+      <input type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={(e) => { void pick(e.target.files?.[0]); e.target.value = ''; }} />
+    </label>
+  );
+}
+
+/** A logo with its upload / change / remove buttons: the restaurant's, or (branchId) one branch's own. */
+function LogoEditor({ name, logo, tone, branchId }: { name: string; logo?: string | null; tone?: LogoTone; branchId?: string }) {
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  const save = async (l: ShrunkLogo | null) => {
     setBusy(true);
-    try { await call('setRestaurantLogo', { logo: await shrinkLogo(file) }); toast('ok', 'اللوجو اتحفظ — الموظفين هيشوفوه دلوقتي'); }
+    try { await call('setRestaurantLogo', { ...(l ?? { logo: null }), branchId }); toast('ok', !l ? 'اللوجو اتشال' : branchId ? 'اللوجو اتحفظ — موظفين الفرع هيشوفوه دلوقتي' : 'اللوجو اتحفظ — الموظفين هيشوفوه دلوقتي'); }
     catch (e) { toast('error', errorMessage(e)); }
     setBusy(false);
   };
-  const remove = async () => {
-    if (!confirm('تشيل اللوجو؟ هيرجع يظهر أول حرف من اسم المطعم.')) return;
-    setBusy(true);
-    try { await call('setRestaurantLogo', { logo: null }); toast('ok', 'اللوجو اتشال'); } catch (e) { toast('error', errorMessage(e)); }
-    setBusy(false);
-  };
   return (
-    <Card title="لوجو المطعم" subtitle="بيظهر لكل الموظفين فوق في الموقع، وفي صفحة الانضمام، والشهادات وورق القبض">
-      <div className="flex flex-wrap items-center gap-4">
-        <div className="grid h-24 w-48 place-items-center rounded-xl border border-dashed border-line bg-canvas p-2">
-          {logo ? <img src={logo} alt={name} className="max-h-20 max-w-full object-contain" /> : <span className="grid size-14 place-items-center rounded-xl bg-gradient-to-br from-teal to-teal-2 text-2xl font-black text-white">{name.trim().charAt(0) || 'S'}</span>}
-        </div>
-        <div className="space-y-2">
-          <label className={`inline-flex cursor-pointer items-center gap-2 rounded-xl bg-teal px-4 py-2 text-sm font-bold text-white ${busy ? 'pointer-events-none opacity-60' : ''}`}>
-            <ImagePlus className="size-4" />{busy ? 'بنحفظ…' : logo ? 'غيّر اللوجو' : 'ارفع لوجو المطعم'}
-            <input type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={(e) => { pick(e.target.files?.[0]); e.target.value = ''; }} />
-          </label>
-          {logo && <Button size="sm" variant="ghost" disabled={busy} onClick={remove}><Trash2 className="size-4" />شيل اللوجو</Button>}
-          <p className="text-xs text-muted">PNG أو JPG — الأحسن صورة بخلفية شفافة. الموقع بيصغّرها لوحده.</p>
-        </div>
+    <div className="flex flex-wrap items-center gap-4">
+      <div className="grid h-24 w-48 place-items-center rounded-xl border border-dashed border-line bg-canvas p-2">
+        {logo ? <LogoImg logo={logo} tone={tone} name={name} className="max-h-20 max-w-full" /> : branchId ? <span className="text-xs text-muted">لسه مفيش لوجو خاص</span> : <span className="grid size-14 place-items-center rounded-xl bg-gradient-to-br from-teal to-teal-2 text-2xl font-black text-white">{name.trim().charAt(0) || 'S'}</span>}
       </div>
-    </Card>
+      <div className="space-y-2">
+        <PickLogo label={logo ? 'غيّر اللوجو' : branchId ? 'ارفع لوجو الفرع' : 'ارفع لوجو المطعم'} busy={busy} onPick={save} />
+        {logo && <Button size="sm" variant="ghost" disabled={busy} onClick={() => { if (confirm(branchId ? 'تشيل لوجو الفرع؟ هيرجع يظهر باسم ولوجو المطعم.' : 'تشيل اللوجو؟ هيرجع يظهر أول حرف من اسم المطعم.')) void save(null); }}><Trash2 className="size-4" />شيل اللوجو</Button>}
+        <p className="text-xs text-muted">PNG أو JPG — الأحسن صورة بخلفية شفافة. الموقع بيصغّرها لوحده.</p>
+      </div>
+    </div>
   );
 }
 

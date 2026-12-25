@@ -76,6 +76,13 @@ export function BranchNote() {
   return <p className="mb-3 inline-flex items-center gap-1 rounded-lg bg-gold/10 px-2 py-1 text-xs font-bold text-gold"><GitBranch className="size-3.5" aria-hidden />{current ? `فرع: ${current.nameAr}` : 'كل الفروع'}</p>;
 }
 
+/** On forms that save for one branch: with «كل الفروع» on screen the save goes to the main branch, so say it. */
+export function SavesToMainNote({ className = '' }: { className?: string }) {
+  const { multi, selected } = useBranch();
+  if (!multi || selected !== ALL) return null;
+  return <p className={`text-xs font-bold text-gold ${className}`}>الحفظ هنا للفرع الرئيسي. عشان تظبط فرع تاني، اختاره من فوق الأول.</p>;
+}
+
 /** Pages whose lists follow the selected branch. */
 export const BRANCH_PAGES = ['/', '/employees', '/attendance', '/payroll', '/kpi', '/manager', '/reports', '/evaluate'];
 

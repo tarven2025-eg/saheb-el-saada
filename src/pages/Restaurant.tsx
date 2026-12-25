@@ -286,7 +286,9 @@ function AiSetup({ main, fixedBranch, onDone }: { main: SetupInfo; fixedBranch?:
   const toast = useToast();
   // Each branch can be set up on its own (its own menu, service and billing) — or follow the main branch.
   const { branches, selected } = useBranch();
-  const [target, setTarget] = useState(fixedBranch ?? (selected !== ALL ? selected : MAIN_BRANCH));
+  const [picked, setPicked] = useState(fixedBranch ?? '');
+  // Several branches and none on screen: the manager says which one first, so a menu never lands on the wrong branch.
+  const target = picked || (selected !== ALL ? selected : branches.length > 1 ? '' : MAIN_BRANCH);
   const tb = branches.find((b) => b.id === target);
   const isMain = target === MAIN_BRANCH;
   const info: SetupInfo = isMain ? main : tb?.setup;
@@ -314,14 +316,15 @@ function AiSetup({ main, fixedBranch, onDone }: { main: SetupInfo; fixedBranch?:
       {branches.length > 1 && !fixedBranch && (
         <label className="mb-3 block text-sm font-bold">
           التجهيز ده لـ
-          <select className="mt-1 h-10 w-full rounded-xl border border-line bg-surface px-2" value={target} onChange={(e) => setTarget(e.target.value)} aria-label="الفرع اللي هتجهّزه">
+          <select className="mt-1 h-10 w-full rounded-xl border border-line bg-surface px-2" value={target} onChange={(e) => setPicked(e.target.value)} aria-label="الفرع اللي هتجهّزه">
+            {!target && <option value="" disabled>اختار الفرع…</option>}
             {branches.map((b) => <option key={b.id} value={b.id}>{b.nameAr}</option>)}
           </select>
-          <span className="mt-1 block text-xs font-normal text-muted">{isMain ? 'الفرع الرئيسي — والفروع اللي اخترت إنها «نفس الرئيسي» بتمشي عليه.' : tb?.content === 'main' ? 'الفرع ده ماشي على منيو الفرع الرئيسي. لو جهزته هنا هيبقى ليه منيو وأسئلة وخدمة خاصين بيه.' : 'الفرع ده ليه منيو وطريقة خدمة خاصين بيه — موظفينه بيتدربوا ويتسألوا عليهم بس.'}</span>
+          <span className="mt-1 block text-xs font-normal text-muted">{!target ? 'اختار الفرع الأول، عشان المنيو يتحفظ في مكانه الصح.' : isMain ? 'الفرع الرئيسي — والفروع اللي اخترت إنها «نفس الرئيسي» بتمشي عليه.' : tb?.content === 'main' ? 'الفرع ده ماشي على منيو الفرع الرئيسي. لو جهزته هنا هيبقى ليه منيو وأسئلة وخدمة خاصين بيه.' : 'الفرع ده ليه منيو وطريقة خدمة خاصين بيه — موظفينه بيتدربوا ويتسألوا عليهم بس.'}</span>
         </label>
       )}
       {done && <div className="mb-3"><Alert tone="ok" title={isMain ? 'مطعمك متجهّز' : `${tb?.nameAr ?? 'الفرع'} متجهّز`}>{summary} {items ? `— ${items} صنف في المنيو.` : ''} تقدر تعيد التجهيز في أي وقت.</Alert></div>}
-      {!done && <div className="mb-3"><Alert tone="info" title="أول خطوة بعد ما عملت مطعمك">من غير المنيو، التدريب اليومي هيكون على الخدمة والوظايف بس. ارفعه والفريق يبدأ يتدرب على أصنافك إنت.</Alert></div>}
+      {!done && !!target && <div className="mb-3"><Alert tone="info" title="أول خطوة بعد ما عملت مطعمك">من غير المنيو، التدريب اليومي هيكون على الخدمة والوظايف بس. ارفعه والفريق يبدأ يتدرب على أصنافك إنت.</Alert></div>}
       <div className="space-y-3">
         <Field label="المنيو (PDF أو صور الصفحات — أي حجم)">
           <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-dashed border-line p-3 text-sm">
@@ -330,10 +333,10 @@ function AiSetup({ main, fixedBranch, onDone }: { main: SetupInfo; fixedBranch?:
           </label>
           {files.length > 0 && <p className="mt-1 text-xs text-muted">{files.length} ملف — {(total / 1048576).toFixed(1)} ميجا. الملفات الكبيرة بتتضغط لوحدها قبل الرفع.</p>}
         </Field>
-        <Field label="اوصف مطعمك وطريقة شغله" hint="نوع الأكل، طريقة الخدمة، الوظايف، قواعد مهمة (مثلاً: الويتر بيرحب في أول دقيقة، الطلب بيتأكد قدام الضيف، الخدمة 12% والضريبة 14%…)">
+        <Field label="اوصف مطعمك وطريقة شغله" hint="نوع الأكل، طريقة الخدمة، الوظايف، قواعد مهمة (مثلاً: الكابتن بيرحب بالضيف في أول دقيقة، الطلب بيتأكد قدام الضيف، الخدمة 12% والضريبة 14%…)">
           <Textarea rows={5} value={desc} onChange={(e) => setDesc(e.target.value)} />
         </Field>
-        <Button loading={busy} onClick={run} disabled={!files.length && desc.trim().length < 20}><Sparkles className="size-4" />جهّز الموقع</Button>
+        <Button loading={busy} onClick={run} disabled={!target || (!files.length && desc.trim().length < 20)}><Sparkles className="size-4" />جهّز الموقع</Button>
         {busy && step && <p className="text-xs text-muted">{step}</p>}
       </div>
     </Card>

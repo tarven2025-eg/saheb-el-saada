@@ -41,8 +41,8 @@ const SETUP_TOOL: GTool = {
         items: {
           type: 'object',
           properties: {
-            categoryId: { type: 'string' }, nameAr: { type: 'string' }, nameEn: { type: 'string' }, price: { type: ['number', 'null'], description: 'السعر المطبوع بالظبط، و null لو المنيو مش كاتب سعر للصنف' }, page: { type: 'integer' },
-            descAr: { type: 'string' }, descEn: { type: 'string' }, components: { type: 'array', items: bil }, serves: { type: 'integer' },
+            categoryId: { type: 'string' }, nameAr: { type: 'string', description: 'اسم الصنف بحروف عربي زي ما هو مطبوع. لو المنيو كاتب الاسم إنجليزي بس: نفس الاسم بحروف عربي زي ما الموظف هينطقه قدام الضيف (Salmon Tartare Crostini = سالمون تارتار كروستيني)، من غير ترجمة ومن غير حروف إنجليزي، إلا لو وصف المدير طالب غير كده' }, nameEn: { type: 'string' }, price: { type: ['number', 'null'], description: 'السعر المطبوع بالظبط، و null لو المنيو مش كاتب سعر للصنف' }, page: { type: 'integer' },
+            descAr: { type: 'string' }, descEn: { type: 'string' }, components: { type: 'array', items: bil, description: 'مكونات الصنف من وصفه، وبنفس الكلمات العربي المطبوعة لو المنيو كاتبها' }, serves: { type: 'integer' },
           },
           required: ['categoryId', 'nameAr', 'nameEn', 'price', 'page'],
         },
@@ -99,7 +99,8 @@ export const setupRestaurantAI = callable<{ menuPath?: string; files?: MenuFile[
   }
   for (const f of files) content.push({ inlineData: { mimeType: assertFileMatches(f.mimeType, f.data), data: f.data } });
   const rest = await tenantRoot().get();
-  content.push({ text: `اسم المطعم: ${rest.get('name')}\nوصف المدير لطريقة الشغل:\n${description || '(مفيش وصف)'}\n\nاستخرج المنيو كامل كما هو مطبوع (الأسعار بالظبط، صفحة كل صنف)، وملف تعريف المطعم من الوصف. لو مفيش منيو مرفق رجّع categories و items فاضيين. سجّل النتيجة بأداة save_restaurant_setup.` });
+  // A branch with its own menu may trade under its own name: its profile is written about it, not about the restaurant it belongs to.
+  content.push({ text: `اسم المطعم: ${bSnap?.get('nameAr') ?? rest.get('name')}\nوصف المدير لطريقة الشغل:\n${description || '(مفيش وصف)'}\n\nاستخرج المنيو كامل كما هو مطبوع (الأسعار بالظبط، صفحة كل صنف)، وملف تعريف المطعم من الوصف. لو مفيش منيو مرفق رجّع categories و items فاضيين. سجّل النتيجة بأداة save_restaurant_setup.` });
 
   const res = await geminiGenerate({
     system: 'You configure a restaurant-training platform. Transcribe the menu faithfully in Arabic and English; never guess missing prices, skip unreadable items. An item with no printed price (a set menu, a tasting menu, an opening night) is still an item: return it with price null. Write profile text in Egyptian Arabic.',

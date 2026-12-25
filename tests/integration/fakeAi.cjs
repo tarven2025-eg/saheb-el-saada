@@ -25,6 +25,8 @@ const ANSWERS = {
 globalThis.fetch = async (url, opts) => {
   if (!String(url).startsWith('https://generativelanguage.googleapis.com/')) return real(url, opts);
   const asked = JSON.stringify(JSON.parse(opts.body).contents);
-  const args = ANSWERS[Object.keys(ANSWERS).find((k) => asked.includes(k)) ?? 'NOTHING'];
+  const answer = ANSWERS[Object.keys(ANSWERS).find((k) => asked.includes(k)) ?? 'NOTHING'];
+  // The summary repeats the name it was given, so a test can see whose name that was.
+  const args = { ...answer, profile: { ...answer.profile, summaryAr: `ملخص ${asked.match(/اسم المطعم: ([^\\"]*)/)?.[1]}` } };
   return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ functionCall: { name: 'save_restaurant_setup', args } }] }, finishReason: 'STOP' }] }), { status: 200, headers: { 'content-type': 'application/json' } });
 };

@@ -38,6 +38,15 @@ firebase deploy --only firestore:rules,firestore:indexes,storage,functions,hosti
 ```
 يتم تجميع الدوال تلقائيًا قبل النشر (`functions/build.mjs`).
 
+الدوال كتير، ونشرها كلها مرة واحدة بيقف عند الحد المسموح. السكريبت ده بينشرها على دفعات وبيتأكد في الآخر إن كل دالة شغالة على النسخة الجديدة:
+```bash
+node scripts/deploy-functions.mjs
+```
+للتأكد بس من غير نشر:
+```bash
+node scripts/deploy-functions.mjs --check
+```
+
 ## 5) أول دخول
 1. افتح الموقع وسجّل الدخول بـ Google بالبريد **tarven1900@gmail.com**.
 2. دالة `syncAccount` تتحقق على الخادم من أن البريد موثّق ومسجّل عبر Google، فتنشئ سجل المدير العام وتمنحه صلاحية `gm` عبر Custom Claims، وتنشئ الفرع الافتراضي بكود **SAADA2026**.

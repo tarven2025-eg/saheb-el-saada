@@ -12,6 +12,7 @@ import { LEARNING_PATHS } from '@shared/academy';
 import { PRACTICAL_TEMPLATES, PRACTICAL_CATEGORIES, type Competency } from '@shared/practical';
 import { MENU_SOURCE } from '@shared/data/menu2026';
 import { usesBuiltInMenu } from '@/lib/tenantMenu';
+import { SavesToMainNote } from '@/lib/branch';
 import { TOPICS } from '@shared/data/knowledgeBank';
 import { themeOf, withChallengeDefaults, type ChallengeConfig } from '@shared/challenge';
 import { localDate, monthKey, cycleStartDay, normalizeCycleStart, cycleRangeAr, monthLabel } from '@shared/dates';
@@ -49,6 +50,7 @@ function Billing() {
       </div>
       <p className="mt-3 text-sm text-muted">مثال: صنف بـ 1000 ج.م لفردين → خدمة {sample.service} · ضريبة {sample.tax} · رسوم {sample.showFee} · الإجمالي <b className="num">{sample.total}</b></p>
       {p.verifiedBy && <p className="text-xs text-muted">اعتمدها: {p.verifiedBy} · {p.verifiedAt?.slice(0, 10)}</p>}
+      <SavesToMainNote className="mt-3" />
       <Button className="mt-3" loading={busy} onClick={() => save('billing', p)}>حفظ</Button>
     </Card>
   );

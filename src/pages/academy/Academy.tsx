@@ -4,6 +4,7 @@ import { doc, onSnapshot } from 'firebase/firestore';
 import { db } from '@/lib/firebase';
 import { GraduationCap, FileText, CheckCircle2, BadgeCheck, Wrench, Swords } from 'lucide-react';
 import { useProgress, useCollection, useRestaurantProfile } from '@/lib/hooks';
+import { contentState, useContentVersion } from '@/lib/tenantMenu';
 import { STYLE_POSITIONS, STYLE_TRACKS, styleSources } from '@shared/serviceStyleContent';
 import { SERVICE_STYLES, DINING_TYPES, usedStyles } from '@shared/profile';
 import { DINING_TRACKS, diningPositions, diningSources } from '@shared/diningContent';
@@ -121,17 +122,23 @@ export default function Academy() {
   );
 }
 
-/** The restaurant's own work rules (written by the manager / extracted by the AI setup). */
+/** The restaurant's own work rules (written by the manager / extracted by the AI setup). A branch set up on its own shows its own, never the main branch's. */
 function HouseRules() {
   const { restaurant } = useAuth();
-  const [p, setP] = useState<{ summaryAr?: string; rulesAr?: string[] } | null>(null);
+  useContentVersion();
+  const { own, branch } = contentState();
+  const [d, setD] = useState<{ nameAr?: string; setup?: { profile?: { summaryAr?: string; rulesAr?: string[] } } } | null>(null);
+  const rid = restaurant?.id;
+  const shown = !!rid && (own || !restaurant.isSaada);
   useEffect(() => {
-    if (!restaurant || restaurant.isSaada) return;
-    return onSnapshot(doc(db, 'restaurants', restaurant.id), (s) => setP(((s.data?.() ?? {}) as { setup?: { profile?: { summaryAr?: string; rulesAr?: string[] } } }).setup?.profile ?? null), () => setP(null));
-  }, [restaurant]);
-  if (!restaurant || restaurant.isSaada || !p?.rulesAr?.length) return null;
+    setD(null);
+    if (!shown) return;
+    return onSnapshot(own ? doc(db, 'restaurants', rid, 'branches', branch) : doc(db, 'restaurants', rid), (s) => setD(s.data?.() ?? null), () => setD(null));
+  }, [shown, rid, own, branch]);
+  const p = d?.setup?.profile;
+  if (!shown || !p?.rulesAr?.length) return null;
   return (
-    <Card title={`قواعد الشغل في ${restaurant.name}`} subtitle={p.summaryAr} className="mb-4">
+    <Card title={`قواعد الشغل في ${own ? d?.nameAr ?? 'الفرع' : restaurant.name}`} subtitle={p.summaryAr} className="mb-4">
       <ul className="space-y-2 text-sm">{p.rulesAr.map((r, i) => <li key={i} className="flex gap-2"><BadgeCheck className="size-4 shrink-0 text-teal" />{r}</li>)}</ul>
     </Card>
   );

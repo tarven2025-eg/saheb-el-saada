@@ -1,4 +1,4 @@
-import { useBranch, ALL, MAIN_BRANCH } from '@/lib/branch';
+import { useBranch, ALL, MAIN_BRANCH, SavesToMainNote } from '@/lib/branch';
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Check, Star } from 'lucide-react';
@@ -161,6 +161,7 @@ export function ProfileForm({ flat, onSaved, branchId }: { flat?: boolean; onSav
       <div className="space-y-4">
         {STEPS.map((t, i) => <Card key={t} title={`${i + 1}. ${t}`}>{parts[i]}</Card>)}
         {errs.length > 0 && <Alert tone="error">{errs.join(' · ')}</Alert>}
+        {!branchId && <SavesToMainNote />}
         <Button loading={busy} disabled={errs.length > 0} onClick={save}>حفظ</Button>
       </div>
     );
@@ -173,6 +174,7 @@ export function ProfileForm({ flat, onSaved, branchId }: { flat?: boolean; onSav
       </div>
       {parts[step]}
       {step === STEPS.length - 1 && errs.length > 0 && <div className="mt-3"><Alert tone="error">{errs.join(' · ')}</Alert></div>}
+      {step === STEPS.length - 1 && !branchId && <SavesToMainNote className="mt-3" />}
       <div className="mt-4 flex justify-between gap-2">
         <Button variant="ghost" disabled={step === 0} onClick={() => setStep(step - 1)}>رجوع</Button>
         {step < STEPS.length - 1 ? <Button onClick={() => setStep(step + 1)}>التالي</Button> : <Button loading={busy} disabled={errs.length > 0} onClick={save}>تمام، ظبّط إيفرا</Button>}

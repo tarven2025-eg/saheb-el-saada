@@ -46,7 +46,8 @@ describe('a branch with its own menu (emulators, stand-in AI)', () => {
     const own = await at(`menu/${b}`);
     expect(own.items.map((i: any) => [i.nameAr, i.price])).toEqual(OPENING.map((x) => [x, 0]));
     expect(await at(`systemSettings/billing_${b}`)).toMatchObject({ serviceRatePercent: 10, taxRatePercent: 14 }); // the file said 20 and 5
-    expect((await at(`branches/${b}`)).setup).toMatchObject({ status: 'done', menuItems: 4 });
+    expect((await at(`branches/${b}`)).setup).toMatchObject({ status: 'done', menuItems: 4, profile: { summaryAr: 'ملخص فرع الافتتاح' } }); // its own name, not the restaurant's
+    expect(before.setup.profile.summaryAr).toBe('ملخص مطعم الفرعين');
     // Changing the description alone, or a file nothing could be read from, leaves the branch's menu in place.
     await boss.call('setupRestaurantAI', { files: [], description: 'وصف جديد للفرع من غير ملف منيو', branchId: b });
     expect((await boss.call('setupRestaurantAI', { files: MENU_FILE, description: 'صورة مهزوزة مفيهاش حاجة تتقري', branchId: b })).items).toBe(0);

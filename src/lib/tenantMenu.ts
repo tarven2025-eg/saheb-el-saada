@@ -19,6 +19,9 @@ let content = { rid: null as string | null, branch: MAIN, own: false, version: 0
 const subs = new Set<() => void>();
 const bump = () => { content = { ...content, version: content.version + 1 }; subs.forEach((f) => f()); };
 export const contentState = () => content;
+/** The branch the manager is looking at (null = all branches): lists on screen show only its records. */
+let viewBranch: string | null = null;
+export const getViewBranch = () => viewBranch;
 /** Changes whenever the menu on screen is swapped (pages remount so they read the new menu). */
 export const useContentVersion = () => useSyncExternalStore((f) => { subs.add(f); return () => subs.delete(f); }, () => content.version);
 /** systemSettings path for a setting a branch can have on its own (profile, billing). */
@@ -46,19 +49,19 @@ export async function loadTenantMenu(rid: string | null) {
 }
 
 /** Show this branch's content (its own menu if the GM set it up on its own). `manager` sends it with every call. */
-export async function applyBranchContent(rid: string | null, branch: string | null, manager: boolean) {
+export async function applyBranchContent(rid: string | null, branch: string | null, manager: boolean, view: string | null = null) {
   const b = branch || MAIN;
-  if (!rid || (content.rid === rid && content.branch === b)) return;
+  const viewChanged = viewBranch !== view;
+  viewBranch = view;
+  if (!rid || (content.rid === rid && content.branch === b)) { if (viewChanged) bump(); return; }
+  // Every branch other than the main one has its own content and starts empty until it is set up.
   let own = false;
-  if (b !== MAIN) { try { own = (await getDoc(doc(db, `restaurants/${rid}/branches/${b}`))).get('content') === 'own'; } catch { /* main content */ } }
+  if (b !== MAIN) { try { const s = await getDoc(doc(db, `restaurants/${rid}/branches/${b}`)); own = s.exists() && s.get('content') !== 'main'; } catch { /* main content */ } }
   setCurrentContentBranch(manager ? b : null);
   const m = own ? await readMenu(`restaurants/${rid}/menu/${b}`) : null;
-  if (m && m.items.length) {
+  if (m) {
     builtIn = false;
-    put(m.items, m.cats);
-  } else if (own) {
-    await loadTenantMenu(rid); // own service style, no own menu yet: the main menu
-    setCurrentContentBranch(manager ? b : null);
+    put(m.items, m.cats); // empty until the branch is set up — never another branch's menu
   } else if (content.own || content.rid !== rid) {
     await loadTenantMenu(rid);
     setCurrentContentBranch(manager ? b : null);

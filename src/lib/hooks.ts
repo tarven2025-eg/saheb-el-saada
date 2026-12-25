@@ -3,7 +3,9 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { doc, onSnapshot, collection, query, where, type QueryConstraint, getDocs, setDoc, serverTimestamp } from 'firebase/firestore';
 import { db, errorMessage, tp, getCurrentBranch } from './firebase';
 import { BRANCH_FILTERED } from '@shared/branchScope';
-import { branchSettingPath, useContentVersion } from './tenantMenu';
+import { branchSettingPath, useContentVersion, getViewBranch } from './tenantMenu';
+import { DEFAULT_BRANCH } from '@shared/roles';
+const MAIN_BRANCH_ID = DEFAULT_BRANCH.id;
 import { useAuth } from './auth';
 import { mergeMenu, type MenuOverride, type MergedMenuItem } from '@shared/menuInsights';
 import { DEFAULT_BILLING_POLICY, type BillingPolicy } from '@shared/billing';
@@ -39,6 +41,7 @@ export function useDocData<T>(path: string | null) {
 
 /** Live collection query. `key` must change whenever constraints change. */
 export function useCollection<T>(path: string | null, constraints: QueryConstraint[], key: string) {
+  const contentV = useContentVersion();
   const [data, setData] = useState<WithId<T>[]>([]);
   const [loading, setLoading] = useState(!!path);
   const [error, setError] = useState<string | null>(null);
@@ -47,9 +50,12 @@ export function useCollection<T>(path: string | null, constraints: QueryConstrai
   useEffect(() => {
     if (!path) { setData([]); setLoading(false); return; }
     setLoading(true);
-    return onSnapshot(query(collection(db, tp(path)), ...scoped(path, cRef.current)), (s) => { setData(s.docs.map((d) => ({ id: d.id, ...(d.data() as T) }))); setLoading(false); setError(null); },
+    // A manager looking at one branch sees only that branch's people and records (no branch = the main one).
+    const vb = BRANCH_FILTERED.includes(path) ? getViewBranch() : null;
+    const keep = (d: { branchId?: unknown }) => !vb || ((typeof d.branchId === 'string' && d.branchId) || MAIN_BRANCH_ID) === vb;
+    return onSnapshot(query(collection(db, tp(path)), ...scoped(path, cRef.current)), (s) => { setData(s.docs.map((d) => ({ id: d.id, ...(d.data() as T) })).filter((d) => keep(d as { branchId?: unknown }))); setLoading(false); setError(null); },
       (e) => { setError(errorMessage(e)); setLoading(false); });
-  }, [path, key]);
+  }, [path, key, contentV]);
   return { data, loading, error };
 }
 

@@ -15,12 +15,8 @@ export async function tenantMenu(): Promise<TenantMenu> {
   const k = own ? `${rid}/${own}` : rid;
   const c = cache.get(k);
   if (c && Date.now() - c.at < 5 * 60000) return { items: c.items, categories: c.categories, currency: currencyOf(c.items) };
-  let s = await db.collection('menu').doc(own ?? 'current').get();
-  // A branch whose service style was set on its own but whose menu wasn't uploaded yet keeps the main menu.
-  if (own && !s.exists) {
-    if (BUILT_IN.has(rid)) return { items: MENU_ITEMS, categories: MENU_CATEGORIES, currency: 'ج.م' };
-    s = await db.collection('menu').doc('current').get();
-  }
+  const s = await db.collection('menu').doc(own ?? 'current').get(); // a branch not set up yet: no menu
+
   const items = ((s.get('items') as MenuItem[] | undefined) ?? []);
   const categories = ((s.get('categories') as MenuCategory[] | undefined) ?? []);
   cache.set(k, { at: Date.now(), items, categories });

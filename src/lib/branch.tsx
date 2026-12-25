@@ -104,6 +104,7 @@ export function BranchContentSync() {
   const { selected } = useBranch();
   const isMgr = can('manager');
   const want = isMgr ? (selected !== ALL ? selected : branchScope ?? MAIN_BRANCH) : employee?.branchId || MAIN_BRANCH;
-  useEffect(() => { if (status === 'active' && rid && (isMgr || employee)) void applyBranchContent(rid, want, isMgr); }, [rid, want, isMgr, status, employee]);
+  const view = isMgr && selected !== ALL ? selected : null;
+  useEffect(() => { if (status === 'active' && rid && (isMgr || employee)) void applyBranchContent(rid, want, isMgr, view); }, [rid, want, isMgr, status, employee, view]);
   return null;
 }

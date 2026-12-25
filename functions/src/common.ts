@@ -85,7 +85,9 @@ export async function ownContentBranch(): Promise<string | null> {
   const k = `${rid}/${b}`;
   const c = ownCache.get(k);
   if (c && Date.now() - c.at < 60_000) return c.own ? b : null;
-  const own = (await tenantRoot().collection('branches').doc(b).get()).get('content') === 'own';
+  // Every branch other than the main one starts empty and is set up on its own (unless the GM set it to follow the main branch).
+  const snap = await tenantRoot().collection('branches').doc(b).get();
+  const own = snap.exists && snap.get('content') !== 'main';
   ownCache.set(k, { own, at: Date.now() });
   return own ? b : null;
 }
@@ -439,7 +441,7 @@ export async function getSetting<T>(key: string, fallback: T): Promise<T> {
     const own = await ownContentBranch();
     if (own) {
       const b = await db.collection('systemSettings').doc(`${key}_${own}`).get();
-      if (b.exists) return { ...fallback, ...(b.data() as object) } as T;
+      return b.exists ? ({ ...fallback, ...(b.data() as object) } as T) : fallback; // never the main branch's
     }
   }
   const s = await db.collection('systemSettings').doc(key).get();

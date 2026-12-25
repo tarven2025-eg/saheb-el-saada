@@ -91,7 +91,14 @@ async function loadBank(): Promise<{ bank: Question[]; menu: TenantMenu }> {
   const blocked = new Set(all.filter((q) => q.status === 'archived').map((q) => q.id));
   const have = new Set(approved.map((q) => q.id));
   const replaced = (q: Question) => q.id.startsWith('ing_') && !!q.menuItemId && recipes.items.has(q.menuItemId);
-  return { bank: [...approved, ...generated.filter((q) => !blocked.has(q.id) && !have.has(q.id) && !replaced(q)), ...recipes.qs], menu };
+  const bank = [...approved, ...generated.filter((q) => !blocked.has(q.id) && !have.has(q.id) && !replaced(q)), ...recipes.qs];
+  // A branch with its own menu never gets questions about another branch's dishes.
+  if (await ownContentBranch()) {
+    const ids = new Set(menu.items.map((i) => i.id));
+    const mine = new Set(generated.map((q) => q.id));
+    return { bank: bank.filter((q) => mine.has(q.id) || (isMenuQuestion(q) ? ids.has((q as Question & { menuItemId?: string }).menuItemId ?? '') : true)), menu };
+  }
+  return { bank, menu };
 }
 
 /** Seconds per question for this drill (more for employees in easy-reading mode). */

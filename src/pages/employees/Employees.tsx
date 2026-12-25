@@ -271,7 +271,7 @@ export default function Employees() {
       )}
       {tab === 'requests' && (
         <Card>
-          <Alert tone="info">الموظف بيكتب كوده واسمه أول مرة بس، والموقع بيدور على سجله من كشف الموظفين لوحده. لو الاسم مطابق للكشف هتلاقيه <b>مطابق</b> وتقبله بضغطة.</Alert>
+          <Alert tone="info">الموظف بيكتب كوده واسمه أول مرة بس، والموقع بيدور على سجله من كشف الموظفين لوحده. لو الاسم مطابق للكشف هتلاقيه <b>مطابق</b> وتقبله بضغطة. ولو مطعمك من غير أكواد، الطلب بيبقى <b>موظف جديد</b>: راجع اسمه ووظيفته واقبله، ويتعمله ملف علطول.</Alert>
           {matched.length > 0 && <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-ok/30 bg-ok/5 p-3"><p className="text-sm font-semibold">{matched.length} طلب مطابق للكشف</p><Button size="sm" loading={bulkBusy} onClick={approveMatched}><Check className="size-4" />قبول كل المطابقين</Button></div>}
           <div className="mt-3"><Table head={['الاسم', 'الكود', 'سجله في الكشف', 'البريد', 'التاريخ', '']} empty={!requests.data.length}>
             {requests.data.map((r) => {
@@ -280,7 +280,7 @@ export default function Employees() {
                 <tr key={r.id}>
                   <td className="px-3 py-2 font-semibold">{r.fullName}<span className="block text-xs text-muted">{r.phone}{r.note ? ` · ${r.note}` : ''}</span></td>
                   <td className="px-3 py-2 num">{r.employeeCode ?? '—'}</td>
-                  <td className="px-3 py-2">{rec ? <>{rec.fullName}<span className="block text-xs text-muted">{positionById(rec.positionId)?.titleAr}</span>{rec.uid ? <Badge tone="crimson">متسجل بحساب تاني</Badge> : isConflict(r) ? <Badge tone="crimson">⚠️ أكتر من حساب كتب الكود ده — راجعه</Badge> : r.match === 'ok' ? <Badge tone="ok">مطابق</Badge> : <Badge tone="gold">الاسم مختلف — راجعه</Badge>}</> : <span className="text-muted">{positionById(r.positionId)?.titleAr ?? '—'}</span>}</td>
+                  <td className="px-3 py-2">{rec ? <>{rec.fullName}<span className="block text-xs text-muted">{positionById(rec.positionId)?.titleAr}</span>{rec.uid ? <Badge tone="crimson">متسجل بحساب تاني</Badge> : isConflict(r) ? <Badge tone="crimson">⚠️ أكتر من حساب كتب الكود ده — راجعه</Badge> : r.match === 'ok' ? <Badge tone="ok">مطابق</Badge> : <Badge tone="gold">الاسم مختلف — راجعه</Badge>}</> : <span className="text-muted">{positionById(r.positionId)?.titleAr ?? '—'}{(r as { match?: string }).match === 'new' && <Badge tone="teal">موظف جديد — من غير كود</Badge>}</span>}</td>
                   <td className="px-3 py-2 text-xs" dir="ltr">{r.email}</td><td className="px-3 py-2 text-xs">{fmtDateTime(r.createdAt)}</td>
                   <td className="px-3 py-2"><Button size="sm" onClick={() => setApprove({ uid: r.id, positionId: r.positionId, accessRole: 'staff', supervisorId: rec?.supervisorId ?? '', linkEmployeeId: rec && !rec.uid ? rec.id : '', reason: '', conflictWith: isConflict(r) ? requests.data.filter((x) => x.id !== r.id && x.matchedEmployeeId === r.matchedEmployeeId).map((x) => `${x.fullName} (${x.email})`) : [] })}>مراجعة</Button></td>
                 </tr>

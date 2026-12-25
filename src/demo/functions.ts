@@ -468,6 +468,15 @@ const handlers: Record<string, (d: any) => Promise<unknown>> = {
       .filter((e) => (getDoc(`dailyDrills/${e.id}_${day}`) as any)?.status !== 'done').length;
     return { reminded: n };
   },
+  async addBranch(d) {
+    const c = await claims();
+    if (c.role !== 'gm') throw new Error('للمدير العام بس');
+    const id = newId(); const code = 'DEMO' + id.slice(0, 4).toUpperCase();
+    setDocData(`branches/${id}`, { nameAr: d.nameAr, code, active: true, city: d.city || null, address: d.address || null, content: d.sameAsMain ? 'main' : 'own', ...(d.sameAsMain ? {} : { setup: { status: 'pending' } }), ...(typeof d.staffCodes === 'boolean' ? { staffCodes: d.staffCodes } : {}) });
+    return { branchId: id, joinCode: code };
+  },
+  async setBranchContent(d) { setDocData(`branches/${d.branchId}`, { content: d.content }, true); return { ok: true }; },
+  async setJoinPolicy(d) { return { ok: true, ...d }; },
   async setBranchScope(d) {
     const c = await claims();
     if (c.role !== 'gm') throw new Error('للمدير العام بس');

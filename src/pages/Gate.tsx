@@ -10,6 +10,10 @@ import { SupportCard } from '@/components/SupportCard';
 import { SIGNUP_CHOICES, type SignupInfo } from '@shared/signup';
 import { DINING_TYPES, EVAL_MODES, SERVICE_STYLES, STYLE_KEYS, type DiningType, type EvalMode, type ServiceStyle } from '@shared/profile';
 import { featureOn } from '@shared/platformConfig';
+import { POSITIONS } from '@shared/roles';
+
+/** Jobs a new employee can pick when his restaurant has no staff codes (management is added by the manager). */
+const JOIN_POSITIONS = POSITIONS.filter((p) => p.defaultAccess === 'staff');
 import { usePlatformConfig } from '@/lib/platformConfig';
 
 const JOIN_KEY = 'servio_join';
@@ -127,18 +131,20 @@ function CreateRestaurant({ onBack, onDone }: { onBack: () => void; onDone: () =
   const [f, setF] = useState({ name: '', managerName: user?.displayName ?? '', city: '', address: '', phone: savedPhone });
   const [info, setInfo] = useState<{ [K in keyof SignupInfo]: SignupInfo[K] | '' } & { whatsapp: boolean; link: string }>({ ownerRole: '', venueType: '', staffCount: '', branches: '', whatsapp: true, link: '' });
   const [agree, setAgree] = useState(false);
+  // Do the staff have codes in the restaurant? Without codes they join with their details and the manager approves them.
+  const [staffCodes, setStaffCodes] = useState<'yes' | 'no' | ''>('');
   // «ظبّط إيفرا على مطعمك»: the service styles and the evaluation system are picked right here, when it is on.
   const { cfg } = usePlatformConfig();
   const profOn = featureOn('restaurantProfile', cfg.features, null);
   const [prof, setProf] = useState<{ diningType: DiningType | ''; primaryStyle: ServiceStyle | ''; otherStyles: ServiceStyle[]; evalMode: EvalMode | '' }>({ diningType: '', primaryStyle: '', otherStyles: [], evalMode: '' });
   const toggleOther = (s: ServiceStyle) => setProf((p) => ({ ...p, otherStyles: p.otherStyles.includes(s) ? p.otherStyles.filter((x) => x !== s) : p.otherStyles.length >= 4 ? p.otherStyles : [...p.otherStyles, s] }));
-  const chosen = !!(info.ownerRole && info.venueType && info.staffCount && info.branches) && (!profOn || !!(prof.diningType && prof.primaryStyle && prof.evalMode));
+  const chosen = !!(info.ownerRole && info.venueType && info.staffCount && info.branches && staffCodes) && (!profOn || !!(prof.diningType && prof.primaryStyle && prof.evalMode));
   const ready = f.name.trim().length >= 2 && f.managerName.trim().length >= 2 && f.city.trim().length >= 2 && f.address.trim().length >= 5 && !!normPhone(f.phone) && chosen && agree;
   const [busy, setBusy] = useState(false);
   async function submit() {
     setBusy(true);
     try {
-      const r = await call<{ approval?: string }>('createRestaurant', { ...f, ...info, agreedToPolicies: agree, ...(profOn ? { profile: { ...prof, otherStyles: prof.otherStyles.filter((s) => s !== prof.primaryStyle) } } : {}) });
+      const r = await call<{ approval?: string }>('createRestaurant', { ...f, ...info, agreedToPolicies: agree, staffCodes: staffCodes === 'yes', ...(profOn ? { profile: { ...prof, otherStyles: prof.otherStyles.filter((s) => s !== prof.primaryStyle) } } : {}) });
       toast('ok', r?.approval === 'pending' ? 'اتسجل مطعمك ✔ — هنراجعه ونفعّلهولك قريب' : 'مطعمك جاهز 🎉 عندك 14 يوم تجربة مجانية');
       await onDone();
       window.location.assign('/setup');
@@ -174,6 +180,9 @@ function CreateRestaurant({ onBack, onDone }: { onBack: () => void; onDone: () =
         </>
       )}
       <Field label="عدد الموظفين تقريبًا"><Chips value={info.staffCount} options={SIGNUP_CHOICES.staffCount} onChange={(v) => setInfo({ ...info, staffCount: v })} /></Field>
+      <Field label="موظفينك ليهم أكواد في المطعم؟" hint={staffCodes === 'yes' ? 'الموظف يكتب كوده واسمه، ولو مطابقين لكشفك يدخل علطول.' : staffCodes === 'no' ? 'الموظف يكتب اسمه ورقمه ووظيفته، والطلب يوصلك توافق عليه بضغطة.' : 'زي رقم الموظف في كشف المرتبات أو جهاز البصمة. تقدر تغيّره بعدين.'}>
+        <Chips value={staffCodes} options={[['yes', 'أيوه، ليهم أكواد'], ['no', 'لأ، مفيش أكواد']] as const} onChange={setStaffCodes} />
+      </Field>
       <Field label="عدد الفروع"><Chips value={info.branches} options={SIGNUP_CHOICES.branches} onChange={(v) => setInfo({ ...info, branches: v })} /></Field>
       <Field label="اسمك"><Input value={f.managerName} onChange={(e) => setF({ ...f, managerName: e.target.value })} /></Field>
       <Field label="رقم الموبايل"><Input value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} dir="ltr" inputMode="tel" placeholder="01xxxxxxxxx" /></Field>
@@ -193,8 +202,8 @@ function CreateRestaurant({ onBack, onDone }: { onBack: () => void; onDone: () =
 function JoinRestaurant({ initialCode, onBack, onDone }: { initialCode: string; onBack: () => void; onDone: () => Promise<void> }) {
   const { user } = useAuth();
   const toast = useToast();
-  const [f, setF] = useState({ restaurantCode: initialCode, employeeCode: '', fullName: user?.displayName ?? '', phone: '', shiftId: '' });
-  const [found, setFound] = useState<{ restaurantName: string; logo?: string | null; branchName: string | null; shifts: { id: string; nameAr: string; start: string; end: string }[] } | null>(null);
+  const [f, setF] = useState({ restaurantCode: initialCode, employeeCode: '', fullName: user?.displayName ?? '', phone: '', shiftId: '', positionId: '' });
+  const [found, setFound] = useState<{ restaurantName: string; logo?: string | null; branchName: string | null; codes?: boolean; shifts: { id: string; nameAr: string; start: string; end: string }[] } | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
@@ -206,10 +215,11 @@ function JoinRestaurant({ initialCode, onBack, onDone }: { initialCode: string; 
   }
   useEffect(() => { if (initialCode) check(initialCode); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
+  const noCodes = found?.codes === false;
   async function submit() {
     setBusy(true); setErr(null);
     try {
-      const r = await call<{ linked?: boolean; matchedName?: string | null }>('requestAccess', f);
+      const r = await call<{ linked?: boolean; matchedName?: string | null }>('requestAccess', noCodes ? { ...f, employeeCode: '' } : { ...f, positionId: '' });
       try { sessionStorage.removeItem(JOIN_KEY); } catch { /* ignore */ }
       if (r.linked) { toast('ok', `أهلًا ${r.matchedName ?? ''} 👋 اتعرّفنا عليك`); await onDone(); window.location.assign('/profile'); return; }
       toast('ok', 'تمام، طلبك وصل للمدير');
@@ -232,8 +242,16 @@ function JoinRestaurant({ initialCode, onBack, onDone }: { initialCode: string; 
       <p className="text-sm font-bold">خطوة 2 من 2 — بياناتك</p>
       {found.logo && <img src={found.logo} alt={found.restaurantName} className="mx-auto max-h-20 max-w-[220px] object-contain" />}
       <Alert tone="ok" title={found.restaurantName}>{found.branchName ? `فرع: ${found.branchName}. ` : ''}لو ده مش مطعمك <button className="underline" onClick={() => { setFound(null); setErr(null); }}>غيّر الكود</button>.</Alert>
-      <Field label="كودك في المطعم" hint="نفس الكود اللي في كشف الموظفين (اسأل المشرف لو مش عارفه)"><Input value={f.employeeCode} onChange={(e) => setF({ ...f, employeeCode: e.target.value })} placeholder="مثال: 105" dir="ltr" /></Field>
-      <Field label="اسمك بالكامل" hint="زي ما هو مكتوب في كشف المطعم"><Input value={f.fullName} onChange={(e) => setF({ ...f, fullName: e.target.value })} /></Field>
+      {noCodes && <Alert tone="info">مطعمك مش بيستخدم أكواد للموظفين: اكتب بياناتك، والطلب هيوصل للمدير يوافق عليه وبعدها تبدأ تتدرب.</Alert>}
+      {noCodes ? (
+        <Field label="وظيفتك">
+          <select className="h-11 w-full rounded-xl border border-line bg-surface px-3 text-sm" value={f.positionId} onChange={(e) => setF({ ...f, positionId: e.target.value })} aria-label="وظيفتك">
+            <option value="">اختار وظيفتك</option>
+            {JOIN_POSITIONS.map((p) => <option key={p.id} value={p.id}>{p.titleAr}</option>)}
+          </select>
+        </Field>
+      ) : <Field label="كودك في المطعم" hint="نفس الكود اللي في كشف الموظفين (اسأل المشرف لو مش عارفه)"><Input value={f.employeeCode} onChange={(e) => setF({ ...f, employeeCode: e.target.value })} placeholder="مثال: 105" dir="ltr" /></Field>}
+      <Field label="اسمك بالكامل" hint={noCodes ? 'اسمك الحقيقي عشان المدير يعرفك' : 'زي ما هو مكتوب في كشف المطعم'}><Input value={f.fullName} onChange={(e) => setF({ ...f, fullName: e.target.value })} /></Field>
       <Field label="رقم الموبايل" error={f.phone.trim() && !normPhone(f.phone) ? 'الرقم مش صحيح' : undefined}><Input value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} dir="ltr" inputMode="tel" placeholder="01xxxxxxxxx" /></Field>
       <div>
         <p className="mb-1 text-sm font-semibold">الشيفت بتاعك</p>
@@ -247,7 +265,7 @@ function JoinRestaurant({ initialCode, onBack, onDone }: { initialCode: string; 
         </div>
       </div>
       {err && <Alert tone="error">{err}</Alert>}
-      <Button className="w-full" loading={busy} onClick={submit} disabled={!f.employeeCode.trim() || !f.fullName.trim() || !normPhone(f.phone) || !f.shiftId}>ادخل</Button>
+      <Button className="w-full" loading={busy} onClick={submit} disabled={(noCodes ? !f.positionId : !f.employeeCode.trim()) || !f.fullName.trim() || !normPhone(f.phone) || !f.shiftId}>{noCodes ? 'ابعت طلب الانضمام' : 'ادخل'}</Button>
       <Button variant="ghost" size="sm" onClick={onBack}>رجوع</Button>
     </div>
   );

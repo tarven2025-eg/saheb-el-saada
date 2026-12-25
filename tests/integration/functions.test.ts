@@ -553,4 +553,22 @@ describe('backend end-to-end (emulators)', () => {
     expect((await set(`billing_${branchId}`)).get('_cb')).toBeUndefined(); // the branch hint never reaches the data
     expect((await getDoc(doc(boss.db, 'restaurants', rid, 'branches', branchId))).get('content')).toBe('own');
   }, 60000);
+  it('a restaurant without staff codes: the employee sends his details and the manager approves him', async () => {
+    const boss = await login('nocodes.owner@gmail.com', 'صاحب من غير أكواد');
+    const { rid, joinCode: code } = await boss.call<{ rid: string; joinCode: string }>('createRestaurant', { name: 'مطعم بلا أكواد', managerName: 'صاحب من غير أكواد', phone: '01001234567', city: 'القاهرة', address: 'شارع الهرم، الجيزة', staffCodes: false, ...SIGNUP });
+    await boss.auth.currentUser!.getIdToken(true);
+    const emp = await login('nocodes.staff@gmail.com', 'كابتن جديد');
+    const found = await emp.call<{ codes: boolean }>('lookupJoinCode', { code });
+    expect(found.codes).toBe(false);
+    expect(await errCode(emp.call('requestAccess', { restaurantCode: code, fullName: 'كابتن جديد', phone: '01001234568', shiftId: 'morning' }))).toContain('invalid-argument'); // no job picked
+    const r = await emp.call<{ match: string }>('requestAccess', { restaurantCode: code, fullName: 'كابتن جديد', phone: '01001234568', shiftId: 'morning', positionId: 'captain' });
+    expect(r.match).toBe('new');
+    const out = await boss.call<{ employeeId: string }>('reviewAccessRequest', { uid: emp.auth.currentUser!.uid, approve: true, positionId: 'captain', accessRole: 'staff' });
+    const e = await getDoc(doc(boss.db, 'restaurants', rid, 'employees', out.employeeId));
+    expect(e.get('fullName')).toBe('كابتن جديد');
+    expect(e.get('positionId')).toBe('captain');
+    // The owner can switch back to codes later.
+    await boss.call('setJoinPolicy', { codes: true });
+    expect((await emp.call<{ codes: boolean }>('lookupJoinCode', { code })).codes).toBe(true);
+  }, 60000);
 });

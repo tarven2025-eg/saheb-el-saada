@@ -210,6 +210,21 @@ async function requestAccessIn(r: CallableRequest<JoinInput>): Promise<{ ok: tru
     branchId = b.id;
   }
   const code = str(r.data.employeeCode, 30);
+  // A restaurant whose staff have no codes: the employee sends his details and a manager approves him (a new record).
+  const bStaffCodes = (await db.collection('branches').doc(branchId).get()).get('staffCodes');
+  const noCodes = typeof bStaffCodes === 'boolean' ? !bStaffCodes : (await tenantRoot().get()).get('joinPolicy.codes') === false;
+  if (!code && noCodes) {
+    const pos = positionById(r.data.positionId);
+    if (!pos) throw new HttpsError('invalid-argument', 'اختار وظيفتك.');
+    const uid = r.auth.uid;
+    await db.collection('accessRequests').doc(uid).set({
+      uid, email: lower(r.auth.token.email), fullName, employeeCode: null, matchedEmployeeId: null, matchedName: null, match: 'new',
+      positionId: pos.id, phone, shiftId, note: str(r.data.note, 500), branchId, status: 'pending', createdAt: FieldValue.serverTimestamp(),
+    });
+    await notifyRole('manager', 'طلب انضمام جديد', `${fullName} (${pos.titleAr}) عاوز ينضم — وافق عليه عشان يبدأ يتدرب`, '/employees?tab=requests', 'access_request');
+    await gdb.collection('memberships').doc(uid).set({ rid: currentRid(), status: 'pending', role: null, eid: null, match: 'new', matchedName: null, reason: null, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+    return { ok: true, match: 'new', matchedName: null };
+  }
   if (!code) throw new HttpsError('invalid-argument', 'اكتب كودك في المطعم.');
   const hit = await findByCode(code, fullName);
   if (!hit) { await recordJoinFail(r.auth.uid); throw new HttpsError('not-found', 'الكود ده مش موجود عندنا. اتأكد منه من المشرف.'); }
@@ -265,7 +280,7 @@ async function requestAccessIn(r: CallableRequest<JoinInput>): Promise<{ ok: tru
   return { ok: true, match, matchedName: match === 'ok' ? found.get('fullName') : null };
 }
 
-type JoinMatch = 'ok' | 'name_mismatch' | 'conflict';
+type JoinMatch = 'ok' | 'name_mismatch' | 'conflict' | 'new';
 
 /**
  * The record for a code. Besides the record's own code, a record can carry "possible codes" (altCodes) when the staff

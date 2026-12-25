@@ -5,14 +5,17 @@ import { doc, onSnapshot } from 'firebase/firestore';
 import { Store, Copy, XCircle, Plus, Sparkles, Upload, CreditCard, MessageCircle, RefreshCw, ShieldCheck, ImagePlus, Trash2 } from 'lucide-react';
 import { shrinkLogo } from '@/lib/image';
 import { useAuth } from '@/lib/auth';
+import { useRestaurantProfile } from '@/lib/hooks';
+import { ProfileForm } from './ProfileSetup';
+import { normPhone } from '@shared/phone';
 import { useBranch, ALL, MAIN_BRANCH } from '@/lib/branch';
 import { useCollection } from '@/lib/hooks';
 import { call, db, errorMessage } from '@/lib/firebase';
-import { Alert, Badge, Button, Card, Checkbox, Field, Input, PageHeader, Spinner, Textarea, useToast } from '@/components/ui';
+import { Alert, Badge, Button, Card, Checkbox, Field, Input, Modal, PageHeader, Spinner, Textarea, useToast } from '@/components/ui';
 import { PLANS, EXTRA_BRANCH_EGP, fmtEgp, usdOf, trialDaysLeft, planActive, paidExtraBranches, freeBranchesOf, type RestaurantPlan } from '@shared/plans';
 
-type RestaurantDoc = { name: string; joinCode: string; plan: RestaurantPlan; ownerUid: string; joinPolicy?: { autoLink?: boolean }; setup?: { status: string; profile?: { summaryAr?: string }; menuItems?: number }; logo?: string };
-type Branch = { id: string; nameAr: string; code: string; active: boolean };
+type RestaurantDoc = { name: string; joinCode: string; plan: RestaurantPlan; ownerUid: string; joinPolicy?: { autoLink?: boolean; codes?: boolean }; setup?: { status: string; profile?: { summaryAr?: string }; menuItems?: number }; logo?: string };
+type Branch = { id: string; nameAr: string; code: string; active: boolean; content?: 'own' | 'main'; setup?: { status?: string } };
 
 const joinLink = (code: string) => `${window.location.origin}/join/${code}`;
 
@@ -21,6 +24,11 @@ export default function Restaurant() {
   const toast = useToast();
   const [r, setR] = useState<RestaurantDoc | null>(null);
   const branches = useCollection<Branch>('branches', [], 'branches');
+  const [wizard, setWizard] = useState<{ id?: string; code?: string; name?: string } | null>(null);
+  const setContent = async (branchId: string, content: 'main' | 'own') => {
+    if (!window.confirm(content === 'main' ? 'الفرع ده هيمشي على منيو وأسئلة وطريقة خدمة الفرع الرئيسي. نكمل؟' : 'الفرع ده هيبقى ليه منيو خاص، وهيبدأ فاضي لحد ما تجهزه. نكمل؟')) return false;
+    try { await call('setBranchContent', { branchId, content }); toast('ok', 'اتغيّر'); return true; } catch (e) { toast('error', errorMessage(e)); return false; }
+  };
   useEffect(() => (rid ? onSnapshot(doc(db, 'restaurants', rid), (s) => setR(s.exists() ? (s.data() as RestaurantDoc) : null), () => setR(null)) : undefined), [rid]);
   if (!r) return <Spinner />;
   const copy = async (t: string) => { try { await navigator.clipboard.writeText(t); toast('ok', 'اتنسخ'); } catch { toast('error', 'انسخه يدوي'); } };
@@ -43,7 +51,7 @@ export default function Restaurant() {
           </> : <p className="text-sm text-muted">كود الانضمام لسه مش جاهز — دوس «كود جديد» تحت.</p>}
           <p className="text-xs text-muted">المديرين: ضيفهم من صفحة الموظفين بإيميلهم، وهيدخلوا علطول بنفس الإيميل.</p>
         </div>
-        <JoinSecurity autoLink={r.joinPolicy?.autoLink !== false} />
+        <JoinSecurity autoLink={r.joinPolicy?.autoLink !== false} codes={r.joinPolicy?.codes !== false} />
       </Card>
 
       <AiSetup main={r.setup} />
@@ -53,13 +61,21 @@ export default function Restaurant() {
           <ul className="divide-y divide-line">
             {branches.data.filter((b) => b.active).map((b) => (
               <li key={b.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
-                <span className="font-medium">{b.nameAr}</span>
+                <span className="font-medium">{b.nameAr}
+                  {b.id !== MAIN_BRANCH && <span className="ms-2 text-xs font-normal text-muted">{b.content === 'main' ? 'نفس منيو الرئيسي' : b.setup?.status === 'done' ? 'منيو خاص — متجهّز' : 'منيو خاص — لسه محتاج تجهيز'}</span>}
+                  {can('gm') && b.id !== MAIN_BRANCH && b.content !== 'main' && b.setup?.status !== 'done' && <>
+                    <Button size="sm" variant="secondary" className="ms-2" onClick={() => setWizard({ id: b.id, code: b.code ?? '', name: b.nameAr })}>كمّل تجهيز الفرع</Button>
+                    <Button size="sm" variant="ghost" onClick={() => setContent(b.id, 'main')}>خليه نفس منيو الرئيسي</Button>
+                  </>}
+                  {can('gm') && b.id !== MAIN_BRANCH && b.content === 'main' && <Button size="sm" variant="ghost" className="ms-2" onClick={async () => { if (await setContent(b.id, 'own')) setWizard({ id: b.id, code: b.code ?? '', name: b.nameAr }); }}>خليه بمنيو خاص</Button>}
+                </span>
                 <span className="flex items-center gap-2"><b dir="ltr">{b.code}</b><Button size="sm" variant="ghost" onClick={() => copy(joinLink(b.code))}><Copy className="size-4" />لينك</Button><RotateButton branchId={b.id} /></span>
               </li>
             ))}
           </ul>
         )}
-        {can('gm') && <AddBranch />}
+        {can('gm') && <Button className="mt-3" onClick={() => setWizard({})}><Plus className="size-4" />إضافة فرع جديد</Button>}
+        {wizard && <BranchWizard resume={wizard.id ? wizard as { id: string; code: string; name: string } : undefined} codes={r.joinPolicy?.codes !== false} onClose={() => setWizard(null)} />}
       </Card>
 
       {can('gm') && <Subscription plan={r.plan} days={days} branches={Math.max(1, branches.data?.filter((b) => b.active).length ?? 1)} />}
@@ -81,51 +97,173 @@ function RotateButton({ branchId }: { branchId?: string }) {
   );
 }
 
-function JoinSecurity({ autoLink }: { autoLink: boolean }) {
+function JoinSecurity({ autoLink, codes }: { autoLink: boolean; codes: boolean }) {
   const toast = useToast();
   const [busy, setBusy] = useState(false);
+  const setCodes = async (v: boolean) => {
+    setBusy(true);
+    try { await call('setJoinPolicy', { codes: v }); toast('ok', v ? 'الموظفين هيدخلوا بأكوادهم' : 'الموظفين هيبعتوا بياناتهم وإنت توافق عليهم'); }
+    catch (e) { toast('error', errorMessage(e)); }
+    setBusy(false);
+  };
   return (
     <div className="mt-4 space-y-2 rounded-xl border border-line bg-canvas p-3">
       <p className="flex items-center gap-2 text-sm font-bold"><ShieldCheck className="size-4 text-teal" />أمان الدخول</p>
       <ul className="list-disc space-y-1 ps-5 text-xs text-muted">
-        <li>كود المطعم لوحده مش بيدخّل حد: لازم كود موظف موجود في كشفك واسمه مطابق.</li>
+        {codes ? <li>كود المطعم لوحده مش بيدخّل حد: لازم كود موظف موجود في كشفك واسمه مطابق.</li>
+          : <li>مطعمك من غير أكواد: الموظف بيكتب اسمه ورقمه ووظيفته، ومحدش بيدخل غير لما توافق عليه من «طلبات الانضمام».</li>}
         <li>أي حساب يغلط في الكود كذا مرة بيتقفل ساعة.</li>
         <li>كل ما موظف يدخل بنفسه بيوصلك إشعار، ولو مش هو افصل حسابه من ملفه.</li>
       </ul>
-      <Checkbox checked={!autoLink} disabled={busy} label="ماحدش يدخل غير بموافقتي (حتى لو الكود والاسم مطابقين)" onChange={async (v) => {
+      <div className="text-sm">
+        <p className="mb-1 font-semibold">موظفينك ليهم أكواد في المطعم؟</p>
+        <div className="flex flex-wrap gap-2">
+          {([[true, 'أيوه، ليهم أكواد'], [false, 'لأ، مفيش أكواد']] as const).map(([v, label]) => (
+            <button key={label} type="button" disabled={busy || v === codes} onClick={() => setCodes(v)}
+              className={`rounded-full border px-3 py-1.5 text-sm font-semibold ${v === codes ? 'border-teal bg-teal-soft text-teal' : 'border-line hover:border-teal'}`}>{label}</button>
+          ))}
+        </div>
+      </div>
+      {codes && <Checkbox checked={!autoLink} disabled={busy} label="ماحدش يدخل غير بموافقتي (حتى لو الكود والاسم مطابقين)" onChange={async (v) => {
         setBusy(true);
         try { await call('setJoinPolicy', { autoLink: !v }); toast('ok', v ? 'كل طلب انضمام هيستنى موافقتك' : 'المطابقين للكشف هيدخلوا علطول'); }
         catch (e) { toast('error', errorMessage(e)); }
         setBusy(false);
-      }} />
+      }} />}
       <div className="flex flex-wrap items-center gap-2 text-xs text-muted">الكود اتسرب؟ <RotateButton /></div>
     </div>
   );
 }
 
-function AddBranch() {
+/**
+ * «إضافة فرع جديد»: a step-by-step setup, like opening a new account. The owner says whether the branch has the main
+ * branch's menu and service; if not, the branch starts empty and is set up from scratch (service style, service & tax,
+ * its own menu). It can be left half-way and finished later («كمّل تجهيز الفرع»).
+ */
+function BranchWizard({ resume, codes, onClose }: { resume?: { id: string; code: string; name: string }; codes: boolean; onClose: () => void }) {
   const toast = useToast();
-  const [name, setName] = useState('');
+  const { on: profileOn } = useRestaurantProfile();
+  const [step, setStep] = useState<'info' | 'kind' | 'profile' | 'billing' | 'menu' | 'done'>(resume ? (profileOn ? 'profile' : 'billing') : 'info');
+  const [f, setF] = useState({ nameAr: '', city: '', address: '', phone: '' });
+  const [same, setSame] = useState<boolean | null>(null);
+  const [staffCodes, setStaffCodes] = useState<boolean>(codes);
+  const [made, setMade] = useState<{ id: string; code: string; name: string } | null>(resume ?? null);
+  const [bill, setBill] = useState({ service: '', tax: '' });
   const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const phoneBad = !!f.phone.trim() && !normPhone(f.phone);
+  const steps = same === true ? ['البيانات', 'المنيو والخدمة', 'خلصنا'] : ['البيانات', 'المنيو والخدمة', ...(profileOn ? ['طريقة الخدمة'] : []), 'الخدمة والضريبة', 'المنيو', 'خلصنا'];
+  const idx = { info: 0, kind: 1, profile: 2, billing: profileOn ? 3 : 2, menu: profileOn ? 4 : 3, done: same === true ? 2 : steps.length - 1 }[step];
+  const create = async () => {
+    setBusy(true); setErr(null);
+    try {
+      const r = await call<{ branchId: string; joinCode: string }>('addBranch', { ...f, phone: f.phone.trim() || undefined, sameAsMain: same === true, staffCodes });
+      setMade({ id: r.branchId, code: r.joinCode, name: f.nameAr.trim() });
+      setStep(same ? 'done' : profileOn ? 'profile' : 'billing');
+    } catch (e) { setErr(errorMessage(e)); }
+    setBusy(false);
+  };
+  const saveBill = async () => {
+    setBusy(true); setErr(null);
+    try {
+      await call('updateSettings', { key: 'billing', value: { serviceRatePercent: Number(bill.service || 0), taxRatePercent: Number(bill.tax || 0) }, branchId: made!.id });
+      setStep('menu');
+    } catch (e) { setErr(errorMessage(e)); }
+    setBusy(false);
+  };
+  const link = made ? joinLink(made.code) : '';
+  const pct = (v: string) => v === '' || (Number(v) >= 0 && Number(v) <= 50);
   return (
-    <div className="mt-3 flex gap-2">
-      <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="اسم الفرع الجديد" />
-      <Button loading={busy} disabled={name.trim().length < 2} onClick={async () => {
-        setBusy(true);
-        try { const r = await call<{ joinCode: string }>('addBranch', { nameAr: name }); toast('ok', `الفرع اتعمل — كوده ${r.joinCode}`); setName(''); }
-        catch (e) { toast('error', errorMessage(e)); }
-        setBusy(false);
-      }}><Plus className="size-4" />إضافة فرع</Button>
-    </div>
+    <Modal open wide onClose={onClose} title={made ? `تجهيز ${made.name}` : 'إضافة فرع جديد'}>
+      <div className="mb-4 flex flex-wrap gap-1.5">
+        {steps.map((t, i) => <span key={t} className={`rounded-full px-3 py-1 text-xs font-bold ${i === idx ? 'bg-teal text-white' : i < idx ? 'bg-teal/15 text-teal' : 'bg-line/60 text-muted'}`}>{i + 1}. {t}</span>)}
+      </div>
+      {step === 'info' && (
+        <div className="space-y-3">
+          <p className="text-sm text-muted">هنجهّز الفرع خطوة بخطوة زي ما عملت حساب مطعمك أول مرة. تقدر تقفل في أي وقت وتكمّل بعدين.</p>
+          <Field label="اسم الفرع" hint="الاسم اللي الموظفين هيشوفوه وهما بيسجلوا، مثلاً: بوبيني – التجمع"><Input value={f.nameAr} onChange={(e) => setF({ ...f, nameAr: e.target.value })} /></Field>
+          <Field label="المدينة (اختياري)"><Input value={f.city} onChange={(e) => setF({ ...f, city: e.target.value })} placeholder="مثلاً: القاهرة" /></Field>
+          <Field label="عنوان الفرع (اختياري)"><Input value={f.address} onChange={(e) => setF({ ...f, address: e.target.value })} placeholder="الشارع، المنطقة" /></Field>
+          <Field label="تليفون الفرع (اختياري)" error={phoneBad ? 'الرقم مش صحيح' : undefined}><Input value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} dir="ltr" inputMode="tel" placeholder="01xxxxxxxxx" /></Field>
+          <div className="flex justify-end"><Button disabled={f.nameAr.trim().length < 2 || phoneBad} onClick={() => setStep('kind')}>التالي</Button></div>
+        </div>
+      )}
+      {step === 'kind' && (
+        <div className="space-y-4">
+          <div>
+            <p className="mb-2 font-bold">الفرع ده نفس منيو وطريقة خدمة الفرع الرئيسي؟</p>
+            <div className="grid gap-2 sm:grid-cols-2">
+              {([[true, 'أيوه، نفس الرئيسي', 'نفس المنيو والأسئلة والتدريب وطريقة الخدمة. الموظفين والحضور والمرتبات بتاعته لوحده.'], [false, 'لأ، مختلف', 'مطعم تاني بمنيو وطريقة خدمة خاصين بيه. هيبدأ فاضي وتجهّزه من الأول، ومش هيظهر فيه أي حاجة من فرع تاني.']] as const).map(([v, t, d]) => (
+                <button key={t} type="button" onClick={() => setSame(v)} className={`rounded-2xl border-2 p-3 text-start transition ${same === v ? 'border-teal bg-teal/10' : 'border-line hover:border-teal/50'}`}>
+                  <b className="block">{t}</b><span className="text-xs text-muted">{d}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+          <div>
+            <p className="mb-2 font-bold">موظفين الفرع ده ليهم أكواد؟</p>
+            <div className="flex flex-wrap gap-2">
+              {([[true, 'أيوه، ليهم أكواد'], [false, 'لأ، مفيش أكواد']] as const).map(([v, t]) => (
+                <button key={t} type="button" onClick={() => setStaffCodes(v)} className={`rounded-full border px-3 py-1.5 text-sm font-semibold ${staffCodes === v ? 'border-teal bg-teal-soft text-teal' : 'border-line hover:border-teal'}`}>{t}</button>
+              ))}
+            </div>
+            <p className="mt-1 text-xs text-muted">{staffCodes ? 'الموظف يكتب كوده واسمه، ولو مطابقين لكشف الفرع يدخل علطول.' : 'الموظف يكتب اسمه ورقمه ووظيفته، والطلب يوصلك توافق عليه بضغطة.'}</p>
+          </div>
+          {err && <Alert tone="error">{err}</Alert>}
+          <div className="flex justify-between gap-2"><Button variant="ghost" onClick={() => setStep('info')}>رجوع</Button><Button loading={busy} disabled={same === null} onClick={create}>{same ? 'اعمل الفرع' : 'اعمل الفرع وكمّل التجهيز'}</Button></div>
+        </div>
+      )}
+      {step === 'profile' && made && (
+        <div className="space-y-2">
+          <p className="text-sm text-muted">نوع المكان وطريقة الخدمة ونظام التقييم في {made.name}. التدريب والأسئلة بيتظبطوا عليهم.</p>
+          <ProfileForm branchId={made.id} onSaved={() => setStep('billing')} />
+          <Button variant="ghost" size="sm" onClick={() => setStep('billing')}>هظبطها بعدين</Button>
+        </div>
+      )}
+      {step === 'billing' && made && (
+        <div className="space-y-3">
+          <p className="text-sm text-muted">نسبة الخدمة والضريبة في {made.name}. بتظهر للموظفين في المنيو وفي أسئلة الحساب. لو مفيش، سيبها فاضية.</p>
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="الخدمة %" error={!pct(bill.service) ? 'من 0 لـ 50' : undefined}><Input value={bill.service} onChange={(e) => setBill({ ...bill, service: e.target.value })} inputMode="decimal" dir="ltr" placeholder="12" /></Field>
+            <Field label="الضريبة %" error={!pct(bill.tax) ? 'من 0 لـ 50' : undefined}><Input value={bill.tax} onChange={(e) => setBill({ ...bill, tax: e.target.value })} inputMode="decimal" dir="ltr" placeholder="14" /></Field>
+          </div>
+          {err && <Alert tone="error">{err}</Alert>}
+          <div className="flex justify-between gap-2"><Button variant="ghost" onClick={() => setStep('menu')}>مش عارف دلوقتي</Button><Button loading={busy} disabled={!pct(bill.service) || !pct(bill.tax)} onClick={saveBill}>التالي</Button></div>
+        </div>
+      )}
+      {step === 'menu' && made && (
+        <div className="space-y-2">
+          <p className="text-sm text-muted">ارفع منيو {made.name} واكتب وصفه. منه بيتعمل المنيو اللي الموظفين بيذاكروه، والأسئلة اليومية والتدريب وبنك الأسئلة على أصنافه هو بس. لو منيو الافتتاح مؤقت ارفعه دلوقتي، ولما الرسمي يجهز أعد التجهيز من الكارت.</p>
+          <AiSetup main={undefined} fixedBranch={made.id} onDone={() => setStep('done')} />
+          <Button variant="ghost" size="sm" onClick={() => setStep('done')}>هرفع المنيو بعدين</Button>
+        </div>
+      )}
+      {step === 'done' && made && (
+        <div className="space-y-3">
+          <Alert tone="ok" title={`${made.name} اتعمل`}>كود انضمام الفرع: <b dir="ltr">{made.code}</b>. أي موظف يدخل بالكود أو اللينك ده بيتسجل على الفرع ده بس.</Alert>
+          <div className="flex flex-wrap items-center gap-2"><span dir="ltr" className="break-all text-sm">{link}</span>
+            <Button size="sm" variant="secondary" onClick={async () => { try { await navigator.clipboard.writeText(link); toast('ok', 'اتنسخ'); } catch { toast('error', 'انسخه يدوي'); } }}><Copy className="size-4" />نسخ اللينك</Button>
+            <a className="inline-flex items-center gap-1 text-sm text-teal" href={`https://wa.me/?text=${encodeURIComponent(`ادخل على تدريب ${made.name}: ${link}`)}`} target="_blank" rel="noreferrer"><MessageCircle className="size-4" />واتساب</a></div>
+          <p className="text-sm font-bold">الخطوات الجاية:</p>
+          <ul className="list-disc space-y-1 ps-5 text-sm">
+            <li>ابعت اللينك لموظفين الفرع.{staffCodes ? ' لو عندك كشف بأكوادهم ارفعه من صفحة الموظفين وإنت مختار الفرع ده.' : ' كل طلب هيوصلك في «طلبات الانضمام» توافق عليه.'}</li>
+            <li>عندك مدير للفرع؟ ضيفه من صفحة الموظفين، ومن ملفه حدد «الفروع اللي يديرها» عشان يشوف فرعه بس.</li>
+            <li>عشان تشوف الفرع ده وتشتغل عليه، اختاره من «الفرع» اللي فوق في أي صفحة.</li>
+            {same === false && <li>المنيو أو الخدمة لسه ناقصين؟ هتلاقي «كمّل تجهيز الفرع» جنب اسمه في كارت الفروع.</li>}
+          </ul>
+          <div className="flex justify-end"><Button onClick={onClose}>تمام</Button></div>
+        </div>
+      )}
+    </Modal>
   );
 }
 
 type SetupInfo = { status?: string; profile?: { summaryAr?: string }; menuItems?: number } | undefined;
-function AiSetup({ main }: { main: SetupInfo }) {
+function AiSetup({ main, fixedBranch, onDone }: { main: SetupInfo; fixedBranch?: string; onDone?: () => void }) {
   const toast = useToast();
   // Each branch can be set up on its own (its own menu, service and billing) — or follow the main branch.
   const { branches, selected } = useBranch();
-  const [target, setTarget] = useState(selected !== ALL ? selected : MAIN_BRANCH);
+  const [target, setTarget] = useState(fixedBranch ?? (selected !== ALL ? selected : MAIN_BRANCH));
   const tb = branches.find((b) => b.id === target);
   const isMain = target === MAIN_BRANCH;
   const info: SetupInfo = isMain ? main : tb?.setup;
@@ -142,19 +280,19 @@ function AiSetup({ main }: { main: SetupInfo }) {
       setStep('الذكاء الاصطناعي بيقرا المنيو… ده ممكن ياخد دقيقة أو اتنين، متقفلش الصفحة.');
       const r = await call<{ items: number; categories: number }>('setupRestaurantAI', { files: payload, description: desc, branchId: isMain ? null : target });
       toast('ok', r.items ? `تمام — اتضاف ${r.items} صنف في ${r.categories} قسم` : 'تمام — اتظبط ملف المطعم');
-      setTimeout(() => window.location.reload(), 1200);
+      if (onDone) onDone(); else setTimeout(() => window.location.reload(), 1200);
     } catch (e) { toast('error', e instanceof Error && !('code' in e) ? e.message : errorMessage(e)); }
     setBusy(false); setStep('');
   }
   return (
     <Card title="تجهيز الموقع لمطعمك بالذكاء الاصطناعي" subtitle="ارفع المنيو واكتب إزاي المطعم بيشتغل — والموقع هيتظبط لوحده: المنيو بالأسعار، أسئلة التدريب اليومي على أصنافك، الخدمة والضريبة">
-      {branches.length > 1 && (
+      {branches.length > 1 && !fixedBranch && (
         <label className="mb-3 block text-sm font-bold">
           التجهيز ده لـ
           <select className="mt-1 h-10 w-full rounded-xl border border-line bg-surface px-2" value={target} onChange={(e) => setTarget(e.target.value)} aria-label="الفرع اللي هتجهّزه">
             {branches.map((b) => <option key={b.id} value={b.id}>{b.nameAr}</option>)}
           </select>
-          <span className="mt-1 block text-xs font-normal text-muted">{isMain ? 'الفرع الرئيسي — وكل فرع ما اتجهزش لوحده بيمشي عليه.' : tb?.content === 'own' ? 'الفرع ده ليه منيو وطريقة خدمة خاصين بيه — موظفينه بيتدربوا ويتسألوا عليهم.' : 'الفرع ده لسه ماشي على منيو الفرع الرئيسي. جهّزه هنا وهيبقى ليه منيو وأسئلة وخدمة خاصين بيه.'}</span>
+          <span className="mt-1 block text-xs font-normal text-muted">{isMain ? 'الفرع الرئيسي — والفروع اللي اخترت إنها «نفس الرئيسي» بتمشي عليه.' : tb?.content === 'main' ? 'الفرع ده ماشي على منيو الفرع الرئيسي. لو جهزته هنا هيبقى ليه منيو وأسئلة وخدمة خاصين بيه.' : 'الفرع ده ليه منيو وطريقة خدمة خاصين بيه — موظفينه بيتدربوا ويتسألوا عليهم بس.'}</span>
         </label>
       )}
       {done && <div className="mb-3"><Alert tone="ok" title={isMain ? 'مطعمك متجهّز' : `${tb?.nameAr ?? 'الفرع'} متجهّز`}>{summary} {items ? `— ${items} صنف في المنيو.` : ''} تقدر تعيد التجهيز في أي وقت.</Alert></div>}

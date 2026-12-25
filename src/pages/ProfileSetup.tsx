@@ -6,7 +6,7 @@ import { call, errorMessage } from '@/lib/firebase';
 import { useRestaurantProfile } from '@/lib/hooks';
 import { Alert, Badge, Button, Card, PageHeader, Spinner, cx, useToast } from '@/components/ui';
 import {
-  DINING_TYPES, EVAL_MODES, SERVICE_STYLES, STYLE_KEYS, styleWeights, usedStyles,
+  DINING_TYPES, EVAL_MODES, SERVICE_STYLES, STYLE_KEYS, styleWeights, usedStyles, withProfileDefaults,
   validateProfile, type DiningType, type EvalMode, type RestaurantProfile, type ServiceStyle,
 } from '@shared/profile';
 
@@ -117,12 +117,14 @@ function Summary({ d }: { d: Draft }) {
 const STEPS = ['نوع المكان', 'نوع الخدمة', 'نظام التقييم', 'المراجعة'] as const;
 
 /** The form itself: a step-by-step wizard, or every part on one page (`flat`, for Settings). */
-export function ProfileForm({ flat, onSaved }: { flat?: boolean; onSaved?: () => void }) {
+export function ProfileForm({ flat, onSaved, branchId }: { flat?: boolean; onSaved?: () => void; branchId?: string }) {
   const toast = useToast();
-  // With a branch chosen up top, the service style is saved for that branch only.
+  // With a branch chosen up top (or given: a new branch's setup), the service style is saved for that branch only.
   const { selected, nameOf } = useBranch();
-  const forBranch = selected !== ALL && selected !== MAIN_BRANCH ? selected : null;
-  const { profile, loading } = useRestaurantProfile();
+  const forBranch = branchId ?? (selected !== ALL && selected !== MAIN_BRANCH ? selected : null);
+  const current = useRestaurantProfile();
+  // A new branch starts from scratch, never from another branch's answers.
+  const { profile, loading } = branchId ? { profile: withProfileDefaults(null), loading: false } : current;
   const [d, setD] = useState<Draft>(profile);
   const [step, setStep] = useState(0);
   const [touchedStyles, setTouchedStyles] = useState(false);

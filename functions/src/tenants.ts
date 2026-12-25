@@ -3,7 +3,7 @@
  * Every new restaurant starts with the shared training content from the first restaurant.
  */
 import { SIGNUP_CHOICES, cleanLink } from '../../shared/signup';
-import { callable, callerOf, gdb, db, withTenant, currentRid, tenantRoot, FieldValue, HttpsError, audit, str, assertAllBranches, callerBranch } from './common';
+import { callable, callerOf, gdb, db, withTenant, currentRid, tenantRoot, FieldValue, HttpsError, audit, str, assertAllBranches, callerBranch, forgetBranchContent } from './common';
 import { setClaims } from './accounts';
 import { seedSharedContent, SEED_VERSION } from './seed';
 import { normPhone } from '../../shared/phone';
@@ -29,7 +29,7 @@ async function reserveJoinCode(rid: string, branchId: string): Promise<string> {
 }
 
 /** Copy general (not menu-specific) content from the template restaurant. */
-export const createRestaurant = callable<{ name: string; city?: string; address?: string; phone?: string; branchName?: string; managerName: string; ownerRole?: string; venueType?: string; staffCount?: string; branches?: string; whatsapp?: boolean; link?: string; agreedToPolicies?: boolean; profile?: Partial<RestaurantProfile> }, { rid: string; joinCode: string; approval: string }>(async (r) => {
+export const createRestaurant = callable<{ name: string; city?: string; address?: string; phone?: string; branchName?: string; managerName: string; ownerRole?: string; venueType?: string; staffCount?: string; branches?: string; whatsapp?: boolean; staffCodes?: boolean; link?: string; agreedToPolicies?: boolean; profile?: Partial<RestaurantProfile> }, { rid: string; joinCode: string; approval: string }>(async (r) => {
   if (!r.auth) throw new HttpsError('unauthenticated', 'يجب تسجيل الدخول.');
   if (r.auth.token.email_verified !== true) throw new HttpsError('permission-denied', 'البريد غير موثّق.');
   const uid = r.auth.uid;
@@ -82,7 +82,7 @@ export const createRestaurant = callable<{ name: string; city?: string; address?
   const plan: RestaurantPlan = { tier: 'trial', status: 'trial', trialEndsAtMs: Date.now() + trialDays * 86400000, paidThroughMs: null, extraBranches: 0 };
   await ref.set({
     name, city, address, phone, signup, ownerName: managerName, ownerUid: uid, ownerEmail: r.auth.token.email ?? null,
-    joinCode, codePrefix: 'E', plan, branchCount: 1, setup: { status: 'pending' }, approval: requireApproval ? 'pending' : 'approved', suspended: false, createdAt: FieldValue.serverTimestamp(),
+    joinCode, codePrefix: 'E', plan, branchCount: 1, setup: { status: 'pending' }, joinPolicy: { autoLink: true, codes: r.data.staffCodes !== false }, approval: requireApproval ? 'pending' : 'approved', suspended: false, createdAt: FieldValue.serverTimestamp(),
   });
 
   return withTenant(rid, async () => {
@@ -107,7 +107,7 @@ export const createRestaurant = callable<{ name: string; city?: string; address?
   });
 }, { always: true, timeoutSeconds: 300, memory: '512MiB' });
 
-export const addBranch = callable<{ nameAr: string }, { branchId: string; joinCode: string }>(async (r) => {
+export const addBranch = callable<{ nameAr: string; city?: string; address?: string; phone?: string; sameAsMain?: boolean; staffCodes?: boolean }, { branchId: string; joinCode: string }>(async (r) => {
   const c = callerOf(r, 'gm');
   assertAllBranches();
   const nameAr = str(r.data.nameAr, 80);
@@ -126,16 +126,40 @@ export const addBranch = callable<{ nameAr: string }, { branchId: string; joinCo
   }
   const bRef = db.collection('branches').doc();
   const joinCode = await reserveJoinCode(currentRid()!, bRef.id);
-  await bRef.set({ nameAr, code: joinCode, active: true, createdAt: FieldValue.serverTimestamp() });
+  // sameAsMain: the branch follows the main branch's menu and service; otherwise it is set up on its own from scratch.
+  const own = r.data.sameAsMain !== true;
+  const phone = r.data.phone ? normPhone(r.data.phone) : null;
+  if (r.data.phone && !phone) throw new HttpsError('invalid-argument', 'رقم تليفون الفرع مش صحيح.');
+  await bRef.set({
+    nameAr, code: joinCode, active: true, createdAt: FieldValue.serverTimestamp(),
+    city: str(r.data.city, 60) || null, address: str(r.data.address, 200) || null, phone,
+    content: own ? 'own' : 'main', ...(own ? { setup: { status: 'pending' } } : {}),
+    ...(typeof r.data.staffCodes === 'boolean' ? { staffCodes: r.data.staffCodes } : {}),
+  });
   await tenantRoot().update({ branchCount: count + 1 });
   await audit(c, 'branch.create', 'branch', bRef.id, { nameAr });
   return { branchId: bRef.id, joinCode };
 });
 
+/** GM: a branch follows the main branch's menu and service ('main'), or has its own ('own', set up from scratch). */
+export const setBranchContent = callable<{ branchId: string; content: 'main' | 'own' }, { ok: true }>(async (r) => {
+  const c = callerOf(r, 'gm');
+  assertAllBranches();
+  const id = str(r.data.branchId, 60);
+  if (!id || id === DEFAULT_BRANCH.id) throw new HttpsError('invalid-argument', 'الفرع الرئيسي ليه منيو المطعم نفسه.');
+  const ref = db.collection('branches').doc(id);
+  if (!(await ref.get()).exists) throw new HttpsError('not-found', 'الفرع مش موجود.');
+  const content = r.data.content === 'main' ? 'main' : 'own';
+  await ref.set({ content }, { merge: true });
+  forgetBranchContent(id);
+  await audit(c, 'branch.content', 'branch', id, { content });
+  return { ok: true };
+});
+
 /* ───────────── Joining safely ───────────── */
 
 /** Employee typed a restaurant code: show the restaurant + branch name so he confirms it's his. */
-export const lookupJoinCode = callable<{ code: string }, { restaurantName: string; logo: string | null; branchName: string | null; shifts: { id: string; nameAr: string; start: string; end: string }[] }>(async (r) => {
+export const lookupJoinCode = callable<{ code: string }, { restaurantName: string; logo: string | null; branchName: string | null; codes: boolean; shifts: { id: string; nameAr: string; start: string; end: string }[] }>(async (r) => {
   if (!r.auth) throw new HttpsError('unauthenticated', 'يجب تسجيل الدخول.');
   await assertJoinAllowed(r.auth.uid);
   const code = str(r.data.code, 20).toUpperCase().replace(/[^A-Z0-9]/g, '');
@@ -153,7 +177,9 @@ export const lookupJoinCode = callable<{ code: string }, { restaurantName: strin
     .filter((x: any) => x.active !== false)
     .map((x: any) => ({ id: x.id as string, nameAr: String(x.nameAr ?? x.id), start: String(x.start ?? ''), end: String(x.end ?? '') }));
   const logo = typeof rest.get('logo') === 'string' ? (rest.get('logo') as string) : null;
-  return { restaurantName: rest.get('name') as string, logo, branchName: b?.exists ? (b.get('nameAr') as string) : null, shifts };
+  // A branch can have its own rule (its staff have codes or not); otherwise the restaurant's.
+  const codes = typeof b?.get('staffCodes') === 'boolean' ? (b.get('staffCodes') as boolean) : rest.get('joinPolicy.codes') !== false;
+  return { restaurantName: rest.get('name') as string, logo, branchName: b?.exists ? (b.get('nameAr') as string) : null, codes, shifts };
 }, { always: true });
 
 /** Manager: new join code (the old one stops working at once) — for a leaked code. */
@@ -180,10 +206,15 @@ export const rotateJoinCode = callable<{ branchId?: string }, { joinCode: string
 });
 
 /** Manager: let staff whose code + name match the roster in at once, or approve every join by hand. */
-export const setJoinPolicy = callable<{ autoLink: boolean }, { ok: true }>(async (r) => {
+export const setJoinPolicy = callable<{ autoLink?: boolean; codes?: boolean }, { ok: true }>(async (r) => {
   const c = callerOf(r, 'manager');
   assertAllBranches();
-  await tenantRoot().set({ joinPolicy: { autoLink: r.data.autoLink !== false } }, { merge: true });
-  await audit(c, 'joinpolicy.update', 'restaurant', currentRid()!, { autoLink: r.data.autoLink !== false });
+  // codes = the staff have codes in the restaurant (false: they join with their details and a manager approves them).
+  const p: Record<string, boolean> = {};
+  if (typeof r.data.autoLink === 'boolean') p.autoLink = r.data.autoLink;
+  if (typeof r.data.codes === 'boolean') p.codes = r.data.codes;
+  if (!Object.keys(p).length) throw new HttpsError('invalid-argument', 'مفيش تغيير.');
+  await tenantRoot().set({ joinPolicy: p }, { merge: true });
+  await audit(c, 'joinpolicy.update', 'restaurant', currentRid()!, p);
   return { ok: true };
 });

@@ -37,6 +37,9 @@ describe('one branch on screen (emulators)', () => {
     await gdb.doc(`restaurants/${rid}`).set({ plan: { freeBranches: 1 } }, { merge: true });
     const added = await boss.call<{ branchId: string; joinCode: string }>('addBranch', { nameAr: 'الفرع الجديد', sameAsMain: true });
     two = added.branchId;
+    // its main branch has no document of its own and still counts: two are free, the third is paid for
+    expect(await errCode(boss.call('addBranch', { nameAr: 'فرع تالت', sameAsMain: true }))).toContain('failed-precondition');
+    expect((await gdb.doc(`restaurants/${rid}`).get()).get('branchCount')).toBe(2);
     codes = { [MAIN]: (await gdb.doc(`restaurants/${rid}`).get()).get('joinCode'), [two]: added.joinCode };
     const hire = async (key: string, job: string, positionId: string, branchId: string, extra: object = {}) => {
       const email = `view.${key}@example.com`, fullName = `${job} ${branchId === two ? TWO : ONE}`;

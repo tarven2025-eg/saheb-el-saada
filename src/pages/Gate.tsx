@@ -3,7 +3,6 @@ import { doc, onSnapshot } from 'firebase/firestore';
 import { LogIn, Clock, ShieldOff, RefreshCw, Building2, UserRound, MailCheck, Eye } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
 import { normPhone } from '@shared/phone';
-import { isFullName } from '@shared/staffCodes';
 import { call, db, errorMessage, IS_DEMO } from '@/lib/firebase';
 import { Alert, Button, Card, Field, Input, useToast } from '@/components/ui';
 import { BrandLogo } from '@/components/BrandLogo';
@@ -201,6 +200,9 @@ function CreateRestaurant({ onBack, onDone }: { onBack: () => void; onDone: () =
     </div>
   );
 }
+
+/** More than a first name (the server checks it too; its rules would weigh on the first page). */
+const isFullName = (s: string) => s.trim().split(/\s+/).length > 1;
 
 function JoinRestaurant({ initialCode, onBack, onDone }: { initialCode: string; onBack: () => void; onDone: () => Promise<void> }) {
   const { user } = useAuth();

@@ -128,7 +128,7 @@ export default function Restaurant() {
 
       {!multi && branchCard}
 
-      {can('gm') && <Subscription plan={r.plan} days={days} branches={Math.max(1, active.length)} />}
+      {can('gm') && <Subscription plan={r.plan} days={days} branches={all.length} />}
     </div>
     {windows}
   </>);

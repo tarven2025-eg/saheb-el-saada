@@ -117,8 +117,8 @@ export const addBranch = callable<{ nameAr: string; city?: string; address?: str
   const logo = r.data.logo ? logoFields(r.data) : {}; // checked before anything is created
   const rest = await tenantRoot().get();
   const plan = rest.get('plan') as RestaurantPlan;
-  // the main branch always exists, even for older restaurants that have no branch document for it
-  const count = Math.max(1, (await db.collection('branches').where('active', '==', true).count().get()).data().count);
+  // the main branch always counts, even for older restaurants that have no branch document for it
+  const count = 1 + (await db.collection('branches').where('active', '==', true).select().get()).docs.filter((d) => d.id !== DEFAULT_BRANCH.id).length;
   // trial = try freely; paid plans and lifetime (first branch free) pay for each extra branch
   if (plan.tier !== 'trial') {
     const allowed = branchesAllowed(plan);

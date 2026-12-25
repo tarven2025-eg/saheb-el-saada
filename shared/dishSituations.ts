@@ -227,16 +227,21 @@ export function dishSituations(notes: Record<string, string | null | undefined> 
   const clear = new Map(NEEDS.map((n) => [n.id, dishes.filter((d) => isOk(d, n))]));
   const bad = new Map(NEEDS.map((n) => [n.id, dishes.filter((d) => d.known && isBad(d, n))]));
   /** The proof to name: the one a new captain would miss first. */
-  const proof = (d: Dish, n: Need): Proof => { const l = proofsOf(d, n.facts); return l.find((p) => !meets(toks(p.label), d.nameToks)) ?? l[0]; };
+  const found = (d: Dish, n: Need): Proof => { const l = proofsOf(d, n.facts); return l.find((p) => !meets(toks(p.label), d.nameToks)) ?? l[0]; };
+  /** As it is said next to the dish's name: «حواوشي لحمة» فيه جلوتين, never «حواوشي لحمة» فيه حواوشي. */
+  const proof = (d: Dish, n: Need): Proof => {
+    const p = found(d, n);
+    return [...toks(p.label)].every((k) => d.nameToks.has(k)) ? { ...p, label: FACT_AR[n.facts.find((x) => d.has[x]?.some((y) => y.label === p.label))!] } : p;
+  };
   /** «لسان عصفور» فيه سمنة، and for a dish that is the thing itself: «زبادي» نفسه من الألبان. */
   const because = (d: Dish, n: Need, long = false): string => {
-    const p = proof(d, n);
+    const p = found(d, n);
     if (meets(toks(p.label), d.nameToks)) return p.why ? `${d.q}: ${p.why}` : `${d.q} ${n.from}`;
     return `${d.q} ${fih(d)} ${p.label}${long && p.why ? `، و${p.why.replace(/^(?:ده|دي) /, '')}` : ''}`;
   };
   const list = (ds: Dish[], n: Need) => ds.map((x) => because(x, n)).join('، و');
   /** «الطبق ده فيه سمنة، ودي من الألبان»: said to the guest, so the link is said too. */
-  const told = (d: Dish, n: Need) => { const p = proof(d, n); return `${d.word} ده فيه ${p.label}${(n.kind === 'diet' ? /لحم|فراخ|كفتة|سجق/ : EASY[n.facts[0]]!).test(p.label) ? '' : `، ${n.so}`}`; };
+  const told = (d: Dish, n: Need) => { const p = proof(d, n); return `${d.word} ده فيه ${p.label}${p.label === FACT_AR[n.facts[0]] && n.kind !== 'diet' || (n.kind === 'diet' ? /لحم|فراخ|كفتة|سجق/ : EASY[n.facts[0]]!).test(p.label) ? '' : `، ${n.so}`}`; };
 
   const RULES: Record<Need['kind'], string[]> = {
     allergy: ['أقل كمية ممكن تتعب الضيف، والكلمة الأخيرة للمطبخ.', 'الحساسية مفيهاش «كمية بسيطة»، والمطبخ يعرف قبل ما الطلب ينزل.', 'اللي داخل في الوصفة مبيخرجش بملاحظة على الأوردر.'],
@@ -343,7 +348,7 @@ export function dishSituations(notes: Record<string, string | null | undefined> 
         const swap = d.core.find((p) => p.split(' ').length <= 2 && !factsIn(p).has.has(may.fact) && !factsIn(p).maybe.has(may.fact) && the(p) !== the(may.label));
         const filler = d.drink ? ['المشروب ده بيتقدم في كوباية ولا ماج؟', 'المشروب ده بيطلع في كام دقيقة؟', 'المقاس ده قد إيه؟'] : ['الطبق ده بيطلع في كام دقيقة؟', 'الكمية دي تكفي كام فرد؟', 'الطبق ده متحضّر النهارده؟'];
         emit('unk', d, n.id, 3, TALK, `${g.n} ${st(n, g)}، و${g.asked} ${d.q}. أنهي سؤال ${d.drink ? 'للبار' : 'للشيف'} يكشف المشكلة المستخبية؟`, may.ask,
-          [`ممكن تقللوا ${the(may.label)} شوية؟`, ...shuffle([swap ? `ممكن نبدّل ${the(swap)} بحاجة تانية؟` : null, asks[0], filler[0]].filter((x): x is string => !!x), rand), ...shuffle(filler, rand)],
+          [may.own ? 'ممكن تنزّلوا كمية أصغر؟' : `ممكن تقللوا ${the(may.label)} شوية؟`, ...shuffle([swap ? `ممكن نبدّل ${the(swap)} بحاجة تانية؟` : null, asks[0], filler[0]].filter((x): x is string => !!x), rand), ...shuffle(filler, rand)],
           `${may.why || `«${may.label}» ممكن يكون فيه ${FACT_AR[may.fact]}`}. ${may.why.startsWith('«') ? '' : 'والمنيو مش كاتب ده، '}${may.why.startsWith('«') ? 'اسأل' : 'فاسأل'} قبل ما الطلب ينزل.`,
           `قبل ما أنزّل الطلب، ثواني أسأل ${d.who}: ${may.ask}`);
       }

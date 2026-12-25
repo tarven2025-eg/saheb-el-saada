@@ -235,8 +235,8 @@ function JoinRestaurant({ initialCode, onBack, onDone }: { initialCode: string; 
 
   if (!found) return (
     <div className="space-y-3">
-      <p className="text-sm font-bold">خطوة 1 من 2 — كود المطعم</p>
-      <Field label="كود المطعم" hint="خده من المدير، أو افتح لينك الانضمام اللي بعته"><Input value={f.restaurantCode} onChange={(e) => setF({ ...f, restaurantCode: e.target.value.toUpperCase() })} placeholder="مثال: K7M2QX" dir="ltr" /></Field>
+      <p className="text-sm font-bold">خطوة 1 من 2 — كود المطعم أو الفرع</p>
+      <Field label="كود المطعم أو الفرع" hint="خده من المدير، أو افتح لينك الانضمام اللي بعته"><Input value={f.restaurantCode} onChange={(e) => setF({ ...f, restaurantCode: e.target.value.toUpperCase() })} placeholder="مثال: K7M2QX" dir="ltr" /></Field>
       {err && <Alert tone="error">{err}</Alert>}
       <Button className="w-full" loading={busy} onClick={() => check()} disabled={f.restaurantCode.trim().length < 4}>التالي</Button>
       <Button variant="ghost" size="sm" onClick={onBack}>رجوع</Button>
@@ -247,7 +247,7 @@ function JoinRestaurant({ initialCode, onBack, onDone }: { initialCode: string; 
       <p className="text-sm font-bold">خطوة 2 من 2 — بياناتك</p>
       {found.logo && <LogoImg logo={found.logo} tone={found.logoTone} name={found.restaurantName} className="mx-auto max-h-20 max-w-[220px]" />}
       <Alert tone="ok" title={found.restaurantName}>{found.branchName ? `فرع: ${found.branchName}. ` : ''}لو ده مش مطعمك <button className="underline" onClick={() => { setFound(null); setErr(null); }}>غيّر الكود</button>.</Alert>
-      {noCodes && <Alert tone="info">مطعمك مش بيستخدم أكواد للموظفين: اكتب بياناتك، والطلب هيوصل للمدير يوافق عليه وبعدها تبدأ تتدرب.</Alert>}
+      {noCodes && <Alert tone="info">مفيش أكواد للموظفين هنا. اكتب بياناتك، والطلب هيوصل للمدير يوافق عليه، وبعدها تبدأ تتدرب.</Alert>}
       {noCodes ? (
         <Field label="وظيفتك">
           <select className="h-11 w-full rounded-xl border border-line bg-surface px-3 text-sm" value={f.positionId} onChange={(e) => setF({ ...f, positionId: e.target.value })} aria-label="وظيفتك">

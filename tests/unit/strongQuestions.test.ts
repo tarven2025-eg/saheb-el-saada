@@ -3,6 +3,7 @@ import { describe, it, expect } from 'vitest';
 import { MENU_CATEGORIES, MENU_ITEMS } from '../../shared/data/menu2026';
 import { KNOWLEDGE, TOPICS } from '../../shared/data/knowledgeBank';
 import { dishSituations, SITUATION_FAMILIES, SITUATION_POSITIONS } from '../../shared/dishSituations';
+import { allFacts, askOf, factsIn, looksClear, norm, reasonOf, SAYS, WORDS, type Fact } from '../../shared/foodFacts';
 import { ALL_LADDERS, ladderQuestions } from '../../shared/captainLadder';
 import { factoryQuestions, knowledgeQuestions } from '../../shared/questionFactory';
 import { ingredientQuestions } from '../../shared/ingredients';
@@ -61,6 +62,15 @@ describe('dish situations', () => {
     expect(her.length).toBeGreaterThan(500);
     expect(her.filter((q) => q.choices!.some((c) => /يقوله(?!ا)|يطمّنه(?!ا)|يسيبه يقرر|لو حس بحاجة/.test(c))).map((q) => q.id)).toEqual([]);
   });
+  it('what a dish has is never its own name: «حواوشي لحمة» has gluten, not «حواوشي»', () => {
+    const words = (t: string) => norm(t).split(' ').map((w) => w.replace(/^(?:وال|بال|ال)/, '')).filter(Boolean);
+    const itself = (name: string, thing: string) => { const own = new Set(words(name)); return words(thing).every((w) => own.has(w)); };
+    const bad = qs.filter((q) => {
+      const warned = /«([^»]+)»، والكابتن نبّه إن فيه ([^.،]+)/.exec(q.prompt);
+      return (warned && itself(warned[1], warned[2])) || [...(q.say ?? '').matchAll(/«([^»]+)» (?:فيه|فيها) ([^.،]+)\. (?:أرشحلك|أتأكدلك)/g)].some((m) => itself(m[1], m[2]));
+    });
+    expect(bad.map((q) => q.id)).toEqual([]);
+  });
   it('a branch with a menu of its own gets its own, and nothing of the other menu', () => {
     const printed = MENU_ITEMS.map((i) => i.nameAr).filter((x) => x.length > 5);
     withOpening(() => {
@@ -83,6 +93,24 @@ describe('dish situations', () => {
     expect([before, now.length > 0]).toEqual([false, true]);
     // «سوربيه» ends like a feminine word and is not one
     expect(now.find((q) => q.id.startsWith('sit_clm_'))!.prompt).toContain('مفيهوش مكسرات');
+  });
+});
+
+describe('what is in the food', () => {
+  it('what is often there but not on the menu is a doubt, not a «clear» dish', () => {
+    const doubts: [text: string, fact: Fact][] = [['عجينة فطير، تفاح، قرفة', 'dairy'], ['رقاق، لحمة مفرومة', 'dairy'], ['فول مدمس، زيت', 'sesame'], ['بسبوسة', 'sesame'], ['عدس، جزر، شوربة', 'meat'], ['شاورما فراخ', 'sesame'], ['بيستو', 'dairy']];
+    for (const [text, fact] of doubts) { const f = factsIn(text); expect([text, f.has.has(fact), f.maybe.has(fact)]).toEqual([text, false, true]); }
+    // beans that never see tahini stay out of it
+    expect(['فول مدشوش، كزبرة', 'فول صويا', 'فول حراتي'].map((t) => factsIn(t).maybe.has('sesame'))).toEqual([false, false, false]);
+    expect(allFacts().filter((d) => /فطير|رقاق/.test(d.item.nameAr) && looksClear(d, ['dairy'])).map((d) => d.item.nameAr)).toEqual([]);
+  });
+  it('the question to the kitchen settles the very thing the guest asked about, and says why', () => {
+    const same: Partial<Record<Fact, RegExp>> = { sesame: /طحينة/, dairy: /بارميزان/ };
+    const left = WORDS.flatMap((w) => w.maybe.filter((f) => f !== 'caffeine' && f !== 'sugar').filter((f) => {
+      const ask = askOf(w, f);
+      return !reasonOf(w, f) || !(/إيه/.test(ask) || SAYS[f].test(ask) || same[f]?.test(ask));
+    }).map((f) => `${w.label}: ${f}`));
+    expect(left).toEqual([]);
   });
 });
 

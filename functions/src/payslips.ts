@@ -3,8 +3,9 @@
  * employee (code, then name + job), and each one sees his own payslip in "فلوسي". Nobody sees a colleague's.
  * dryRun = preview only (who matched, who didn't); then the GM fixes the unmatched rows and sends it again.
  */
-import { callable, callerOf, db, FieldValue, HttpsError, audit, notify, str, isMonth, currentRid, assertAllBranches } from './common';
-import { employeeFinder } from './attendanceSheet';
+import { callable, callerOf, db, FieldValue, HttpsError, audit, notify, str, isMonth, currentRid, assertAllBranches, branchesInView, branchOfData } from './common';
+import { branchDocId } from '../../shared/branchScope';
+import { employeeFinder, notFoundReason } from './attendanceSheet';
 import { isSaadaRules, isTrainingOnly, positionById } from '../../shared/roles';
 import { payslipOf, PAYSLIP_MAX_ROWS, PAYSLIP_MAX_COLUMNS, type ColKind, type PayslipColumn, type PayslipFileRow, type PayslipLine } from '../../shared/payslip';
 import { selfKpiBonus, SELF_PAY_MIN, SELF_PAY_MAX } from '../../shared/pay';
@@ -56,7 +57,7 @@ export const uploadPayslips = callable<{ month: string; columns: unknown; rows: 
     let problem: string | null = null;
     if (pick === '') problem = 'اتشال (مش هيتوزع)';
     else if (pick) { emp = byId.get(pick); if (!emp) problem = 'الموظف المختار مش موجود'; }
-    else { const m = find(row); emp = m.emp; if (!emp) problem = m.reason ?? 'مش متسجل في الموقع'; }
+    else { const m = find(row); emp = m.emp; if (!emp) problem = notFoundReason(m.reason); }
     if (emp && seen.has(emp.id)) { problem = 'نفس الموظف متكرر في الملف (اتاخد أول سطر)'; emp = undefined; }
     if (emp && isTrainingOnly(emp.get('positionId'), rid)) { problem = 'وظيفته تدريب بس — مش بيشوف فلوسي'; emp = undefined; }
     if (emp && !lines.length) { problem = 'السطر مفيهوش أرقام'; emp = undefined; }
@@ -66,8 +67,10 @@ export const uploadPayslips = callable<{ month: string; columns: unknown; rows: 
   const missing = emps.filter((e) => !seen.has(e.id) && !isTrainingOnly(e.get('positionId'), rid)).map((e) => ({ id: e.id, name: String(e.get('fullName') ?? '') }));
   const employees = emps.filter((e) => !isTrainingOnly(e.get('positionId'), rid)).map((e) => ({ id: e.id, name: String(e.get('fullName') ?? ''), position: positionById(e.get('positionId'))?.titleAr ?? '' }))
     .sort((a, b) => a.name.localeCompare(b.name, 'ar'));
-  const prevDoc = await db.collection('payslipUploads').doc(month).get();
-  const previous = prevDoc.exists ? { count: Number(prevDoc.get('count') ?? 0), byName: String(prevDoc.get('byName') ?? ''), atMs: Number(prevDoc.get('atMs') ?? 0) } : null;
+  // Each branch keeps its own note of the upload, so one branch's file never reads as another's.
+  const note = (branch: string) => db.collection('payslipUploads').doc(branchDocId(month, branch));
+  const notes = (await Promise.all((await branchesInView()).map((b) => note(b).get()))).filter((d) => d.exists).sort((a, b) => Number(b.get('atMs') ?? 0) - Number(a.get('atMs') ?? 0));
+  const previous = notes.length ? { count: notes.reduce((n, d) => n + Number(d.get('count') ?? 0), 0), byName: String(notes[0].get('byName') ?? ''), atMs: Number(notes[0].get('atMs') ?? 0) } : null;
   if (r.data.dryRun) return { rows: preview, missing, employees, saved: 0, previous };
   if (!writes.length) throw new HttpsError('failed-precondition', 'مفيش ولا موظف اتطابق — صلّح الأسامي الأول.');
 
@@ -94,7 +97,9 @@ export const uploadPayslips = callable<{ month: string; columns: unknown; rows: 
     await batch.commit();
   }
   if (Object.keys(employeeRates).length) await payRef.set({ employeeRates }, { merge: true });
-  await db.collection('payslipUploads').doc(month).set({ month, count: writes.length, fileName, byName: c.name, byUid: c.uid, atMs: now, columns, setBase: !!r.data.setBase });
+  const perBranch = new Map<string, number>();
+  for (const w of writes) { const b = branchOfData(w.emp.data()); perBranch.set(b, (perBranch.get(b) ?? 0) + 1); }
+  for (const [branchId, count] of perBranch) await note(branchId).set({ month, branchId, count, fileName, byName: c.name, byUid: c.uid, atMs: now, columns, setBase: !!r.data.setBase });
   await audit(c, 'pay.payslips_upload', 'payslips', month, { count: writes.length, unmatched: preview.length - writes.length, setBase: !!r.data.setBase });
   const label = monthLabel(month);
   for (let k = 0; k < writes.length; k += 25) {

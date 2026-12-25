@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { LineChart, Save } from 'lucide-react';
 import { call, errorMessage } from '@/lib/firebase';
+import { ALL, useBranch } from '@/lib/branch';
 import { Alert, Button, Card, Field, Input, PageHeader, Spinner, Table, useToast } from '@/components/ui';
 import { monthLabel } from '@/lib/format';
 import { localDate } from '@shared/dates';
@@ -10,6 +11,7 @@ interface Row { month: string; trainees: number; trainingDays: number; accuracy:
 /** Training next to the restaurant's own operations numbers. We only show the numbers side by side; no invented percentages. */
 export default function Impact() {
   const toast = useToast();
+  const { multi, selected } = useBranch();
   const [d, setD] = useState<{ rows: Row[]; staff: number } | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [f, setF] = useState({ month: localDate().slice(0, 7), orders: '', orderErrors: '', complaints: '', note: '' });
@@ -46,7 +48,7 @@ export default function Impact() {
         </Alert>
       ) : <Alert tone="info">سجّل أرقام شهرين على الأقل (عدد الطلبات والأخطاء) عشان تشوف المقارنة. الأرقام دي من دفترك أو السيستم بتاع الكاشير.</Alert>}
 
-      <Card title="سجّل أرقام الشهر">
+      {multi && selected === ALL ? <Alert tone="info">الأرقام اللي تحت مجموع كل الفروع. عشان تسجّل أرقام فرع، اختاره من فوق الأول.</Alert> : <Card title="سجّل أرقام الشهر">
         <div className="grid gap-3 sm:grid-cols-5">
           <Field label="الشهر"><Input type="month" value={f.month} onChange={(e) => setF({ ...f, month: e.target.value })} /></Field>
           <Field label="عدد الطلبات"><Input inputMode="numeric" value={f.orders} onChange={(e) => setF({ ...f, orders: e.target.value.replace(/\D/g, '') })} /></Field>
@@ -55,7 +57,7 @@ export default function Impact() {
           <Field label="ملاحظة"><Input value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} placeholder="مثلاً: موسم رمضان" /></Field>
         </div>
         <Button className="mt-3" loading={busy} onClick={save}><Save className="size-4" />احفظ</Button>
-      </Card>
+      </Card>}
 
       <Card title="آخر 6 شهور">
         <Table head={['الشهر', 'اتدربوا', 'أيام تدريب', 'دقة التدريب', 'الطلبات', 'نسبة الأخطاء', 'الشكاوى']}>

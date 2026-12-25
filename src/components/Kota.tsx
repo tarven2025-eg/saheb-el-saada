@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { BellRing } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
 import { useDocData, useProgress } from '@/lib/hooks';
+import { ofBranch, useMyBranch } from '@/lib/branch';
 import { enablePush, pushPermission } from '@/lib/push';
 import { errorMessage } from '@/lib/firebase';
 import { Button, useToast } from './ui';
@@ -31,8 +32,9 @@ export function KotaCard({ weekLeft }: { weekLeft: number }) {
   const { progress } = useProgress();
   const toast = useToast();
   const day = localDate();
-  const lb = useDocData<{ rows: { eid: string; name: string }[] }>(`leaderboard/${monthKey(day)}`);
-  const idx = lb.data?.rows.findIndex((r) => r.eid === eid) ?? -1;
+  const lb = useDocData<{ rows: { eid: string; branchId?: string; name: string }[] }>(`leaderboard/${monthKey(day)}`);
+  const board = ofBranch(lb.data?.rows, useMyBranch());
+  const idx = board.findIndex((r) => r.eid === eid);
   const main = MENU_ITEMS.filter((i) => !i.isAddon);
   const seed = Number(day.replace(/-/g, '')) + (eid?.charCodeAt(0) ?? 0);
   const nudge = pickNudge({
@@ -41,7 +43,7 @@ export function KotaCard({ weekLeft }: { weekLeft: number }) {
     studiedToday: progress.lastActiveDay === day,
     dueCards: buildQueue(main.map((i) => i.id), progress.cards ?? {}, day, { limit: 999, newLimit: 0 }).length,
     weekLeft,
-    rankAhead: idx > 0 ? lb.data!.rows[idx - 1].name : null,
+    rankAhead: idx > 0 ? board[idx - 1].name : null,
     itemName: main.length ? main[seed % main.length].nameAr : null,
     itemPriced: !main.length || main[seed % main.length].price > 0,
   }, seed);

@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import { doc, getDoc } from 'firebase/firestore';
 import { MENU_ITEMS, MENU_CATEGORIES, type MenuItem, type MenuCategory } from '@shared/data/menu2026';
-import { db, setCurrentContentBranch } from './firebase';
+import { db, setCurrentContentBranch, setCurrentViewBranch } from './firebase';
 
 /** Restaurants whose menu is the built-in printed dataset. Every other restaurant uses its own (from the AI setup). */
 const BUILT_IN = new Set(['saada', 'demo']);
@@ -53,6 +53,7 @@ export async function applyBranchContent(rid: string | null, branch: string | nu
   const b = branch || MAIN;
   const viewChanged = viewBranch !== view;
   viewBranch = view;
+  setCurrentViewBranch(view);
   if (!rid || (content.rid === rid && content.branch === b)) { if (viewChanged) bump(); return; }
   // Every branch other than the main one has its own content and starts empty until it is set up.
   let own = false;

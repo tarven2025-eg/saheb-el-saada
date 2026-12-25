@@ -3,11 +3,12 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { UserPlus, Copy, MessageCircle, ExternalLink, RefreshCw, CheckCircle2, XCircle, Clock, ChevronLeft, Timer } from 'lucide-react';
 import { call, errorMessage } from '@/lib/firebase';
 import { useAuth } from '@/lib/auth';
+import { ALL, SavesToMainNote, useBranch } from '@/lib/branch';
 import { Alert, Badge, Button, Card, Empty, Field, Input, PageHeader, Select, Spinner, Textarea, cx, useToast } from '@/components/ui';
 import { positionsFor, positionById } from '@shared/roles';
 import { CANDIDATE_PASS_PCT, CANDIDATE_QUESTIONS, CANDIDATE_SECONDS, CANDIDATE_STATUS_AR, SCORE_AR, INTERVIEW_PROBES, candidateTestTopics, interviewFor, interviewPercent, positionInterview, type CandidateStatus, type Decision } from '@shared/hiring';
 
-type Row = { id: string; fullName: string; phone: string | null; positionId: string; status: CandidateStatus; decision: Decision | null; testPercent: number | null; interviewPercent: number | null; overall: number | null; createdAtMs: number | null };
+type Row = { id: string; fullName: string; phone: string | null; positionId: string; branchId?: string; status: CandidateStatus; decision: Decision | null; testPercent: number | null; interviewPercent: number | null; overall: number | null; createdAtMs: number | null };
 type Detail = {
   id: string; fullName: string; phone: string | null; positionId: string; note: string | null; status: CandidateStatus; token: string; decision: Decision | null; decisionNote: string | null; restaurantName: string;
   test: { percent: number | null; total: number; answered: number; finishedAtMs: number | null; byCompetency: { competency: string; labelAr: string; n: number; correct: number }[]; review: { prompt: string; chosen: string | null; right: string; correct: boolean; late: boolean }[] } | null;
@@ -26,6 +27,7 @@ export default function Hiring() {
 
 function CandidateList() {
   const { restaurant } = useAuth();
+  const { multi, selected, nameOf } = useBranch();
   const nav = useNavigate();
   const toast = useToast();
   const [rows, setRows] = useState<Row[] | null>(null);
@@ -61,6 +63,7 @@ function CandidateList() {
           <Field label="ملاحظة (اختياري)"><Input value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} placeholder="مثلاً: جاي من ترشيح فلان" /></Field>
         </div>
         <PositionPreview positionId={f.positionId} />
+        <SavesToMainNote className="mt-3" />
         <Button className="mt-3" onClick={add} loading={busy} disabled={f.fullName.trim().length < 3}><UserPlus className="size-4" /> سجّل وطلّع لينك الامتحان</Button>
       </Card>
       {!rows ? <Spinner /> : !rows.length ? <Empty title="لسه مفيش متقدمين">أول ما تسجّل متقدم هيظهر هنا بنتيجته.</Empty> : (
@@ -71,7 +74,7 @@ function CandidateList() {
                 <Link to={`/hiring/${r.id}`} className="flex items-center gap-3 py-3 hover:bg-surface-2/50">
                   <div className="min-w-0 flex-1">
                     <p className="truncate font-bold">{r.fullName}</p>
-                    <p className="text-xs text-muted">{positionById(r.positionId)?.titleAr ?? r.positionId}</p>
+                    <p className="text-xs text-muted">{positionById(r.positionId)?.titleAr ?? r.positionId}{multi && selected === ALL ? ` · ${nameOf(r.branchId)}` : ''}</p>
                   </div>
                   <div className="flex flex-wrap items-center justify-end gap-1.5 text-xs">
                     <Badge tone={pctTone(r.testPercent)}>امتحان {r.testPercent == null ? '—' : `${r.testPercent}%`}</Badge>

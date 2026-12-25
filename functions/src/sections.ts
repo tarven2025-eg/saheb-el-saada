@@ -5,7 +5,7 @@
  */
 import { randomInt } from 'node:crypto';
 import type { DocumentSnapshot, DocumentData } from 'firebase-admin/firestore';
-import { callable, callerOf, db, FieldValue, HttpsError, audit, notify, notifyRole, tellEmployee, str, isDate, isMonth, today, getSetting, scheduled, currentRid, type Caller, assertInCallerBranch, assertAllBranches } from './common';
+import { callable, callerOf, db, FieldValue, HttpsError, audit, notify, notifyRole, tellEmployee, str, isDate, isMonth, today, getSetting, scheduled, currentRid, type Caller, assertInCallerBranch, assertRecordInBranch, assertAllBranches, branchOfData, callerBranch, contentBranch, stayInOwnBranch } from './common';
 import { atLeast, positionById, isSaadaRules } from '../../shared/roles';
 import {
   SECTIONS, MANAGED_SECTIONS, managerDuties, INSPECTED_SECTIONS, SECTION_RATING_CRITERIA, INSPECTION_CRITERIA,
@@ -22,13 +22,13 @@ const ACTIVE = ['active', 'invited', 'unlinked'];
 
 export interface Scope { c: Caller; all: boolean; section: SectionId | null }
 
-/** Management sees every section; a section manager only his own. Anyone else is refused. */
+/** Management sees every section; a section manager only his own, in his own branch. Anyone else is refused. */
 export async function sectionScope(r: Parameters<typeof callerOf>[0]): Promise<Scope> {
   const c = callerOf(r);
   if (atLeast(c.role, 'manager')) return { c, all: true, section: null };
   const me = c.eid ? await db.collection('employees').doc(c.eid).get() : null;
   const ms = me?.get('managesSection');
-  if (me?.exists && ACTIVE.includes(me.get('status')) && isSectionId(ms)) return { c, all: false, section: ms };
+  if (me?.exists && ACTIVE.includes(me.get('status')) && isSectionId(ms)) { await stayInOwnBranch(c); return { c, all: false, section: ms }; }
   throw new HttpsError('permission-denied', 'الصفحة دي لمديرين الأقسام والإدارة بس.');
 }
 
@@ -41,7 +41,7 @@ export async function penaltyScope(r: Parameters<typeof callerOf>[0]): Promise<S
     const c = callerOf(r);
     const me = c.eid && isSaadaRules(currentRid()) ? await db.collection('employees').doc(c.eid).get() : null;
     const s = me?.exists && ACTIVE.includes(me.get('status')) ? penaltySectionOf({ ...me.data(), accessRole: c.role }) : null;
-    if (s) return { c, all: false, section: s };
+    if (s) { await stayInOwnBranch(c); return { c, all: false, section: s }; }
     throw e;
   }
 }
@@ -63,6 +63,8 @@ async function activeEmployees() {
   return (await db.collection('employees').where('status', 'in', ACTIVE).get()).docs.filter((d) => d.get('accessRole') !== 'gm');
 }
 const membersOf = (all: DocumentSnapshot[], section: SectionId) => all.filter((d) => sectionOf(d.data() ?? {}) === section && d.get('accessRole') !== 'manager');
+/** Everyone in one branch: an inspection of its kitchen says nothing about another branch's kitchen. */
+const peopleOf = async (branch: string) => (await activeEmployees()).filter((d) => branchOfData(d.data()) === branch);
 
 const kpiCfg = async () => withKpiDefaults(await getSetting<Partial<KpiConfig>>('kpi', {}));
 async function recompute(c: Caller, ids: string[], month: string) {
@@ -117,7 +119,7 @@ export const sectionBoard = callable<{ section?: string; date?: string }, unknow
       const blocked = refuseOn(s, d) || (!tracksOn() || trackOf(section) === 'standard' ? 'standard' : null);
       return { id: d.id, name: d.get('fullName'), code: d.get('employeeCode') ?? '', position: posAr(d), steward, isManager: isSectionId(d.get('managesSection')), canAct: !blocked, ...rated(d.id, steward) };
     }).sort((a, b) => Number(a.isManager) - Number(b.isManager) || Number(!!a.current) - Number(!!b.current) || String(a.name).localeCompare(String(b.name), 'ar')),
-    inspections: inspections.docs.filter((d) => !d.get('voided')).map((d) => ({ id: d.id, date: d.get('date'), percent: d.get('percent'), issues: d.get('issues') ?? '', byName: d.get('byName') }))
+    inspections: inspections.docs.filter((d) => !d.get('voided')).map((d) => ({ id: d.id, branchId: branchOfData(d.data()), date: d.get('date'), percent: d.get('percent'), issues: d.get('issues') ?? '', byName: d.get('byName') }))
       .sort((a, b) => String(a.date).localeCompare(String(b.date))),
   };
 });
@@ -198,10 +200,12 @@ export const saveInspection = callable<{ section: string; date?: string; scores:
   if (percent === null) throw new HttpsError('invalid-argument', 'قيّم كل النقط من 1 لـ 5.');
   const issues = str(r.data.issues, 1000);
   if (percent < 100 && !issues) throw new HttpsError('invalid-argument', 'اكتب الغلطات اللي لقيتها — القسم كله هيشوفها.');
-  const all = await activeEmployees();
+  const branchId = callerBranch() ?? contentBranch(); // the branch on screen; with every branch on screen, the main one
+  const all = await peopleOf(branchId);
   const members = membersOf(all, section);
-  const ref = await db.collection('sectionInspections').add({ section, date, month, scores, percent, issues, members: members.length, byUid: c.uid, byEid: c.eid, byName: c.name, voided: false, createdAt: FieldValue.serverTimestamp() });
-  await audit(c, 'section.inspection', 'sectionInspection', ref.id, { section, date, percent, members: members.length });
+  if (!members.length) throw new HttpsError('failed-precondition', `مفيش موظفين في قسم ${SECTIONS[section].ar} في الفرع ده.`);
+  const ref = await db.collection('sectionInspections').add({ section, branchId, date, month, scores, percent, issues, members: members.length, byUid: c.uid, byEid: c.eid, byName: c.name, voided: false, createdAt: FieldValue.serverTimestamp() });
+  await audit(c, 'section.inspection', 'sectionInspection', ref.id, { section, branchId, date, percent, members: members.length });
   const updated = await recompute(c, members.map((d) => d.id), month);
   const head = `تشييك مفاجئ على قسم ${SECTIONS[section].ar}: ${percent}%`;
   const body = issues ? `الملاحظات: ${issues.slice(0, 160)}` : 'القسم كله نضيف ومظبوط 👏';
@@ -217,9 +221,10 @@ export const voidInspection = callable<{ id: string; reason: string }, { ok: tru
   const ref = db.collection('sectionInspections').doc(str(r.data.id, 60));
   const s = await ref.get();
   if (!s.exists || s.get('voided')) throw new HttpsError('not-found', 'التشييك ده مش موجود أو اتلغى قبل كده.');
+  assertRecordInBranch(s.data());
   await ref.update({ voided: true, voidReason: reason, voidedBy: c.name, voidedAt: FieldValue.serverTimestamp() });
-  await audit(c, 'section.inspection_void', 'sectionInspection', ref.id, { reason, section: s.get('section'), percent: s.get('percent') });
-  const members = membersOf(await activeEmployees(), s.get('section'));
+  await audit(c, 'section.inspection_void', 'sectionInspection', ref.id, { reason, section: s.get('section'), branchId: branchOfData(s.data()), percent: s.get('percent') });
+  const members = membersOf(await peopleOf(branchOfData(s.data())), s.get('section'));
   await recompute(c, members.map((d) => d.id), s.get('month'));
   return { ok: true };
 });
@@ -289,14 +294,14 @@ export const sectionsOverview = callable<{ month?: string }, unknown>(async (r) 
   const t = today();
   const sections = (Object.keys(SECTIONS) as SectionId[]).map((id) => {
     const m = membersOf(all, id);
-    const ins = inspections.docs.filter((d) => d.get('section') === id).map((d) => ({ id: d.id, date: d.get('date'), percent: d.get('percent'), issues: d.get('issues') ?? '', byName: d.get('byName'), voided: !!d.get('voided'), voidReason: d.get('voidReason') ?? '' })).sort((a, b) => String(a.date).localeCompare(String(b.date)));
+    const ins = inspections.docs.filter((d) => d.get('section') === id).map((d) => ({ id: d.id, branchId: branchOfData(d.data()), date: d.get('date'), percent: d.get('percent'), issues: d.get('issues') ?? '', byName: d.get('byName'), voided: !!d.get('voided'), voidReason: d.get('voidReason') ?? '' })).sort((a, b) => String(a.date).localeCompare(String(b.date)));
     const live = ins.filter((x) => !x.voided);
     const ks = m.map((d) => kpiBy.get(d.id)).filter((x): x is number => Number.isFinite(x));
     const planned = (plan?.sections?.[id] ?? []).map((d) => ({ date: d, done: live.some((x) => x.date === d), past: d < t, today: d === t }));
     return {
       id, ar: SECTIONS[id].ar, icon: SECTIONS[id].icon, track: tracksOn() ? trackOf(id) : 'standard',
       managers: all.filter((d) => d.get('managesSection') === id).map((d) => ({ id: d.id, name: d.get('fullName'), linked: !!d.get('uid') })),
-      members: m.map((d) => ({ id: d.id, name: d.get('fullName'), position: posAr(d), steward: isStewardWork(d.data() ?? {}), rated: ratedIds.has(d.id), kpi: kpiBy.get(d.id) ?? null, manual: isSectionId(d.get('section')) })),
+      members: m.map((d) => ({ id: d.id, branchId: branchOfData(d.data()), name: d.get('fullName'), position: posAr(d), steward: isStewardWork(d.data() ?? {}), rated: ratedIds.has(d.id), kpi: kpiBy.get(d.id) ?? null, manual: isSectionId(d.get('section')) })),
       ratedCount: m.filter((d) => ratedIds.has(d.id)).length,
       avgKpi: ks.length ? Math.round((ks.reduce((a, b) => a + b, 0) / ks.length) * 10) / 10 : null,
       inspections: ins,

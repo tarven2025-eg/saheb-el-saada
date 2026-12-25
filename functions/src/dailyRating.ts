@@ -2,7 +2,7 @@
  * Daily floor rating: the supervisor on the floor rates each waiter / captain he watched today.
  * The month's average becomes the practical part of the KPI (unless a manager typed a manual score).
  */
-import { callable, callerOf, db, FieldValue, HttpsError, audit, tellEmployee, str, isDate, today, getSetting, type Caller, assertInCallerBranch } from './common';
+import { callable, callerOf, db, FieldValue, HttpsError, audit, tellEmployee, str, isDate, today, getSetting, type Caller, assertInCallerBranch, stayInOwnBranch } from './common';
 import { RATING_CRITERIA, RATED_POSITIONS, ratingPercent, type RatingKey } from '../../shared/dailyRating';
 import { monthKey } from '../../shared/dates';
 import { addDays } from '../../shared/srs';
@@ -14,9 +14,10 @@ import { currentRid } from './common';
 import { profileOf } from './profile';
 import { kpiOn } from '../../shared/profile';
 
-/** Supervisors (by role or by position) and management. */
+/** Supervisors (by role or by position), each for his own branch, and management. */
 async function raterOf(r: Parameters<typeof callerOf>[0]): Promise<Caller> {
   const c = callerOf(r);
+  await stayInOwnBranch(c);
   if (atLeast(c.role, 'supervisor')) return c;
   const me = c.eid ? await db.collection('employees').doc(c.eid).get() : null;
   if (me?.exists && (me.get('positionId') === 'supervisor' || (me.get('managesSection') === 'floor' && ['active', 'invited', 'unlinked'].includes(me.get('status'))))) return c;
@@ -65,7 +66,7 @@ export const saveDailyRating = callable<{ employeeId: string; date?: string; sco
   const note = str(r.data.note, 300);
   const id = `${emp.id}_${date}`;
   await db.collection('dailyRatings').doc(id).set({ employeeId: emp.id, employeeName: emp.get('fullName'), positionId: emp.get('positionId'), date, month, scores, percent, note, byUid: c.uid, byEid: c.eid, byName: c.name, updatedAt: FieldValue.serverTimestamp() });
-  await audit(c, 'kpi.daily_rating', 'dailyRating', id, { percent });
+  await audit(c, 'kpi.daily_rating', 'dailyRating', id, { employeeId: emp.id, percent });
   const stars = Math.round((1 + (percent / 100) * 4) * 10) / 10;
   await tellEmployee(emp, c, 'daily_rating', `تقييمك يوم ${date} ⭐ ${stars} من 5`, ...(await (async () => { const on = kpiOn(await profileOf(emp.data())); return [note ? `ملاحظة: ${note}` : on ? 'التقييم ده بيدخل في الـKPI بتاعك.' : 'شكرًا على شغلك النهارده — كمّل كده.', on ? '/kpi' : '/profile'] as const; })()), 'info');
   const cfg = withKpiDefaults(await getSetting<Partial<KpiConfig>>('kpi', {}));

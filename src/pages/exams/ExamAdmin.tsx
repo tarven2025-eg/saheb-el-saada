@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react';
 import { where } from 'firebase/firestore';
 import { FileCheck2, Plus, Trash2, Pencil, KeyRound, DoorOpen, DoorClosed, RefreshCw } from 'lucide-react';
-import { useCollection, useQuestionBank } from '@/lib/hooks';
+import { useCollection, useExamTemplates, useQuestionBank } from '@/lib/hooks';
 import { call, errorMessage } from '@/lib/firebase';
+import { ALL, useBranch } from '@/lib/branch';
 import { localDate } from '@shared/dates';
 import { Alert, Badge, Button, Card, Checkbox, Field, Input, Modal, PageHeader, Select, Table, Tabs, Textarea, useToast } from '@/components/ui';
 import { COMPETENCIES, EXAM_KINDS, DIFFICULTY_LABELS, type ExamTemplate, type PoolRule, type ExamKind } from '@shared/exam';
@@ -66,7 +67,10 @@ function TemplateEditor({ init, onClose }: { init: Partial<ExamTemplate>; onClos
 }
 
 function Events({ tpls, emps }: { tpls: (ExamTemplate & { id: string })[]; emps: (EmployeeDoc & { id: string })[] }) {
-  const events = useCollection<{ titleAr: string; templateId: string; invitees: string[]; present: string[]; status: string; createdAt: unknown }>('examEvents', [], 'ev');
+  const all = useCollection<{ titleAr: string; templateId: string; invitees: string[]; present: string[]; status: string; createdAt: unknown }>('examEvents', [], 'ev');
+  const { selected } = useBranch();
+  // One branch on screen: only the sessions its own people are invited to.
+  const events = { data: selected === ALL ? all.data : all.data.filter((ev) => ev.invitees.some((id) => emps.some((e) => e.id === id))) };
   const [form, setForm] = useState({ templateId: '', titleAr: '', invitees: [] as string[] });
   const [codes, setCodes] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
@@ -139,7 +143,7 @@ function PaperEntry({ emps }: { emps: (EmployeeDoc & { id: string })[] }) {
 
 export default function ExamAdmin() {
   const [tab, setTab] = useState<'templates' | 'events' | 'paper' | 'coverage'>('templates');
-  const tpls = useCollection<ExamTemplate>('examTemplates', [], 't');
+  const tpls = useExamTemplates([], 't');
   const emps = useCollection<EmployeeDoc>('employees', [], 'e');
   const approved = useQuestionBank([where('status', '==', 'approved')], 'ap');
   const [edit, setEdit] = useState<Partial<ExamTemplate> | null>(null);

@@ -3,7 +3,7 @@
  * surprise assessments, development meetings, improvement plans, training assignments.
  */
 import { randomInt } from 'node:crypto';
-import { callable, callerOf, db, FieldValue, HttpsError, audit, notify, getEmployee, assertCanManageEmployee, isMonthLocked, str, req, isDate, today, type Caller, scheduled, asSystem } from './common';
+import { callable, callerOf, db, FieldValue, HttpsError, audit, notify, getEmployee, assertCanManageEmployee, assertEmployeeInBranch, isMonthLocked, str, req, isDate, today, type Caller, scheduled, asSystem } from './common';
 import { withStyleCompetencies } from '../../shared/serviceStyleContent';
 import { usedStyles } from '../../shared/profile';
 import { activeProfile } from './profile';
@@ -101,6 +101,7 @@ export const amendPracticalAssessment = callable<{ id: string; reason: string; a
   const ref = db.collection('practicalAssessments').doc(req(r.data.id, ''));
   const s = await ref.get();
   if (!s.exists) throw new HttpsError('not-found', 'التقييم غير موجود');
+  await assertEmployeeInBranch(s.get('employeeId'));
   const isOwner = s.get('evaluatorUid') === c.uid;
   if (!isOwner && c.role !== 'gm') throw new HttpsError('permission-denied', 'لا يمكن تعديل تقييم مدير/مشرف آخر إلا بواسطة الإدارة العليا عبر مسار معتمد.');
   if (await isMonthLocked(s.get('employeeId'), s.get('month'))) throw new HttpsError('failed-precondition', 'سجل الشهر مقفل.');
@@ -119,7 +120,7 @@ export const amendPracticalAssessment = callable<{ id: string; reason: string; a
     if (r.data.countsTowardKpi !== undefined) upd.countsTowardKpi = !!r.data.countsTowardKpi;
   }
   await ref.update(upd);
-  await audit(c, `assessment.${r.data.action}`, 'practicalAssessment', ref.id, { reason, before });
+  await audit(c, `assessment.${r.data.action}`, 'practicalAssessment', ref.id, { employeeId: s.get('employeeId'), reason, before });
   return { ok: true };
 });
 
@@ -157,8 +158,10 @@ export const assignSurpriseAssessment = callable<{ employeeId: string; kind: key
 export const cancelSurpriseAssessment = callable<{ id: string; reason: string }, { ok: true }>(async (r) => {
   const c = callerOf(r, 'manager');
   const ref = db.collection('surpriseAssessments').doc(req(r.data.id, ''));
+  const employeeId = (await ref.get()).get('employeeId');
+  await assertEmployeeInBranch(employeeId);
   await ref.update({ status: 'cancelled', cancelReason: req(str(r.data.reason, 500), 'السبب مطلوب'), cancelledBy: c.uid });
-  await audit(c, 'surprise.cancel', 'surpriseAssessment', ref.id);
+  await audit(c, 'surprise.cancel', 'surpriseAssessment', ref.id, { employeeId });
   return { ok: true };
 });
 
@@ -224,7 +227,7 @@ export const upsertDevelopmentPlan = callable<{ id?: string; employeeId?: string
     if (isDate(d.reassessmentDate)) upd.reassessmentDate = d.reassessmentDate;
     if (d.outcome !== undefined) upd.outcome = str(d.outcome, 2000);
     await ref.update(upd);
-    await audit(c, 'plan.update', 'developmentPlan', ref.id, { status: d.status ?? null });
+    await audit(c, 'plan.update', 'developmentPlan', ref.id, { employeeId: s.get('employeeId'), status: d.status ?? null });
     if (d.status === 'active') await notify((await getEmployee(s.get('employeeId'))).uid, 'خطة تطوير جديدة', `خطة لتحسين: ${s.get('competencyLabel')}`, '/development', 'plan');
     return { id: ref.id };
   }

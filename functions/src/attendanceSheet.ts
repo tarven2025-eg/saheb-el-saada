@@ -3,29 +3,38 @@
  * A supervisor uploads one file per day: code, name, check-in time, status (إذن / أجازة / غياب), note.
  * The client only parses the file; matching, late/absence decisions and saving happen here.
  */
-import { callable, callerOf, callerFor, dutiesOfCaller, dutyAssigned, db, FieldValue, HttpsError, audit, notify, notifyRole, getSetting, tellEmployee, isDate, str, today, type Caller, currentRid, assertInCallerBranch, allEmployees, callerBranch } from './common';
+import { callable, callerOf, callerFor, dutiesOfCaller, dutyAssigned, db, FieldValue, HttpsError, audit, notify, notifyRole, getSetting, tellEmployee, isDate, str, today, type Caller, currentRid, assertInCallerBranch, allEmployees, branchOfData, callerBranch, contentBranch, stayInOwnBranch } from './common';
 import { evaluateRow, pickShift, normCode, normName, matchSheetEmployee, SHEET_STATUS_AR, type SheetRow, type SheetStatus } from '../../shared/dailySheet';
-import { DEFAULT_SHIFTS, PENALTY_DAY_CHOICES, absencePenaltyOf, type ShiftDef } from '../../shared/attendance';
+import { DEFAULT_SHIFTS, branchShifts, PENALTY_DAY_CHOICES, absencePenaltyOf, type ShiftDef } from '../../shared/attendance';
 import { monthKey } from '../../shared/dates';
 import { addDays } from '../../shared/srs';
-import { atLeast, POSITIONS, DEFAULT_BRANCH, positionFromTitle, isTrainingOnly } from '../../shared/roles';
-import { crossCheckOff, type OffCheck, type OffCheckRow, type PlannedOff } from '../../shared/offCheck';
+import { atLeast, POSITIONS, positionFromTitle, isTrainingOnly } from '../../shared/roles';
+import { crossCheckOff, sortChecks, type OffCheck, type OffCheckRow, type PlannedOff } from '../../shared/offCheck';
 import { saturdayOf } from '../../shared/offSchedule';
 import { SECTIONS, isSectionId, sectionOf } from '../../shared/sections';
 import { withKpiDefaults, type KpiConfig } from '../../shared/kpi';
 import { activeLeaves, leaveFields } from './leaves';
 import { profilesOfTeam } from './profile';
 import { kpiOn } from '../../shared/profile';
+import { branchDocId } from '../../shared/branchScope';
+import { sheetBranches } from './sectionUploads';
 
 interface PreviewRow {
   line: number; code: string; name: string; employeeId: string | null; employeeName: string | null;
   time: string | null; status: SheetStatus; labelAr: string; lateMinutes: number; excused: boolean; problem: string | null; note: string;
 }
 
-export async function loadShifts(): Promise<ShiftDef[]> {
-  const s = await db.collection('shifts').get();
-  const list = s.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<ShiftDef, 'id'>) }));
-  return list.length ? list : DEFAULT_SHIFTS;
+/** The shifts each branch works with (see branchShifts). */
+export async function loadShifts(): Promise<(branch: string) => ShiftDef[]> {
+  const list = (await db.collection('shifts').get()).docs.map((d) => ({ ...(d.data() as Omit<ShiftDef, 'id'>), id: d.id }));
+  const all = list.some((s) => !s.branchId) ? list : [...DEFAULT_SHIFTS, ...list];
+  const done = new Map<string, ShiftDef[]>();
+  return (branch) => { const s = done.get(branch) ?? branchShifts(all, branch); done.set(branch, s); return s; };
+}
+/** The shift a row is measured against: his own, else the closest one in his branch. */
+function shiftFor(emp: FirebaseFirestore.DocumentSnapshot, time: string | null, shiftsOf: (branch: string) => ShiftDef[]): ShiftDef | null {
+  const list = shiftsOf(branchOfData(emp.data()));
+  return pickShift(time, list.find((s) => s.id === emp.get('shiftId')) ?? null, list);
 }
 
 /** "Possible codes" (altCodes) count for attendance only when exactly one employee has that code. */
@@ -35,16 +44,17 @@ function addAltCodes(emps: FirebaseFirestore.QueryDocumentSnapshot[], byCode: Ma
   for (const [c, list] of owners) if (list.length === 1 && !byCode.has(c)) byCode.set(c, list[0]);
 }
 
-/** Who uploads attendance files: whoever the GM gave the duty to (and the GM). Nobody named yet → supervisors and up. */
+/** Who uploads attendance files: whoever the GM gave the duty to (and the GM). Nobody named yet → supervisors and up. Below management, for his own branch only. */
 async function uploaderOf(r: Parameters<typeof callerOf>[0]): Promise<Caller> {
   const c = callerOf(r);
-  if (c.role === 'gm' || (await dutiesOfCaller(c)).includes('attendance_upload')) return c;
+  if (c.role === 'gm' || (await dutiesOfCaller(c)).includes('attendance_upload')) { await stayInOwnBranch(c); return c; }
   if (await dutyAssigned('attendance_upload')) throw new HttpsError('permission-denied', 'رفع ملف الحضور للمسؤول اللي المدير العام عيّنه بس.');
   if (!atLeast(c.role, 'supervisor')) throw new HttpsError('permission-denied', 'ليست لديك صلاحية لهذا الإجراء.');
   // A section manager handles his team's attendance day by day, but uploading the file isn't his.
   if (!atLeast(c.role, 'manager') && c.eid && isSectionId((await db.collection('employees').doc(c.eid).get()).get('managesSection'))) {
     throw new HttpsError('permission-denied', 'رفع ملف الحضور مش من صلاحيات مدير القسم.');
   }
+  await stayInOwnBranch(c);
   return c;
 }
 
@@ -56,6 +66,10 @@ function afterLeaving(emp: Snap, date: string) {
   return typeof left === 'string' && date > left;
 }
 
+const NOT_ON_SITE = 'مش متسجل في الموقع';
+/** Why a name wasn't found. With one branch on screen he may still be in another one, so it doesn't say "not on the site". */
+export const notFoundReason = (reason?: string) => (reason && reason !== NOT_ON_SITE ? reason : callerBranch() ? 'مش متسجل في الفرع ده' : NOT_ON_SITE);
+
 export function employeeFinder(emps: Snap[]) {
   const byCode = new Map<string, Snap>();
   for (const e of emps) for (const k of [e.get('employeeCode'), e.get('deviceUserId')]) if (k) byCode.set(normCode(k), e);
@@ -65,7 +79,7 @@ export function employeeFinder(emps: Snap[]) {
   const memo = new Map<string, { emp?: Snap; reason?: string }>();
   return (row: { code?: string; name?: string; job?: string }): { emp?: Snap; reason?: string } => {
     if (row.code) { const e = byCode.get(normCode(row.code)); if (e) return { emp: e }; }
-    if (!row.name) return { reason: 'مش متسجل في الموقع' };
+    if (!row.name) return { reason: NOT_ON_SITE };
     const k = `${normName(row.name)}|${row.job ?? ''}`;
     if (!memo.has(k)) { const m = matchSheetEmployee(row.name, row.job, list); memo.set(k, m.id ? { emp: byId.get(m.id) } : { reason: m.reason }); }
     return memo.get(k)!;
@@ -101,11 +115,10 @@ export const uploadDailyAttendance = callable<{ date: string; rows: unknown; dry
   if (date < addDays(today(), -62)) throw new HttpsError('invalid-argument', 'مينفعش ترفع حضور أقدم من شهرين');
   const month = monthKey(date);
   const rows = cleanRows(r.data.rows);
-  const [empSnap, shifts, leaves] = await Promise.all([db.collection('employees').where('status', 'in', ['active', 'invited', 'unlinked', 'suspended']).get(), loadShifts(), activeLeaves()]);
+  const [empSnap, shiftsOf, leaves] = await Promise.all([db.collection('employees').where('status', 'in', ['active', 'invited', 'unlinked', 'suspended']).get(), loadShifts(), activeLeaves()]);
   // Someone who left is still matched (his days up to the last working day count), but nothing after it.
   const emps = empSnap.docs.filter((e) => e.get('accessRole') !== 'gm' && (e.get('status') !== 'suspended' || typeof e.get('leftOn') === 'string'));
   const find = employeeFinder(emps);
-  const shiftById = new Map(shifts.map((s) => [s.id, s]));
 
   const seen = new Set<string>();
   const preview: PreviewRow[] = [];
@@ -116,10 +129,10 @@ export const uploadDailyAttendance = callable<{ date: string; rows: unknown; dry
     if (emp && isTrainingOnly(emp.get('positionId'), currentRid())) continue; // kitchen: training only, attendance not tracked
     if (emp && afterLeaving(emp, date)) continue; // he had already left that day
     const base = { line: row.line, code: row.code, name: row.name, time: row.time, status: row.status, note: row.note };
-    if (!emp) { preview.push({ ...base, employeeId: null, employeeName: null, labelAr: '—', lateMinutes: 0, excused: false, problem: reason ?? 'مش متسجل في الموقع' }); continue; }
+    if (!emp) { preview.push({ ...base, employeeId: null, employeeName: null, labelAr: '—', lateMinutes: 0, excused: false, problem: notFoundReason(reason) }); continue; }
     if (seen.has(emp.id)) { preview.push({ ...base, employeeId: emp.id, employeeName: emp.get('fullName'), labelAr: '—', lateMinutes: 0, excused: false, problem: 'متكرر في الملف (اتحسب أول سطر بس)' }); continue; }
     seen.add(emp.id);
-    const shift = pickShift(row.time, shiftById.get(emp.get('shiftId')) ?? null, shifts);
+    const shift = shiftFor(emp, row.time, shiftsOf);
     const day = evaluateRow(date, row, shift);
     const lv = leaveFields(leaves, emp.id, date, day.status, day.excused);
     preview.push({ ...base, employeeId: emp.id, employeeName: emp.get('fullName'), labelAr: lv.leaveId ? `غياب بإذن (${lv.leaveReason})` : day.labelAr, lateMinutes: day.lateMinutes, excused: day.excused || !!lv.leaveId, problem: null });
@@ -135,12 +148,14 @@ export const uploadDailyAttendance = callable<{ date: string; rows: unknown; dry
       },
     });
   }
-  const missing = emps.filter((e) => !seen.has(e.id) && !afterLeaving(e, date)).map((e) => ({ id: e.id, name: e.get('fullName') as string, code: e.get('employeeCode') as string }));
+  const branches = fileBranches(emps, seen);
+  const missing = emps.filter((e) => !seen.has(e.id) && !afterLeaving(e, date) && branches.has(branchOfData(e.data()))).map((e) => ({ id: e.id, name: e.get('fullName') as string, code: e.get('employeeCode') as string }));
   const counts: Record<string, number> = {};
   for (const p of preview) { const k = p.problem ? 'مشكلة' : p.labelAr; counts[k] = (counts[k] ?? 0) + 1; }
 
   // One day can't tell "too many off days this month" — the month file does that.
-  const offChecks = (await offScheduleChecks(checkRows, date, date, Infinity)).slice(0, 300);
+  const branchOf = new Map(emps.map((e) => [e.id, branchOfData(e.data())]));
+  const offChecks = (await offScheduleChecks(checkRows, date, date, branchOf, Infinity)).slice(0, 300);
   if (r.data.dryRun) return { rows: preview, missing, saved: 0, counts, offChecks };
   if (!writes.length) throw new HttpsError('failed-precondition', 'مفيش ولا موظف في الملف اتعرف عليه.');
   // Locked months can't be changed.
@@ -152,13 +167,19 @@ export const uploadDailyAttendance = callable<{ date: string; rows: unknown; dry
     ok.slice(i, i + 400).forEach((w) => b.set(db.collection('attendanceDays').doc(w.id), w.data, { merge: true }));
     await b.commit();
   }
-  await db.collection('attendanceUploads').doc(date).set({
-    date, month, fileName: str(r.data.fileName, 200), rows: rows.length, saved: ok.length, counts, missing: missing.length,
+  await Promise.all([...branches].map((branchId) => db.collection('attendanceUploads').doc(branchDocId(date, branchId)).set({
+    date, month, branchId, fileName: str(r.data.fileName, 200), rows: rows.length, saved: ok.filter((w) => branchOf.get(w.data.employeeId as string) === branchId).length, counts, missing: missing.filter((m) => branchOf.get(m.id) === branchId).length,
     uploadedBy: c.uid, uploadedByName: c.name, uploadedAt: FieldValue.serverTimestamp(),
-  });
+  })));
   await audit(c, 'attendance.sheet_upload', 'attendanceUpload', date, { rows: rows.length, saved: ok.length, skippedLocked: writes.length - ok.length });
   return { rows: preview, missing, saved: ok.length, counts, offChecks };
 });
+
+/** The branches this file is about: the one on screen, else those of the people found in it (nobody found: all of them). */
+const fileBranches = (emps: Snap[], found: { has: (id: string) => boolean }) => {
+  const here = emps.filter((e) => found.has(e.id));
+  return sheetBranches(here.length ? here : emps);
+};
 
 interface MonthEmp { employeeId: string; code: string; name: string; days: number; present: number; late: number; lateExcused: number; off: number; absentExcused: number; absentUnexcused: number; lateMinutes: number }
 
@@ -172,11 +193,10 @@ export const uploadMonthAttendance = callable<{ rows: unknown; dryRun?: boolean;
 }>(async (r) => {
   const c = await uploaderOf(r);
   const rows = cleanRows(r.data.rows, 6000);
-  const [empSnap, shifts, leaves] = await Promise.all([db.collection('employees').where('status', 'in', ['active', 'invited', 'unlinked', 'suspended']).get(), loadShifts(), activeLeaves()]);
+  const [empSnap, shiftsOf, leaves] = await Promise.all([db.collection('employees').where('status', 'in', ['active', 'invited', 'unlinked', 'suspended']).get(), loadShifts(), activeLeaves()]);
   // Someone who left is still matched (his days up to the last working day count), but nothing after it.
   const emps = empSnap.docs.filter((e) => e.get('accessRole') !== 'gm' && (e.get('status') !== 'suspended' || typeof e.get('leftOn') === 'string'));
   const find = employeeFinder(emps);
-  const shiftById = new Map(shifts.map((s) => [s.id, s]));
   const minDate = addDays(today(), -62);
 
   const seen = new Set<string>();
@@ -195,13 +215,13 @@ export const uploadMonthAttendance = callable<{ rows: unknown; dryRun?: boolean;
     const { emp, reason } = find(row);
     if (emp && isTrainingOnly(emp.get('positionId'), currentRid())) continue; // kitchen: training only
     if (emp && afterLeaving(emp, date)) { counts['بعد ما ساب (اتشال)'] = (counts['بعد ما ساب (اتشال)'] ?? 0) + 1; continue; }
-    if (!emp) { bad(reason ?? 'مش متسجل في الموقع'); continue; }
+    if (!emp) { bad(notFoundReason(reason)); continue; }
     const key = `${emp.id}_${date}`;
     if (seen.has(key)) { bad('نفس الموظف ونفس اليوم متكرر (اتحسب أول سطر بس)'); continue; }
     seen.add(key);
     if (!from || date < from) from = date;
     if (!to || date > to) to = date;
-    const shift = pickShift(row.time, shiftById.get(emp.get('shiftId')) ?? null, shifts);
+    const shift = shiftFor(emp, row.time, shiftsOf);
     const day = evaluateRow(date, row, shift);
     const lv = leaveFields(leaves, emp.id, date, day.status, day.excused);
     const excused = day.excused || !!lv.leaveId;
@@ -227,8 +247,10 @@ export const uploadMonthAttendance = callable<{ rows: unknown; dryRun?: boolean;
     });
   }
   const employees = [...per.values()].sort((a, b) => b.absentUnexcused - a.absentUnexcused || b.late - a.late || a.code.localeCompare(b.code, 'en', { numeric: true }));
-  const missing = emps.filter((e) => !per.has(e.id) && e.get('status') !== 'suspended').map((e) => ({ id: e.id, name: e.get('fullName') as string, code: e.get('employeeCode') as string }));
-  const offChecks = from ? await offScheduleChecks(checkRows, from, to) : [];
+  const branches = fileBranches(emps, per);
+  const branchOf = new Map(emps.map((e) => [e.id, branchOfData(e.data())]));
+  const missing = emps.filter((e) => !per.has(e.id) && e.get('status') !== 'suspended' && branches.has(branchOf.get(e.id)!)).map((e) => ({ id: e.id, name: e.get('fullName') as string, code: e.get('employeeCode') as string }));
+  const offChecks = from ? await offScheduleChecks(checkRows, from, to, branchOf) : [];
   const out = { from, to, employees, problems: problems.slice(0, 200), missing, saved: 0, skippedLocked: 0, counts, offChecks: offChecks.slice(0, 300) };
   if (r.data.dryRun) return out;
   if (!writes.length) throw new HttpsError('failed-precondition', 'مفيش ولا سطر في الملف اتعرف عليه.');
@@ -244,10 +266,10 @@ export const uploadMonthAttendance = callable<{ rows: unknown; dryRun?: boolean;
     ok.slice(i, i + 400).forEach((w) => b.set(db.collection('attendanceDays').doc(w.id), w.data, { merge: true }));
     await b.commit();
   }
-  await db.collection('attendanceUploads').doc(`period_${from}_${to}`).set({
-    kind: 'month', from, to, fileName: str(r.data.fileName, 200), rows: rows.length, saved: ok.length, counts, missing: missing.length, offChecks: offChecks.length,
+  await Promise.all([...branches].map((branchId) => db.collection('attendanceUploads').doc(branchDocId(`period_${from}_${to}`, branchId)).set({
+    kind: 'month', from, to, branchId, fileName: str(r.data.fileName, 200), rows: rows.length, saved: ok.filter((w) => branchOf.get(w.data.employeeId as string) === branchId).length, counts, missing: missing.filter((m) => branchOf.get(m.id) === branchId).length, offChecks: offChecks.length,
     uploadedBy: c.uid, uploadedByName: c.name, uploadedAt: FieldValue.serverTimestamp(),
-  });
+  })));
   await audit(c, 'attendance.month_upload', 'attendanceUpload', `period_${from}_${to}`, { rows: rows.length, saved: ok.length, skippedLocked: writes.length - ok.length });
   // Each employee hears what the sheet says about him (only when there is something to fix).
   const okIds = new Set(ok.map((w) => w.data.employeeId as string));
@@ -265,8 +287,8 @@ export const uploadMonthAttendance = callable<{ rows: unknown; dryRun?: boolean;
   return { ...out, saved: ok.length, skippedLocked: writes.length - ok.length };
 }, { timeoutSeconds: 300 });
 
-/** Compares the month's attendance with the weekly off-days tables (warnings only — the file is the final word). */
-async function offScheduleChecks(rows: OffCheckRow[], from: string, to: string, allowance?: number): Promise<OffCheck[]> {
+/** Compares the month's attendance with the weekly off-days tables of each person's branch (warnings only — the file is the final word). */
+async function offScheduleChecks(rows: OffCheckRow[], from: string, to: string, branchOf: Map<string, string>, allowance?: number): Promise<OffCheck[]> {
   const [plan, ups, kcfg] = await Promise.all([
     db.collection('offSchedule').where('date', '>=', from).where('date', '<=', to).get(),
     db.collection('offScheduleUploads').where('weekStart', '>=', saturdayOf(from)).where('weekStart', '<=', to).get(),
@@ -274,8 +296,13 @@ async function offScheduleChecks(rows: OffCheckRow[], from: string, to: string, 
   ]);
   const secAr = (s: string | null) => (s && isSectionId(s) ? SECTIONS[s].ar : 'المطعم');
   const planned = new Map<string, PlannedOff>(plan.docs.map((d) => [`${d.get('employeeId')}_${d.get('date')}`, { byName: String(d.get('byName') ?? ''), sectionAr: secAr(d.get('section') ?? null) }]));
-  const tables = new Set(ups.docs.map((d) => (d.get('section') ? `${d.get('weekStart')}_${d.get('section')}` : String(d.get('weekStart')))));
-  return crossCheckOff(rows, planned, tables, allowance ?? withKpiDefaults(kcfg).attendance.monthlyOffDays, secAr);
+  const allowed = allowance ?? withKpiDefaults(kcfg).attendance.monthlyOffDays;
+  const inBranch = new Map<string, OffCheckRow[]>();
+  for (const x of rows) { const b = branchOf.get(x.employeeId) ?? branchOfData(null); inBranch.set(b, [...(inBranch.get(b) ?? []), x]); }
+  return sortChecks([...inBranch].flatMap(([branch, list]) => {
+    const tables = new Set(ups.docs.filter((d) => branchOfData(d.data()) === branch).map((d) => (d.get('section') ? `${d.get('weekStart')}_${d.get('section')}` : String(d.get('weekStart')))));
+    return crossCheckOff(list, planned, tables, allowed, secAr);
+  }));
 }
 
 /** Changes one employee's day (time / status / note), e.g. a permission told verbally. */
@@ -296,7 +323,7 @@ export const editAttendanceDay = callable<{ employeeId: string; date: string; ti
   if (why) throw new HttpsError('permission-denied', why);
   // The supervisor (المشرف) handles attendance for the whole restaurant.
   const res = await uploadOne(c, emp, r.data);
-  await audit(c, 'attendance.day_edit', 'attendanceDay', res, { status: r.data.status, time: r.data.time ?? null });
+  await audit(c, 'attendance.day_edit', 'attendanceDay', res, { employeeId: emp.id, status: r.data.status, time: r.data.time ?? null });
   await tellEmployee(emp, c, 'attendance_edit', 'حضورك اتعدّل 📋', `يوم ${r.data.date}: ${SHEET_STATUS_AR[r.data.status] ?? r.data.status}${r.data.time ? ` (${r.data.time})` : ''}${r.data.note ? ` — ${str(r.data.note, 200)}` : ''}`, '/attendance', 'info');
   return { ok: true };
 });
@@ -307,8 +334,7 @@ async function uploadOne(c: Caller, emp: FirebaseFirestore.DocumentSnapshot, d: 
   const k = await db.collection('monthlyKPI').doc(`${emp.id}_${month}`).get();
   if (k.exists && k.get('locked')) throw new HttpsError('failed-precondition', 'الشهر ده اتقفل.');
   const [row] = cleanRows([{ line: 1, code: '', name: '', time: d.time, status: d.status, note: d.note }]);
-  const shifts = await loadShifts();
-  const shift = pickShift(row.time, shifts.find((s) => s.id === emp.get('shiftId')) ?? null, shifts);
+  const shift = shiftFor(emp, row.time, await loadShifts());
   const day = evaluateRow(d.date, row, shift);
   const lv = leaveFields(await activeLeaves(), emp.id, d.date, day.status, day.excused);
   const id = `${emp.id}_${d.date}`;
@@ -333,13 +359,14 @@ export const setAbsencePenalty = callable<{ dayId: string; days: number }, { ok:
   const ref = db.collection('attendanceDays').doc(str(r.data.dayId, 120));
   const d = await ref.get();
   if (!d.exists) throw new HttpsError('not-found', 'اليوم ده مش موجود');
+  const emp = await db.collection('employees').doc(String(d.get('employeeId'))).get();
+  if (emp.exists) assertInCallerBranch(emp.id, emp.data());
   if (d.get('status') !== 'absent' || d.get('excused')) throw new HttpsError('failed-precondition', 'الجزاء ده للغياب بدون إذن بس');
   const k = await db.collection('monthlyKPI').doc(`${d.get('employeeId')}_${d.get('month')}`).get();
   if (k.exists && k.get('locked')) throw new HttpsError('failed-precondition', 'الشهر ده اتقفل.');
   const before = absencePenaltyOf(d.data() ?? {});
   await ref.update({ penaltyDays: days, penaltyBy: c.uid, penaltyByName: c.name, penaltyAt: FieldValue.serverTimestamp() });
-  await audit(c, 'attendance.absence_penalty', 'attendanceDay', d.id, { from: before, to: days });
-  const emp = await db.collection('employees').doc(String(d.get('employeeId'))).get();
+  await audit(c, 'attendance.absence_penalty', 'attendanceDay', d.id, { employeeId: d.get('employeeId'), from: before, to: days });
   const txt = days === 0 ? 'اتشال' : days === 1 ? 'بقى يوم واحد' : 'رجع 3 أيام';
   if (emp.exists) await tellEmployee(emp, c, 'absence_penalty', 'جزاء الغياب اتعدّل 📋', `غياب يوم ${d.get('date')}: الجزاء ${txt}`, '/pay', 'info');
   return { ok: true };
@@ -352,7 +379,7 @@ export const attendanceTemplate = callable<Record<string, never>, { employees: {
   return { employees: s.docs.filter((e) => e.get('accessRole') !== 'gm' && !isTrainingOnly(e.get('positionId'), currentRid())).map((e) => ({ code: String(e.get('employeeCode') ?? ''), name: String(e.get('fullName') ?? '') })).sort((a, b) => a.code.localeCompare(b.code, 'en', { numeric: true })) };
 });
 
-/** Adds employees from a file (code + name, optional job title). Existing codes are skipped. Managers only. */
+/** Adds employees from a file (code + name, optional job title) to the branch on screen. Existing codes are skipped. Managers only. */
 export const importEmployees = callable<{ rows: { code: string; name: string; position?: string }[]; dryRun?: boolean }, { added: number; skipped: { code: string; name: string; reason: string }[]; toAdd: { code: string; name: string; positionId: string; jobTitle?: string }[] }>(async (r) => {
   const c = callerOf(r, 'manager');
   const rows = Array.isArray(r.data.rows) ? r.data.rows.slice(0, 500) : [];
@@ -379,6 +406,7 @@ export const importEmployees = callable<{ rows: { code: string; name: string; po
     toAdd.push({ code, name, positionId: pos ?? 'waiter', jobTitle: str(row?.position, 60).trim() || undefined });
   }
   if (r.data.dryRun) return { added: 0, skipped, toAdd };
+  const branchId = callerBranch() ?? contentBranch(); // with every branch on screen: the main one
   for (const a of attach) await a.ref.update({ deviceUserId: a.code, updatedAt: FieldValue.serverTimestamp() });
   for (let i = 0; i < toAdd.length; i += 400) {
     const b = db.batch();
@@ -386,13 +414,13 @@ export const importEmployees = callable<{ rows: { code: string; name: string; po
       b.set(db.collection('employees').doc(), {
         employeeCode: e.code, fullName: e.name, positionId: e.positionId, department: POSITIONS.find((x) => x.id === e.positionId)!.department, family: POSITIONS.find((x) => x.id === e.positionId)!.family,
         accessRole: 'staff', status: 'unlinked', uid: null, photoURL: null, email: null, employmentDate: null, supervisorId: null, shiftId: null,
-        weeklyOffDays: [], deviceUserId: null, branchId: callerBranch() ?? DEFAULT_BRANCH.id, careerLevel: 'trainee', phone: null, notes: e.jobTitle ? `مستورد من ملف Excel — الوظيفة في الملف: ${e.jobTitle}` : 'مستورد من ملف Excel', jobTitle: e.jobTitle ?? null,
+        weeklyOffDays: [], deviceUserId: null, branchId, careerLevel: 'trainee', phone: null, notes: e.jobTitle ? `مستورد من ملف Excel — الوظيفة في الملف: ${e.jobTitle}` : 'مستورد من ملف Excel', jobTitle: e.jobTitle ?? null,
         createdAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp(), createdBy: c.uid,
       });
     }
     await b.commit();
   }
-  await audit(c, 'employee.import', 'employee', 'bulk', { added: toAdd.length, skipped: skipped.length });
+  await audit(c, 'employee.import', 'employee', 'bulk', { added: toAdd.length, skipped: skipped.length, branchId });
   return { added: toAdd.length, skipped, toAdd };
 });
 

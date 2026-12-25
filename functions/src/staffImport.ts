@@ -2,6 +2,7 @@
  * Platform-side staff import (used by the IVRA team when a restaurant sends its staff file).
  * Write servioMeta/staffImport_<anything> = { rid, rows: [{ code?, name, position, altCodes? }] } with the Firebase console/tools;
  * this function adds the employees inside that restaurant with the same rules as the in-app import, then writes the result back.
+ * An optional `branchId` puts them in that branch (none = the main one).
  * Rows with altCodes: the file wasn't sure which fingerprint code is theirs; the join page accepts any of them (the name decides).
  */
 import { onDocumentCreated } from 'firebase-functions/v2/firestore';
@@ -15,8 +16,9 @@ type Row = { code?: string; name: string; position?: string; altCodes?: string[]
 export const staffImport = onDocumentCreated({ document: 'servioMeta/{id}', region: 'europe-west1' }, async (ev) => {
   if (!ev.params.id.startsWith('staffImport_') || !ev.data) return;
   const ref = ev.data.ref;
-  const { rid, rows } = ev.data.data() as { rid?: string; rows?: Row[] };
+  const { rid, rows, branchId = DEFAULT_BRANCH.id } = ev.data.data() as { rid?: string; rows?: Row[]; branchId?: string };
   if (!rid || !Array.isArray(rows) || !(await gdb.collection('restaurants').doc(rid).get()).exists) { await ref.update({ status: 'failed', error: 'rid/rows missing' }); return; }
+  if (branchId !== DEFAULT_BRANCH.id && !(await gdb.collection('restaurants').doc(rid).collection('branches').doc(String(branchId)).get()).exists) { await ref.update({ status: 'failed', error: 'branch not found' }); return; }
   const result = await withTenant(rid, async () => {
     const existing = (await db.collection('employees').get()).docs;
     const codes = new Set(existing.flatMap((e) => [e.get('employeeCode'), e.get('deviceUserId')].filter(Boolean).map(normCode)));
@@ -41,7 +43,7 @@ export const staffImport = onDocumentCreated({ document: 'servioMeta/{id}', regi
       await db.collection('employees').add({
         employeeCode, fullName: name, positionId, department: pos.department, family: pos.family, accessRole: 'staff', status: 'unlinked', uid: null,
         photoURL: null, email: null, employmentDate: null, supervisorId: null, shiftId: null, weeklyOffDays: [], deviceUserId: null, altCodes: alt,
-        branchId: DEFAULT_BRANCH.id, careerLevel: 'trainee', phone: null, jobTitle,
+        branchId, careerLevel: 'trainee', phone: null, jobTitle,
         notes: [jobTitle ? `الوظيفة في الملف: ${jobTitle}` : '', alt.length ? `كود البصمة مش مؤكد — المحتمل: ${alt.join(' / ')}` : ''].filter(Boolean).join(' — ') || null,
         isDemo: false, createdAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp(), createdBy: 'servio-import',
       });

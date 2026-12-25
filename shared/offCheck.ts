@@ -43,8 +43,11 @@ export function crossCheckOff(rows: OffCheckRow[], planned: Map<string, PlannedO
   }
   // Only flag missing tables when some table was uploaded in this period (a restaurant that doesn't use the tables isn't nagged).
   if (tables.size) out.push(...noTable.values());
-  const order: OffCheckKind[] = ['too_many', 'came_on_off', 'off_not_planned', 'absent_on_off', 'no_table'];
-  return out.sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind) || a.line - b.line);
+  return sortChecks(out);
 }
+
+const ORDER: OffCheckKind[] = ['too_many', 'came_on_off', 'off_not_planned', 'absent_on_off', 'no_table'];
+/** The most serious first, then as they come in the file. */
+export const sortChecks = (list: OffCheck[]) => list.sort((a, b) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind) || a.line - b.line);
 
 const pick = (r: OffCheckRow) => ({ line: r.line, code: r.code, name: r.name, date: r.date });

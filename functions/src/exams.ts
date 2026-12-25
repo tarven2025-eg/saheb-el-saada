@@ -3,7 +3,7 @@
  * Answer keys live in `examKeys/{sessionId}` which no client can read.
  */
 import { randomInt } from 'node:crypto';
-import { callable, callerOf, db, FieldValue, HttpsError, audit, notify, notifyRole, getEmployee, ownContentBranch, assertCanManageEmployee, str, req, isMonth, today, type Caller, scheduled } from './common';
+import { callable, callerOf, db, FieldValue, HttpsError, audit, notify, notifyRole, getEmployee, ownContentBranch, assertCanManageEmployee, assertEmployeeInBranch, branchOfData, callerBranch, str, req, isMonth, today, type Caller, scheduled } from './common';
 import { buildExam, gradeSession, mulberry32, pickOralFollowUps, validateQuestion, summarize, type ExamTemplate, type Question, type SessionKeyEntry, type SessionQuestion, type Answer, type GradedItem, EXAM_KINDS } from '../../shared/exam';
 import { bankQuestions, countsMap, draftMenuQuestions, inUse, saveDrafts } from './bank';
 import { academySeedQuestions } from '../../shared/academy';
@@ -79,6 +79,7 @@ export const upsertExamTemplate = callable<{ template: Partial<ExamTemplate> }, 
   const dur = Number(t.durationSeconds);
   if (!(dur >= 30 && dur <= 4 * 3600)) throw new HttpsError('invalid-argument', 'مدة غير صحيحة');
   const ref = t.id ? db.collection('examTemplates').doc(t.id) : db.collection('examTemplates').doc();
+  const own = t.id ? null : await ownContentBranch(); // an exam belongs to the question bank it was made for
   const data = {
     titleAr: str(t.titleAr, 200), kind: t.kind, mode: t.mode === 'practice' ? 'practice' : 'official',
     roleFamilies: t.roleFamilies?.length ? t.roleFamilies : ['all'],
@@ -86,7 +87,7 @@ export const upsertExamTemplate = callable<{ template: Partial<ExamTemplate> }, 
     durationSeconds: Math.round(dur), passingPercent: Math.min(100, Math.max(0, Number(t.passingPercent ?? 70))),
     maxAttempts: Math.min(10, Math.max(1, Math.round(Number(t.maxAttempts ?? 1)))), shuffleChoices: t.shuffleChoices !== false,
     oralFollowUps: Math.min(5, Math.max(0, Math.round(Number(t.oralFollowUps ?? 0)))), reviewAfterSubmit: t.reviewAfterSubmit !== false,
-    supervisedOnly: !!t.supervisedOnly, moduleId: t.moduleId ?? null, active: t.active !== false,
+    supervisedOnly: !!t.supervisedOnly, moduleId: t.moduleId ?? null, active: t.active !== false, ...(own ? { branchId: own } : {}),
     updatedAt: FieldValue.serverTimestamp(), updatedBy: c.uid,
   };
   await ref.set(data, { merge: true });
@@ -209,6 +210,7 @@ async function finalize(sessionId: string, actor: Caller | 'system', extraAnswer
   });
   if (!result) return null;
   const { g, s, passing, key } = result;
+  const branchOf = async () => branchOfData((await db.collection('employees').doc(s.employeeId).get()).data());
   // question statistics (official only)
   if (s.mode === 'official' && s.kind !== 'promotion') {
     const batch = db.batch();
@@ -232,7 +234,7 @@ async function finalize(sessionId: string, actor: Caller | 'system', extraAnswer
     if (g.percent >= passing) {
       await db.collection('employees').doc(s.employeeId).set({ promotionReady: { target: s.promotionTarget, percent: g.percent, date: today() }, promotionOpen: FieldValue.delete() }, { merge: true });
       await notify(s.uid, 'مبروك! نجحت في امتحان الترقية 🎉', `جبت ${g.percent}% في امتحان ${title}. الإدارة اتبلّغت.`, '/promotion', 'badge');
-      await notifyRole('manager', 'موظف جاهز للترقية', `${s.employeeName} نجح في امتحان الترقية لـ ${title} بنسبة ${g.percent}%`, `/employees/${s.employeeId}`, 'promotion');
+      await notifyRole('manager', 'موظف جاهز للترقية', `${s.employeeName} نجح في امتحان الترقية لـ ${title} بنسبة ${g.percent}%`, `/employees/${s.employeeId}`, 'promotion', await branchOf());
     }
   }
   if (s.kind === 'final' && s.mode === 'official' && g.pendingManual === 0 && g.percent >= passing) {
@@ -240,9 +242,9 @@ async function finalize(sessionId: string, actor: Caller | 'system', extraAnswer
     await notify(s.uid, 'مبروك! شارة سفير السعادة', 'اجتزت الاختبار النهائي الرسمي.', '/profile', 'badge');
   }
   if (g.pendingManual > 0 || (s.mode === 'official' && (await db.collection('examSessions').doc(sessionId).get()).get('oralFollowUps')?.length)) {
-    await notifyRole('supervisor', 'اختبار يحتاج متابعة', `${s.employeeName}: ${s.titleAr} — تصحيح يدوي أو أسئلة شفهية`, `/exams/review/${sessionId}`, 'exam_review');
+    await notifyRole('supervisor', 'اختبار يحتاج متابعة', `${s.employeeName}: ${s.titleAr} — تصحيح يدوي أو أسئلة شفهية`, `/exams/review/${sessionId}`, 'exam_review', await branchOf());
   }
-  await audit(actor, actor === 'system' ? 'exam.auto_submit' : 'exam.submit', 'examSession', sessionId, { percent: g.percent });
+  await audit(actor, actor === 'system' ? 'exam.auto_submit' : 'exam.submit', 'examSession', sessionId, { employeeId: s.employeeId, percent: g.percent });
   return g;
 }
 
@@ -304,7 +306,7 @@ export const reviewExamSession = callable<{ sessionId: string; manualGrades?: { 
   if (r.data.clearFlag && atLeast(c.role, 'manager')) update.needsHumanReview = false;
   if (r.data.humanReviewNote) update.humanReviewNotes = FieldValue.arrayUnion({ by: c.name, at: new Date().toISOString(), note: str(r.data.humanReviewNote, 1000) });
   await ref.update(update);
-  await audit(c, 'exam.review', 'examSession', ref.id, { manual: r.data.manualGrades?.length ?? 0, oral: r.data.oral?.length ?? 0, clearFlag: !!r.data.clearFlag });
+  await audit(c, 'exam.review', 'examSession', ref.id, { employeeId: s.get('employeeId'), manual: r.data.manualGrades?.length ?? 0, oral: r.data.oral?.length ?? 0, clearFlag: !!r.data.clearFlag });
   return { percent: g.percent };
 });
 
@@ -314,10 +316,11 @@ export const voidExamSession = callable<{ sessionId: string; reason: string }, {
   const ref = db.collection('examSessions').doc(req(r.data.sessionId, ''));
   const s = await ref.get();
   if (!s.exists) throw new HttpsError('not-found', '');
+  await assertEmployeeInBranch(s.get('employeeId'));
   const kpi = await db.collection('monthlyKPI').doc(`${s.get('employeeId')}_${s.get('month')}`).get();
   if (kpi.exists && kpi.get('locked')) throw new HttpsError('failed-precondition', 'سجل الشهر مقفل. يجب إعادة فتحه أولًا.');
   await ref.update({ status: 'voided', voidedBy: c.uid, voidReason: reason, voidedAt: FieldValue.serverTimestamp() });
-  await audit(c, 'exam.void', 'examSession', ref.id, { reason });
+  await audit(c, 'exam.void', 'examSession', ref.id, { employeeId: s.get('employeeId'), reason });
   return { ok: true };
 });
 
@@ -354,6 +357,7 @@ export const createExamEvent = callable<{ templateId: string; titleAr: string; i
   if (!t.exists) throw new HttpsError('not-found', 'الاختبار غير موجود');
   const invitees = Array.from(new Set((r.data.invitees ?? []).filter((x) => typeof x === 'string'))).slice(0, 200);
   if (!invitees.length) throw new HttpsError('invalid-argument', 'اختر المشاركين');
+  for (const eid of invitees) await assertEmployeeInBranch(eid);
   const ref = db.collection('examEvents').doc();
   const accessCode = newCode();
   await ref.set({ templateId: t.id, templateTitle: t.get('titleAr'), titleAr: str(r.data.titleAr, 200) || t.get('titleAr'), invitees, present: [], status: 'scheduled', scheduledFor: str(r.data.scheduledFor, 30) || null, createdBy: c.uid, createdByName: c.name, createdAt: FieldValue.serverTimestamp() });
@@ -372,10 +376,16 @@ export const manageExamEvent = callable<{ eventId: string; action: 'open' | 'clo
   const ev = await ref.get();
   if (!ev.exists) throw new HttpsError('not-found', '');
   const a = r.data.action;
+  // A manager tied to one branch runs the sessions his own people are invited to.
+  if (callerBranch()) {
+    const here = await Promise.all((ev.get('invitees') as string[]).map((id) => assertEmployeeInBranch(id).then(() => true, () => false)));
+    if (!here.includes(true)) throw new HttpsError('permission-denied', 'الجلسة دي لفرع تاني — مش من صلاحياتك.');
+  }
   if (a === 'open' || a === 'close') await ref.update({ status: a === 'open' ? 'open' : 'closed', [`${a}edAt`]: FieldValue.serverTimestamp() });
   else if (a === 'present' || a === 'absent') {
     const eid = req(r.data.employeeId, 'الموظف مطلوب');
     if (!(ev.get('invitees') as string[]).includes(eid)) throw new HttpsError('invalid-argument', 'الموظف غير مدعو');
+    await assertEmployeeInBranch(eid);
     await ref.update({ present: a === 'present' ? FieldValue.arrayUnion(eid) : FieldValue.arrayRemove(eid) });
   } else if (a === 'rotate_code') {
     const code = newCode();

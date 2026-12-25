@@ -16,7 +16,7 @@ export function daysBetween(from: string, to: string): number {
   return Math.max(1, Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86400000) + 1);
 }
 
-export interface CEmp { id: string; fullName?: string; positionId?: string | null; accessRole?: string; status?: string; supervisorId?: string | null }
+export interface CEmp { id: string; fullName?: string; positionId?: string | null; accessRole?: string; status?: string; supervisorId?: string | null; branchId?: string }
 export interface CDrill { employeeId: string; date: string; status: string; correct?: number; total?: number }
 export interface CChecklist { employeeId: string; date: string; kind: string; missing?: string[] }
 

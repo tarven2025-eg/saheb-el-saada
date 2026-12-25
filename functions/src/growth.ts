@@ -2,7 +2,7 @@
  * Promotion exam, shift checklists, weekly section cup and the manager's weekly report.
  */
 import { randomInt } from 'node:crypto';
-import { callable, callerOf, db, FieldValue, HttpsError, audit, notify, notifyRole, getEmployee, str, today, scheduled } from './common';
+import { callable, callerOf, db, FieldValue, HttpsError, audit, notify, notifyRole, getEmployee, str, today, scheduled, branchOfData, stayInOwnBranch } from './common';
 import { POSITIONS } from '../../shared/roles';
 import { mulberry32, type SessionQuestion } from '../../shared/exam';
 import { buildPromotionExam, PROMOTION } from '../../shared/promotion';
@@ -98,17 +98,21 @@ async function weekData(from: string, to: string) {
   };
 }
 
+/** The cup of the whole restaurant, and (with more than one branch) each branch's own cup between its sections. */
 export async function buildDeptCup() {
   const to = today();
   const from = weekStart(to);
   const { emps, drills } = await weekData(from, to);
   const rows = deptBoard(emps, drills, from, to);
-  await db.collection('leaderboard').doc(`week_${from}`).set({ from, to, rows, updatedAt: FieldValue.serverTimestamp() });
+  const ids = [...new Set(emps.map((e) => branchOfData(e)))];
+  const branches = Object.fromEntries(ids.map((b) => [b, ids.length > 1 ? deptBoard(emps.filter((e) => branchOfData(e) === b), drills, from, to) : rows]));
+  await db.collection('leaderboard').doc(`week_${from}`).set({ from, to, rows, branches, updatedAt: FieldValue.serverTimestamp() });
   return rows;
 }
 
 export const getWeeklyReport = callable<{ weeksAgo?: number }, { from: string; to: string; rows: ReturnType<typeof weeklyReport>; depts: ReturnType<typeof deptBoard> }>(async (r) => {
   const c = callerOf(r, 'supervisor');
+  await stayInOwnBranch(c);
   const back = Math.min(8, Math.max(0, Math.round(Number(r.data?.weeksAgo ?? 0))));
   const thisWeek = weekStart(today());
   const from = addDays(thisWeek, -7 * back);

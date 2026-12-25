@@ -9,7 +9,7 @@ export const managerToDo = callable<Record<string, never>, { items: { key: strin
     n(db.collection('staffRequests').where('status', '==', 'pending')),
     n(db.collection('employees').where('selfPay.status', '==', 'pending')),
     n(db.collection('candidates').where('status', '==', 'tested')),
-    db.collection('employees').where('selfPay.status', '==', 'pending').limit(10).get().then((s) => s.docs.map((d) => ({ id: d.id, name: String(d.get('fullName') ?? '') }))).catch(() => []),
+    db.collection('employees').where('selfPay.status', '==', 'pending').get().then((s) => s.docs.slice(0, 10).map((d) => ({ id: d.id, name: String(d.get('fullName') ?? '') }))).catch(() => []),
   ]);
   return {
     items: [

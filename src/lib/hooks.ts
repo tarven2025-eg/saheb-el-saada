@@ -4,7 +4,8 @@ import { doc, onSnapshot, collection, query, where, type QueryConstraint, getDoc
 import { db, errorMessage, tp, getCurrentBranch } from './firebase';
 import { BRANCH_FILTERED } from '@shared/branchScope';
 import { branchSettingPath, contentState, useContentVersion, getViewBranch } from './tenantMenu';
-import { bankOf, type Question } from '@shared/exam';
+import { bankOf, type ExamTemplate, type Question } from '@shared/exam';
+import { branchShifts, type ShiftDef } from '@shared/attendance';
 import { MENU_ITEMS } from '@shared/data/menu2026';
 import { DEFAULT_BRANCH } from '@shared/roles';
 const MAIN_BRANCH_ID = DEFAULT_BRANCH.id;
@@ -26,6 +27,12 @@ export type WithId<T> = T & { id: string };
 function scoped(path: string, constraints: QueryConstraint[]) {
   const br = getCurrentBranch();
   return br && BRANCH_FILTERED.includes(path) ? [where('branchId', '==', br), ...constraints] : constraints;
+}
+
+/** A manager looking at one branch sees only that branch's people and records (no branch = the main one). */
+function onScreen(path: string) {
+  const vb = BRANCH_FILTERED.includes(path) ? getViewBranch() : null;
+  return (d: object) => { const b = (d as { branchId?: unknown }).branchId; return !vb || ((typeof b === 'string' && b) || MAIN_BRANCH_ID) === vb; };
 }
 
 export function useDocData<T>(path: string | null) {
@@ -52,18 +59,17 @@ export function useCollection<T>(path: string | null, constraints: QueryConstrai
   useEffect(() => {
     if (!path) { setData([]); setLoading(false); return; }
     setLoading(true);
-    // A manager looking at one branch sees only that branch's people and records (no branch = the main one).
-    const vb = BRANCH_FILTERED.includes(path) ? getViewBranch() : null;
-    const keep = (d: { branchId?: unknown }) => !vb || ((typeof d.branchId === 'string' && d.branchId) || MAIN_BRANCH_ID) === vb;
-    return onSnapshot(query(collection(db, tp(path)), ...scoped(path, cRef.current)), (s) => { setData(s.docs.map((d) => ({ id: d.id, ...(d.data() as T) })).filter((d) => keep(d as { branchId?: unknown }))); setLoading(false); setError(null); },
+    const keep = onScreen(path);
+    return onSnapshot(query(collection(db, tp(path)), ...scoped(path, cRef.current)), (s) => { setData(s.docs.map((d) => ({ id: d.id, ...(d.data() as T) })).filter(keep)); setLoading(false); setError(null); },
       (e) => { setError(errorMessage(e)); setLoading(false); });
   }, [path, key, contentV]);
   return { data, loading, error };
 }
 
 export async function fetchAll<T>(path: string, constraints: QueryConstraint[] = []): Promise<WithId<T>[]> {
+  const keep = onScreen(path);
   const s = await getDocs(query(collection(db, tp(path)), ...scoped(path, constraints)));
-  return s.docs.map((d) => ({ id: d.id, ...(d.data() as T) }));
+  return s.docs.map((d) => ({ id: d.id, ...(d.data() as T) })).filter(keep);
 }
 
 export function useMenu(): { items: MergedMenuItem[]; overrides: Record<string, MenuOverride>; loading: boolean } {
@@ -80,6 +86,20 @@ export function useQuestionBank(constraints: QueryConstraint[], key: string) {
   const { data, loading } = useCollection<Question>('questionBank', constraints, key);
   const { own, branch, version } = contentState();
   return { loading, data: useMemo(() => bankOf(data, own ? branch : null, MENU_ITEMS), [data, version]) }; // eslint-disable-line react-hooks/exhaustive-deps
+}
+
+/** The exams made for that question bank. */
+export function useExamTemplates(constraints: QueryConstraint[], key: string) {
+  const { data, loading } = useCollection<ExamTemplate & { branchId?: string }>('examTemplates', constraints, key);
+  const { own, branch, version } = contentState();
+  return { loading, data: useMemo(() => data.filter((t) => (t.branchId || null) === (own ? branch : null)), [data, version]) }; // eslint-disable-line react-hooks/exhaustive-deps
+}
+
+/** The shift times of a branch (none given = the branch on screen). */
+export function useShifts(branch?: string | null) {
+  const { data, loading } = useCollection<ShiftDef>('shifts', [], 'sh');
+  const b = branch || getViewBranch() || MAIN_BRANCH_ID;
+  return { loading, data: useMemo(() => branchShifts(data, b), [data, b]) };
 }
 
 export function useBillingPolicy(): BillingPolicy {

@@ -4,10 +4,10 @@
  * saved aliases, job column) and each employee gets his day(s) off for that week plus a notification.
  */
 import { callable, callerOf, db, FieldValue, HttpsError, audit, tellEmployee, str, isDate, today, currentRid, assertFileMatches } from './common';
-import { uploadScope, sectionMembers, secAr, sectionsOn } from './sectionUploads';
+import { uploadScope, sectionMembers, secAr, sectionsOn, sheetBranches, sheetNote, branchOfPeople, offUpload } from './sectionUploads';
 import { sectionOf } from '../../shared/sections';
 import { geminiGenerate, GEMINI_SECRET, type GTool } from './gemini';
-import { employeeFinder } from './attendanceSheet';
+import { employeeFinder, notFoundReason } from './attendanceSheet';
 import { weekDates, dateOfWeekday, weekdayOf } from '../../shared/offSchedule';
 import { addDays } from '../../shared/srs';
 import { positionById, isTrainingOnly } from '../../shared/roles';
@@ -56,7 +56,8 @@ export const readOffSchedulePhoto = callable<{ weekStart: string; image: { mimeT
 
 /**
  * Preview (dryRun) or save the week's off days.
- * Whole restaurant (GM / old duty): a new upload for the same week replaces the earlier one, unknown names are skipped.
+ * Whole branch (GM / old duty): a new upload for the same week replaces the earlier one, unknown names are skipped.
+ * Another branch's table is never touched: only the branch on screen, or the branches of the people in the table.
  * One section: every name must be a person of that section — a name that is not on the site, or belongs to another
  * section, stops the save until the table is fixed. A new upload replaces that section's days only.
  */
@@ -87,26 +88,32 @@ export const saveOffSchedule = callable<{ weekStart: string; rows: unknown; dryR
       }
       reason = other.reason ?? reason;
     }
-    if (!emp) { problems.push({ name, problem: reason ?? 'مش متسجل في الموقع', block: !!section }); continue; }
+    if (!emp) { problems.push({ name, problem: notFoundReason(reason), block: !!section }); continue; }
     const p = per.get(emp.id) ?? { id: emp.id, name: emp.get('fullName'), code: String(emp.get('employeeCode') ?? ''), position: positionById(emp.get('positionId'))?.titleAr ?? '', dates: new Set<string>(), uid: emp.get('uid') ?? null, sheetName: name };
     dates.forEach((d) => p.dates.add(d));
     per.set(emp.id, p);
   }
   const list = [...per.values()].map((p) => ({ ...p, dates: [...p.dates].sort() }));
-  const noOff = members.filter((e) => !per.has(e.id)).map((e) => ({ id: e.id, name: e.get('fullName') as string, code: String(e.get('employeeCode') ?? '') }));
+  const here = sheetBranches(emps.filter((e) => per.has(e.id)));
+  const branchOf = await branchOfPeople();
+  const noOff = members.filter((e) => !per.has(e.id) && here.has(branchOf(e.id))).map((e) => ({ id: e.id, name: e.get('fullName') as string, code: String(e.get('employeeCode') ?? '') }));
   const blocked = problems.filter((p) => p.block).length;
   const out = { weekStart, weekEnd: week[6], section, employees: list.map(({ uid: _u, ...p }) => p), problems, blocked, noOff, saved: 0 };
   if (r.data.dryRun) return out;
   if (blocked) throw new HttpsError('failed-precondition', `فيه ${blocked} اسم مش من قسم ${secAr(section!)} أو مش متسجل — صلّح الجدول وارفعه تاني.`);
   if (!list.length) throw new HttpsError('failed-precondition', 'مفيش ولا موظف في الجدول اتعرف عليه.');
   const memberIds = new Set(members.map((e) => e.id));
-  const old = (await db.collection('offSchedule').where('weekStart', '==', weekStart).get()).docs.filter((d) => !section || memberIds.has(d.get('employeeId')) || d.get('section') === section);
+  const old = (await db.collection('offSchedule').where('weekStart', '==', weekStart).get()).docs
+    .filter((d) => here.has(branchOf(d.get('employeeId'))) && (!section || memberIds.has(d.get('employeeId')) || d.get('section') === section));
   const secOf = new Map(emps.map((e) => [e.id, sectionOf(e.data() ?? {})]));
   const docs = list.flatMap((p) => p.dates.map((d) => ({ id: `${p.id}_${d}`, data: { employeeId: p.id, employeeName: p.name, date: d, weekStart, section: secOf.get(p.id) ?? null, sheetName: p.sheetName, byUid: c.uid, byName: c.name, createdAt: FieldValue.serverTimestamp() } })));
   const keep = new Set(docs.map((d) => d.id));
   const ops = [...old.filter((d) => !keep.has(d.id)).map((d) => (b: FirebaseFirestore.WriteBatch) => b.delete(d.ref)), ...docs.map((d) => (b: FirebaseFirestore.WriteBatch) => b.set(db.collection('offSchedule').doc(d.id), d.data))];
   for (let i = 0; i < ops.length; i += 400) { const b = db.batch(); ops.slice(i, i + 400).forEach((f) => f(b)); await b.commit(); }
-  await db.collection('offScheduleUploads').doc(section ? `${weekStart}_${section}` : weekStart).set({ weekStart, weekEnd: week[6], section, fileName: str(r.data.fileName, 200), employees: list.length, days: docs.length, problems: problems.length, byUid: c.uid, byName: c.name, uploadedAt: FieldValue.serverTimestamp() });
+  await Promise.all([...here].map((branchId) => {
+    const mine = list.filter((p) => branchOf(p.id) === branchId);
+    return sheetNote('offScheduleUploads', section ? `${weekStart}_${section}` : weekStart, branchId).set({ weekStart, weekEnd: week[6], section, branchId, fileName: str(r.data.fileName, 200), employees: mine.length, days: mine.reduce((n, p) => n + p.dates.length, 0), problems: problems.length, byUid: c.uid, byName: c.name, uploadedAt: FieldValue.serverTimestamp() });
+  }));
   await audit(c, 'off.save', 'offSchedule', weekStart, { section, employees: list.length, days: docs.length, problems: problems.length, replaced: old.length });
   await Promise.all(list.map((p) => tellEmployee({ id: p.id, uid: p.uid }, c, 'off_days', 'جدول الإجازات نزل 🗓️', `أجازتك الأسبوع ده: ${p.dates.map(dayAr).join(' و ')}`, '/attendance', 'info')));
   return { ...out, saved: docs.length };
@@ -116,9 +123,9 @@ export const saveOffSchedule = callable<{ weekStart: string; rows: unknown; dryR
 export const listOffSchedule = callable<{ weekStart: string; section?: string }, unknown>(async (r) => {
   const { section, whole, mine } = await uploadScope(r, 'off', r.data.section);
   const weekStart = okWeek(r.data.weekStart);
-  const [snap, up, emps] = await Promise.all([
+  const [snap, upload, emps] = await Promise.all([
     db.collection('offSchedule').where('weekStart', '==', weekStart).get(),
-    db.collection('offScheduleUploads').doc(section ? `${weekStart}_${section}` : weekStart).get(),
+    offUpload(section ? `${weekStart}_${section}` : weekStart),
     section ? staff() : Promise.resolve(null),
   ]);
   const ids = emps && section ? new Set(sectionMembers(emps, section).map((e) => e.id)) : null;
@@ -128,7 +135,7 @@ export const listOffSchedule = callable<{ weekStart: string; section?: string },
     if (ids && !ids.has(k)) continue;
     const o = by.get(k) ?? { employeeId: k, name: d.get('employeeName'), dates: [] as string[] }; o.dates.push(d.get('date')); by.set(k, o);
   }
-  return { weekStart, section, whole, mine, sectionsOn: sectionsOn(), upload: up.exists ? { byName: up.get('byName'), employees: up.get('employees'), fileName: up.get('fileName') } : null, rows: [...by.values()].map((o) => ({ ...o, dates: o.dates.sort() })).sort((a, b) => a.dates[0].localeCompare(b.dates[0]) || String(a.name).localeCompare(String(b.name), 'ar')) };
+  return { weekStart, section, whole, mine, sectionsOn: sectionsOn(), upload, rows: [...by.values()].map((o) => ({ ...o, dates: o.dates.sort() })).sort((a, b) => a.dates[0].localeCompare(b.dates[0]) || String(a.name).localeCompare(String(b.name), 'ar')) };
 });
 
 /** The employee's own coming days off. */

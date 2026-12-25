@@ -11,7 +11,7 @@ import { onSchedule, type ScheduleOptions } from 'firebase-functions/v2/schedule
 import { setGlobalOptions } from 'firebase-functions/v2';
 import { atLeast, isAccessRole, type AccessRole } from '../../shared/roles';
 import { localDate, normalizeCycleStart, setCycleStartResolver } from '../../shared/dates';
-import { recordEmployee } from '../../shared/branchScope';
+import { OWN_BRANCH_RECORDS, recordEmployee } from '../../shared/branchScope';
 
 if (!getApps().length) initializeApp();
 /** The raw (global) database: restaurants, memberships, join codes, billing events. */
@@ -46,25 +46,44 @@ export const currentRid = (): string | null => tenantStore.getStore()?.rid ?? nu
 /* ───────── Branch scope ─────────
  * A manager the GM tied to one branch (employees/{eid}.branchScope) only sees and acts on that branch.
  * The live value is read from his employee record on every call (claims can be up to an hour old). */
-const scopeStore = new AsyncLocalStorage<{ br: string | null; eid: string; branches?: Promise<Map<string, string>> }>();
+interface Scope {
+  /** The one branch this call sees, or null = every branch. */
+  br: string | null;
+  eid: string;
+  /** Limited by the branch on screen (a manager of all branches picked it), not by his permissions. */
+  view?: boolean;
+  branches?: Promise<Map<string, string>>;
+}
+const scopeStore = new AsyncLocalStorage<Scope>();
 /** Every employee of the restaurant, ignoring the caller's branch: for uniqueness checks and restaurant-wide state. */
 export const allEmployees = () => tenantRoot().collection('employees');
-/** The branch the current caller is limited to, or null (GM, unscoped managers, staff, system jobs). */
+/** The branch this call is limited to, or null = every branch (see withScope and stayInOwnBranch). */
 export const callerBranch = (): string | null => scopeStore.getStore()?.br ?? null;
 /** The branch an employee record belongs to ('saada-main' when it has none). */
 export const branchOfData = (d: { branchId?: unknown } | undefined | null) => (typeof d?.branchId === 'string' && d.branchId ? d.branchId : 'saada-main');
-/** Does this employee belong to the caller's branch (always true for unscoped callers and for the caller himself)? */
+/** Does this employee belong to the caller's branch (always true for unscoped callers, and for the caller himself unless he only picked the branch on screen)? */
 export function inCallerBranch(id: string, d: { branchId?: unknown } | undefined | null) {
   const st = scopeStore.getStore();
-  if (!st?.br || id === st.eid) return true;
+  if (!st?.br || (id === st.eid && !st.view)) return true;
   return branchOfData(d) === st.br;
 }
 export function assertInCallerBranch(id: string, d: { branchId?: unknown } | undefined | null) {
   if (!inCallerBranch(id, d)) throw new HttpsError('permission-denied', 'الموظف ده في فرع تاني — مش من صلاحياتك.');
 }
-/** Restaurant-wide settings, money settings and branches are for the GM and managers of all branches. */
+/** The same for a record that carries its own branch (a join request, a candidate, an inspection). */
+export function assertRecordInBranch(d: { branchId?: unknown } | undefined | null) {
+  const br = callerBranch();
+  if (br && branchOfData(d) !== br) throw new HttpsError('permission-denied', 'ده تبع فرع تاني — مش من صلاحياتك.');
+}
+/** The same when the record only names the employee it is about. Nothing is read unless the call is limited to a branch. */
+export async function assertEmployeeInBranch(employeeId: unknown) {
+  if (!callerBranch() || typeof employeeId !== 'string' || !employeeId) return;
+  const e = await tenantRoot().collection('employees').doc(employeeId).get();
+  if (e.exists) assertInCallerBranch(e.id, e.data());
+}
+/** Restaurant-wide settings, money settings and branches are for the GM and managers of all branches (whichever branch they are looking at). */
 export function assertAllBranches(msg = 'الإجراء ده للمدير العام أو مدير كل الفروع.') {
-  if (callerBranch()) throw new HttpsError('permission-denied', msg);
+  if (callerBranch() && !scopeStore.getStore()?.view) throw new HttpsError('permission-denied', msg);
 }
 /* ───────── Branch content ─────────
  * A branch the GM set up on its own (branches/{id}.content == 'own') has its own menu, restaurant profile
@@ -114,11 +133,44 @@ async function withContent<T>(token: Record<string, unknown>, data: unknown, fn:
 
 /** Runs restaurant-wide work (leaderboards, weekly plans) without the caller's branch filter. */
 export const asSystem = <T>(fn: () => Promise<T>): Promise<T> => scopeStore.run({ br: null, eid: '' }, fn);
-async function withScope<T>(token: Record<string, unknown>, fn: () => Promise<T>): Promise<T> {
-  if (token.role !== 'manager' || typeof token.eid !== 'string') return fn();
-  const s = await tenantRoot().collection('employees').doc(token.eid).get();
-  const br = typeof s.get('branchScope') === 'string' && s.get('branchScope') ? String(s.get('branchScope')) : null;
-  return scopeStore.run({ br, eid: token.eid }, fn);
+/**
+ * A manager tied to one branch sees that branch only. The GM and managers of all branches see everything, or, when they
+ * picked a branch on screen, that branch only (`_vb`, sent with the calls in VIEW_CALLS): it can only narrow what they see.
+ */
+async function withScope<T>(token: Record<string, unknown>, data: unknown, fn: () => Promise<T>): Promise<T> {
+  const asked = data && typeof data === 'object' ? (data as Record<string, unknown>)._vb : undefined;
+  if (asked !== undefined) delete (data as Record<string, unknown>)._vb; // never reaches the handlers
+  if (typeof token.eid !== 'string') return fn();
+  let br: string | null = null;
+  if (token.role === 'manager') {
+    const s = await tenantRoot().collection('employees').doc(token.eid).get();
+    br = typeof s.get('branchScope') === 'string' && s.get('branchScope') ? String(s.get('branchScope')) : null;
+  }
+  const view = !br && (token.role === 'gm' || token.role === 'manager') && typeof asked === 'string' && /^[\w-]{1,60}$/.test(asked) ? asked : null;
+  return scopeStore.run({ br: br ?? view, eid: token.eid, view: !!view }, fn);
+}
+const branchesCache = new Map<string, { names: Map<string, string>; at: number }>();
+/** The restaurant's open branches, id → name (the main one always counts), cached for a minute. */
+export async function branchNames(): Promise<Map<string, string>> {
+  const rid = currentRid()!;
+  const c = branchesCache.get(rid);
+  if (c && Date.now() - c.at < 60_000) return c.names;
+  const s = await tenantRoot().collection('branches').get();
+  const names = new Map([[MAIN, 'الفرع الرئيسي'], ...s.docs.filter((d) => d.get('active') !== false).map((d): [string, string] => [d.id, String(d.get('nameAr') || (d.id === MAIN ? 'الفرع الرئيسي' : 'فرع'))])]);
+  branchesCache.set(rid, { names, at: Date.now() });
+  return names;
+}
+export const activeBranches = async (): Promise<string[]> => [...(await branchNames()).keys()];
+/** The branches this call is about: the one it is limited to, or every open branch. */
+export const branchesInView = async (): Promise<string[]> => { const b = callerBranch(); return b ? [b] : activeBranches(); };
+/**
+ * Whoever isn't management (a supervisor, a section manager, someone with a duty, an employee swapping a shift) works
+ * inside his own branch: from here on this call only sees its people. Nothing changes in a restaurant with one branch.
+ */
+export async function stayInOwnBranch(c: Caller): Promise<void> {
+  const st = scopeStore.getStore();
+  if (!st || st.br || atLeast(c.role, 'manager')) return;
+  if ((await activeBranches()).length > 1) st.br = contentBranch(); // for staff: the branch in his own record
 }
 export async function withTenant<T>(rid: string, fn: () => Promise<T>): Promise<T> {
   let cycleStart = 1;
@@ -131,7 +183,7 @@ export function tenantRoot(rid = currentRid()) {
 }
 /* Lists read during a branch manager's call only return his branch: employees, and records that carry
  * an employee's branch (see shared/branchScope.ts). Single documents are checked where they're used. */
-const UNSCOPED_LISTS = new Set(['systemSettings', 'counters', 'branches', 'questions', 'examTemplates', 'learningModules', 'shifts', 'notifications', 'auditLogs']);
+const UNSCOPED_LISTS = new Set(['systemSettings', 'counters', 'branches', 'questions', 'examTemplates', 'learningModules', 'shifts', 'notifications', 'auditLogs', 'users']);
 const QUERY_CHAIN = new Set(['where', 'orderBy', 'limit', 'limitToLast', 'offset', 'select', 'startAt', 'startAfter', 'endAt', 'endBefore']);
 type Keep = (d: FirebaseFirestore.QueryDocumentSnapshot, branchOf: Map<string, string>) => boolean;
 /** employee id → branch, loaded once per call (only when a branch manager lists something). */
@@ -140,13 +192,13 @@ function branchMap() {
   st.branches ??= allEmployees().get().then((s) => new Map(s.docs.map((d) => [d.id, branchOfData(d.data())])));
   return st.branches;
 }
-function scopedQuery<Q extends object>(q: Q, keep: Keep): Q {
+function scopedQuery<Q extends object>(q: Q, keep: Keep, needsMap = false): Q {
   return new Proxy(q, {
     get(t, prop, receiver) {
       const v = (t as Record<string | symbol, unknown>)[prop];
       if (prop === 'get') return async () => {
         const snap = (await (t as unknown as FirebaseFirestore.Query).get());
-        const map = await branchMap();
+        const map = needsMap ? await branchMap() : new Map<string, string>();
         const docs = snap.docs.filter((d) => keep(d, map));
         return new Proxy(snap, { get(s, k) {
           if (k === 'docs') return docs;
@@ -158,7 +210,7 @@ function scopedQuery<Q extends object>(q: Q, keep: Keep): Q {
         } });
       };
       if (prop === 'count') return () => ({ get: async () => { const n = (await (receiver as { get: () => Promise<{ size: number }> }).get()).size; return { data: () => ({ count: n }) }; } });
-      if (typeof prop === 'string' && QUERY_CHAIN.has(prop)) return (...a: unknown[]) => scopedQuery((v as (...a: unknown[]) => object).apply(t, a), keep);
+      if (typeof prop === 'string' && QUERY_CHAIN.has(prop)) return (...a: unknown[]) => scopedQuery((v as (...a: unknown[]) => object).apply(t, a), keep, needsMap);
       return typeof v === 'function' ? (v as (...a: unknown[]) => unknown).bind(t) : v;
     },
   });
@@ -168,12 +220,13 @@ function tenantCollection(name: string) {
   if (!callerBranch()) return col;
   if (name === 'employees') return scopedQuery(col, (d) => inCallerBranch(d.id, d.data()));
   if (UNSCOPED_LISTS.has(name)) return col;
+  if (OWN_BRANCH_RECORDS.includes(name)) return scopedQuery(col, (d) => branchOfData(d.data()) === callerBranch());
   // Any record that belongs to an employee (employeeId) follows that employee's branch.
   return scopedQuery(col, (d, map) => {
     const eid = recordEmployee(name, d.id, d.data());
     if (!eid || !map.has(eid)) return true;
     return inCallerBranch(eid, { branchId: map.get(eid) });
-  });
+  }, true);
 }
 
 export const db: Firestore = new Proxy(gdb, {
@@ -331,7 +384,7 @@ export function callable<T, R>(handler: (req: CallableRequest<T>) => Promise<R>,
       if (typeof rid !== 'string' || !rid) return await handler(req);
       if (!always && !(await serviceOn(rid))) throw new HttpsError('failed-precondition', 'اشتراك المطعم انتهى. المدير يقدر يجدده من صفحة الاشتراك.');
       const tok = req.auth!.token as Record<string, unknown>;
-      return await withTenant(rid, () => withScope(tok, () => withContent(tok, req.data, () => handler(req))));
+      return await withTenant(rid, () => withScope(tok, req.data, () => withContent(tok, req.data, () => handler(req))));
     } catch (e) {
       if (e instanceof HttpsError) {
         if (e.code === 'permission-denied' || e.code === 'unauthenticated') securityEvent('denied', { code: e.code, who: req.auth?.uid ? hashId(req.auth.uid) : hashId(clientIp(req)) });
@@ -352,13 +405,27 @@ export const isMonth = (m: unknown): m is string => typeof m === 'string' && /^\
 export const isDate = (d: unknown): d is string => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d);
 export const today = () => localDate();
 
+/** The branch a log entry belongs to: the branch or the person it is about, else the branch he was working on. */
+async function auditBranch(actor: Partial<Caller> | 'system', targetType: string, targetId: string, details: Record<string, unknown>): Promise<string | null> {
+  if ('branchId' in details) return branchOfData(details);
+  if (targetType === 'branch') return targetId;
+  const eid = targetType === 'employee' ? targetId : details.employeeId;
+  if (typeof eid === 'string' && eid && !['all', 'bulk'].includes(eid)) {
+    const e = await db.collection('employees').doc(eid).get();
+    if (e.exists) return branchOfData(e.data());
+  }
+  return actor === 'system' ? null : callerBranch() ?? contentBranch();
+}
+
 export async function audit(actor: Partial<Caller> | 'system', action: string, targetType: string, targetId: string, details: Record<string, unknown> = {}, tx?: Transaction) {
   const ref = db.collection('auditLogs').doc();
+  const branchId = await auditBranch(actor, targetType, targetId, details);
   const data = {
     action, targetType, targetId, details,
     actorUid: actor === 'system' ? 'system' : actor.uid ?? null,
     actorEmail: actor === 'system' ? null : actor.email ?? null,
     actorRole: actor === 'system' ? 'system' : actor.role ?? null,
+    ...(branchId ? { branchId } : {}),
     at: FieldValue.serverTimestamp(),
   };
   if (tx) tx.set(ref, data);
@@ -411,8 +478,9 @@ export async function notifyRole(minRole: AccessRole, titleAr: string, bodyAr: s
   const snap = await db.collection('users').where('role', 'in', roles).where('status', '==', 'active').get();
   let docs = snap.docs;
   if (branchId) {
-    const limited = await db.collection('employees').where('branchScope', '!=', null).get();
-    const elsewhere = new Set(limited.docs.filter((e) => e.get('branchScope') !== branchId).map((e) => e.get('uid') as string));
+    // A manager tied to another branch and a supervisor who works in another one don't get it.
+    const heads = await allEmployees().where('accessRole', 'in', ['manager', 'supervisor']).get();
+    const elsewhere = new Set(heads.docs.filter((e) => (e.get('accessRole') === 'manager' ? (e.get('branchScope') || branchId) : branchOfData(e.data())) !== branchId).map((e) => e.get('uid') as string));
     docs = docs.filter((d) => !elsewhere.has(d.id));
   }
   await Promise.all(docs.map((d) => notify(d.id, titleAr, bodyAr, link, type)));
@@ -498,7 +566,10 @@ export async function callerFor(req: CallableRequest<unknown>, duties: DutyId | 
   const c = callerOf(req);
   const mine = await dutiesOfCaller(c);
   const want = Array.isArray(duties) ? duties : [duties];
-  if (c.role === 'gm' || (minRole && atLeast(c.role, minRole)) || want.some((d) => mine.includes(d))) return { ...c, duties: mine };
+  if (c.role === 'gm' || (minRole && atLeast(c.role, minRole)) || want.some((d) => mine.includes(d))) {
+    await stayInOwnBranch(c);
+    return { ...c, duties: mine };
+  }
   throw new HttpsError('permission-denied', 'المهمة دي مش متعيّنالك. اطلبها من المدير العام.');
 }
 /** True when somebody in the restaurant holds this duty (then only he — and the GM — does it). */

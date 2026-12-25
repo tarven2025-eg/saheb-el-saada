@@ -1,6 +1,6 @@
 /** "فلوسي" (expected monthly pay) + staff requests (day off / shift swap). */
 import { onDocumentUpdated } from 'firebase-functions/v2/firestore';
-import { withTenant, callable, callerOf, callerFor, db, gdb, FieldValue, HttpsError, audit, notify, tellEmployee, getSetting, str, req, isMonth, isDate, today, currentRid, setTenantCycleStart, type Caller, assertInCallerBranch, assertAllBranches, branchOfData } from './common';
+import { withTenant, callable, callerOf, callerFor, db, gdb, FieldValue, HttpsError, audit, notify, notifyRole, tellEmployee, getSetting, str, req, isMonth, isDate, today, currentRid, setTenantCycleStart, tenantRoot, type Caller, assertInCallerBranch, inCallerBranch, assertAllBranches, branchOfData, stayInOwnBranch } from './common';
 import { computePay, leftPart, rateFor, withPayDefaults, accrue, seesPay, ADJ_KINDS, selfKpiBonus, SELF_PAY_MIN, SELF_PAY_MAX, type PayAdjustment, type PayConfig, type PayRate, type PayResult } from '../../shared/pay';
 import { shiftEndMs } from '../../shared/dates';
 import type { ShiftDef } from '../../shared/attendance';
@@ -15,8 +15,10 @@ import { payslipFor } from './payslips';
 import { activeProfile, profileOf } from './profile';
 import { kpiPayMode, widestEvalMode, type EvalMode } from '../../shared/profile';
 
-/** End of the employee's shift on `date` (no shift set → the restaurant's first shift, else midnight). */
-function endFor(emp: FirebaseFirestore.DocumentSnapshot, shifts: ShiftDef[]) {
+type ShiftsOf = (branch: string) => ShiftDef[];
+/** End of the employee's shift on `date` (no shift set → his branch's first shift, else midnight). */
+function endFor(emp: FirebaseFirestore.DocumentSnapshot, shiftsOf: ShiftsOf) {
+  const shifts = shiftsOf(branchOfData(emp.data()));
   const s = shifts.find((x) => x.id === emp.get('shiftId')) ?? shifts.find((x) => x.id === 'morning') ?? shifts[0];
   return (date: string) => (s ? shiftEndMs(date, s.start, s.end) : shiftEndMs(date, '00:00', '23:59'));
 }
@@ -25,7 +27,7 @@ function endFor(emp: FirebaseFirestore.DocumentSnapshot, shifts: ShiftDef[]) {
 export type PayDays = { cycleDays: number; presentDays: number; offDays: number; offUnused: number; excusedAbsences: number; unexcusedAbsences: number; lateArrivals: number; lateMinutes: number };
 export type PayKpi = { total: number; grade: GradeKey; components: { labelAr: string; rawPercent: number | null }[] };
 
-async function payFor(emp: FirebaseFirestore.DocumentSnapshot, month: string, cfg: PayConfig, kcfg: KpiConfig, lbRows: { eid: string; won?: boolean }[], shifts?: ShiftDef[], previewRate?: PayRate | null): Promise<PayResult & { adjustments: (PayAdjustment & { id: string; atMs: number | null })[]; days: PayDays | null; kpiInfo: PayKpi | null }> {
+async function payFor(emp: FirebaseFirestore.DocumentSnapshot, month: string, cfg: PayConfig, kcfg: KpiConfig, lbRows: { eid: string; won?: boolean }[], shifts?: ShiftsOf, previewRate?: PayRate | null): Promise<PayResult & { adjustments: (PayAdjustment & { id: string; atMs: number | null })[]; days: PayDays | null; kpiInfo: PayKpi | null }> {
   const [kpi, days, adj] = await Promise.all([
     db.collection('monthlyKPI').doc(`${emp.id}_${month}`).get(),
     db.collection('attendanceDays').where('employeeId', '==', emp.id).where('month', '==', month).get(),
@@ -157,7 +159,7 @@ export const paySheet = callable<{ month: string }, unknown>(async (r) => {
   // Each branch may link the KPI to money, only score it, or work without it.
   const byBranch = new Map<string, Awaited<ReturnType<typeof loadCfg>>>();
   const lb = await lbOf(r.data.month);
-  const shifts = await loadShifts();
+  const shiftsOf = await loadShifts();
   // People who left during this cycle stay on its sheet (they're paid up to their last working day).
   const cycleStart = monthDays(r.data.month)[0];
   const emps = (await db.collection('employees').where('status', 'in', ['active', 'invited', 'unlinked', 'suspended']).get()).docs
@@ -168,9 +170,9 @@ export const paySheet = callable<{ month: string }, unknown>(async (r) => {
     const b = branchOfData(e.data());
     if (!byBranch.has(b)) byBranch.set(b, await loadCfg(e.data()));
     const { cfg, kcfg, evalMode } = byBranch.get(b)!;
-    const p = await payFor(e, r.data.month, cfg, kcfg, lb, shifts);
+    const p = await payFor(e, r.data.month, cfg, kcfg, lb, shiftsOf);
     const leftOn = e.get('status') === 'suspended' ? (e.get('leftOn') as string) : null;
-    rows.push({ evalMode, employeeId: e.id, branchId: (e.get('branchId') as string | undefined) ?? null, code: e.get('employeeCode') ?? '', name: leftOn ? `${e.get('fullName')} (ساب — آخر يوم ${leftOn})` : e.get('fullName'), leftOn, positionId: e.get('positionId'), section: sectionOf(e.data()), position: positionById(e.get('positionId'))?.titleAr ?? '', shift: shifts.find((x) => x.id === e.get('shiftId'))?.nameAr ?? null, ...p });
+    rows.push({ evalMode, employeeId: e.id, branchId: (e.get('branchId') as string | undefined) ?? null, code: e.get('employeeCode') ?? '', name: leftOn ? `${e.get('fullName')} (ساب — آخر يوم ${leftOn})` : e.get('fullName'), leftOn, positionId: e.get('positionId'), section: sectionOf(e.data()), position: positionById(e.get('positionId'))?.titleAr ?? '', shift: shiftsOf(b).find((x) => x.id === e.get('shiftId'))?.nameAr ?? null, ...p });
   }
   await audit(c, 'pay.sheet_view', 'payroll', r.data.month, { rows: rows.length });
   return { month: r.data.month, evalMode: widestEvalMode(rows.map((x) => x.evalMode), (await activeProfile()).evalMode), rows };
@@ -210,13 +212,14 @@ export const deletePayAdjustment = callable<{ id: string }, { ok: true }>(async 
   const ref = db.collection('payAdjustments').doc(req(r.data.id, 'المعرف مطلوب'));
   const s = await ref.get();
   if (!s.exists) throw new HttpsError('not-found', 'غير موجود');
+  const emp = await db.collection('employees').doc(s.get('employeeId')).get();
+  if (emp.exists) assertInCallerBranch(emp.id, emp.data());
   if (sectionOnly) {
     if (s.get('byUid') !== c.uid || !['penalty', 'deduction'].includes(s.get('kind'))) throw new HttpsError('permission-denied', 'تقدر تشيل الجزا أو الخصم اللي إنت اديته بس.');
   } else if (!atLeast(c.role, 'manager') && s.get('kind') !== 'penalty') throw new HttpsError('permission-denied', 'تقدر تشيل الجزاءات بس.');
   await ref.delete();
-  await audit(c, 'pay.adjust_delete', 'payAdjustment', ref.id, { before: s.data() });
+  await audit(c, 'pay.adjust_delete', 'payAdjustment', ref.id, { employeeId: s.get('employeeId'), before: s.data() });
   if (s.get('kind') === 'penalty' || s.get('kind') === 'deduction') {
-    const emp = await db.collection('employees').doc(s.get('employeeId')).get();
     const w = s.get('kind') === 'penalty' ? 'الجزاء' : 'الخصم';
     if (emp.exists) await tellEmployee(emp, c, 'pay_adjust_removed', `اتشال ${w} ✅`, `${w} (${Math.abs(s.get('amount'))} جنيه${s.get('reasonAr') ? ` — ${s.get('reasonAr')}` : ''}) اتلغى ورجع لمرتبك.`, '/pay', 'pay');
   }
@@ -229,20 +232,23 @@ const reqView = (d: FirebaseFirestore.DocumentSnapshot) => ({ id: d.id, ...(d.da
 
 export const listStaffRequests = callable<Record<string, never>, unknown>(async (r) => {
   const c = callerOf(r);
-  const col = db.collection('staffRequests');
-  const [mine, toMe, me, shifts] = await Promise.all([
-    col.where('employeeId', '==', c.eid).get(),
-    col.where('withEmployeeId', '==', c.eid).get(),
+  const own = tenantRoot().collection('staffRequests'); // his own requests, whichever branch is on screen
+  const [mine, toMe, me, shiftsOf] = await Promise.all([
+    own.where('employeeId', '==', c.eid).get(),
+    own.where('withEmployeeId', '==', c.eid).get(),
     db.collection('employees').doc(c.eid).get(),
     loadShifts(),
   ]);
   let manage: ReturnType<typeof reqView>[] = [];
   if (c.role !== 'staff') {
-    const open = await col.where('status', 'in', ['pending', 'waiting_peer']).get();
+    const open = await db.collection('staffRequests').where('status', 'in', ['pending', 'waiting_peer']).get();
     manage = open.docs.map(reqView).filter((x) => c.role !== 'supervisor' || x.supervisorId === c.eid).filter((x) => x.employeeId !== c.eid);
   }
+  // Shifts are swapped inside the branch.
+  await stayInOwnBranch(c);
   // Staff without an account yet ("unlinked") can still cover a shift; only people who left or are suspended drop out.
   const emps = await db.collection('employees').where('status', 'in', ['active', 'unlinked']).get();
+  const shifts = shiftsOf(branchOfData(me.data()));
   const myShift = shifts.find((s) => s.id === me.get('shiftId')) ?? null;
   const peers = emps.docs.filter((e) => e.id !== c.eid && !['gm', 'manager'].includes(e.get('accessRole')));
   // Same job first (a waiter swaps with waiters); fall back to the same department if nobody shares the job.
@@ -279,6 +285,8 @@ export const createStaffRequest = callable<{ type: StaffRequestType; date: strin
   if (type === 'swap') {
     peer = await db.collection('employees').doc(req(r.data.withEmployeeId, 'اختار زميلك')).get();
     if (!peer.exists || peer.id === c.eid || !['active', 'unlinked'].includes(peer.get('status'))) throw new HttpsError('invalid-argument', 'الزميل غير صحيح');
+    await stayInOwnBranch(c);
+    if (!inCallerBranch(peer.id, peer.data())) throw new HttpsError('invalid-argument', 'التبديل بيبقى مع زميل من نفس الفرع.');
     if (r.data.returnDate && (!isDate(r.data.returnDate) || r.data.returnDate < today())) throw new HttpsError('invalid-argument', 'يوم الرد غير صحيح');
   }
   const doc: Omit<StaffRequest, 'id'> = {
@@ -292,20 +300,19 @@ export const createStaffRequest = callable<{ type: StaffRequestType; date: strin
   const ref = await col.add(doc);
   await audit(c, 'request.create', 'staffRequest', ref.id, { type, date: doc.date, with: doc.withEmployeeId });
   if (doc.status === 'waiting_peer' && peer) await notify(peer.get('uid'), 'زميلك عاوز يبدّل معاك 🔁', `${doc.employeeName} طالب تغطي شيفته يوم ${doc.date}${doc.returnDate ? ` ويغطيلك يوم ${doc.returnDate}` : ''}`, '/requests', 'request');
-  else await notifyApprovers(doc, ref.id, peer ? `${doc.withName} لسه معندوش حساب، اتأكد منه بنفسك قبل ما توافق.` : '');
+  else await notifyApprovers(doc, branchOfData(me.data()), peer ? `${doc.withName} لسه معندوش حساب، اتأكد منه بنفسك قبل ما توافق.` : '');
   return { id: ref.id };
 });
 
-async function notifyApprovers(doc: Omit<StaffRequest, 'id'>, id: string, extra = '') {
+/** The GM, the managers of his branch and his supervisor. */
+async function notifyApprovers(doc: Omit<StaffRequest, 'id'>, branchId: string, extra = '') {
   const t = doc.type === 'off_day' ? `طلب أجازة من ${doc.employeeName}` : `تبديل شيفت: ${doc.employeeName} ↔ ${doc.withName}`;
   const body = `يوم ${doc.date}${doc.note ? ` — ${doc.note}` : ''}${extra ? ` — ${extra}` : ''}`;
-  const mgrs = await db.collection('users').where('role', 'in', ['gm', 'manager']).where('status', '==', 'active').get();
-  await Promise.all(mgrs.docs.map((m) => notify(m.id, t, body, '/requests', 'request')));
+  await notifyRole('manager', t, body, '/requests', 'request', branchId);
   if (doc.supervisorId) {
     const s = await db.collection('employees').doc(doc.supervisorId).get();
     if (s.get('accessRole') === 'supervisor') await notify(s.get('uid'), t, body, '/requests', 'request');
   }
-  void id;
 }
 
 export const respondStaffRequest = callable<{ id: string; action: RequestAction; note?: string }, { status: string }>(async (r) => {
@@ -314,15 +321,16 @@ export const respondStaffRequest = callable<{ id: string; action: RequestAction;
   const s = await ref.get();
   if (!s.exists) throw new HttpsError('not-found', 'الطلب غير موجود');
   const cur = s.data() as StaffRequest;
+  const owner = await db.collection('employees').doc(cur.employeeId).get();
+  if (r.data.action === 'approve' || r.data.action === 'reject') assertInCallerBranch(owner.id, owner.data());
   const n = nextStatus(cur, r.data.action, { eid: c.eid, role: c.role });
   if ('error' in n) throw new HttpsError('permission-denied', n.error);
   const patch: Record<string, unknown> = { status: n.status, updatedAt: FieldValue.serverTimestamp() };
   if (r.data.action === 'approve' || r.data.action === 'reject') { patch.decidedByName = c.name; patch.decisionNote = str(r.data.note, 300) || null; }
   await ref.update(patch);
-  await audit(c, `request.${r.data.action}`, 'staffRequest', ref.id, { from: cur.status, to: n.status });
-  const owner = await db.collection('employees').doc(cur.employeeId).get();
+  await audit(c, `request.${r.data.action}`, 'staffRequest', ref.id, { employeeId: cur.employeeId, from: cur.status, to: n.status });
   const day = `يوم ${cur.date}`;
-  if (r.data.action === 'peer_accept') await notifyApprovers({ ...cur, status: 'pending' }, ref.id);
+  if (r.data.action === 'peer_accept') await notifyApprovers({ ...cur, status: 'pending' }, branchOfData(owner.data()));
   if (r.data.action === 'peer_decline') await notify(owner.get('uid'), 'زميلك اعتذر عن التبديل', `${cur.withName} مش هيقدر ${day}`, '/requests', 'request');
   if (r.data.action === 'approve' || r.data.action === 'reject') {
     const ok = r.data.action === 'approve';

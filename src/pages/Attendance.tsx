@@ -1,11 +1,11 @@
 import { useMemo, useState } from 'react';
-import { useBranch } from '@/lib/branch';
+import { MAIN_BRANCH, useBranch, useMyBranch } from '@/lib/branch';
 import { where } from 'firebase/firestore';
 import { CalendarCheck, FileSpreadsheet, Download, Pencil, Sparkles, CheckCircle2, Plus } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
 import { useBrand } from '@/lib/brand';
 import { useDuties } from '@/lib/duties';
-import { useCollection, useDocData, useKpiConfig, useKpiOn } from '@/lib/hooks';
+import { useCollection, useDocData, useKpiConfig, useKpiOn, useShifts } from '@/lib/hooks';
 import { call, errorMessage } from '@/lib/firebase';
 import { readRowsWithFills, downloadCsv } from '@/lib/sheetFile';
 import { Alert, Badge, Button, Card, Field, Input, Modal, PageHeader, Select, Table, Tabs, Textarea, useToast } from '@/components/ui';
@@ -17,6 +17,7 @@ import { parseSheet, SHEET_STATUS_AR, type SheetRow, type SheetStatus } from '@s
 import { toCsv } from '@shared/csv';
 import { positionById } from '@shared/roles';
 import type { OffCheck } from '@shared/offCheck';
+import { branchDocId } from '@shared/branchScope';
 import { LeavePermits } from '@/components/LeavePermits';
 
 export type Day = AttendanceDayDoc & { id: string; employeeName: string; note?: string | null; source?: string; uploadedByName?: string };
@@ -78,7 +79,7 @@ function UploadDay() {
   const [saved, setSaved] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [summary, setSummary] = useState<string | null>(null);
-  const last = useDocData<{ uploadedByName: string; uploadedAt: unknown; saved: number }>(`attendanceUploads/${date}`);
+  const last = useDocData<{ uploadedByName: string; uploadedAt: unknown; saved: number }>(`attendanceUploads/${branchDocId(date, useMyBranch())}`);
 
   const reset = () => { setRows(null); setErrors([]); setPrev(null); setSaved(false); setSummary(null); setFile(''); };
   async function template() {
@@ -357,11 +358,13 @@ function Records() {
 
 function Shifts() {
   const toast = useToast();
-  const shifts = useCollection<ShiftDef>('shifts', [], 'sh');
+  const shifts = useShifts();
+  const { multi, current } = useBranch();
   const [edit, setEdit] = useState<Partial<ShiftDef> | null>(null);
   return (
     <Card title="الورديات" actions={<Button size="sm" onClick={() => setEdit({ nameAr: '', start: '09:00', end: '17:00', graceMinutes: 10, earlyLeaveGraceMinutes: 5, breakMinutes: 30, overtimeAfterMinutes: 15 })}><Plus className="size-4" />وردية</Button>}>
       <Alert tone="info">الوردية التي تنتهي قبل بدايتها (مثل 18:00–02:00) تُعامل تلقائيًا كوردية ليلية ممتدة لليوم التالي. قيم السماح قابلة للتعديل وشفافة في الحساب.</Alert>
+      {multi && <p className="mt-2 text-sm text-muted">{current && current.id !== MAIN_BRANCH ? `المواعيد دي بتاعة ${current.nameAr} بس: أي تعديل هنا مش بيغيّر حاجة في باقي الفروع.` : 'المواعيد دي بتاعة الفرع الرئيسي. عشان تظبط مواعيد فرع تاني، اختاره من فوق.'}</p>}
       <div className="mt-3"><Table head={['الاسم', 'البداية', 'النهاية', 'سماح التأخير', 'سماح الانصراف', 'الاستراحة', 'إضافي بعد', '']} empty={!shifts.data.length}>
         {shifts.data.map((s) => <tr key={s.id}><td className="px-3 py-2 font-semibold">{s.nameAr}</td><td className="px-3 py-2 num">{s.start}</td><td className="px-3 py-2 num">{s.end}{s.end <= s.start && ' 🌙'}</td><td className="px-3 py-2 num">{s.graceMinutes} د</td><td className="px-3 py-2 num">{s.earlyLeaveGraceMinutes} د</td><td className="px-3 py-2 num">{s.breakMinutes} د</td><td className="px-3 py-2 num">{s.overtimeAfterMinutes} د</td><td className="px-3 py-2"><Button size="sm" variant="ghost" onClick={() => setEdit(s)}><Pencil className="size-4" /></Button></td></tr>)}
       </Table></div>

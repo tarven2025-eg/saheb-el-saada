@@ -9,7 +9,7 @@ import { BranchScopeCard } from '@/components/BranchScopeCard';
 import { AdjustModal } from '@/components/PayAdjustModal';
 import { PromotionCertsCard } from '@/pages/PromotionCertificates';
 import { dutiesOf, dutyAr } from '@shared/duties';
-import { useCollection, useDocData, useKpiOn, useRestaurantProfile } from '@/lib/hooks';
+import { useCollection, useDocData, useKpiOn, useRestaurantProfile, useShifts } from '@/lib/hooks';
 import { call, errorMessage } from '@/lib/firebase';
 import { Badge, BarList, Button, Card, Empty, PageHeader, Progress, Select, Spinner, Table, cx, useToast } from '@/components/ui';
 import { fmtDate, fmtDateTime, fmtNum, fmtPct, monthLabel } from '@/lib/format';
@@ -37,7 +37,7 @@ export default function EmployeeProfile({ self }: { self?: boolean }) {
   const id = self ? eid : paramId;
   const { data: emp, loading } = useDocData<EmployeeDoc>(id ? `employees/${id}` : null);
   const sup = useDocData<EmployeeDoc>(emp?.supervisorId && can('supervisor') ? `employees/${emp.supervisorId}` : null);
-  const shift = useDocData<{ nameAr: string; start: string; end: string }>(emp?.shiftId ? `shifts/${emp.shiftId}` : null);
+  const shift = useShifts(emp?.branchId).data.find((s) => s.id === emp?.shiftId);
   const prog = useDocData<TrainingProgressDoc>(id ? `trainingProgress/${id}` : null);
   const eq = [where('employeeId', '==', id ?? '')];
   const kpis = useCollection<MonthlyKpiDoc>(id ? 'monthlyKPI' : null, eq, `k${id}`);
@@ -129,7 +129,7 @@ export default function EmployeeProfile({ self }: { self?: boolean }) {
           <p><b>تاريخ التعيين:</b> {emp.employmentDate ? fmtDate(emp.employmentDate) : '—'}</p>
           <p><b>الفرع:</b> {branchName(emp.branchId)}</p>
           <p><b>المشرف:</b> {sup.data?.fullName ?? (emp.supervisorId ? '—' : 'لا يوجد')}</p>
-          <p><b>الوردية:</b> {shift.data ? `${shift.data.nameAr} (${shift.data.start}–${shift.data.end})` : 'غير محددة'}</p>
+          <p><b>الوردية:</b> {shift ? `${shift.nameAr} (${shift.start}–${shift.end})` : 'غير محددة'}</p>
           <p><b>الحالة:</b> {emp.status}</p>
         </div>
         {self && (

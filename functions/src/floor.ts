@@ -1,4 +1,4 @@
-import { callable, callerOf, db, FieldValue, HttpsError, audit, notify, str, today, getEmployee } from './common';
+import { callable, callerOf, db, FieldValue, HttpsError, audit, notify, str, today, getEmployee, assertEmployeeInBranch } from './common';
 import { isoWeek } from '../../shared/dates';
 import { familyOfPosition, atLeast } from '../../shared/roles';
 import { withFloor, practicalBySkill, skillMap, skillsForFamily, weakestSkills, type SkillStats } from '../../shared/skills';
@@ -49,6 +49,7 @@ export const reviewFloorChallenge = callable<{ id: string; ok: boolean; note?: s
   if (!snap.exists) throw new HttpsError('not-found', 'التحدي مش موجود.');
   if (!atLeast(c.role, 'manager') && snap.get('supervisorId') !== c.eid) throw new HttpsError('permission-denied', 'ده مش من فريقك.');
   if (snap.get('employeeId') === c.eid) throw new HttpsError('permission-denied', 'مينفعش تأكد تحدي نفسك.');
+  await assertEmployeeInBranch(snap.get('employeeId'));
   if (snap.get('status') !== 'claimed') throw new HttpsError('failed-precondition', 'التحدي مش مستني تأكيد.');
   const ok = r.data.ok === true;
   const note = str(r.data.note, 300) || null;
@@ -63,6 +64,6 @@ export const reviewFloorChallenge = callable<{ id: string; ok: boolean; note?: s
     }
   });
   await notify(snap.get('uid'), ok ? 'برافو! التحدي اتأكد ✔' : 'التحدي محتاج تعيده', ok ? `المشرف أكد إنك عملت: ${snap.get('textAr')}` : (note ?? 'المشرف ماشافش التحدي اتعمل — جرّب تاني الأسبوع ده.'), '/', 'challenge');
-  await audit(c, ok ? 'floor.confirm' : 'floor.reject', 'floorChallenge', ref.id, { note });
+  await audit(c, ok ? 'floor.confirm' : 'floor.reject', 'floorChallenge', ref.id, { employeeId: snap.get('employeeId'), note });
   return { ok: true };
 });

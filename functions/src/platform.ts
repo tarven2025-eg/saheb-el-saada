@@ -285,7 +285,7 @@ export const platformPeek = callable<{ rid: string }, unknown>(async (r) => {
   return {
     month, employees,
     activity: audits.docs.map((d) => ({ action: String(d.get('action') ?? ''), by: d.get('actorEmail') ?? (d.get('actorUid') === 'system' ? 'النظام' : null), role: d.get('actorRole') ?? null, target: d.get('targetType') ?? null, targetName: name.get(String(d.get('targetId') ?? '')) ?? null, atMs: ms(d.get('at')) })),
-    attendance: att.docs.map((d) => { const c = (d.get('counts') ?? {}) as Record<string, number>; return { date: String(d.get('date') ?? d.id), rows: Number(d.get('rows') ?? 0), counts: c, uploadedBy: d.get('uploadedByName') ?? null, atMs: ms(d.get('uploadedAt')) }; }),
+    attendance: att.docs.map((d) => { const c = (d.get('counts') ?? {}) as Record<string, number>; return { date: String(d.get('date') ?? (d.get('from') ? `${d.get('from')} → ${d.get('to')}` : d.id)), rows: Number(d.get('rows') ?? 0), counts: c, uploadedBy: d.get('uploadedByName') ?? null, atMs: ms(d.get('uploadedAt')) }; }),
     requests: reqs.docs.map((d) => ({ type: String(d.get('type') ?? ''), status: String(d.get('status') ?? ''), from: name.get(String(d.get('employeeId') ?? '')) ?? '', date: d.get('date') ?? d.get('fromDate') ?? null, atMs: Number(d.get('createdAtMs')) || null })),
     payItems: adjSum,
     lastRatingDate: ratings.docs[0]?.get('date') ?? null,

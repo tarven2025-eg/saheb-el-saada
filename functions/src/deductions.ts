@@ -6,7 +6,7 @@
  *   The AI reads names + amounts; they are matched to the waiters/captains (the positions that see فلوسي)
  *   and, after a review, saved as advances that come off their pay.
  */
-import { callable, callerOf, callerFor, db, FieldValue, HttpsError, audit, notify, tellEmployee, getSetting, str, req, isMonth, today, type Caller, currentRid, assertFileMatches, assertInCallerBranch, branchOfData, ownContentBranch, withContentBranch } from './common';
+import { callable, callerOf, callerFor, db, FieldValue, HttpsError, audit, notify, tellEmployee, getSetting, str, req, isMonth, today, type Caller, currentRid, assertFileMatches, assertInCallerBranch, branchOfData, ownContentBranch, withContentBranch, stayInOwnBranch } from './common';
 import { geminiGenerate, GEMINI_SECRET, type GTool } from './gemini';
 import { rateFor, withPayDefaults, penaltyAmount, daysAr, seesPay, type PayConfig } from '../../shared/pay';
 import { monthKey } from '../../shared/dates';
@@ -17,12 +17,13 @@ import { DEFAULT_BILLING_POLICY } from '../../shared/billing';
 import { isBuiltInMenu, tenantMenu } from './menu';
 import { penaltyScope, refuseOn, type Scope } from './sections';
 import { sectionOf } from '../../shared/sections';
-import { uploadScope, advancesDay, sectionMembers, secAr, sectionsOn } from './sectionUploads';
+import { notFoundReason } from './attendanceSheet';
+import { uploadScope, advancesDay, sectionMembers, secAr, sectionsOn, sheetBranches, sheetNote, branchOfPeople, noAdvances } from './sectionUploads';
 import { isSaadaRules } from '../../shared/roles';
 
 /**
  * Who may give penalties / deductions: management (and whoever holds the penalties duty) on everyone;
- * a section manager only on the people of his own section.
+ * a section manager only on the people of his own section. Whoever isn't management stays inside his own branch.
  */
 async function payActor(r: Parameters<typeof callerOf>[0], kind: 'penalty' | 'deduction'): Promise<{ c: Caller; scope: Scope | null }> {
   try {
@@ -33,7 +34,7 @@ async function payActor(r: Parameters<typeof callerOf>[0], kind: 'penalty' | 'de
       // Any supervisor or management job gives penalties to everyone (a section manager stays on his section).
       const c = callerOf(r);
       const me = c.eid ? await db.collection('employees').doc(c.eid).get() : null;
-      if (me?.exists && givesPenaltiesToAll(c.role, me.get('positionId'), me.get('managesSection'), isSaadaRules(currentRid()))) return { c, scope: null };
+      if (me?.exists && givesPenaltiesToAll(c.role, me.get('positionId'), me.get('managesSection'), isSaadaRules(currentRid()))) { await stayInOwnBranch(c); return { c, scope: null }; }
     }
     let s: Scope;
     try { s = kind === 'penalty' ? await penaltyScope(r) : await (await import('./sections')).sectionScope(r); } catch { throw e; }
@@ -246,7 +247,7 @@ export const readAdvancesSheet = callable<{ image: { mimeType: string; data: str
     if (!top) {
       const elsewhere = section ? rank(x.name, all)[0] : undefined;
       const s = elsewhere ? sectionOf(elsewhere.e.data() ?? {}) : null;
-      problem = elsewhere ? `ده «${elsewhere.e.get('fullName')}» وهو في قسم ${s ? secAr(s) : 'تاني'} مش ${secAr(section!)}` : 'الاسم ده مش متسجل في الموقع';
+      problem = elsewhere ? `ده «${elsewhere.e.get('fullName')}» وهو في قسم ${s ? secAr(s) : 'تاني'} مش ${secAr(section!)}` : `الاسم ده ${notFoundReason()}`;
     }
     return { nameRead: x.name.trim(), amount: Math.round(Number(x.amount)), employeeId: top ? top.e.id : null, sure, candidates: ranked.slice(0, 4).map((m) => m.e.id), problem };
   });
@@ -255,8 +256,8 @@ export const readAdvancesSheet = callable<{ image: { mimeType: string; data: str
 }, { secrets: [GEMINI_SECRET], timeoutSeconds: 180, memory: '512MiB' });
 
 /**
- * Saves the reviewed sheet. One sheet per month: the whole restaurant (GM / control desk) replaces every advance of
- * the month; a section replaces only its own. In a section, every row must be a person of that section.
+ * Saves the reviewed sheet. One sheet per branch each month: a new one (GM / control desk) replaces every advance of
+ * the branches in it; a section replaces only its own. In a section, every row must be a person of that section.
  */
 export const saveAdvances = callable<{ rows: { employeeId: string; amount: number; nameRead?: string }[]; section?: string }, { saved: number; total: number }>(async (r) => {
   const sc = await uploadScope(r, 'adv', r.data.section);
@@ -273,13 +274,18 @@ export const saveAdvances = callable<{ rows: { employeeId: string; amount: numbe
   const rows = raw.filter((x) => staff.has(x.employeeId) && x.amount > 0 && x.amount <= 1_000_000);
   if (!rows.length) throw new HttpsError('invalid-argument', 'مفيش سلف لحد من الموظفين تتسجل.');
   const ids = new Set(pool.map((e) => e.id));
+  const here = sheetBranches(rows.map((x) => staff.get(x.employeeId)!)); // another branch's sheet stays as it is
+  const branchOf = await branchOfPeople();
   const old = (await db.collection('payAdjustments').where('month', '==', month).where('source', '==', 'advancesSheet').get()).docs
-    .filter((d) => !section || d.get('section') === section || (!d.get('section') && ids.has(d.get('employeeId'))));
+    .filter((d) => here.has(branchOf(d.get('employeeId'))) && (!section || d.get('section') === section || (!d.get('section') && ids.has(d.get('employeeId')))));
   const batch = db.batch();
   old.forEach((d) => batch.delete(d.ref));
   for (const x of rows) batch.set(db.collection('payAdjustments').doc(), { employeeId: x.employeeId, month, kind: 'advance', amount: x.amount, reasonAr: `سلفة يوم 15${x.nameRead ? ` (${x.nameRead})` : ''}`, source: 'advancesSheet', section: sectionOf(staff.get(x.employeeId)!.data() ?? {}), byName: c.name, byUid: c.uid, createdAt: FieldValue.serverTimestamp() });
   const total = rows.reduce((s, x) => s + x.amount, 0);
-  batch.set(db.collection('advancesUploads').doc(section ? `${month}_${section}` : month), { month, section, rows: rows.length, total, none: false, byUid: c.uid, byName: c.name, uploadedAt: FieldValue.serverTimestamp() });
+  for (const branchId of here) {
+    const mine = rows.filter((x) => branchOf(x.employeeId) === branchId);
+    batch.set(sheetNote('advancesUploads', section ? `${month}_${section}` : month, branchId), { month, section, branchId, rows: mine.length, total: mine.reduce((s, x) => s + x.amount, 0), none: false, byUid: c.uid, byName: c.name, uploadedAt: FieldValue.serverTimestamp() });
+  }
   await batch.commit();
   await audit(c, 'pay.advances_save', 'payroll', month, { section, rows: rows.length, total, replaced: old.length });
   const sum = new Map<string, number>();
@@ -295,10 +301,9 @@ export const listAdvances = callable<{ month?: string; section?: string }, unkno
   const emps = await activeEmps();
   const ids = sc.section ? new Set(sectionMembers(emps, sc.section).map((e) => e.id)) : null;
   const names = new Map(emps.map((e) => [e.id, { name: e.get('fullName') as string, position: positionById(e.get('positionId'))?.titleAr ?? '' }]));
-  const up = await db.collection('advancesUploads').doc(sc.section ? `${month}_${sc.section}` : month).get();
   return {
     month, canUpload: sc.anyDay || advancesDay(), today: today(), section: sc.section, whole: sc.whole, mine: sc.mine, sectionsOn: sectionsOn(),
-    none: up.exists && !!up.get('none'),
+    none: await noAdvances(sc.section ? `${month}_${sc.section}` : month, emps),
     rows: snap.docs.filter((d) => !ids || ids.has(d.get('employeeId'))).map((d) => ({ id: d.id, employeeId: d.get('employeeId'), ...(names.get(d.get('employeeId')) ?? { name: '—', position: '' }), amount: d.get('amount'), reasonAr: d.get('reasonAr') })),
   };
 });

@@ -8,7 +8,7 @@ import { useAuth } from '@/lib/auth';
 import { PositionSelect } from './PositionSelect';
 import { TransferEmployee } from './TransferEmployee';
 import { useBranch, ALL, MAIN_BRANCH } from '@/lib/branch';
-import { useCollection } from '@/lib/hooks';
+import { useCollection, useShifts } from '@/lib/hooks';
 import { call, errorMessage } from '@/lib/firebase';
 import { Alert, Badge, Button, Card, Field, Input, Modal, PageHeader, Select, Table, Tabs, Textarea, useToast } from '@/components/ui';
 import { fmtDateTime } from '@/lib/format';
@@ -26,9 +26,9 @@ const DAYS = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربع�
 function EmployeeForm({ init, preset, emps, onClose }: { init?: Emp; preset?: { accessRole: AccessRole; positionId?: string }; emps: Emp[]; onClose: () => void }) {
   const { role } = useAuth();
   const toast = useToast();
-  const shifts = useCollection<{ nameAr: string; start: string; end: string }>('shifts', [], 'sh');
   const br = useBranch();
   const [branchId, setBranchId] = useState(br.selected !== ALL ? br.selected : MAIN_BRANCH);
+  const shifts = useShifts(init ? init.branchId : branchId);
   const [f, setF] = useState({
     fullName: init?.fullName ?? '', email: init?.email ?? '', positionId: init?.positionId ?? preset?.positionId ?? 'waiter', accessRole: (init?.accessRole ?? preset?.accessRole ?? 'staff') as AccessRole,
     employmentDate: init?.employmentDate ?? '', supervisorId: init?.supervisorId ?? '', shiftId: init?.shiftId ?? '', deviceUserId: init?.deviceUserId ?? '',

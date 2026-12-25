@@ -8,10 +8,10 @@ import { isPositionUp, isLevelUp } from '../../shared/promotionCert';
  * Accounts, invitations, access requests and employee management.
  * Roles are ONLY assigned here (custom claims) — never from client writes.
  */
-import { callable, callerOf, db, gdb, auth, currentRid, tenantRoot, withTenant, FieldValue, HttpsError, audit, notify, notifyRole, getEmployee, addHistory, str, req, today, type Caller, assertInCallerBranch, callerBranch, allEmployees } from './common';
+import { callable, callerOf, db, gdb, auth, currentRid, tenantRoot, withTenant, FieldValue, HttpsError, audit, notify, notifyRole, getEmployee, addHistory, str, req, today, type Caller, assertInCallerBranch, callerBranch, allEmployees, branchOfData } from './common';
 import { DEFAULT_BRANCH, positionById, isSaadaRules, isAccessRole, atLeast, isStewardSection, isStewardArea, STEWARD_AREAS, isGeneralManager, type AccessRole } from '../../shared/roles';
 import { CAREER_LEVELS } from '../../shared/career';
-import { DEFAULT_SHIFTS } from '../../shared/attendance';
+import { loadShifts } from './attendanceSheet';
 import { namesMatch, normCode, normName } from '../../shared/dailySheet';
 import type { CallableRequest } from 'firebase-functions/v2/https';
 import { ensureLegacyMigrated } from './legacyMigration';
@@ -200,7 +200,6 @@ async function requestAccessIn(r: CallableRequest<JoinInput>): Promise<{ ok: tru
   const fullName = req(str(r.data.fullName, 120), 'الاسم مطلوب');
   const phone = normPhone(r.data.phone);
   if (!phone) throw new HttpsError('invalid-argument', 'اكتب رقم موبايل صحيح (مثال: 01xxxxxxxxx).');
-  const shiftId = await joinShift(r.data.shiftId);
   let branchId = DEFAULT_BRANCH.id;
   const bc = str(r.data.branchCode, 40).toUpperCase();
   if (bc) {
@@ -209,6 +208,7 @@ async function requestAccessIn(r: CallableRequest<JoinInput>): Promise<{ ok: tru
     if (!b) throw new HttpsError('invalid-argument', 'كود الفرع غير صحيح.');
     branchId = b.id;
   }
+  const shiftId = await joinShift(r.data.shiftId, branchId);
   const code = str(r.data.employeeCode, 30);
   // A restaurant whose staff have no codes: the employee sends his details and a manager approves him (a new record).
   const bStaffCodes = (await db.collection('branches').doc(branchId).get()).get('staffCodes');
@@ -292,12 +292,10 @@ type JoinMatch = 'ok' | 'name_mismatch' | 'conflict' | 'new';
  * file wasn't sure which fingerprint code is whose. Several people may share a possible code: the typed name decides.
  * ambiguous = more than one record fits equally well (the manager decides; nobody is linked automatically).
  */
-/** The shift the new employee picked: one of the restaurant's shifts (or the defaults when it has none). */
-async function joinShift(v: unknown): Promise<string> {
+/** The shift the new employee picked: one of his branch's (or the defaults when the restaurant has none). */
+async function joinShift(v: unknown, branchId: string): Promise<string> {
   const id = str(v, 60);
-  const s = await db.collection('shifts').get();
-  const ids = s.empty ? DEFAULT_SHIFTS.map((x) => x.id) : s.docs.map((d) => d.id);
-  if (!id || !ids.includes(id)) throw new HttpsError('invalid-argument', 'اختار الشيفت بتاعك (صباحي ولا مسائي).');
+  if (!id || !(await loadShifts())(branchId).some((s) => s.id === id)) throw new HttpsError('invalid-argument', 'اختار الشيفت بتاعك (صباحي ولا مسائي).');
   return id;
 }
 
@@ -452,7 +450,7 @@ export const revokeInvite = callable<{ inviteId: string }, { ok: true }>(async (
   const inv = await ref.get();
   if (callerBranch() && inv.exists) await getEmployee(String(inv.get('employeeId')));
   await ref.update({ status: 'revoked', revokedBy: c.uid, revokedAt: FieldValue.serverTimestamp() });
-  await audit(c, 'invite.revoke', 'invite', ref.id);
+  await audit(c, 'invite.revoke', 'invite', ref.id, { employeeId: inv.get('employeeId') ?? null });
   return { ok: true };
 });
 
@@ -465,7 +463,7 @@ export const reviewAccessRequest = callable<{ uid: string; approve: boolean; pos
   if (!r.data.approve) {
     await ref.update({ status: 'rejected', reviewedBy: c.uid, reason: str(r.data.reason, 500), reviewedAt: FieldValue.serverTimestamp() });
     await gdb.collection('memberships').doc(ref.id).set({ status: 'rejected', reason: str(r.data.reason, 500), updatedAt: FieldValue.serverTimestamp() }, { merge: true });
-    await audit(c, 'access.reject', 'accessRequest', ref.id, { reason: str(r.data.reason, 500) });
+    await audit(c, 'access.reject', 'accessRequest', ref.id, { branchId: branchOfData(s.data()), reason: str(r.data.reason, 500) });
     return {};
   }
   const role: AccessRole = r.data.accessRole ?? 'staff';
@@ -635,7 +633,7 @@ export const deleteEmployee = callable<{ id: string; reason: string }, { ok: tru
   }
   for (const d of (await db.collection('invites').where('employeeId', '==', id).where('status', '==', 'pending').get()).docs) await d.ref.update({ status: 'revoked' });
   for (const d of (await db.collection('accessRequests').where('matchedEmployeeId', '==', id).where('status', '==', 'pending').get()).docs) await d.ref.update({ status: 'rejected', reason: 'الموظف اتشال من المطعم', reviewedBy: c.uid, reviewedAt: FieldValue.serverTimestamp() });
-  await audit(c, 'employee.delete', 'employee', id, { name: emp.fullName, code: emp.employeeCode, reason });
+  await audit(c, 'employee.delete', 'employee', id, { name: emp.fullName, code: emp.employeeCode, branchId: branchOfData(emp as { branchId?: unknown }), reason });
   return { ok: true };
 });
 

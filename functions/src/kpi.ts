@@ -1,5 +1,5 @@
 /** Monthly KPI computation, locking and audited reopening. */
-import { callable, callerOf, db, FieldValue, HttpsError, audit, notify, getSetting, str, req, isMonth, type Caller, scheduled, currentRid, assertInCallerBranch, inCallerBranch, callerBranch } from './common';
+import { callable, callerOf, db, FieldValue, HttpsError, audit, notify, getSetting, str, req, isMonth, type Caller, scheduled, currentRid, assertInCallerBranch, inCallerBranch, callerBranch, branchOfData } from './common';
 import { computeKpi, computeTrackKpi, withKpiDefaults, validateKpiConfig, type KpiConfig, type KpiInputs, type OfficialExamResult, type TrackInputs } from '../../shared/kpi';
 import { isTrainingOnly, isSaadaRules } from '../../shared/roles';
 import { sectionOf, trackOf, needsSection, type SectionId } from '../../shared/sections';
@@ -62,8 +62,8 @@ export async function gatherInputs(employeeId: string, month: string, cfg: KpiCo
 /** Section tracks (bar / kitchen / feteer, shisha) run for Saada's rules (Saada + the demo restaurant). */
 export const tracksOn = () => isSaadaRules(currentRid());
 
-/** Inputs of the section tracks: attendance, the section manager's ratings, the section's surprise inspections. */
-export async function gatherTrackInputs(employeeId: string, month: string, section: SectionId, cfg: KpiConfig): Promise<TrackInputs> {
+/** Inputs of the section tracks: attendance, the section manager's ratings, the surprise inspections of that section in his own branch. */
+export async function gatherTrackInputs(employeeId: string, month: string, section: SectionId, cfg: KpiConfig, branch: string): Promise<TrackInputs> {
   const [days, ratings, inspections] = await Promise.all([
     db.collection('attendanceDays').where('employeeId', '==', employeeId).where('month', '==', month).get(),
     db.collection('sectionRatings').where('employeeId', '==', employeeId).where('month', '==', month).get(),
@@ -74,7 +74,7 @@ export async function gatherTrackInputs(employeeId: string, month: string, secti
     attendance: att.length ? summarizeMonth(att, cfg.attendance.monthlyOffDays) : null,
     // Only ratings given while he was in this section count.
     ratings: ratings.docs.filter((d) => d.get('section') === section).map((d) => ({ id: d.id, percent: Number(d.get('percent')), kind: d.get('kind') === 'daily' ? 'daily' as const : 'monthly' as const })),
-    inspections: inspections.docs.filter((d) => !d.get('voided')).map((d) => ({ id: d.id, percent: Number(d.get('percent')), date: String(d.get('date')) })),
+    inspections: inspections.docs.filter((d) => !d.get('voided') && branchOfData(d.data()) === branch).map((d) => ({ id: d.id, percent: Number(d.get('percent')), date: String(d.get('date')) })),
   };
 }
 
@@ -97,7 +97,7 @@ export async function computeOne(c: Caller, employeeId: string, month: string, c
   }
   let result, inputsSummary;
   if (track !== 'standard') {
-    const ti = await gatherTrackInputs(employeeId, month, section!, cfg);
+    const ti = await gatherTrackInputs(employeeId, month, section!, cfg, branchOfData(data));
     result = computeTrackKpi(track, ti, cfg);
     inputsSummary = { exams: 0, practical: ti.ratings.length, inspections: ti.inspections.length, attendanceDays: ti.attendance?.scheduledDays ?? 0 };
   } else {
@@ -168,7 +168,7 @@ export const reopenMonthlyKpi = callable<{ month: string; employeeId: string; re
   const s = await ref.get();
   if (!s.exists || !s.get('locked')) throw new HttpsError('failed-precondition', 'السجل غير مقفل.');
   await ref.update({ locked: false, reopenHistory: FieldValue.arrayUnion({ by: c.name, byUid: c.uid, at: new Date().toISOString(), reason, previousTotal: s.get('result.total') }) });
-  await audit(c, 'kpi.reopen', 'monthlyKPI', ref.id, { reason, previousTotal: s.get('result.total') });
+  await audit(c, 'kpi.reopen', 'monthlyKPI', ref.id, { employeeId: r.data.employeeId, reason, previousTotal: s.get('result.total') });
   return { ok: true };
 });
 
@@ -192,7 +192,7 @@ export const setPracticalScore = callable<{ employeeId: string; month: string; s
     if (!(score >= 0 && score <= cfg.practicalPoints)) throw new HttpsError('invalid-argument', `الدرجة يجب أن تكون بين 0 و ${cfg.practicalPoints}`);
     await ref.set({ employeeId: emp.id, employeeName: emp.get('fullName'), supervisorId: emp.get('supervisorId') ?? null, month: r.data.month, score: Math.round(score * 10) / 10, maxPoints: cfg.practicalPoints, note: str(r.data.note, 500), enteredBy: c.uid, enteredByName: c.name, updatedAt: FieldValue.serverTimestamp() });
   }
-  await audit(c, 'kpi.practical_score', 'practicalScore', ref.id, { before, score: r.data.score });
+  await audit(c, 'kpi.practical_score', 'practicalScore', ref.id, { employeeId: emp.id, before, score: r.data.score });
   // KPI updates by itself as soon as the practical score changes.
   if (cfg.practicalSource === 'manual' && !validateKpiConfig(cfg).length) await computeOne(c, emp.id, r.data.month, cfg);
   return { ok: true };

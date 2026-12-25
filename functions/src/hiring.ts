@@ -3,7 +3,7 @@
  * and HR records a structured interview. Grading and the timer are enforced here, never in the browser.
  */
 import { randomBytes, randomInt } from 'node:crypto';
-import { callable, callerOf, callerBranch, contentBranch, db, gdb, withTenant, tenantRoot, FieldValue, HttpsError, audit, notifyRole, str, req, assertRate } from './common';
+import { callable, callerOf, callerBranch, contentBranch, db, gdb, withTenant, tenantRoot, FieldValue, HttpsError, assertRecordInBranch, audit, branchOfData, notifyRole, str, req, assertRate } from './common';
 import { brandFor } from './brand';
 import { positionById } from '../../shared/roles';
 import { gradeOne, mulberry32, type Answer, type SessionKeyEntry, type SessionQuestion } from '../../shared/exam';
@@ -57,10 +57,11 @@ export const renewCandidateLink = callable<{ id: string }, { token: string }>(as
   const ref = cands().doc(req(r.data.id, 'المتقدم مطلوب'));
   const s = await ref.get();
   if (!s.exists) throw new HttpsError('not-found', 'المتقدم غير موجود.');
+  assertRecordInBranch(s.data());
   if (s.get('token')) await tokens().doc(s.get('token')).delete().catch(() => undefined);
   const token = await issueToken(ref.id);
   await ref.update({ token, updatedAt: FieldValue.serverTimestamp() });
-  await audit(c, 'candidate.link', 'candidate', ref.id, {});
+  await audit(c, 'candidate.link', 'candidate', ref.id, { branchId: branchOfData(s.data()) });
   return { token };
 });
 
@@ -68,12 +69,12 @@ const ts = (v: unknown) => (v && typeof (v as { toMillis?: () => number }).toMil
 
 export const listCandidates = callable<Record<string, never>, { rows: unknown[] }>(async (r) => {
   callerOf(r, 'manager');
-  const s = await cands().orderBy('createdAt', 'desc').limit(200).get();
+  const s = await cands().orderBy('createdAt', 'desc').limit(callerBranch() ? 1000 : 200).get(); // the branch is picked after reading
   return {
-    rows: s.docs.map((d) => {
+    rows: s.docs.slice(0, 200).map((d) => {
       const t = d.get('test'); const iv = d.get('interview');
       return {
-        id: d.id, fullName: d.get('fullName'), phone: d.get('phone'), positionId: d.get('positionId'), status: d.get('status'), decision: d.get('decision'),
+        id: d.id, fullName: d.get('fullName'), phone: d.get('phone'), positionId: d.get('positionId'), status: d.get('status'), decision: d.get('decision'), branchId: branchOfData(d.data()),
         testPercent: t?.percent ?? null, interviewPercent: iv?.percent ?? null, overall: overallPercent(t?.percent ?? null, iv?.percent ?? null), createdAtMs: ts(d.get('createdAt')),
       };
     }),
@@ -84,6 +85,7 @@ export const getCandidate = callable<{ id: string }, unknown>(async (r) => {
   callerOf(r, 'manager');
   const s = await cands().doc(req(r.data.id, 'المتقدم مطلوب')).get();
   if (!s.exists) throw new HttpsError('not-found', 'المتقدم غير موجود.');
+  assertRecordInBranch(s.data());
   const t = s.get('test') as { questions?: SessionQuestion[]; results?: TestResult[]; percent?: number; finishedAtMs?: number; byCompetency?: Record<string, { n: number; correct: number }> } | null;
   // Review: each question with his answer and the right one
   let review: { prompt: string; chosen: string | null; right: string; correct: boolean; late: boolean }[] = [];
@@ -110,6 +112,7 @@ export const saveInterview = callable<{ id: string; scores: Record<string, numbe
   const ref = cands().doc(req(r.data.id, 'المتقدم مطلوب'));
   const s = await ref.get();
   if (!s.exists) throw new HttpsError('not-found', 'المتقدم غير موجود.');
+  assertRecordInBranch(s.data());
   const allowed = new Set(interviewFor(s.get('positionId')).map((q) => q.id));
   const scores: Record<string, number> = {};
   for (const [k, v] of Object.entries(r.data.scores ?? {})) { const n = Math.round(Number(v)); if (allowed.has(k) && n >= 1 && n <= 5) scores[k] = n; }
@@ -117,7 +120,7 @@ export const saveInterview = callable<{ id: string; scores: Record<string, numbe
   const percent = interviewPercent(scores);
   const status: CandidateStatus = s.get('decision') ? s.get('status') : 'interviewed';
   await ref.update({ interview: { scores, notes: str(r.data.notes, 2000) || null, percent, byName: c.name, byUid: c.uid, atMs: Date.now(), ...notes }, status, updatedAt: FieldValue.serverTimestamp() });
-  await audit(c, 'candidate.interview', 'candidate', ref.id, { percent });
+  await audit(c, 'candidate.interview', 'candidate', ref.id, { branchId: branchOfData(s.data()), percent });
   return { percent };
 });
 
@@ -125,9 +128,11 @@ export const decideCandidate = callable<{ id: string; decision: Decision; note?:
   const c = callerOf(r, 'manager');
   if (!DECISIONS.includes(r.data.decision)) throw new HttpsError('invalid-argument', 'القرار غير صحيح.');
   const ref = cands().doc(req(r.data.id, 'المتقدم مطلوب'));
-  if (!(await ref.get()).exists) throw new HttpsError('not-found', 'المتقدم غير موجود.');
+  const s = await ref.get();
+  if (!s.exists) throw new HttpsError('not-found', 'المتقدم غير موجود.');
+  assertRecordInBranch(s.data());
   await ref.update({ decision: r.data.decision, status: r.data.decision, decisionNote: str(r.data.note, 300) || null, decidedBy: c.name, decidedAtMs: Date.now(), updatedAt: FieldValue.serverTimestamp() });
-  await audit(c, 'candidate.decision', 'candidate', ref.id, { decision: r.data.decision });
+  await audit(c, 'candidate.decision', 'candidate', ref.id, { branchId: branchOfData(s.data()), decision: r.data.decision });
   return { ok: true };
 });
 
@@ -148,7 +153,8 @@ export const candidateTest = callable<{ token: string; action: 'state' | 'start'
     const cid = t.get('cid') as string;
     const ref = cands().doc(cid);
     const kref = keys().doc(cid);
-    const restaurantName = (await brandFor((await ref.get()).get('branchId'))).name; // the branch he is applying to
+    const branchId = branchOfData((await ref.get()).data()); // the branch he is applying to
+    const restaurantName = (await brandFor(branchId)).name;
     const now = () => Date.now();
     let finished: { name: string; pos: string; percent: number } | null = null;
     const view = await db.runTransaction(async (tx) => {
@@ -197,7 +203,7 @@ export const candidateTest = callable<{ token: string; action: 'state' | 'start'
       return { state: 'question', restaurantName, index: test.index, total: test.questions.length, question: test.questions[test.index], deadlineMs: test.deadlineMs, serverNowMs: now(), seconds: CANDIDATE_SECONDS } as View;
     });
     const f = finished as { name: string; pos: string; percent: number } | null;
-    if (f) await notifyRole('manager', 'متقدم خلّص امتحان الشغل', `${f.name} (${f.pos}) جاب ${f.percent}% — افتح التوظيف وكمّل الإنترفيو.`, `/hiring/${cid}`).catch(() => undefined);
+    if (f) await notifyRole('manager', 'متقدم خلّص امتحان الشغل', `${f.name} (${f.pos}) جاب ${f.percent}% — افتح التوظيف وكمّل الإنترفيو.`, `/hiring/${cid}`, 'info', branchId).catch(() => undefined);
     return view;
   });
 });

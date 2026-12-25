@@ -6,7 +6,7 @@ import { geminiKey } from './keys';
 import { withChallengeDefaults, type ChallengeConfig } from '../../shared/challenge';
 import { withPayDefaults, type PayConfig } from '../../shared/pay';
 import { geminiGenerate, GEMINI_SECRET, type GContent, type GPart } from './gemini';
-import { callable, callerOf, db, FieldValue, HttpsError, audit, str, req, isMonth, isDate, type Caller, currentRid, assertAllBranches, BRANCH_SETTINGS, forgetBranchContent } from './common';
+import { callable, callerOf, db, FieldValue, HttpsError, audit, str, req, isMonth, isDate, type Caller, currentRid, assertAllBranches, assertRecordInBranch, branchNames, branchesInView, callerBranch, contentBranch, BRANCH_SETTINGS, forgetBranchContent, branchOfData } from './common';
 import { DEFAULT_BILLING_POLICY, type BillingPolicy } from '../../shared/billing';
 import { withKpiDefaults, validateKpiConfig, type KpiConfig } from '../../shared/kpi';
 import { summarizeMonth } from '../../shared/attendance';
@@ -187,7 +187,8 @@ async function contextFor(c: Caller, month: string, date?: string): Promise<{ te
   for (const e of scopeEmployees) {
     scope.employees.set(e.id, { name: String(e.get('fullName') ?? ''), code: String(e.get('employeeCode') ?? ''), supervisorId: e.get('supervisorId') ?? null, uid: e.get('uid') ?? null, accessRole: e.get('accessRole'), positionId: e.get('positionId') });
   }
-  const shifts = await loadShifts();
+  const shiftsOf = await loadShifts();
+  const shifts = [...new Map((await branchesInView()).reverse().flatMap(shiftsOf).map((s) => [s.id, s])).values()]; // the same shift in two branches: the main one's times
   shifts.forEach((sh) => scope.shifts.set(sh.id, `${sh.nameAr} (${sh.start}–${sh.end})`));
   lines.push(`\n# الموظفين المصرح بيهم لهذا المستخدم (${scopeEmployees.length}) — شهر ${month}`);
   const catWeak = new Map<string, number>();
@@ -315,7 +316,9 @@ export const aiAssistant = callable<{ messages?: ChatTurn[]; prompt?: string; mo
   const prof = await activeProfile();
   // Only once the manager set it (the feature is on): otherwise the defaults would describe the place wrongly.
   const profileLine = !prof.setAtMs ? '' : `المطعم: ${DINING_TYPES[prof.diningType].ar} — نوع الخدمة الأساسي: ${SERVICE_STYLES[prof.primaryStyle].ar}${prof.otherStyles.length ? ` (وكمان: ${prof.otherStyles.map((x) => SERVICE_STYLES[x].ar).join('، ')})` : ''} — التقييم: ${EVAL_MODES[prof.evalMode].ar}. جاوب على أساس نوع الخدمة ده. الكابتن هو اللي بيكلم الضيف وبياخد الأوردر.`;
-  const persona = `${PERSONA}\n${supportPersona()}${profileLine ? `\n${profileLine}` : ''}\n${c.role === 'supervisor' ? 'المستخدم الحالي مشرف: البيانات المرفقة هي فريقه بس.' : 'المستخدم الحالي مدير: معاه كل الموظفين.'}`;
+  const here = callerBranch();
+  const seen = here ? `موظفين فرع «${(await branchNames()).get(here) ?? 'الفرع'}» بس. لو سأل عن حد في فرع تاني قوله إن البيانات اللي معاك للفرع ده بس.` : 'كل الموظفين.';
+  const persona = `${PERSONA}\n${supportPersona()}${profileLine ? `\n${profileLine}` : ''}\n${c.role === 'supervisor' ? 'المستخدم الحالي مشرف: البيانات المرفقة هي فريقه بس.' : `المستخدم الحالي مدير: معاه ${seen}`}`;
   const tools = toolsFor(c.role);
   const system = [persona, ctx, `المستخدم الحالي: ${emp.get('fullName') ?? ''} — الصلاحية: ${c.role} — النهارده: ${localDate()} — الشهر: ${month}${scope.hasFile ? ' — فيه ملف مرفق في المحادثة' : ''}`].join('\n\n');
   const contents: GContent[] = turns.map((t) => ({ role: t.role === 'assistant' ? 'model' : 'user', parts: [{ text: t.content }] }));
@@ -364,7 +367,7 @@ export const aiAssistant = callable<{ messages?: ChatTurn[]; prompt?: string; mo
 
 export const saveAiDraft = callable<{ kind: 'training_plan' | 'question' | 'material'; titleAr: string; content: string }, { id: string }>(async (r) => {
   const c = callerOf(r, 'manager');
-  const ref = await db.collection('aiDrafts').add({ kind: ['training_plan', 'question', 'material'].includes(r.data.kind) ? r.data.kind : 'material', titleAr: req(str(r.data.titleAr, 200), 'العنوان مطلوب'), content: req(str(r.data.content, 20000), 'المحتوى مطلوب'), status: 'pending_approval', createdBy: c.uid, createdByName: c.name, createdAt: FieldValue.serverTimestamp() });
+  const ref = await db.collection('aiDrafts').add({ kind: ['training_plan', 'question', 'material'].includes(r.data.kind) ? r.data.kind : 'material', titleAr: req(str(r.data.titleAr, 200), 'العنوان مطلوب'), content: req(str(r.data.content, 20000), 'المحتوى مطلوب'), status: 'pending_approval', branchId: callerBranch() ?? contentBranch(), createdBy: c.uid, createdByName: c.name, createdAt: FieldValue.serverTimestamp() });
   await audit(c, 'ai.draft_save', 'aiDraft', ref.id);
   return { id: ref.id };
 });
@@ -372,7 +375,10 @@ export const saveAiDraft = callable<{ kind: 'training_plan' | 'question' | 'mate
 export const reviewAiDraft = callable<{ id: string; approve: boolean; notes?: string }, { ok: true }>(async (r) => {
   const c = callerOf(r, 'manager');
   const ref = db.collection('aiDrafts').doc(req(r.data.id, ''));
+  const d = await ref.get();
+  if (!d.exists) throw new HttpsError('not-found', 'المسودة مش موجودة.');
+  assertRecordInBranch(d.data());
   await ref.update({ status: r.data.approve ? 'approved' : 'rejected', reviewedBy: c.name, reviewNotes: str(r.data.notes, 1000), reviewedAt: FieldValue.serverTimestamp() });
-  await audit(c, r.data.approve ? 'ai.draft_approve' : 'ai.draft_reject', 'aiDraft', ref.id);
+  await audit(c, r.data.approve ? 'ai.draft_approve' : 'ai.draft_reject', 'aiDraft', ref.id, { branchId: branchOfData(d.data()) });
   return { ok: true };
 });

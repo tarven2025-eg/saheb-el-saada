@@ -1,10 +1,11 @@
 /** Move an employee: branch, position, supervisor, shift, salary (from this month or next), fingerprint ID, duties and his team. */
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { collection, getDocs, query, where } from 'firebase/firestore';
 import { ArrowLeftRight } from 'lucide-react';
-import { useCollection, useDocData } from '@/lib/hooks';
+import { useDocData, useShifts } from '@/lib/hooks';
 import { useAuth } from '@/lib/auth';
 import { useBranch, MAIN_BRANCH } from '@/lib/branch';
-import { call, errorMessage } from '@/lib/firebase';
+import { call, db, errorMessage, tp } from '@/lib/firebase';
 import { Alert, Button, Field, Input, Modal, Select, Textarea, useToast } from '@/components/ui';
 import { withPayDefaults, rateFor, type PayConfig } from '@shared/pay';
 import { monthKey, nextMonthKey, localDate } from '@shared/dates';
@@ -22,17 +23,26 @@ export function TransferEmployee({ emp, emps, onClose }: { emp: Emp; emps: Emp[]
   const { branches, nameOf } = useBranch();
   const ids = useMemo(() => new Set(branches.map((b) => b.id)), [branches]);
   const from = branchOf(emp, ids);
-  const shifts = useCollection<{ nameAr: string; start: string; end: string }>('shifts', [], 'sh-tr');
   const pay = useDocData<Partial<PayConfig>>('systemSettings/pay');
   const cfg = withPayDefaults(pay.data);
   const now = monthKey(localDate());
   const cur = rateFor(cfg, emp.id, emp.positionId, now);
   const [f, setF] = useState({ branchId: from, positionId: emp.positionId, supervisorId: emp.supervisorId ?? '', shiftId: emp.shiftId ?? '', deviceUserId: '', changePay: false, base: '', kpiBonus: '', payFrom: 'nextMonth' as 'thisMonth' | 'nextMonth', clearDuties: true, teamTo: '', reason: '' });
   const [busy, setBusy] = useState(false);
+  const shifts = useShifts(f.branchId);
+  const shiftId = shifts.data.some((s) => s.id === f.shiftId) ? f.shiftId : ''; // the new branch has its own shifts
   const moved = f.branchId !== from;
+  // `emps` is the branch on screen: the supervisors of the branch he moves to are read on their own.
+  const [others, setOthers] = useState<Emp[]>([]);
+  useEffect(() => {
+    if (!moved) return;
+    getDocs(query(collection(db, tp('employees')), where('accessRole', 'in', ['supervisor', 'manager', 'gm'])))
+      .then((s) => setOthers(s.docs.map((d) => ({ ...(d.data() as EmployeeDoc), id: d.id })))).catch(() => undefined);
+  }, [moved]);
   const inNew = (e: Emp) => branchOf(e, ids) === f.branchId;
   const inOld = (e: Emp) => branchOf(e, ids) === from;
-  const bosses = (pred: (e: Emp) => boolean) => emps.filter((e) => e.id !== emp.id && e.status !== 'suspended' && ['supervisor', 'manager', 'gm'].includes(e.accessRole) && (e.accessRole === 'gm' || pred(e)));
+  const people = [...emps, ...others.filter((o) => !emps.some((e) => e.id === o.id))];
+  const bosses = (pred: (e: Emp) => boolean) => people.filter((e) => e.id !== emp.id && e.status !== 'suspended' && ['supervisor', 'manager', 'gm'].includes(e.accessRole) && (e.accessRole === 'gm' || pred(e)));
   const team = emps.filter((e) => e.supervisorId === emp.id && e.status !== 'suspended');
   const roles = [...dutiesOf(emp as never).map(dutyAr), ...(isSectionId(emp.managesSection) ? [`مدير قسم ${SECTIONS[emp.managesSection].ar}`] : []), ...(isSectionId(emp.sectionDuty) ? [`رفع ملفات قسم ${SECTIONS[emp.sectionDuty].ar}`] : [])];
   const canMoveManager = emp.accessRole !== 'manager' || role === 'gm';
@@ -42,7 +52,7 @@ export function TransferEmployee({ emp, emps, onClose }: { emp: Emp; emps: Emp[]
     setBusy(true);
     try {
       const r = await call<{ payFrom: string | null }>('transferEmployee', {
-        id: emp.id, branchId: f.branchId, positionId: f.positionId, supervisorId: f.supervisorId || null, shiftId: f.shiftId || null, reason: f.reason,
+        id: emp.id, branchId: f.branchId, positionId: f.positionId, supervisorId: f.supervisorId || null, shiftId: shiftId || null, reason: f.reason,
         ...(moved ? { deviceUserId: f.deviceUserId || null, clearDuties: f.clearDuties, ...(team.length ? { teamTo: f.teamTo || null } : {}) } : {}),
         ...(f.changePay ? { newBase: Number(f.base), newKpiBonus: f.kpiBonus === '' ? null : Number(f.kpiBonus), payFrom: f.payFrom } : {}),
       });
@@ -68,7 +78,7 @@ export function TransferEmployee({ emp, emps, onClose }: { emp: Emp; emps: Emp[]
           <Field label={moved ? 'المشرف في الفرع الجديد' : 'المشرف'}>
             <Select value={f.supervisorId} onChange={(e) => setF({ ...f, supervisorId: e.target.value })}><option value="">—</option>{bosses(inNew).map((e) => <option key={e.id} value={e.id}>{e.fullName}</option>)}</Select>
           </Field>
-          <Field label="الوردية"><Select value={f.shiftId} onChange={(e) => setF({ ...f, shiftId: e.target.value })}><option value="">بدون (مطابقة تلقائية)</option>{shifts.data.map((s) => <option key={s.id} value={s.id}>{s.nameAr} ({s.start}–{s.end})</option>)}</Select></Field>
+          <Field label="الوردية"><Select value={shiftId} onChange={(e) => setF({ ...f, shiftId: e.target.value })}><option value="">بدون (مطابقة تلقائية)</option>{shifts.data.map((s) => <option key={s.id} value={s.id}>{s.nameAr} ({s.start}–{s.end})</option>)}</Select></Field>
           {moved && <Field label="رقمه على جهاز بصمة الفرع الجديد" hint={emp.deviceUserId ? `رقمه القديم (${emp.deviceUserId}) هيتشال لأنه بتاع جهاز الفرع القديم` : 'سيبه فاضي لو لسه متسجلش على الجهاز'}><Input dir="ltr" value={f.deviceUserId} onChange={(e) => setF({ ...f, deviceUserId: e.target.value })} /></Field>}
         </div>
 

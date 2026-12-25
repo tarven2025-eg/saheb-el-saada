@@ -3,11 +3,11 @@ import { Link, useNavigate } from 'react-router-dom';
 import { where } from 'firebase/firestore';
 import { FileCheck2, Lock, Play, ShieldCheck } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
-import { useCollection } from '@/lib/hooks';
+import { useCollection, useExamTemplates } from '@/lib/hooks';
 import { call, errorMessage } from '@/lib/firebase';
 import { Alert, Badge, Button, Card, Empty, Input, PageHeader, Table, useToast } from '@/components/ui';
 import { fmtDateTime, fmtPct } from '@/lib/format';
-import { EXAM_KINDS, type ExamTemplate } from '@shared/exam';
+import { EXAM_KINDS } from '@shared/exam';
 import type { ExamSessionDoc } from '@shared/types';
 
 const STATUS: Record<string, [string, 'teal' | 'gold' | 'crimson' | 'ok' | 'neutral']> = {
@@ -18,7 +18,7 @@ export default function Exams() {
   const { eid, family } = useAuth();
   const nav = useNavigate();
   const toast = useToast();
-  const tpls = useCollection<ExamTemplate>('examTemplates', [where('active', '==', true)], 'active');
+  const tpls = useExamTemplates([where('active', '==', true)], 'active');
   const sessions = useCollection<ExamSessionDoc>(eid ? 'examSessions' : null, [where('employeeId', '==', eid ?? '')], `s${eid}`);
   const events = useCollection<{ titleAr: string; templateId: string; status: string; present: string[]; scheduledFor?: string }>(eid ? 'examEvents' : null, [where('invitees', 'array-contains', eid ?? '')], `e${eid}`);
   const [codes, setCodes] = useState<Record<string, string>>({});

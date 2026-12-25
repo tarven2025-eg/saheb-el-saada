@@ -24,6 +24,17 @@ export interface ShiftDef {
   earlyLeaveGraceMinutes: number;
   breakMinutes: number;
   overtimeAfterMinutes: number;
+  /** The branch it belongs to (none = the restaurant's: every branch starts from these). */
+  branchId?: string | null;
+  /** A branch's own version of the restaurant's shift with this id. */
+  of?: string | null;
+}
+
+/** The shifts one branch works with: the restaurant's, in the branch's own version where it changed them (known by the same id), and the ones it added. */
+export function branchShifts<T extends { id: string; branchId?: string | null; of?: string | null }>(all: T[], branch: string): T[] {
+  const own = all.filter((s) => s.branchId === branch);
+  const changed = new Map(own.filter((s) => s.of).map((s) => [s.of!, s]));
+  return [...all.filter((s) => !s.branchId).map((s) => { const v = changed.get(s.id); return v ? { ...v, id: s.id } : s; }), ...own.filter((s) => !s.of)];
 }
 
 export interface DayResult {

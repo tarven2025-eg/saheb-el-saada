@@ -3,7 +3,7 @@
  * A section manager gives it to the people of his own section; management to anyone and can cancel any.
  * Giving it marks the absent days already uploaded in the period; every later upload marks them too (attendanceSheet.ts).
  */
-import { callable, db, FieldValue, HttpsError, audit, notifyRole, tellEmployee, str, isDate, today, assertInCallerBranch } from './common';
+import { callable, db, FieldValue, HttpsError, audit, notifyRole, tellEmployee, str, isDate, today, assertEmployeeInBranch, assertInCallerBranch, branchOfData } from './common';
 import { sectionScope, refuseOn } from './sections';
 import { atLeast } from '../../shared/roles';
 import { SECTIONS, isSectionId, sectionOf } from '../../shared/sections';
@@ -89,7 +89,7 @@ export const grantLeave = callable<{ employeeId: string; from: string; to: strin
   await tellEmployee(emp, s.c, 'leave_grant', 'اتسجلك إذن غياب 📝', `من ${from} لحد ${to} (${n} يوم) — ${label}. الأيام دي بتاخد من أجازاتك الأول، والباقي غياب بإذن (خصم يوم) مش جزاء.`, '/attendance', 'info');
   if (!atLeast(s.c.role, 'manager')) {
     const sec = isSectionId(permit.section) ? SECTIONS[permit.section].ar : 'القسم';
-    await notifyRole('manager', 'إذن غياب جديد 📝', `${s.c.name} (مدير ${sec}) ادّى ${permit.employeeName} إذن من ${from} لـ ${to} — ${label}`, '/attendance', 'info').catch(() => 0);
+    await notifyRole('manager', 'إذن غياب جديد 📝', `${s.c.name} (مدير ${sec}) ادّى ${permit.employeeName} إذن من ${from} لـ ${to} — ${label}`, '/attendance', 'info', branchOfData(emp.data())).catch(() => 0);
   }
   return { id: ref.id, marked: days.length };
 });
@@ -100,6 +100,7 @@ export const cancelLeave = callable<{ id: string }, { ok: true; restored: number
   const p = await ref.get();
   if (!p.exists || p.get('status') !== 'active') throw new HttpsError('not-found', 'الإذن ده مش موجود أو اتلغى');
   if (!s.all && (p.get('section') !== s.section || p.get('byUid') !== s.c.uid)) throw new HttpsError('permission-denied', 'تقدر تلغي الإذن اللي إنت اديته بس.');
+  await assertEmployeeInBranch(p.get('employeeId'));
   const days = (await daysIn(p.get('employeeId'), p.get('from'), p.get('to'))).filter((d) => d.get('leaveId') === p.id);
   for (let i = 0; i < days.length; i += 400) {
     const b = db.batch();

@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { callable, callerOf, db, gdb, tenantRoot, currentRid, getEmployee, isMonth, audit, FieldValue, HttpsError, str, today, assertRate } from './common';
+import { callable, callerOf, db, gdb, tenantRoot, currentRid, getEmployee, isMonth, audit, FieldValue, HttpsError, str, today, assertRate, branchOfData, callerBranch } from './common';
 import { tenantMenu } from './menu';
 import { brandFor } from './brand';
 import { prevMonths } from '../../shared/dates';
@@ -7,25 +7,29 @@ import { familyOfPosition } from '../../shared/roles';
 import { withFloor, practicalBySkill, skillMap, skillsForFamily, type SkillStats } from '../../shared/skills';
 import { onboardingStatus } from '../../shared/onboarding';
 import { STAGES } from '../../shared/skills';
+import { DEFAULT_BRANCH } from '../../shared/roles';
+import { branchDocId } from '../../shared/branchScope';
 
 /* ───────────── Training ↔ operations ───────────── */
 
 const num = (v: unknown, max = 1e7) => (typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= max ? Math.round(v) : null);
 
-/** The manager types the month's real operations numbers (from his POS / complaints book). */
+/** The manager types the month's real operations numbers (from his POS / complaints book), each branch its own. */
 export const saveOpsMetrics = callable<{ month: string; orders?: number; orderErrors?: number; complaints?: number; note?: string }, { ok: true }>(async (r) => {
   const c = callerOf(r, 'manager');
   if (!isMonth(r.data.month)) throw new HttpsError('invalid-argument', 'الشهر غلط.');
   const doc = { month: r.data.month, orders: num(r.data.orders), orderErrors: num(r.data.orderErrors), complaints: num(r.data.complaints), note: str(r.data.note, 300) || null };
   if (doc.orders != null && doc.orderErrors != null && doc.orderErrors > doc.orders) throw new HttpsError('invalid-argument', 'الأخطاء أكتر من الطلبات؟ راجع الأرقام.');
-  await db.collection('opsMetrics').doc(r.data.month).set({ ...doc, updatedBy: c.eid, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
-  await audit(c, 'ops.save', 'opsMetrics', r.data.month, doc);
+  const branchId = callerBranch() ?? DEFAULT_BRANCH.id;
+  const ref = db.collection('opsMetrics').doc(branchDocId(r.data.month, branchId));
+  await ref.set({ ...doc, branchId, updatedBy: c.eid, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+  await audit(c, 'ops.save', 'opsMetrics', ref.id, doc);
   return { ok: true };
 });
 
 export interface ImpactRow { month: string; trainees: number; trainingDays: number; accuracy: number | null; orders: number | null; orderErrors: number | null; complaints: number | null; errorRate: number | null; note: string | null }
 
-/** Last 6 months side by side: training (server data) next to the numbers the manager entered. */
+/** Last 6 months side by side: training (server data) next to the numbers the manager entered (the branch on screen, or all of them together). */
 export const getImpact = callable<Record<string, never>, { rows: ImpactRow[]; staff: number }>(async (r) => {
   callerOf(r, 'manager');
   const months = prevMonths(today().slice(0, 7), 6).sort();
@@ -34,19 +38,24 @@ export const getImpact = callable<Record<string, never>, { rows: ImpactRow[]; st
     db.collection('opsMetrics').get(),
     db.collection('employees').where('status', '==', 'active').get(),
   ]);
-  const opsBy = new Map(ops.docs.map((d) => [d.id, d.data()]));
+  const here = callerBranch();
+  const typed = ops.docs.map((d) => ({ month: d.id.slice(0, 7), ...d.data() }) as { month: string; branchId?: string; orders?: number | null; orderErrors?: number | null; complaints?: number | null; note?: string | null })
+    .filter((x) => !here || branchOfData(x) === here);
+  const sum = (m: string, k: 'orders' | 'orderErrors' | 'complaints') => {
+    const v = typed.filter((x) => x.month === m).map((x) => x[k]).filter((x): x is number => typeof x === 'number');
+    return v.length ? v.reduce((a, b) => a + b, 0) : null;
+  };
   const rows = months.map((m): ImpactRow => {
     const s = stats.docs.filter((d) => d.get('month') === m);
     const correct = s.reduce((a, d) => a + ((d.get('correct') as number) ?? 0), 0);
     const total = s.reduce((a, d) => a + ((d.get('total') as number) ?? 0), 0);
-    const o = opsBy.get(m) ?? {};
-    const orders = (o.orders as number | null) ?? null, orderErrors = (o.orderErrors as number | null) ?? null;
+    const orders = sum(m, 'orders'), orderErrors = sum(m, 'orderErrors');
     return {
       month: m, trainees: s.length, trainingDays: s.reduce((a, d) => a + ((d.get('days') as number) ?? 0), 0),
       accuracy: total ? Math.round((correct / total) * 100) : null,
-      orders, orderErrors, complaints: (o.complaints as number | null) ?? null,
+      orders, orderErrors, complaints: sum(m, 'complaints'),
       errorRate: orders && orderErrors != null ? Math.round((orderErrors / orders) * 10000) / 100 : null,
-      note: (o.note as string | null) ?? null,
+      note: typed.filter((x) => x.month === m && x.note).map((x) => x.note).join(' — ') || null,
     };
   });
   return { rows, staff: emps.size };
@@ -59,12 +68,13 @@ export interface SetupStep { id: string; titleAr: string; done: boolean; link: s
 /** What is left to get the restaurant running, computed from its real data. */
 export const getSetupProgress = callable<Record<string, never>, { steps: SetupStep[] }>(async (r) => {
   callerOf(r, 'manager');
+  const here = callerBranch(); // one branch on screen: its own staff, training and attendance
   const [root, menu, emps, drill, att] = await Promise.all([
     tenantRoot().get(),
     tenantMenu(),
     db.collection('employees').get(),
-    db.collection('dailyDrills').where('status', '==', 'done').limit(1).get(),
-    db.collection('attendanceUploads').limit(1).get(),
+    (here ? db.collection('dailyDrills').where('branchId', '==', here) : db.collection('dailyDrills')).where('status', '==', 'done').limit(1).get(),
+    (here ? db.collection('attendanceDays').where('branchId', '==', here) : db.collection('attendanceUploads')).limit(1).get(),
   ]);
   const staff = emps.docs.filter((d) => !['gm', 'manager'].includes(d.get('accessRole')));
   const steps: SetupStep[] = [

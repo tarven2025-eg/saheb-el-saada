@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { Layers, Search as SearchIcon, ClipboardCheck, Download, ChevronDown, AlertTriangle, CalendarClock, Upload } from 'lucide-react';
 import { call, errorMessage } from '@/lib/firebase';
 import { useKpiOn } from '@/lib/hooks';
+import { ALL, useBranch } from '@/lib/branch';
 import { Alert, Badge, Button, Card, Empty, Field, Input, Modal, PageHeader, Select, Spinner, Textarea, cx, useToast } from '@/components/ui';
 import { StarScores } from '@/components/StarScores';
 import { localDate } from '@shared/dates';
@@ -12,11 +13,11 @@ import { toCsv } from '@shared/csv';
 import { downloadCsv } from '@/lib/sheetFile';
 import { monthLabel } from '@/lib/format';
 
-type Insp = { id: string; date: string; percent: number; issues: string; byName: string; voided: boolean; voidReason: string };
+type Insp = { id: string; branchId: string; date: string; percent: number; issues: string; byName: string; voided: boolean; voidReason: string };
 type Sec = {
   id: SectionId; ar: string; icon: string; track: 'standard' | 'section' | 'shisha';
   managers: { id: string; name: string; linked: boolean }[];
-  members: { id: string; name: string; position: string; steward: boolean; rated: boolean; kpi: number | null; manual: boolean }[];
+  members: { id: string; branchId: string; name: string; position: string; steward: boolean; rated: boolean; kpi: number | null; manual: boolean }[];
   ratedCount: number; avgKpi: number | null; inspections: Insp[]; inspectionAvg: number | null;
   plan: { date: string; done: boolean; past: boolean; today: boolean }[];
 };
@@ -36,12 +37,17 @@ function InspectModal({ sec, onClose, onSaved }: { sec: Sec; onClose: () => void
   const [s, setS] = useState<Record<string, number>>({});
   const [issues, setIssues] = useState('');
   const [busy, setBusy] = useState(false);
+  // An inspection is of one branch's kitchen / bar: with every branch on screen he says which.
+  const { branches, multi, selected } = useBranch();
+  const here = multi && selected === ALL ? branches.filter((b) => sec.members.some((m) => m.branchId === b.id)) : [];
+  const [branch, setBranch] = useState(here[0]?.id ?? '');
+  const members = branch ? sec.members.filter((m) => m.branchId === branch) : sec.members;
   const pct = scorePercent(INSPECTION_CRITERIA, s);
   const save = async () => {
     setBusy(true);
     try {
-      const r = await call<{ percent: number; updated: number }>('saveInspection', { section: sec.id, date, scores: s, issues });
-      toast('ok', `اتسجل التشييك ${r.percent}% على ${sec.members.length} موظف في ${sec.ar}`);
+      const r = await call<{ percent: number; updated: number }>('saveInspection', { section: sec.id, date, scores: s, issues, ...(branch ? { _vb: branch } : {}) });
+      toast('ok', `اتسجل التشييك ${r.percent}% على ${members.length} موظف في ${sec.ar}`);
       onSaved(); onClose();
     } catch (e) { toast('error', errorMessage(e)); }
     setBusy(false);
@@ -49,7 +55,8 @@ function InspectModal({ sec, onClose, onSaved }: { sec: Sec; onClose: () => void
   return (
     <Modal open onClose={onClose} title={`تشييك مفاجئ — قسم ${sec.ar}`} footer={<Button loading={busy} disabled={pct === null || (pct < 100 && !issues.trim())} onClick={save} className="w-full">{pct === null ? 'قيّم كل النقط' : pct < 100 && !issues.trim() ? 'اكتب الغلطات اللي لقيتها' : `سجّل ${pct}% على القسم كله`}</Button>}>
       <div className="space-y-3">
-        <Alert tone="warn">الدرجة دي بتنزل على كل موظفين القسم ({sec.members.length}) — 30% من تقييمهم الشهر ده. وكلهم هيوصلهم إشعار بالدرجة والملاحظات.</Alert>
+        {here.length > 1 && <Field label="شيّكت على أنهي فرع؟"><Select value={branch} onChange={(e) => setBranch(e.target.value)}>{here.map((b) => <option key={b.id} value={b.id}>{b.nameAr}</option>)}</Select></Field>}
+        <Alert tone="warn">الدرجة دي بتنزل على كل موظفين القسم{here.length > 1 ? ' في الفرع ده' : ''} ({members.length}) — 30% من تقييمهم الشهر ده. وكلهم هيوصلهم إشعار بالدرجة والملاحظات.</Alert>
         <div className="flex gap-2">
           <Button size="sm" variant={date === t ? 'primary' : 'secondary'} onClick={() => setDate(t)}>النهارده</Button>
           <Button size="sm" variant={date !== t ? 'primary' : 'secondary'} onClick={() => setDate(addDays(t, -1))}>امبارح</Button>
@@ -63,6 +70,7 @@ function InspectModal({ sec, onClose, onSaved }: { sec: Sec; onClose: () => void
 
 function SectionCard({ sec, emps, onChanged }: { sec: Sec; emps: Emp[]; onChanged: () => void }) {
   const kpiOn = useKpiOn();
+  const { multi, selected, nameOf } = useBranch();
   const toast = useToast();
   const [open, setOpen] = useState(false);
   const [inspect, setInspect] = useState(false);
@@ -134,7 +142,7 @@ function SectionCard({ sec, emps, onChanged }: { sec: Sec; emps: Emp[]; onChange
             <ul className="mt-2 divide-y divide-line text-sm">
               {sec.inspections.map((i) => (
                 <li key={i.id} className={cx('flex flex-wrap items-start justify-between gap-2 py-2', i.voided && 'opacity-50')}>
-                  <span><span className="num">{i.date}</span> · {i.byName}{i.issues && <span className="block text-xs text-muted">{i.issues}</span>}{i.voided && <span className="block text-xs text-crimson">اتلغى: {i.voidReason}</span>}</span>
+                  <span><span className="num">{i.date}</span> · {i.byName}{multi && selected === ALL ? ` · ${nameOf(i.branchId)}` : ''}{i.issues && <span className="block text-xs text-muted">{i.issues}</span>}{i.voided && <span className="block text-xs text-crimson">اتلغى: {i.voidReason}</span>}</span>
                   <span className="flex items-center gap-2">
                     <Badge tone={i.voided ? 'neutral' : i.percent >= 80 ? 'ok' : i.percent >= 60 ? 'gold' : 'crimson'}>{i.percent}%</Badge>
                     {!i.voided && <button className="text-xs text-crimson underline" disabled={!!busy} onClick={() => voidIt(i)}>إلغاء</button>}

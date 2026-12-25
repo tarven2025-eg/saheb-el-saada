@@ -11,7 +11,7 @@ import { assertJoinAllowed, recordJoinFail } from './joinGuard';
 import { DEFAULT_BRANCH } from '../../shared/roles';
 import { brandOf, type LogoTone } from '../../shared/brand';
 import { logoFields, type LogoInput } from './brand';
-import { DEFAULT_SHIFTS } from '../../shared/attendance';
+import { DEFAULT_SHIFTS, branchShifts } from '../../shared/attendance';
 import { TRIAL_DAYS, PLANS, branchesAllowed, freeBranchesOf, type RestaurantPlan } from '../../shared/plans';
 import { isDiningType, validateProfile, withProfileDefaults, type DiningType, type RestaurantProfile } from '../../shared/profile';
 import { featureOn } from '../../shared/platformConfig';
@@ -176,7 +176,8 @@ export const lookupJoinCode = callable<{ code: string }, { restaurantName: strin
   if (!rest.exists || rest.get('deleted') === true) { await recordJoinFail(r.auth.uid); throw new HttpsError('not-found', 'كود المطعم ده مش موجود. اتأكد منه من المدير.'); }
   const b = j.get('branchId') ? await rest.ref.collection('branches').doc(j.get('branchId')).get() : null;
   const sh = await rest.ref.collection('shifts').get();
-  const shifts = (sh.empty ? DEFAULT_SHIFTS : sh.docs.map((d) => ({ id: d.id, ...(d.data() as any) })))
+  const all = sh.docs.map((d) => ({ ...(d.data() as any), id: d.id }));
+  const shifts = branchShifts<any>(all.some((s) => !s.branchId) ? all : [...DEFAULT_SHIFTS, ...all], b?.id ?? DEFAULT_BRANCH.id)
     .filter((x: any) => x.active !== false)
     .map((x: any) => ({ id: x.id as string, nameAr: String(x.nameAr ?? x.id), start: String(x.start ?? ''), end: String(x.end ?? '') }));
   const brand = brandOf(rest.data(), b?.id, b?.data());

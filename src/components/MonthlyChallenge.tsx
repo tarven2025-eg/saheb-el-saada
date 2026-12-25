@@ -2,12 +2,13 @@ import { Link } from 'react-router-dom';
 import { Target, Gift } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
 import { useDocData } from '@/lib/hooks';
+import { ofBranch, useMyBranch } from '@/lib/branch';
 import { Card } from '@/components/ui';
 import { monthLabel } from '@/lib/format';
 import { localDate, monthKey, dayInMonth } from '@shared/dates';
 import { challengeProgress, themeOf, withChallengeDefaults, type ChallengeConfig } from '@shared/challenge';
 
-type Row = { eid: string; days?: number; accuracy?: number; won?: boolean };
+type Row = { eid: string; branchId?: string; days?: number; accuracy?: number; won?: boolean };
 type Board = { rows: Row[]; challenge?: ChallengeConfig & { topicAr: string; icon: string; winners: number } };
 
 /** "تحدي الشهر": the month's theme, the goal, the prize and the employee's own progress. */
@@ -22,7 +23,7 @@ export function MonthlyChallenge({ compact }: { compact?: boolean }) {
   const me = data?.rows?.find((r) => r.eid === eid);
   const p = challengeProgress(me?.days ?? 0, me?.accuracy ?? 0, me ? 100 : 0, cfg);
   const daysLeft = dayInMonth(today).left;
-  const winners = data?.rows?.filter((r) => r.won).length ?? 0;
+  const winners = ofBranch(data?.rows, useMyBranch()).filter((r) => r.won).length;
   const body = (
     <div className="space-y-3">
       <div className="flex items-start gap-3">

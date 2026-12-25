@@ -1,8 +1,8 @@
 import { applyBranchContent } from './tenantMenu';
 /**
- * Branch switcher (phase 1): the GM / managers pick which branch they are looking at.
+ * Branch switcher: the GM / managers of all branches pick which branch they are looking at, and every list, report and
+ * sheet follows it (lists read here are filtered in hooks.ts; the server answers about it, see VIEW_CALLS).
  * The choice is remembered per restaurant on this device. "all" = every branch together.
- * This is a view filter only — every manager can still open any branch (no server-side scoping yet).
  */
 import { useMemo, useSyncExternalStore, useEffect } from 'react';
 import { GitBranch } from 'lucide-react';
@@ -47,12 +47,12 @@ export function useBranch() {
   const stored = useSyncExternalStore(subscribe, () => read(rid), () => ALL);
   // A manager the GM tied to one branch always sees that branch only (no switcher).
   const multi = isMgr && !branchScope && branches.length > 1;
-  const selected = branchScope ?? (multi && (stored === ALL || branches.some((b) => b.id === stored)) ? stored : ALL);
+  // A branch is picked but the list isn't here yet: it counts as picked, so the other branches never flash on screen.
+  const pending = isMgr && q.loading && !q.data.length && (!!branchScope || stored !== ALL);
+  const selected = branchScope ?? (pending || (multi && branches.some((b) => b.id === stored)) ? stored : ALL);
   const ids = useMemo(() => new Set(branches.map((b) => b.id)), [branches]);
   const inBranch = useMemo(() => inBranchOf(selected, ids), [selected, ids]);
   const nameOf = (id?: string | null) => branches.find((b) => b.id === (id && ids.has(id) ? id : MAIN_BRANCH))?.nameAr ?? 'الفرع الرئيسي';
-  // A branch is picked but the list isn't here yet.
-  const pending = isMgr && q.loading && !q.data.length && (!!branchScope || stored !== ALL);
   return { branches, selected, multi, inBranch, nameOf, pending, current: branches.find((b) => b.id === selected) ?? null, select: (id: string) => setSelectedBranch(rid, id) };
 }
 
@@ -78,6 +78,16 @@ export function BranchNote() {
   if (!multi) return null;
   return <p className="mb-3 inline-flex items-center gap-1 rounded-lg bg-gold/10 px-2 py-1 text-xs font-bold text-gold"><GitBranch className="size-3.5" aria-hidden />{current ? `فرع: ${current.nameAr}` : 'كل الفروع'}</p>;
 }
+
+/** The branch whose boards (champions, section cup) this person sees: a manager the one he picked (null = all), everyone else his own. */
+export function useMyBranch(): string | null {
+  const { can, employee } = useAuth();
+  const { selected } = useBranch();
+  if (can('manager')) return selected === ALL ? null : selected;
+  return employee?.branchId || MAIN_BRANCH;
+}
+/** A board's rows for that branch (rows saved before branches were kept on them are the main branch's). */
+export const ofBranch = <T extends { branchId?: string }>(rows: T[] | undefined, branch: string | null): T[] => (rows ?? []).filter((r) => !branch || (r.branchId || MAIN_BRANCH) === branch);
 
 /** On forms that save for one branch: with «كل الفروع» on screen the save goes to the main branch, so say it. */
 export function SavesToMainNote({ className = '' }: { className?: string }) {

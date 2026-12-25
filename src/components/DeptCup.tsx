@@ -2,17 +2,19 @@ import { useEffect } from 'react';
 import { Trophy } from 'lucide-react';
 import { call, IS_DEMO } from '@/lib/firebase';
 import { useDocData } from '@/lib/hooks';
+import { useMyBranch } from '@/lib/branch';
 import { Card, cx } from '@/components/ui';
 import { CUP_ORDER, CUP_TEAMS, cupTeam, weekStart, type DeptRow } from '@shared/competition';
 import { localDate } from '@shared/dates';
 
-/** This week's section cup: bar vs floor vs kitchen … (fair: averages, not totals). */
+/** This week's section cup: bar vs floor vs kitchen … inside the branch (fair: averages, not totals). */
 export function DeptCup({ positionId }: { positionId?: string | null; compact?: boolean }) {
   const from = weekStart(localDate());
-  const { data } = useDocData<{ rows: DeptRow[] }>(`leaderboard/week_${from}`);
+  const { data } = useDocData<{ rows: DeptRow[]; branches?: Record<string, DeptRow[]> }>(`leaderboard/week_${from}`);
+  const branch = useMyBranch();
   useEffect(() => { if (IS_DEMO) call('refreshLeaderboardNow').catch(() => undefined); }, []);
   // Older saved boards had 3 teams: always show all four sections.
-  const saved = data?.rows ?? [];
+  const saved = (branch && data?.branches ? data.branches[branch] : data?.rows) ?? [];
   if (!data) return null;
   const rows: DeptRow[] = [...saved, ...CUP_ORDER.filter((t) => !saved.some((r) => r.group === t)).map((t) => ({ group: t, label: CUP_TEAMS[t], members: 0, trainedDays: 0, accuracy: 0, participation: 0, score: 0 }))];
   const mine = positionId === undefined ? null : cupTeam(positionId);

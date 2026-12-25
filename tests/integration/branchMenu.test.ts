@@ -110,6 +110,9 @@ describe('a branch with its own menu (emulators, stand-in AI)', () => {
       expect(qs).toHaveLength(3); expect(about(qs, [...others])).toBe(0);
       expect(about(qs, [...dishes]) + qs.filter((q) => q.includes('سؤال كتبه المدير')).length).toBe(3);
     }
+    // An exam made while the manager is on the branch is that branch's; the one above stays the restaurant's.
+    const exam = await boss.call('upsertExamTemplate', { template: { titleAr: 'منيو الافتتاح', kind: 'monthly', mode: 'official', roleFamilies: ['all'], pools: [{ competency: 'menu', count: 3 }], durationSeconds: 600, maxAttempts: 1 }, _cb: branch.branchId });
+    expect([(await at(`examTemplates/${templateId}`)).branchId, (await at(`examTemplates/${exam.id}`)).branchId]).toEqual([undefined, branch.branchId]);
   }, 60000);
 
   it('work done for the whole team follows each employee\'s branch: weekly plan, surprise test, KPI and pay', async () => {

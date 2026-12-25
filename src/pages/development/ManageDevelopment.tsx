@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { where } from 'firebase/firestore';
 import { Workflow, Plus, Zap } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
-import { useCollection, useKpiOn } from '@/lib/hooks';
+import { useCollection, useExamTemplates, useKpiOn } from '@/lib/hooks';
 import { call, errorMessage } from '@/lib/firebase';
 import { Alert, Badge, Button, Card, Checkbox, Empty, Field, Input, Modal, PageHeader, Select, Table, Tabs, Textarea, useToast } from '@/components/ui';
 import { fmtPct } from '@/lib/format';
@@ -10,7 +10,6 @@ import { localDate, monthKey } from '@shared/dates';
 import { LEARNING_PATHS } from '@shared/academy';
 import { MENU_CATEGORIES } from '@shared/data/menu2026';
 import type { EmployeeDoc } from '@shared/types';
-import type { ExamTemplate } from '@shared/exam';
 
 type Tab = 'plans' | 'meetings' | 'surprise' | 'assign' | 'assessments';
 
@@ -144,7 +143,7 @@ function Assign() {
   const { can } = useAuth();
   const toast = useToast();
   const team = useTeam();
-  const tpls = useCollection<ExamTemplate>('examTemplates', [where('active', '==', true)], 'tp');
+  const tpls = useExamTemplates([where('active', '==', true)], 'tp');
   const [f, setF] = useState({ employeeIds: [] as string[], kind: 'lesson', refId: '', titleAr: '', dueDate: '', minutes: 15 });
   const refs = useMemo(() => f.kind === 'lesson' ? LEARNING_PATHS.flatMap((p) => p.lessons.map((l) => ({ id: `${p.id}/${l.id}`, label: `${p.titleAr}: ${l.titleAr}` })))
     : f.kind === 'menu_category' ? MENU_CATEGORIES.filter((c) => c.group !== 'addons').map((c) => ({ id: c.id, label: c.nameAr }))

@@ -286,7 +286,7 @@ function JoinLanding({ code }: { code: string }) {
         <BrandLogo className="mx-auto h-20" />
         <div className="mt-6 rounded-2xl border border-line bg-surface p-6 text-start">
           <p className="text-lg font-bold">اتعزمت تنضم لفريق مطعمك 👋</p>
-          <p className="mt-1 text-sm text-muted">كود المطعم: <b dir="ltr" className="tracking-widest">{code}</b>. ادخل بحساب Google بتاعك، وبعدها هتكتب كودك في المطعم.</p>
+          <p className="mt-1 text-sm text-muted">كود المطعم: <b dir="ltr" className="tracking-widest">{code}</b>. ادخل بحساب Google بتاعك، وبعدها اكتب بياناتك.</p>
           {error && <div className="mt-3"><Alert tone="error">{error}</Alert></div>}
           <GoogleButton label="ادخل أو اعمل حساب" className="mt-5 w-full" />
           <button className="mt-3 w-full text-xs text-muted underline" onClick={() => { try { sessionStorage.removeItem(JOIN_KEY); } catch { /* ignore */ } window.location.assign('/'); }}>مش موظف؟ اعرف أكتر عن IVRA</button>

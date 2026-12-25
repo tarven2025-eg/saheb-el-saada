@@ -9,6 +9,7 @@ import { Wed3, WED3_DURATION } from './week/Wed3';
 import React from 'react';
 import { JoinTutorial, JT_DURATION, JT_FPS } from './JoinTutorial';
 import { JoinShort, JS_DURATION, JS_FPS } from './JoinShort';
+import { BobineJoin, BJ_DURATION, BJ_FPS } from './BobineJoin';
 import { IvraCommercial, IC_DURATION, IC_FPS } from './IvraCommercial';
 import { Composition, continueRender, delayRender, staticFile } from 'remotion';
 import { DURATION, FPS, Promo } from './Video';
@@ -65,6 +66,7 @@ export const Root: React.FC = () => (
     <Composition id="Promo" component={Promo} durationInFrames={DURATION} fps={FPS} width={1920} height={1080} />
     <Composition id="Staff" component={StaffFilm} durationInFrames={STAFF_DURATION} fps={STAFF_FPS} width={1920} height={1080} />
     <Composition id="JoinShortV" component={JoinShort} durationInFrames={JS_DURATION} fps={JS_FPS} width={1080} height={1920} />
+    <Composition id="BobineJoinV" component={BobineJoin} durationInFrames={BJ_DURATION} fps={BJ_FPS} width={1080} height={1920} />
     <Composition id="JoinV" component={JoinTutorial} durationInFrames={JT_DURATION} fps={JT_FPS} width={1080} height={1920} />
       <Composition id="BrigenzaV" component={BrigenzaAd} durationInFrames={BZ_DURATION} fps={BZ_FPS} width={1080} height={1920} />
     <Composition id="BrigenzaH" component={BrigenzaAd} durationInFrames={BZ_DURATION} fps={BZ_FPS} width={1920} height={1080} />

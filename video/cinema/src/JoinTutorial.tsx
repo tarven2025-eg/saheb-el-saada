@@ -88,8 +88,8 @@ export const StatusBar: React.FC<{ dark?: boolean }> = ({ dark }) => (
   </div>
 );
 
-export const Browser: React.FC<{ t: number; typeAt: number; menuAt: number; dialogAt: number }> = ({ t, typeAt, menuAt, dialogAt }) => {
-  const url = 'saheb-el-saada.web.app';
+type AppLook = { url?: string; shot?: string; app?: string; icon?: string };
+export const Browser: React.FC<{ t: number; typeAt: number; menuAt: number; dialogAt: number } & AppLook> = ({ t, typeAt, menuAt, dialogAt, url = 'saheb-el-saada.web.app', shot = 'shots/join_signin.png', app = 'Brigenza', icon = 'brigenza-512.png' }) => {
   const n = Math.floor(clamp((t - typeAt) / 1.6) * url.length);
   const loaded = p(t, typeAt + 1.9, 0.5);
   const menu = p(t, menuAt, 0.3);
@@ -107,7 +107,7 @@ export const Browser: React.FC<{ t: number; typeAt: number; menuAt: number; dial
         <div style={{ width: 30, textAlign: 'center', fontSize: 24, fontWeight: 900, color: '#444', lineHeight: 1 }}>⋮</div>
       </div>
       <div style={{ position: 'absolute', left: 0, top: 78, width: VW, height: VH - 78, overflow: 'hidden', opacity: loaded }}>
-        <Img src={staticFile('shots/join_signin.png')} style={{ width: VW, height: VH, marginTop: -20 }} />
+        <Img src={staticFile(shot)} style={{ width: VW, height: VH, marginTop: -20 }} />
       </div>
       {menu > 0 && (
         <div style={{ position: 'absolute', right: 6, top: 66, width: 250, borderRadius: 10, background: '#fff', boxShadow: '0 10px 40px rgba(0,0,0,.28)', padding: '8px 0', direction: 'rtl', fontFamily: font, opacity: menu, transform: `scale(${lerp(0.9, 1, menu)})`, transformOrigin: 'top right' }}>
@@ -121,8 +121,8 @@ export const Browser: React.FC<{ t: number; typeAt: number; menuAt: number; dial
           <div style={{ position: 'absolute', left: 40, top: 330, width: 332, borderRadius: 24, background: '#fff', padding: 22, direction: 'rtl', fontFamily: font, opacity: dlg, transform: `translateY(${(1 - dlg) * 30}px)` }}>
             <div style={{ fontSize: 20, fontWeight: 800, color: '#202124' }}>تثبيت التطبيق</div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginTop: 16 }}>
-              <Img src={staticFile('brigenza-512.png')} style={{ width: 52, height: 52, borderRadius: 12 }} />
-              <div><div style={{ fontSize: 16, fontWeight: 700 }}>Brigenza</div><div style={{ fontSize: 13, color: '#666', direction: 'ltr', textAlign: 'right' }}>saheb-el-saada.web.app</div></div>
+              <Img src={staticFile(icon)} style={{ width: 52, height: 52, borderRadius: 12 }} />
+              <div><div style={{ fontSize: 16, fontWeight: 700 }}>{app}</div><div style={{ fontSize: 13, color: '#666', direction: 'ltr', textAlign: 'right' }}>{url}</div></div>
             </div>
             <div style={{ display: 'flex', justifyContent: 'flex-start', gap: 14, marginTop: 26 }}>
               <div style={{ width: 140, height: 44, borderRadius: 22, background: '#1a73e8', color: '#fff', fontWeight: 800, fontSize: 16, display: 'grid', placeItems: 'center' }}>تثبيت</div>
@@ -140,7 +140,7 @@ const APPS: [string, string][] = [
   ['الآلة الحاسبة', '#6d5bd0'], ['التقويم', '#d9534f'], ['الإعدادات', '#7a8691'], ['الملفات', '#2e9e8f'],
   ['الطقس', '#4aa3df'], ['الملاحظات', '#e0b43a'],
 ];
-export const HomeScreen: React.FC<{ t: number; popAt: number }> = ({ t, popAt }) => {
+export const HomeScreen: React.FC<{ t: number; popAt: number } & Pick<AppLook, 'app' | 'icon'>> = ({ t, popAt, app = 'Brigenza', icon = 'brigenza-512.png' }) => {
   const pop = p(t, popAt, 0.6, 'back');
   return (
     <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(160deg,#1c3b4a,#0f2230 55%,#2b1d3a)' }}>
@@ -154,8 +154,8 @@ export const HomeScreen: React.FC<{ t: number; popAt: number }> = ({ t, popAt })
           </div>
         ))}
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 6, opacity: pop > 0 ? 1 : 0, transform: `scale(${pop})` }}>
-          <Img src={staticFile('brigenza-512.png')} style={{ width: 60, height: 60, borderRadius: 18, boxShadow: '0 0 24px rgba(245,166,35,.7)' }} />
-          <div style={{ fontFamily: font, fontSize: 12, color: '#fff', fontWeight: 800 }}>Brigenza</div>
+          <Img src={staticFile(icon)} style={{ width: 60, height: 60, borderRadius: 18, boxShadow: '0 0 24px rgba(245,166,35,.7)' }} />
+          <div style={{ fontFamily: font, fontSize: 12, color: '#fff', fontWeight: 800 }}>{app}</div>
         </div>
       </div>
     </div>

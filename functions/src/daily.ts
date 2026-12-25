@@ -157,7 +157,7 @@ export const getDailyDrill = callable<{ peek?: boolean }, DrillView | { drillId:
     const savedLadder = totals.get('ladder') as { level?: number } | undefined;
     const ladderLevel = emp.positionId && LADDER_POSITIONS.includes(emp.positionId)
       ? (savedLadder?.level ?? startLevel(totals.get('days') ?? 0, totals.get('correct') ?? 0, totals.get('total') ?? 0)) : undefined;
-    Object.assign(opts, { ladderLevel, menuDaily: !!(await ownContentBranch()) });
+    Object.assign(opts, { ladderLevel });
     const only = sectionCompetencies(emp.positionId) ?? undefined;
     let { questions, key } = pickDaily(bank, fam, recent, mulberry32(randomInt(2 ** 31)), DAILY_QUESTIONS, { ...opts, onlyCompetencies: only });
     if (questions.length < DAILY_QUESTIONS && only) ({ questions, key } = pickDaily(bank, fam, recent, mulberry32(randomInt(2 ** 31)), DAILY_QUESTIONS, opts));

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { focusMenuItems, focusMenuIds, myPaths, focusGroup } from '../../shared/positionFocus';
+import { focusMenuItems, focusMenuIds, myPaths, focusGroup, sectionCompetencies } from '../../shared/positionFocus';
 import { proQuestions, PRO_TRACKS, proDeptsFor } from '../../shared/proKnowledge';
 import { findPath } from '../../shared/jobTrack';
 import { pickDaily, isAutoGradable } from '../../shared/daily';
@@ -107,7 +107,26 @@ describe('a menu with its own section names', () => {
     expect(sectionsOf('pastry_chef')).toEqual(['desserts']);
     expect(sectionsOf('commis_chef')).toEqual(['desserts', 'mains']);
   }));
-  it('a branch with its own menu asks about its dishes every day, next to the three ladder questions', async () => {
+  it('every day asks what is inside one of his dishes, in every job that has a menu to learn', async () => {
+    const { ladderQuestions, LADDER_POSITIONS } = await import('../../shared/captainLadder');
+    const { factoryQuestions } = await import('../../shared/questionFactory');
+    const { dayTopic } = await import('../../shared/dayTopic');
+    const all = [...generateMenuQuestions(), ...factoryQuestions(), ...academySeedQuestions(), ...jobQuestions(), ...proQuestions(), ...ladderQuestions()].filter(isAutoGradable);
+    const byId = new Map(all.map((q) => [q.id, q]));
+    for (const p of LADDER_POSITIONS) {
+      const menuIds = focusMenuIds(p), learns = !menuIds || menuIds.size > 0;
+      for (let d = 1; d <= 14; d++) {
+        const dayQid = dayTopic(`2026-12-${String(d).padStart(2, '0')}`, 'guest')?.qid;
+        const { key } = pickDaily(all, familyOfPosition(p), new Set(), mulberry32(d), 5, { positionId: p, menuIds, ladderLevel: 1, dayQid, onlyCompetencies: sectionCompetencies(p) ?? undefined });
+        const qs = key.map((k) => byId.get(k.qid)!), dishes = qs.filter((q) => q.menuItemId);
+        expect(qs, p).toHaveLength(5);
+        expect(qs.filter((q) => q.source === 'ladder').length, p).toBe(3);
+        if (learns) { expect(dishes.length, p).toBe(1); expect(dishes[0].id, p).toMatch(/^ing_/); if (menuIds) expect(menuIds.has(dishes[0].menuItemId!), p).toBe(true); }
+        else expect(dishes, p).toEqual([]);
+      }
+    }
+  });
+  it('an own menu is asked about every day the same way, next to the three ladder questions', async () => {
     const { ladderQuestions } = await import('../../shared/captainLadder');
     const general = [...academySeedQuestions(), ...jobQuestions(), ...proQuestions(), ...ladderQuestions()].filter((q) => q.competency !== 'menu');
     await withOwnMenu([['mains', 'الأطباق', 'Mains', 'food'], ['beverages', 'المشروبات', 'Beverages', 'drinks'], ['breads', 'الخبز', 'Breads', 'food']], () => {
@@ -116,16 +135,20 @@ describe('a menu with its own section names', () => {
       const wrong = own.find((q) => q.menuItemId === 'mains_1')!.id;
       const ladderWrong = general.find((q) => q.source === 'ladder' && q.positions?.includes('captain'))!.id;
       for (const p of ['captain', 'commis_chef', 'bartender']) for (let s = 1; s <= 10; s++) {
-        const { key } = pickDaily(all, familyOfPosition(p), new Set(), mulberry32(s), 5, { positionId: p, menuIds: focusMenuIds(p), ladderLevel: 1, menuDaily: true, retry: [ladderWrong] });
+        const { key } = pickDaily(all, familyOfPosition(p), new Set(), mulberry32(s), 5, { positionId: p, menuIds: focusMenuIds(p), ladderLevel: 1, retry: [ladderWrong] });
         const qs = key.map((k) => all.find((q) => q.id === k.qid)!);
         expect(qs, p).toHaveLength(5);
         expect(qs.filter((q) => q.menuItemId).length, p).toBeGreaterThanOrEqual(1);
         expect(qs.filter((q) => q.source === 'ladder').length, p).toBe(3);
       }
+      // a situation he got wrong comes back as one of the ladder's three
+      const back = pickDaily(all, 'captain', new Set(), mulberry32(4), 5, { positionId: 'captain', ladderLevel: 1, retry: [ladderWrong] }).key.map((k) => all.find((q) => q.id === k.qid)!);
+      expect(back.map((q) => q.id)).toContain(ladderWrong);
+      expect(back.filter((q) => q.source === 'ladder')).toHaveLength(3);
       // a dish he got wrong comes back first
-      expect(pickDaily(all, 'captain', new Set(), mulberry32(4), 5, { positionId: 'captain', ladderLevel: 1, menuDaily: true, retry: [ladderWrong, wrong] }).key.map((k) => k.qid)).toContain(wrong);
+      expect(pickDaily(all, 'captain', new Set(), mulberry32(4), 5, { positionId: 'captain', ladderLevel: 1, retry: [ladderWrong, wrong] }).key.map((k) => k.qid)).toContain(wrong);
       // a steward has no dishes to learn: his day stays as it was
-      const st = pickDaily(all, familyOfPosition('steward'), new Set(), mulberry32(4), 5, { positionId: 'steward', menuIds: focusMenuIds('steward'), ladderLevel: 1, menuDaily: true });
+      const st = pickDaily(all, familyOfPosition('steward'), new Set(), mulberry32(4), 5, { positionId: 'steward', menuIds: focusMenuIds('steward'), ladderLevel: 1 });
       expect(st.key).toHaveLength(5);
       expect(st.key.some((k) => all.find((q) => q.id === k.qid)!.menuItemId)).toBe(false);
     });

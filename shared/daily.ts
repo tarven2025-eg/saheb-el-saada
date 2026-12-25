@@ -43,8 +43,6 @@ export interface PickOptions {
   harder?: boolean;
   /** Menu items of his own section (bar = drinks, kitchen = food…). Undefined = whole menu; empty = no menu questions. */
   menuIds?: Set<string>;
-  /** A branch with a menu of its own: one question a day is always about its dishes (its team is learning a new menu). */
-  menuDaily?: boolean;
   /** His weakest skills (from the skill map): one question of each comes every day. */
   focus?: string[];
   /** This month's challenge topic: one question of it comes every day. */
@@ -65,7 +63,7 @@ export interface PickOptions {
 }
 
 /**
- * Picks today's questions: his own section of the menu, one from his own job description,
+ * Picks today's questions: always one about a dish of his own section of the menu, one from his own job description,
  * his department's craft (bar tools, espresso, kitchen temperatures…), one academy topic,
  * plus up to 2 he got wrong before. Recently seen questions are avoided when possible.
  * Once his accuracy is high, harder questions come first — the training keeps up with him.
@@ -96,13 +94,17 @@ export function pickDaily(bank: Question[], fam: RoleFamily, recent: Set<string>
   const ladderById = new Map(ladder.map((q) => [q.id, q]));
   const again = shuffle(opts.retry ?? [], rand);
   const isDish = (q?: Question) => q?.competency === 'menu' && !!q.menuItemId;
-  // First a dish he got wrong lately. With a ladder it takes the «again» question's place, so the ladder keeps its three.
-  const dish = opts.menuDaily ? again.map((id) => byId.get(id)).find(isDish) ?? freshFirst(ok.filter(isDish))[0] : undefined;
+  // One dish every day: one he got wrong lately, else what is inside it (before its section or English name).
+  // With a ladder it takes the «again» question's place, so the ladder keeps its three.
+  const dishes = ok.filter(isDish), inside = dishes.filter((q) => q.id.startsWith('ing_'));
+  const dish = again.map((id) => byId.get(id)).find(isDish) ?? freshFirst(inside.length ? inside : dishes)[0];
   add(dish);
   again.slice(0, lv ? (dish ? 0 : 1) : 2).forEach((id) => add(byId.get(id) ?? ladderById.get(id)));
   if (lv) {
-    // Captain ladder: 2 at his level + 1 a level above (at the top level: all 3 from it); fresh ones first.
-    const at = (l: number) => freshFirst(ladder.filter((q) => q.level === l));
+    // Captain ladder: 2 at his level + 1 a level above (at the top level: all 3 from it); one he got wrong lately
+    // comes back as one of the three (without a dish it already came back above), then fresh ones.
+    const back = dish && again.map((id) => ladderById.get(id)).find((q) => q?.level === lv || q?.level === lv + 1);
+    const at = (l: number) => { const qs = freshFirst(ladder.filter((q) => q.level === l)); return back?.level === l ? [back, ...qs.filter((q) => q !== back)] : qs; };
     const mine = at(lv);
     const up = lv < 5 ? at(lv + 1) : mine.slice(2);
     [mine[0], mine[1], up[0]].forEach(add);

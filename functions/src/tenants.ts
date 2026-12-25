@@ -137,7 +137,8 @@ export const addBranch = callable<{ nameAr: string; city?: string; address?: str
     nameAr, code: joinCode, active: true, createdAt: FieldValue.serverTimestamp(),
     city: str(r.data.city, 60) || null, address: str(r.data.address, 200) || null, phone,
     content: own ? 'own' : 'main', ...(own ? { setup: { status: 'pending' } } : {}),
-    ...(typeof r.data.staffCodes === 'boolean' ? { staffCodes: r.data.staffCodes } : {}), ...logo,
+    // Every branch keeps its own answer (its staff have codes or not); not asked = like the main branch today.
+    staffCodes: typeof r.data.staffCodes === 'boolean' ? r.data.staffCodes : rest.get('joinPolicy.codes') !== false, ...logo,
   });
   await tenantRoot().update({ branchCount: count + 1 });
   await audit(c, 'branch.create', 'branch', bRef.id, { nameAr });
@@ -209,11 +210,13 @@ export const rotateJoinCode = callable<{ branchId?: string }, { joinCode: string
   return { joinCode: code };
 });
 
-/** Manager: let staff whose code + name match the roster in at once, or approve every join by hand. */
+/**
+ * Manager: let staff whose code + name match the roster in at once, or approve every join by hand (the whole restaurant), and whether
+ * the staff have codes (`codes`): each branch has its own answer, and the main branch's is kept on the restaurant.
+ */
 export const setJoinPolicy = callable<{ autoLink?: boolean; codes?: boolean; branchId?: string }, { ok: true }>(async (r) => {
   const c = callerOf(r, 'manager');
   assertAllBranches();
-  // One branch's own rule (its staff have codes or not); the main branch follows the restaurant's.
   const branchId = str(r.data.branchId, 60);
   if (branchId && branchId !== DEFAULT_BRANCH.id) {
     if (typeof r.data.codes !== 'boolean') throw new HttpsError('invalid-argument', 'مفيش تغيير.');
@@ -228,7 +231,14 @@ export const setJoinPolicy = callable<{ autoLink?: boolean; codes?: boolean; bra
   if (typeof r.data.autoLink === 'boolean') p.autoLink = r.data.autoLink;
   if (typeof r.data.codes === 'boolean') p.codes = r.data.codes;
   if (!Object.keys(p).length) throw new HttpsError('invalid-argument', 'مفيش تغيير.');
-  await tenantRoot().set({ joinPolicy: p }, { merge: true });
+  const batch = db.batch();
+  if ('codes' in p) {
+    // A branch that never had its own answer was following this one: it keeps what it has now, so the main branch changes only itself.
+    const now = (await tenantRoot().get()).get('joinPolicy.codes') !== false;
+    if (now !== p.codes) for (const b of (await db.collection('branches').get()).docs) if (b.id !== DEFAULT_BRANCH.id && typeof b.get('staffCodes') !== 'boolean') batch.set(b.ref, { staffCodes: now }, { merge: true });
+  }
+  batch.set(tenantRoot(), { joinPolicy: p }, { merge: true });
+  await batch.commit();
   await audit(c, 'joinpolicy.update', 'restaurant', currentRid()!, p);
   return { ok: true };
 });

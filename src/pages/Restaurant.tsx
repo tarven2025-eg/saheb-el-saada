@@ -1,6 +1,6 @@
 import { SetupChecklist } from '@/components/SetupChecklist';
 import { prepareMenuFiles } from '@/lib/menuFiles';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { doc, onSnapshot } from 'firebase/firestore';
 import { Store, Copy, XCircle, Plus, Sparkles, Upload, CreditCard, MessageCircle, RefreshCw, ShieldCheck, ImagePlus, Trash2 } from 'lucide-react';
 import { shrinkLogo, type ShrunkLogo } from '@/lib/image';
@@ -22,6 +22,11 @@ type Branch = { id: string; nameAr: string; code: string; active: boolean; conte
 type WizardBranch = { id: string; code: string; name: string; staffCodes: boolean };
 
 const joinLink = (code: string) => `${window.location.origin}/join/${code}`;
+const waLink = (name: string, code: string) => `https://wa.me/?text=${encodeURIComponent(`ادخل على تدريب ${name}: ${joinLink(code)}`)}`;
+/** What happens to a new employee, by the branch's answer. */
+const joinHint = (codes: boolean, autoLink: boolean) => (codes
+  ? `الموظف يكتب كوده واسمه، ولو مطابقين لكشف الفرع ${autoLink ? 'يدخل علطول' : 'طلبه يوصلك توافق عليه'}.`
+  : 'الموظف يكتب اسمه ورقمه ووظيفته، والطلب يوصلك توافق عليه بضغطة.');
 
 export default function Restaurant() {
   const { rid, can, branchScope } = useAuth();
@@ -34,21 +39,60 @@ export default function Restaurant() {
   const branchReady = (b: Branch) => b.setup?.status === 'done' && !!b.setup.menuItems;
   const codesOf = (b: Branch) => (typeof b.staffCodes === 'boolean' ? b.staffCodes : r?.joinPolicy?.codes !== false);
   const openWizard = (b: Branch) => setWizard({ id: b.id, code: b.code ?? '', name: b.nameAr, staffCodes: codesOf(b) });
-  const setBranchCodes = async (b: Branch) => {
-    const codes = !codesOf(b);
-    if (!window.confirm(codes ? `موظفين ${b.nameAr} هيدخلوا بأكوادهم من كشف الفرع. نكمل؟` : `موظفين ${b.nameAr} هيدخلوا من غير أكواد: كل واحد يبعت بياناته وإنت توافق عليه. نكمل؟`)) return;
-    try { await call('setJoinPolicy', { branchId: b.id, codes }); toast('ok', 'اتغيّر'); } catch (e) { toast('error', errorMessage(e)); }
-  };
   const setContent = async (branchId: string, content: 'main' | 'own') => {
     if (!window.confirm(content === 'main' ? 'الفرع ده هيمشي على منيو وأسئلة وطريقة خدمة الفرع الرئيسي. نكمل؟' : 'الفرع ده هيبقى ليه منيو خاص، وهيبدأ فاضي لحد ما تجهزه. نكمل؟')) return false;
     try { await call('setBranchContent', { branchId, content }); toast('ok', 'اتغيّر'); return true; } catch (e) { toast('error', errorMessage(e)); return false; }
   };
   useEffect(() => (rid ? onSnapshot(doc(db, 'restaurants', rid), (s) => setR(s.exists() ? (s.data() as RestaurantDoc) : null), () => setR(null)) : undefined), [rid]);
-  if (!r) return <Spinner />;
+  if (!r || (branches.loading && !branches.data.length)) return <Spinner />;
   const copy = async (t: string) => { try { await navigator.clipboard.writeText(t); toast('ok', 'اتنسخ'); } catch { toast('error', 'انسخه يدوي'); } };
   const days = trialDaysLeft(r.plan);
+  const active = branches.data.filter((b) => b.active);
+  // Older restaurants have no document for their main branch: its code and its answer are the restaurant's.
+  const mainBranch: Branch = { ...(active.find((b) => b.id === MAIN_BRANCH) ?? { id: MAIN_BRANCH, nameAr: 'الفرع الرئيسي', active: true }), code: r.joinCode };
+  const all = [mainBranch, ...active.filter((b) => b.id !== MAIN_BRANCH)];
+  const multi = all.length > 1;
+  const branchCard = (
+      <Card title="الفروع" subtitle={multi ? 'كل فرع ليه كود ولينك خاصين بيه، واللي يدخل بيهم بيتسجل على الفرع ده بس' : 'كل فرع ليه كود انضمام خاص — الموظف بيتسجل على فرعه تلقائي'}>
+        {multi ? (
+          <div className="grid gap-3 lg:grid-cols-2">
+            {all.filter((b) => !branchScope || branchScope === b.id).map((b) => (
+              <BranchBox key={b.id} b={b} shareAs={b.id === MAIN_BRANCH ? r.name : b.nameAr} codes={codesOf(b)} autoLink={r.joinPolicy?.autoLink !== false} canChoose={!branchScope} onCopy={copy} onLogo={() => setLogoOf(b.id)}>
+                {b.id !== MAIN_BRANCH && (
+                  <div className="flex flex-wrap items-center gap-1 text-xs text-muted">
+                    <span>{b.content === 'main' ? 'نفس منيو الرئيسي' : branchReady(b) ? 'منيو خاص — متجهّز' : 'منيو خاص — لسه محتاج تجهيز'}</span>
+                    {can('gm') && b.content !== 'main' && !branchReady(b) && <>
+                      <Button size="sm" variant="secondary" onClick={() => openWizard(b)}>كمّل تجهيز الفرع</Button>
+                      <Button size="sm" variant="ghost" onClick={() => setContent(b.id, 'main')}>خليه نفس منيو الرئيسي</Button>
+                    </>}
+                    {can('gm') && b.content === 'main' && <Button size="sm" variant="ghost" onClick={async () => { if (await setContent(b.id, 'own') && !branchReady(b)) openWizard(b); }}>خليه بمنيو خاص</Button>}
+                  </div>
+                )}
+              </BranchBox>
+            ))}
+          </div>
+        ) : (
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="min-w-0 flex-1 basis-40 font-medium">{mainBranch.nameAr}</span>
+            {r.joinCode && <span className="flex items-center gap-2"><b dir="ltr">{r.joinCode}</b><Button size="sm" variant="ghost" onClick={() => copy(joinLink(r.joinCode))}><Copy className="size-4" />لينك</Button><RotateButton /></span>}
+          </div>
+        )}
+        {can('gm') && <Button className="mt-3" onClick={() => setWizard('new')}><Plus className="size-4" />إضافة فرع جديد</Button>}
+      </Card>
+  );
 
-  return (
+  // Outside the cards: adding the second branch moves its card, and the open steps must not start over.
+  const windows = <>
+      {branches.data.filter((b) => b.id === logoOf).map((b) => (
+        <Modal key={b.id} open onClose={() => setLogoOf(null)} title={`لوجو ${b.nameAr}`}>
+          <LogoEditor name={b.nameAr} logo={b.logo} tone={b.logoTone} branchId={b.id} />
+          <p className="mt-3 text-sm text-muted">{b.logo ? `كل اللي شغالين في الفرع ده بيشوفوا «${b.nameAr}» واللوجو ده بس: في الموقع وصفحة الانضمام والشهادات وورق القبض.` : `من غير لوجو خاص، الفرع بيظهر باسم ولوجو ${r.name}. أول ما ترفع لوجو هيظهر باسمه «${b.nameAr}» ولوجوه هو.`}</p>
+        </Modal>
+      ))}
+      {wizard && <BranchWizard resume={wizard === 'new' ? undefined : wizard} codes={r.joinPolicy?.codes !== false} onClose={() => setWizard(null)} />}
+  </>;
+
+  return (<>
     <div className="space-y-4">
       <PageHeader title={r.name} subtitle="بيانات المطعم والفروع والاشتراك" icon={<Store className="size-6" />} />
       <SetupChecklist />
@@ -60,55 +104,89 @@ export default function Restaurant() {
         </Card>
       )}
 
-      <Card title="انضمام الموظفين" subtitle="ابعت اللينك أو الكود للموظفين — كل واحد يدخل بجوجل ويكتب كوده مرة واحدة">
-        <div className="space-y-2">
-          {r.joinCode ? <>
-          <div className="flex flex-wrap items-center gap-2"><span className="text-sm text-muted">كود المطعم:</span><b dir="ltr" className="text-xl tracking-widest">{r.joinCode}</b><Button size="sm" variant="ghost" onClick={() => copy(r.joinCode)}><Copy className="size-4" /></Button></div>
-          <div className="flex flex-wrap items-center gap-2"><span dir="ltr" className="break-all text-sm">{joinLink(r.joinCode)}</span><Button size="sm" variant="secondary" onClick={() => copy(joinLink(r.joinCode))}><Copy className="size-4" />نسخ اللينك</Button>
-            <a className="inline-flex items-center gap-1 text-sm text-teal" href={`https://wa.me/?text=${encodeURIComponent(`ادخل على تدريب ${r.name}: ${joinLink(r.joinCode)}`)}`} target="_blank" rel="noreferrer"><MessageCircle className="size-4" />واتساب</a></div>
-          </> : <p className="text-sm text-muted">كود الانضمام لسه مش جاهز — دوس «كود جديد» تحت.</p>}
+      {multi ? <>
+        {branchCard}
+        <Card title="انضمام الموظفين" subtitle="ابعت لكل موظف لينك أو كود فرعه — يدخل بجوجل ويكتب بياناته مرة واحدة">
           <p className="text-xs text-muted">المديرين: ضيفهم من صفحة الموظفين بإيميلهم، وهيدخلوا علطول بنفس الإيميل.</p>
-        </div>
-        <JoinSecurity autoLink={r.joinPolicy?.autoLink !== false} codes={r.joinPolicy?.codes !== false} multi={(branches.data?.filter((b) => b.active).length ?? 1) > 1} />
-      </Card>
+          <JoinSecurity autoLink={r.joinPolicy?.autoLink !== false} codes={all.some(codesOf)} multi canChoose={!branchScope} />
+        </Card>
+      </> : (
+        <Card title="انضمام الموظفين" subtitle="ابعت اللينك أو الكود للموظفين — كل واحد يدخل بجوجل ويكتب كوده مرة واحدة">
+          <div className="space-y-2">
+            {r.joinCode ? <>
+            <div className="flex flex-wrap items-center gap-2"><span className="text-sm text-muted">كود المطعم:</span><b dir="ltr" className="text-xl tracking-widest">{r.joinCode}</b><Button size="sm" variant="ghost" onClick={() => copy(r.joinCode)}><Copy className="size-4" /></Button></div>
+            <div className="flex flex-wrap items-center gap-2"><span dir="ltr" className="break-all text-sm">{joinLink(r.joinCode)}</span><Button size="sm" variant="secondary" onClick={() => copy(joinLink(r.joinCode))}><Copy className="size-4" />نسخ اللينك</Button>
+              <a className="inline-flex items-center gap-1 text-sm text-teal" href={waLink(r.name, r.joinCode)} target="_blank" rel="noreferrer"><MessageCircle className="size-4" />واتساب</a></div>
+            </> : <p className="text-sm text-muted">كود الانضمام لسه مش جاهز — دوس «كود جديد» تحت.</p>}
+            <p className="text-xs text-muted">المديرين: ضيفهم من صفحة الموظفين بإيميلهم، وهيدخلوا علطول بنفس الإيميل.</p>
+          </div>
+          <JoinSecurity autoLink={r.joinPolicy?.autoLink !== false} codes={r.joinPolicy?.codes !== false} multi={false} canChoose={!branchScope} />
+        </Card>
+      )}
 
       <AiSetup main={r.setup} />
 
-      <Card title="الفروع" subtitle="كل فرع ليه كود انضمام خاص — الموظف بيتسجل على فرعه تلقائي">
-        {branches.loading ? <Spinner /> : (
-          <ul className="divide-y divide-line">
-            {branches.data.filter((b) => b.active).map((b) => (
-              <li key={b.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
-                {b.id !== MAIN_BRANCH && (!branchScope || branchScope === b.id) && (
-                  <button type="button" onClick={() => setLogoOf(b.id)} title="لوجو الفرع" className="grid h-12 w-20 shrink-0 place-items-center rounded-xl border border-dashed border-line bg-canvas p-1 text-[11px] font-bold text-teal hover:border-teal">
-                    {b.logo ? <LogoImg logo={b.logo} tone={b.logoTone} name={`لوجو ${b.nameAr}`} className="max-h-10 max-w-full" /> : <span className="flex flex-col items-center gap-0.5"><ImagePlus className="size-4" />لوجو الفرع</span>}
-                  </button>
-                )}
-                <span className="min-w-0 flex-1 basis-40 font-medium">{b.nameAr}
-                  {b.id !== MAIN_BRANCH && <span className="ms-2 text-xs font-normal text-muted">{b.content === 'main' ? 'نفس منيو الرئيسي' : branchReady(b) ? 'منيو خاص — متجهّز' : 'منيو خاص — لسه محتاج تجهيز'} · {codesOf(b) ? 'موظفينه بأكواد' : 'موظفينه من غير أكواد'}{can('gm') && <button type="button" className="ms-1 text-teal underline" onClick={() => setBranchCodes(b)}>غيّر</button>}</span>}
-                  {can('gm') && b.id !== MAIN_BRANCH && b.content !== 'main' && !branchReady(b) && <>
-                    <Button size="sm" variant="secondary" className="ms-2" onClick={() => openWizard(b)}>كمّل تجهيز الفرع</Button>
-                    <Button size="sm" variant="ghost" onClick={() => setContent(b.id, 'main')}>خليه نفس منيو الرئيسي</Button>
-                  </>}
-                  {can('gm') && b.id !== MAIN_BRANCH && b.content === 'main' && <Button size="sm" variant="ghost" className="ms-2" onClick={async () => { if (await setContent(b.id, 'own') && !branchReady(b)) openWizard(b); }}>خليه بمنيو خاص</Button>}
-                </span>
-                <span className="flex items-center gap-2"><b dir="ltr">{b.code}</b><Button size="sm" variant="ghost" onClick={() => copy(joinLink(b.code))}><Copy className="size-4" />لينك</Button><RotateButton branchId={b.id} /></span>
-              </li>
-            ))}
-          </ul>
-        )}
-        {can('gm') && <Button className="mt-3" onClick={() => setWizard('new')}><Plus className="size-4" />إضافة فرع جديد</Button>}
-        {branches.data.filter((b) => b.id === logoOf).map((b) => (
-          <Modal key={b.id} open onClose={() => setLogoOf(null)} title={`لوجو ${b.nameAr}`}>
-            <LogoEditor name={b.nameAr} logo={b.logo} tone={b.logoTone} branchId={b.id} />
-            <p className="mt-3 text-sm text-muted">{b.logo ? `كل اللي شغالين في الفرع ده بيشوفوا «${b.nameAr}» واللوجو ده بس: في الموقع وصفحة الانضمام والشهادات وورق القبض.` : `من غير لوجو خاص، الفرع بيظهر باسم ولوجو ${r.name}. أول ما ترفع لوجو هيظهر باسمه «${b.nameAr}» ولوجوه هو.`}</p>
-          </Modal>
-        ))}
-        {wizard && <BranchWizard resume={wizard === 'new' ? undefined : wizard} codes={r.joinPolicy?.codes !== false} onClose={() => setWizard(null)} />}
-      </Card>
+      {!multi && branchCard}
 
-      {can('gm') && <Subscription plan={r.plan} days={days} branches={Math.max(1, branches.data?.filter((b) => b.active).length ?? 1)} />}
+      {can('gm') && <Subscription plan={r.plan} days={days} branches={Math.max(1, active.length)} />}
     </div>
+    {windows}
+  </>);
+}
+
+/** «موظفينه ليهم أكواد؟»: one branch's own answer (the main branch's is the restaurant's). */
+function CodesChoice({ value, branch }: { value: boolean; branch?: { id: string; nameAr: string } }) {
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  const pick = async (v: boolean) => {
+    setBusy(true);
+    const who = branch ? `موظفين ${branch.nameAr}` : 'الموظفين';
+    try { await call('setJoinPolicy', { codes: v, ...(branch ? { branchId: branch.id } : {}) }); toast('ok', v ? `${who} هيدخلوا بأكوادهم` : `${who} هيبعتوا بياناتهم وإنت توافق عليهم`); }
+    catch (e) { toast('error', errorMessage(e)); }
+    setBusy(false);
+  };
+  return (
+    <div className="flex flex-wrap gap-2" role="group" aria-label={branch ? `موظفين ${branch.nameAr} ليهم أكواد؟` : 'موظفينك ليهم أكواد؟'}>
+      {([[true, 'أيوه، ليهم أكواد'], [false, 'لأ، مفيش أكواد']] as const).map(([v, label]) => (
+        <button key={label} type="button" aria-pressed={v === value} disabled={busy || v === value} onClick={() => pick(v)}
+          className={`rounded-full border px-3 py-1.5 text-sm font-semibold ${v === value ? 'border-teal bg-teal-soft text-teal' : 'border-line hover:border-teal'}`}>{label}</button>
+      ))}
+    </div>
+  );
+}
+
+/** One branch: its own code and link, and its own answer to «موظفينه ليهم أكواد؟». */
+function BranchBox({ b, shareAs, codes, autoLink, canChoose, onCopy, onLogo, children }: { b: Branch; /** the name in the WhatsApp message */ shareAs: string; codes: boolean; autoLink: boolean; canChoose: boolean; onCopy: (t: string) => void; onLogo: () => void; children?: ReactNode }) {
+  const main = b.id === MAIN_BRANCH;
+  return (
+    <section className="flex flex-col gap-3 rounded-2xl border border-line bg-canvas p-3" aria-label={b.nameAr}>
+      <div className="flex items-center gap-3">
+        {!main && (
+          <button type="button" onClick={onLogo} title="لوجو الفرع" className="grid h-12 w-20 shrink-0 place-items-center rounded-xl border border-dashed border-line bg-surface p-1 text-[11px] font-bold text-teal hover:border-teal">
+            {b.logo ? <LogoImg logo={b.logo} tone={b.logoTone} name={`لوجو ${b.nameAr}`} className="max-h-10 max-w-full" /> : <span className="flex flex-col items-center gap-0.5"><ImagePlus className="size-4" />لوجو الفرع</span>}
+          </button>
+        )}
+        <h3 className="min-w-0 flex-1 text-base font-bold">{b.nameAr}</h3>
+      </div>
+      {children}
+      <div className="rounded-xl bg-surface p-3">
+        <p className="text-xs font-semibold text-muted">كود الفرع</p>
+        {b.code ? <>
+          <div className="flex flex-wrap items-center gap-2"><b dir="ltr" className="text-2xl tracking-widest">{b.code}</b><Button size="sm" variant="ghost" onClick={() => onCopy(b.code)}><Copy className="size-4" />نسخ الكود</Button></div>
+          <p dir="ltr" className="mt-1 break-all text-end text-xs text-muted">{joinLink(b.code)}</p>
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <Button size="sm" variant="secondary" onClick={() => onCopy(joinLink(b.code))}><Copy className="size-4" />نسخ اللينك</Button>
+            <a className="inline-flex items-center gap-1 px-1 text-sm text-teal" href={waLink(shareAs, b.code)} target="_blank" rel="noreferrer"><MessageCircle className="size-4" />واتساب</a>
+            <RotateButton branchId={main ? undefined : b.id} />
+          </div>
+        </> : <div className="flex flex-wrap items-center gap-2 text-sm text-muted">لسه مفيش كود. <RotateButton branchId={main ? undefined : b.id} /></div>}
+      </div>
+      <div>
+        <p className="mb-1.5 text-sm font-semibold">موظفين الفرع ده ليهم أكواد؟{!canChoose && <span className="font-normal text-muted"> {codes ? 'أيوه، ليهم أكواد' : 'لأ، مفيش أكواد'}</span>}</p>
+        {canChoose && <CodesChoice value={codes} branch={b} />}
+        <p className="mt-1.5 text-xs text-muted">{joinHint(codes, autoLink)}</p>
+      </div>
+    </section>
   );
 }
 
@@ -126,41 +204,33 @@ function RotateButton({ branchId }: { branchId?: string }) {
   );
 }
 
-function JoinSecurity({ autoLink, codes, multi }: { autoLink: boolean; codes: boolean; multi: boolean }) {
+function JoinSecurity({ autoLink, codes, multi, canChoose }: { autoLink: boolean; /** with several branches: any of them has codes */ codes: boolean; multi: boolean; canChoose: boolean }) {
   const toast = useToast();
   const [busy, setBusy] = useState(false);
-  const setCodes = async (v: boolean) => {
-    setBusy(true);
-    try { await call('setJoinPolicy', { codes: v }); toast('ok', v ? 'الموظفين هيدخلوا بأكوادهم' : 'الموظفين هيبعتوا بياناتهم وإنت توافق عليهم'); }
-    catch (e) { toast('error', errorMessage(e)); }
-    setBusy(false);
-  };
   return (
     <div className="mt-4 space-y-2 rounded-xl border border-line bg-canvas p-3">
       <p className="flex items-center gap-2 text-sm font-bold"><ShieldCheck className="size-4 text-teal" />أمان الدخول</p>
       <ul className="list-disc space-y-1 ps-5 text-xs text-muted">
-        {codes ? <li>كود المطعم لوحده مش بيدخّل حد: لازم كود موظف موجود في كشفك واسمه مطابق.</li>
-          : <li>مطعمك من غير أكواد: الموظف بيكتب اسمه ورقمه ووظيفته، ومحدش بيدخل غير لما توافق عليه من «طلبات الانضمام».</li>}
+        {multi ? <li>كود الفرع لوحده مش بيدخّل حد: يا كود موظف موجود في كشفك واسمه مطابق، يا إما إنت توافق عليه من «طلبات الانضمام».</li>
+          : codes ? <li>كود المطعم لوحده مش بيدخّل حد: لازم كود موظف موجود في كشفك واسمه مطابق.</li>
+            : <li>مطعمك من غير أكواد: الموظف بيكتب اسمه ورقمه ووظيفته، ومحدش بيدخل غير لما توافق عليه من «طلبات الانضمام».</li>}
         <li>أي حساب يغلط في الكود كذا مرة بيتقفل ساعة.</li>
         <li>كل ما موظف يدخل بنفسه بيوصلك إشعار، ولو مش هو افصل حسابه من ملفه.</li>
+        {multi && <li>كود فرع اتسرب؟ دوس «كود جديد» في مربع الفرع، والقديم يبطل في ساعتها.</li>}
       </ul>
-      <div className="text-sm">
-        <p className="mb-1 font-semibold">موظفينك ليهم أكواد في المطعم؟</p>
-        <div className="flex flex-wrap gap-2">
-          {([[true, 'أيوه، ليهم أكواد'], [false, 'لأ، مفيش أكواد']] as const).map(([v, label]) => (
-            <button key={label} type="button" disabled={busy || v === codes} onClick={() => setCodes(v)}
-              className={`rounded-full border px-3 py-1.5 text-sm font-semibold ${v === codes ? 'border-teal bg-teal-soft text-teal' : 'border-line hover:border-teal'}`}>{label}</button>
-          ))}
+      {!multi && (
+        <div className="text-sm">
+          <p className="mb-1 font-semibold">موظفينك ليهم أكواد في المطعم؟</p>
+          <CodesChoice value={codes} />
         </div>
-        {multi && <p className="mt-1 text-xs text-muted">تقدر تختار حاجة تانية لأي فرع من كارت «الفروع» تحت.</p>}
-      </div>
-      {codes && <Checkbox checked={!autoLink} disabled={busy} label="ماحدش يدخل غير بموافقتي (حتى لو الكود والاسم مطابقين)" onChange={async (v) => {
+      )}
+      {codes && canChoose && <Checkbox checked={!autoLink} disabled={busy} label={`ماحدش يدخل غير بموافقتي${multi ? ' في أي فرع' : ''} (حتى لو الكود والاسم مطابقين)`} onChange={async (v) => {
         setBusy(true);
         try { await call('setJoinPolicy', { autoLink: !v }); toast('ok', v ? 'كل طلب انضمام هيستنى موافقتك' : 'المطابقين للكشف هيدخلوا علطول'); }
         catch (e) { toast('error', errorMessage(e)); }
         setBusy(false);
       }} />}
-      <div className="flex flex-wrap items-center gap-2 text-xs text-muted">الكود اتسرب؟ <RotateButton /></div>
+      {!multi && <div className="flex flex-wrap items-center gap-2 text-xs text-muted">الكود اتسرب؟ <RotateButton /></div>}
     </div>
   );
 }
@@ -257,7 +327,7 @@ function BranchWizard({ resume, codes, onClose }: { resume?: WizardBranch; codes
                 <button key={t} type="button" onClick={() => setStaffCodes(v)} className={`rounded-full border px-3 py-1.5 text-sm font-semibold ${staffCodes === v ? 'border-teal bg-teal-soft text-teal' : 'border-line hover:border-teal'}`}>{t}</button>
               ))}
             </div>
-            <p className="mt-1 text-xs text-muted">{staffCodes ? 'الموظف يكتب كوده واسمه، ولو مطابقين لكشف الفرع يدخل علطول.' : 'الموظف يكتب اسمه ورقمه ووظيفته، والطلب يوصلك توافق عليه بضغطة.'}</p>
+            <p className="mt-1 text-xs text-muted">{joinHint(staffCodes, true)}</p>
           </div>
           {err && <Alert tone="error">{err}</Alert>}
           <div className="flex justify-between gap-2"><Button variant="ghost" onClick={() => setStep('info')}>رجوع</Button><Button loading={busy} disabled={same === null} onClick={create}>{same ? 'اعمل الفرع' : 'اعمل الفرع وكمّل التجهيز'}</Button></div>
@@ -294,7 +364,7 @@ function BranchWizard({ resume, codes, onClose }: { resume?: WizardBranch; codes
           <Alert tone="ok" title={`${made.name} اتعمل`}>كود انضمام الفرع: <b dir="ltr">{made.code}</b>. أي موظف يدخل بالكود أو اللينك ده بيتسجل على الفرع ده بس.</Alert>
           <div className="flex flex-wrap items-center gap-2"><span dir="ltr" className="break-all text-sm">{link}</span>
             <Button size="sm" variant="secondary" onClick={async () => { try { await navigator.clipboard.writeText(link); toast('ok', 'اتنسخ'); } catch { toast('error', 'انسخه يدوي'); } }}><Copy className="size-4" />نسخ اللينك</Button>
-            <a className="inline-flex items-center gap-1 text-sm text-teal" href={`https://wa.me/?text=${encodeURIComponent(`ادخل على تدريب ${made.name}: ${link}`)}`} target="_blank" rel="noreferrer"><MessageCircle className="size-4" />واتساب</a></div>
+            <a className="inline-flex items-center gap-1 text-sm text-teal" href={waLink(made.name, made.code)} target="_blank" rel="noreferrer"><MessageCircle className="size-4" />واتساب</a></div>
           <p className="text-sm font-bold">الخطوات الجاية:</p>
           <ul className="list-disc space-y-1 ps-5 text-sm">
             <li>ابعت اللينك لموظفين الفرع.{staffCodes ? ' لو عندك كشف بأكوادهم ارفعه من صفحة الموظفين وإنت مختار الفرع ده.' : ' كل طلب هيوصلك في «طلبات الانضمام» توافق عليه.'}</li>

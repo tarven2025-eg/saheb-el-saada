@@ -506,6 +506,7 @@ describe('backend end-to-end (emulators)', () => {
     // somebody asks to join: only the managers of that branch (and the GM) are told
     const alerts = async (c: Client, name: string) => (await getDocs(query(col(c, 'notifications'), where('uid', '==', c.auth.currentUser!.uid)))).docs.filter((d) => String(d.get('bodyAr')).includes(name)).length;
     await boss.call('setJoinPolicy', { codes: false });
+    await boss.call('setJoinPolicy', { branchId, codes: false }); // each branch has its own answer
     const mainCode = (await getDoc(doc(boss.db, 'restaurants', rid))).get('joinCode') as string;
     const b2Code = (await getDoc(doc(boss.db, 'restaurants', rid, 'branches', branchId))).get('code') as string;
     const jMain = await login('join.main@gmail.com', 'كاشير الرئيسي الجديد');
@@ -600,5 +601,27 @@ describe('backend end-to-end (emulators)', () => {
     expect((await branch()).content).toBe('own');
     await boss.call('setBranchContent', { branchId, content: 'main' });
     expect((await branch()).content).toBe('main');
-  }, 90000);
+
+    // every branch has its own answer: the main branch's one changes only the main branch
+    const zamalek = await boss.call<{ branchId: string; joinCode: string }>('addBranch', { nameAr: 'فرع الزمالك', sameAsMain: true });
+    const answerOf = async (id: string) => (await getDoc(doc(boss.db, 'restaurants', rid, 'branches', id))).get('staffCodes');
+    const three = async () => [await codes(main), await codes(joinCode), await codes(zamalek.joinCode)];
+    expect(await answerOf(zamalek.branchId)).toBe(true); // wasn't asked: like the main branch today
+    // a branch from before the question has no answer of its own: it was following the main branch
+    const old = await fetch(`http://127.0.0.1:8080/v1/projects/${PROJECT}/databases/(default)/documents/restaurants/${rid}/branches/${zamalek.branchId}?updateMask.fieldPaths=staffCodes`, {
+      method: 'PATCH', headers: { authorization: 'Bearer owner', 'content-type': 'application/json' }, body: JSON.stringify({ fields: {} }),
+    });
+    expect(old.ok).toBe(true);
+    expect(await answerOf(zamalek.branchId)).toBeUndefined();
+    expect(await three()).toEqual([true, true, true]);
+    await boss.call('setJoinPolicy', { branchId: 'saada-main', codes: false });
+    expect(await three()).toEqual([false, true, true]);
+    await boss.call('setJoinPolicy', { branchId, codes: false });
+    await boss.call('setJoinPolicy', { branchId: 'saada-main', codes: true });
+    expect(await three()).toEqual([true, false, true]);
+    // «ماحدش يدخل غير بموافقتي» stays the restaurant's, and touches nobody's answer
+    await boss.call('setJoinPolicy', { autoLink: false });
+    expect((await getDoc(doc(boss.db, 'restaurants', rid))).get('joinPolicy')).toEqual({ autoLink: false, codes: true });
+    expect(await three()).toEqual([true, false, true]);
+  }, 120000);
 });

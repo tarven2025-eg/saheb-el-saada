@@ -45,6 +45,8 @@ export interface Question {
   /** mcq-like: index of correct choice; tf: boolean; short: accepted keywords; oral/scenario-open: rubric text */
   correct: number | boolean | string[] | string | null;
   explanation: string;
+  /** A ready sentence to say to the guest in this situation («قول كده»). */
+  say?: string | null;
   reference: string;
   status: QuestionStatus;
   author: string;
@@ -55,7 +57,7 @@ export interface Question {
   branchId?: string | null;
   /** Only for these positions (e.g. questions from one job description). */
   positions?: string[];
-  source?: 'manual' | 'menu_generator' | 'academy_seed' | 'ai_draft' | 'job_description' | 'pro_knowledge' | 'scenario' | 'knowledge' | 'ladder';
+  source?: 'manual' | 'menu_generator' | 'academy_seed' | 'ai_draft' | 'job_description' | 'pro_knowledge' | 'scenario' | 'knowledge' | 'ladder' | 'situation';
   /** Ladder level 1–5 (captain ladder): served by the employee's own level. */
   level?: 1 | 2 | 3 | 4 | 5;
   /** Knowledge-bank topic (see data/knowledgeBank.ts). */

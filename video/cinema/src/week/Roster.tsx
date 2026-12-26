@@ -22,7 +22,7 @@ export const ROSTER_DURATION = T.DURATION;
 
 const FIRE = W(1, 3) - 0.35; // the paper catches on «كلّفت»
 const BURNT = W(1, 7) - 0.05; // the number is out on «20»
-const S = { sit: B(1) + 0.7, night: W(2, 2) - 0.15, count: A(3) - 0.3, pay: A(4) - 0.35, ask: A(5) - 0.5, cap: A(6) - 0.3, chat: W(6, 7) + 0.45, boss: A(7) - 0.05, app: A(8) - 0.45, two: W(8, 7) - 0.1, bell: A(9) - 0.2, happy: A(10) - 0.3, hub: A(11) - 0.5, end: A(13) - 0.2 };
+const S = { sit: B(1) + 0.7, night: W(2, 2) - 0.15, count: A(3) - 0.3, pay: A(4) - 0.35, ask: A(5) - 0.5, cap: A(6) - 0.3, chat: W(6, 7) + 0.45, boss: A(7) - 0.05, app: A(8) - 0.45, two: W(8, 7) - 0.1, bell: A(9) - 0.35, happy: A(10) - 0.3, hub: A(11) - 0.5, end: A(13) - 0.2 };
 const NODES: Node[] = [
   { x: 200, y: 480, bad: 'تبديل الشيفت', good: 'بموافقتك', at: S.hub + 0.55, icon: 'M-24,-10 L18,-10 L6,-22 M24,12 L-18,12 L-6,24' },
   { x: 880, y: 480, bad: 'جدول الإجازات', good: 'واصل للكل', at: S.hub + 0.95, icon: 'M-26,-20 L26,-20 L26,26 L-26,26 Z M-26,-6 L26,-6 M-12,-28 L-12,-14 M12,-28 L12,-14' },
@@ -111,7 +111,7 @@ const Crowd: React.FC<{ t: number }> = ({ t }) => {
   return (
     <>
       <Studio t={t} /><Dark o={0.5} />
-      <div style={{ position: 'absolute', left: 0, right: 0, top: 222, textAlign: 'center', fontFamily: font, fontWeight: 900, direction: 'rtl' }}><div style={{ fontSize: 200, lineHeight: 1, color: RED, textShadow: '0 10px 0 rgba(0,0,0,.6)', transform: `scale(${1 + 0.12 * Math.max(0, 1 - (t - end) / 0.35) * (t > end ? 1 : 0)})` }}>{n}</div><div style={{ fontSize: 62, color: '#fff', marginTop: 12 }}>{n === 1 ? 'موظف اشتكى' : 'موظف اشتكوا'}</div></div>
+      <div style={{ position: 'absolute', left: 0, right: 0, top: 222, textAlign: 'center', fontFamily: font, fontWeight: 900, direction: 'rtl' }}><div style={{ fontSize: 200, lineHeight: 1, color: RED, textShadow: '0 10px 0 rgba(0,0,0,.6)', transform: `scale(${1 + 0.12 * Math.max(0, 1 - (t - end) / 0.35) * (t > end ? 1 : 0)})` }}>{n}</div><div style={{ fontSize: 62, color: '#fff', marginTop: 12 }}>{n < 2 ? 'موظف اشتكى' : n === 2 ? 'موظفين اشتكوا' : 'موظف اشتكوا'}</div></div>
       <svg width={1080} height={1920} style={{ position: 'absolute', inset: 0 }}>
         {Array.from({ length: 160 }).map((_, i) => { const c = i % 16, r = Math.floor(i / 16), on = i < n, x = 114 + c * 56.8, y = 640 + r * 86; return <g key={i} transform={`translate(${x} ${y}) scale(${on ? 1 : 0.82})`} opacity={on ? 1 : 0.2}><circle cy={-20} r={14} fill={on ? RED : '#6d8a88'} stroke={OUTL} strokeWidth={4} /><path d="M-22,28 Q-22,-3 0,-3 Q22,-3 22,28 Z" fill={on ? RED : '#6d8a88'} stroke={OUTL} strokeWidth={4} /></g>; })}
       </svg>
@@ -124,7 +124,7 @@ const Bill: React.FC<{ x: number; y: number; r: number; s: number }> = ({ x, y, 
   <g transform={`translate(${x} ${y}) rotate(${r}) scale(${s})`}><rect x={-90} y={-46} width={180} height={92} rx={12} fill="#7cc46a" stroke={OUTL} strokeWidth={7} /><rect x={-74} y={-31} width={148} height={62} rx={8} fill="none" stroke="#2f6d2a" strokeWidth={4} /><circle r={24} fill="#dff3d6" stroke="#2f6d2a" strokeWidth={4} /><text y={14} textAnchor="middle" fontFamily={font} fontWeight={900} fontSize={38} fill="#2f6d2a">$</text></g>
 );
 const Pay: React.FC<{ t: number }> = ({ t }) => {
-  const at = W(4, 4) - 0.1, n = Math.round(13000 * p(t, at, 0.9, 'out'));
+  const at = W(4, 3) - 0.1, n = Math.round(13000 * p(t, at, 0.9, 'out'));
   return (
     <>
       <Studio t={t} /><Dark o={0.45} />
@@ -132,9 +132,9 @@ const Pay: React.FC<{ t: number }> = ({ t }) => {
       <Dark o={0.3} />
       <div style={{ position: 'absolute', left: 60, right: 60, top: 560, padding: '44px 30px 50px', borderRadius: 50, background: '#fffaf0', border: `9px solid ${OUTL}`, boxShadow: '16px 20px 0 rgba(0,0,0,.4)', textAlign: 'center', fontFamily: font, fontWeight: 900, direction: 'rtl', color: TXT, transform: `scale(${lerp(0.6, 1, p(t, S.pay, 0.4, 'back'))})` }}>
         <div style={{ fontSize: 60 }}>لحد 20 مليون دولار</div><div style={{ height: 6, background: '#d9cdb8', margin: '22px 60px' }} /><div style={{ fontSize: 50, color: '#5b6b6a' }}>لحوالي</div>
-        <div style={{ fontSize: 190, lineHeight: 1.05, color: RED }}>{n.toLocaleString('en-US')}</div><div style={{ fontSize: 66 }}>موظف</div>
+        <div style={{ fontSize: 190, lineHeight: 1.05, color: RED }}>{(n || 1).toLocaleString('en-US')}</div><div style={{ fontSize: 66 }}>موظف</div>
       </div>
-      <div style={{ position: 'absolute', left: 0, right: 0, top: 1310, textAlign: 'center', fontFamily: font, fontWeight: 800, fontSize: 38, color: CREAM, direction: 'rtl' }}>بسبب مواعيد الشيفتات والإجازات المرضية</div>
+      <div style={{ position: 'absolute', left: 0, right: 0, top: 1300, textAlign: 'center', fontFamily: font, fontWeight: 800, fontSize: 40, color: CREAM, direction: 'rtl' }}><span style={{ padding: '10px 30px', borderRadius: 999, background: 'rgba(4,14,16,.88)' }}>بسبب مواعيد الشيفتات والإجازات المرضية</span></div>
     </>
   );
 };
@@ -188,7 +188,7 @@ export const Roster: React.FC = () => {
           <Table top={1330} t={t} /><Say t={t} at={S.sit + 0.15} x={455} y={420} w={590} size={58} tail="r">20 مليون عشان ورقة؟!</Say>
         </Cam>
       )}
-      {seg(S.night, S.count) && <Cam t={t} a={S.night} b={S.count} s0={1.12} s1={1} x={540} y={1000}><Night t={t} /></Cam>}
+      {seg(S.night, S.count) && <Cam t={t} a={S.night} b={S.count} s0={1.14} s1={1.03} x={540} y={960}><Night t={t} /></Cam>}
       {seg(S.count, S.pay) && <Crowd t={t} />}
       {seg(S.pay, S.ask) && <Pay t={t} />}
       {/* 3 · and you? */}

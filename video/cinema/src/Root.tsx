@@ -8,6 +8,7 @@ import { Roster, ROSTER_DURATION } from './week/Roster';
 import { Thief, THIEF_DURATION } from './week/Thief';
 import { Leave, LEAVE_DURATION } from './week/Leave';
 import { Guest, GUEST_DURATION } from './week/Guest';
+import { Years, YEARS_DURATION } from './week/Years';
 import { Tue3, TUE3_DURATION } from './week/Tue3';
 import { Wed2, WED2_DURATION } from './week/Wed2';
 import { Wed3, WED3_DURATION } from './week/Wed3';
@@ -91,6 +92,7 @@ export const Root: React.FC = () => (
       <Composition id="Thief" component={Thief} durationInFrames={THIEF_DURATION} fps={30} width={1080} height={1920} />
       <Composition id="Leave" component={Leave} durationInFrames={LEAVE_DURATION} fps={30} width={1080} height={1920} />
       <Composition id="Guest" component={Guest} durationInFrames={GUEST_DURATION} fps={30} width={1080} height={1920} />
+      <Composition id="Years" component={Years} durationInFrames={YEARS_DURATION} fps={30} width={1080} height={1920} />
       <Composition id="Thu4" component={Thu4} durationInFrames={THU4_DURATION} fps={30} width={1080} height={1920} />
       <Composition id="Fri2" component={Fri2} durationInFrames={FRI2_DURATION} fps={30} width={1080} height={1920} />
       <Composition id="Fri3" component={Fri3} durationInFrames={FRI3_DURATION} fps={30} width={1080} height={1920} />

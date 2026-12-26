@@ -1,6 +1,6 @@
 """«إنت حرامي!»: the whole scene as sound. The voices keep their own loudness (a shout is a shout, a whisper is a
 whisper); silence, a slammed door, a clock, a paper and a phone carry the rest. Writes public/thief/mix.mp3 (preview),
-voice.wav and cues.json for the picture. Usage: python3 thief_mix.py"""
+voice.wav, and src/data/thief.json (words, lips) for the picture. Usage: python3 thief_mix.py"""
 import json, subprocess, wave
 import numpy as np
 R = 44100; D = 'public/thief/'
@@ -17,7 +17,7 @@ L = [(1, 'M', 'm1', .18, 1.78, .06, -11.5, 0), (2, 'C', 'c1', .20, 2.98, 1.86, -
      (4, 'M', 'm1', 3.98, 7.60, 10.4, -19, 0), (5, 'M', 'm1', 8.88, 13.15, 15.1, -20, 0), (6, 'M', 'm1', 14.50, 17.42, 20.5, -18, 0), (7, 'M', 'm1', 18.48, 19.36, 24.35, -19, 0),
      (8, 'M', 'm2', .08, 4.10, 28.9, -17, 0), (9, 'C', 'c1', 7.66, 10.95, 33.9, -18, 1), (10, 'M', 'm2', 4.95, 8.80, 39.4, -17.5, 0),
      (11, 'M', 'm2', 9.52, 16.92, 44.6, -16, 0), (12, 'M', 'm2', 16.94, 22.10, 52.4, -15.5, 0)]
-END = 58.2; N = int(END * R); voice = np.zeros(N); fx = np.zeros(N); rng = np.random.default_rng(3)
+END = 61.2; N = int(END * R); voice = np.zeros(N); fx = np.zeros(N); rng = np.random.default_rng(3)
 def put(bus, x, at, g=1.0): i = int(at * R); m = min(len(x), N - i); bus[i:i + m] += x[:m] * g
 for i, who, take, a, b, at, lvl, ph in L:
     x = fade(load(f'{D}{take}.mp3', a, b)); x = phone(x) if ph else x; put(voice, x, at, 10 ** (lvl / 20) / rms(x))
@@ -40,7 +40,23 @@ def save(x, f):
     with wave.open(f, 'wb') as w: w.setnchannels(1); w.setsampwidth(2); w.setframerate(R); w.writeframes((np.clip(x, -1, 1) * 32767).astype('<i2').tobytes())
 mix = np.tanh((voice + fx) * 1.05); save(mix * .94, D + 'mix.wav'); save(voice, D + 'voice.wav')
 subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', D + 'mix.wav', '-af', 'volume=3.2dB,alimiter=limit=0.8:attack=2:release=60:level=0', '-b:a', '192k', D + 'mix.mp3'], check=True)
-json.dump([{'id': i, 'who': w, 'start': at, 'dur': round(b - a, 3)} for i, w, _, a, b, at, _, _ in L], open(D + 'cues.json', 'w'))
+W = {1: [('اطلع', .20, .36), ('بره!', .40, .86), ('إنت', .96, 1.22), ('حرامي!', 1.28, 1.78)],
+     2: [('والله', .88, 1.30), ('العظيم', 1.36, 1.72), ('ما', 1.76, 1.88), ('أخدت', 1.92, 2.18), ('حاجة', 2.20, 2.46), ('يا', 2.48, 2.60), ('فندم!', 2.64, 2.96)],
+     3: [('أنا', 3.68, 3.86), ('أبيع', 3.88, 4.12), ('خمس', 4.16, 4.44), ('سنين…', 4.48, 5.10), ('بـ600', 5.36, 6.10), ('جنيه؟!', 6.16, 6.58)],
+     4: [('خمس', 4.02, 4.42), ('سنين', 4.48, 4.76), ('شغال', 4.80, 5.16), ('معايا…', 5.20, 5.70), ('وطردته', 6.44, 6.98), ('في', 7.00, 7.10), ('دقيقة.', 7.12, 7.56)],
+     5: [('بالليل…', 8.92, 9.86), ('وأنا', 10.16, 10.36), ('بقفل', 10.40, 10.70), ('المطعم…', 10.76, 11.24), ('حطيت', 12.00, 12.42), ('إيدي', 12.44, 12.66), ('في', 12.68, 12.78), ('جيبي.', 12.80, 13.10)],
+     6: [('ورقة…', 14.54, 15.04), ('سلفة', 15.70, 16.12), ('600', 16.24, 16.60), ('جنيه', 16.64, 16.86), ('لكريم.', 16.88, 17.36)], 7: [('بخطي', 18.52, 18.98), ('أنا.', 19.04, 19.30)],
+     8: [('ألو…', .16, .76), ('محمد؟', .96, 1.48), ('أنا', 2.30, 2.48), ('غلطان.', 2.52, 3.20), ('ارجع.', 3.44, 4.02)],
+     9: [('خلاص', 7.70, 8.08), ('يا', 8.10, 8.20), ('فندم…', 8.24, 8.78), ('أنا', 9.52, 9.70), ('اشتغلت', 9.72, 10.10), ('في', 10.12, 10.28), ('مكان', 10.32, 10.50), ('تاني.', 10.52, 10.85)],
+     10: [('خسرت', 5.01, 5.40), ('أحسن', 5.44, 5.80), ('كابتن', 5.84, 6.20), ('عندي…', 6.24, 7.00), ('بسبب', 7.12, 7.56), ('ورقة', 7.60, 7.80), ('نسيتها', 7.84, 8.18), ('في', 8.20, 8.30), ('جيبي.', 8.32, 8.70)],
+     11: [('من', 9.60, 9.72), ('يومها…', 9.76, 10.45), ('مفيش', 10.50, 10.78), ('ورق.', 10.80, 11.30), ('أي', 11.36, 11.56), ('سلفة', 11.60, 11.96), ('أو', 12.00, 12.12), ('خصم', 12.16, 12.44), ('على', 12.48, 12.60), ('IVRA:', 12.64, 13.20), ('مين،', 13.40, 13.64), ('وكام،', 13.68, 14.24), ('وإمتى.', 14.32, 14.96), ('والموظف', 15.10, 15.56), ('بيشوفها', 15.60, 15.94), ('في', 15.96, 16.02), ('ساعتها.', 16.04, 16.86)],
+     12: [('جرّب', 16.96, 17.22), ('14', 17.24, 17.62), ('يوم', 17.65, 18.02), ('ببلاش…', 18.04, 18.80), ('ivra.web.app', 18.88, 22.05)]}
+FR = int((END + 1) * 30); E = {'M': [0.0] * FR, 'C': [0.0] * FR}; lines = []
+for i, w, _, a, b, at, *_ in L:
+    s0 = int(round(at * 30)); e = [float(np.sqrt(np.mean(voice[int((s0 + k) * R / 30):int((s0 + k + 1) * R / 30)] ** 2) + 1e-12)) for k in range(int((b - a) * 30))]; top = sorted(e)[int(len(e) * .96)] or 1
+    for k, v in enumerate(e): E[w][s0 + k] = round(min(1, v / top), 3)
+    lines.append({'id': i, 'who': w, 'start': at, 'dur': round(b - a, 3), 'words': [{'text': x, 'start': round(p - a, 3), 'end': round(q - a, 3)} for x, p, q in W[i]]})
+json.dump({'lines': lines, 'envM': E['M'], 'envC': E['C'], 'end': 57.95}, open('src/data/thief.json', 'w'), ensure_ascii=False)
 db = lambda x: round(20 * np.log10(np.sqrt(np.mean(x ** 2)) + 1e-9), 1)
 for i, w, _, a, b, at, *_ in L: s, e = int(at * R), int((at + b - a) * R); print(i, w, at, 'mix', db(mix[s:e]), 'fx under it', db(fx[s:e]))
 print('peak', round(float(np.abs(mix).max()), 2))

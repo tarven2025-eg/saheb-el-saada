@@ -29,7 +29,7 @@ const Drawer: React.FC<{ t: number }> = ({ t }) => {
     </svg>
   );
 };
-const Tag: React.FC<{ x: number; y: number; r: number; off: boolean; name: string }> = ({ x, y, r, off, name }) => <g transform={`translate(${x} ${y}) rotate(${r}) scale(2.5)`} opacity={off ? 0.55 : 1}><rect x={-92} y={-50} width={184} height={96} rx={14} fill="#f4eee8" stroke={OUTL} strokeWidth={5} /><rect x={-92} y={-50} width={22} height={96} rx={8} fill={TEAL} stroke={OUTL} strokeWidth={4} /><text x={12} y={8} textAnchor="middle" fontFamily={font} fontWeight={900} fontSize={name.length > 6 ? 30 : 42} fill="#14302e">{name}</text>{off && <path d="M-80,38 L82,-42" stroke={RED} strokeWidth={10} strokeLinecap="round" />}</g>;
+export const Tag: React.FC<{ x: number; y: number; r: number; off: boolean; name: string }> = ({ x, y, r, off, name }) => <g transform={`translate(${x} ${y}) rotate(${r}) scale(2.5)`} opacity={off ? 0.55 : 1}><rect x={-92} y={-50} width={184} height={96} rx={14} fill="#f4eee8" stroke={OUTL} strokeWidth={5} /><rect x={-92} y={-50} width={22} height={96} rx={8} fill={TEAL} stroke={OUTL} strokeWidth={4} /><text x={12} y={8} textAnchor="middle" fontFamily={font} fontWeight={900} fontSize={name.length > 6 ? 30 : 42} fill="#14302e">{name}</text>{off && <path d="M-80,38 L82,-42" stroke={RED} strokeWidth={10} strokeLinecap="round" />}</g>;
 
 export const Cousin: React.FC = () => {
   const { t, f } = useT();

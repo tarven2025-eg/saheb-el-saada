@@ -17,7 +17,7 @@ const T = timing(RAW);
 const { D, LN, A, W, Q, END } = T;
 export const LEAVE_DURATION = Math.ceil((V + END) * FPS);
 const Z = (i: number) => A(i) + LN(i).dur;
-const S = { hook2: W(1, 2) - 0.06, mgr: A(2) - 0.05, break: Z(2) + 0.12, badge: Z(3) + 0.08, alone: Z(3) + 1.95, phone: A(5) - 0.45, notes: A(6) - 0.75, like: A(9) - 0.35, black: Z(10) + 0.1, sorry: A(11) - 0.6, turn: A(12) - 0.3, logo: W(12, 8) - 0.1, bell: W(12, 10) - 0.1, card: W(12, 15) - 0.1, ok: W(12, 19) + 0.45, end: A(13) - 0.15 };
+const S = { hook2: W(1, 2) - 0.06, mgr: A(2) - 0.05, break: Z(2) + 0.12, badge: Z(3) + 0.08, alone: Z(3) + 1.95, phone: A(5) - 0.45, notes: A(6) - 0.75, like: A(9) - 0.35, black: Z(10) + 0.1, sorry: A(11) - 0.6, turn: A(12) - 0.3, logo: W(12, 8) - 0.1, bell: W(12, 11) - 0.12, card: W(12, 15) - 0.1, ok: W(12, 19) + 0.45, end: A(13) - 0.15 };
 const Actor: React.FC<Act> = (a) => <Base {...a} D={D} />;
 const Cold: React.FC<{ o?: number }> = ({ o = 0.6 }) => <><Tone c="#04142c" o={o} /><Tone c="#2f63b8" o={0.3} m="multiply" /></>;
 
@@ -146,7 +146,7 @@ export const Leave: React.FC = () => {
         <Shot t={t} a={S.like} b={S.black} s0={1.0} s1={1.13} y={900} hand={1.2} kick={W(9, 3) - 0.02} kicks={0.8}>
           <AbsoluteFill style={{ background: 'linear-gradient(#0b1c3a, #040a16)' }} />
           {[0, 1, 2].map((i) => <Voice key={i} t={t} i={i} y={150 + i * 312} liked={W(9, 3) - 0.05 + i * 0.16} />)}
-          <div style={{ position: 'absolute', left: 160, top: 1100, width: 760, height: 760, overflow: 'hidden' }}><Actor t={t} f={f} who="M" x={0} y={-20} w={760} brow="concern" smile={-0.6} lookX={0} tears={p(t, A(10) - 0.2, 0.5)} hurt={1.2} /></div>
+          <div style={{ position: 'absolute', left: 160, top: 1100, width: 760, height: 760, overflow: 'hidden' }}><Actor t={t} f={f} who="M" x={0} y={-75} w={760} brow="concern" smile={-0.6} lookX={0} tears={p(t, A(10) - 0.2, 0.5)} hurt={1.2} /></div>
           <Tone c="#04142c" o={0.12} />
         </Shot>
       )}

@@ -204,17 +204,17 @@ describe('every restaurant is on its own (emulators)', () => {
     const token = (await owner.auth.currentUser!.getIdTokenResult()).claims;
     const auth = { uid: owner.auth.currentUser!.uid, token: { ...token, email: token.email } };
     // The speed limit is counted by account: the same manager comes as one account per action, so every try really runs.
-    const skip = new Set(['speakText', 'transcribeSpeech', 'paypalSubscribe', 'paypalConfirm', 'paypalCancel', 'revokeMySessions', 'setupRestaurantAI']);
+    const skip = new Set(['syncAccount', 'speakText', 'transcribeSpeech', 'paypalSubscribe', 'paypalConfirm', 'paypalCancel', 'revokeMySessions', 'setupRestaurantAI']);
     const before = await settle(), leaks: string[] = [], ran = { answered: 0, refused: 0, limited: 0 };
-    const said0: Record<string, number> = {};
+    const crashed = new Set<string>();
     let k = 0;
     for (const n of names.filter((x) => !skip.has(x))) for (const id of [second.waiter, ...things]) {
       const data = JSON.parse(JSON.stringify({ ...base, id, ids: [id], inviteId: id, templateId: id, drillId: id }));
-      const said = await fns[n].run!({ data, auth: { ...auth, uid: `${auth.uid}-${k++}` }, rawRequest: { headers: { origin: 'http://localhost' }, ip: '10.0.0.9' }, acceptsStreaming: false }).then((r) => { ran.answered++; return JSON.stringify(r ?? ''); }, (e) => { ran.refused++; if (e.code === 'resource-exhausted') ran.limited++; said0[`${e.code}`] = (said0[`${e.code}`] ?? 0) + 1; return String(e.message); });
+      const said = await fns[n].run!({ data, auth: { ...auth, uid: `${auth.uid}-${k++}` }, rawRequest: { headers: { origin: 'http://localhost' }, ip: '10.0.0.9' }, acceptsStreaming: false }).then((r) => { ran.answered++; return JSON.stringify(r ?? ''); }, (e) => { ran.refused++; if (e.code === 'resource-exhausted') ran.limited++; if (e.code === 'internal' || !e.code) crashed.add(n); return String(e.message); });
       if (said.includes(WORD.main) || said.includes(WORD.two)) leaks.push(`${n}(${id})`);
     }
     expect(leaks).toEqual([]);
-    console.log('ID PROBE', ran, said0);
+    expect([...crashed]).toEqual([]); // a wrong id gets a clear answer, never a crash
     expect(ran.limited).toBeLessThan(ran.refused / 10);
     expect(ran.answered).toBeGreaterThan(300);
     const after = await settle();

@@ -19,7 +19,7 @@ export async function tenantMenu(): Promise<TenantMenu> {
 
   const items = ((s.get('items') as MenuItem[] | undefined) ?? []);
   const categories = ((s.get('categories') as MenuCategory[] | undefined) ?? []);
-  cache.set(k, { at: Date.now(), items, categories });
+  if (items.length) cache.set(k, { at: Date.now(), items, categories }); // no menu yet: look again next time, it may have just been uploaded
   return { items, categories, currency: currencyOf(items) };
 }
 const currencyOf = (items: MenuItem[]) => String((items[0] as MenuItem & { currency?: string } | undefined)?.currency ?? 'ج.م');

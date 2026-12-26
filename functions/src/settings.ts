@@ -50,7 +50,7 @@ function validateBilling(v: Partial<BillingPolicy>, c: Caller, prev: BillingPoli
 export const updateSettings = callable<{ key: SettingKey; value: Record<string, unknown>; branchId?: string | null }, { ok: true }>(async (r) => {
   const c = callerOf(r, 'gm');
   assertAllBranches();
-  const key = r.data.key;
+  const key = req(r.data.key, 'إعداد غير معروف');
   // The service style and billing can be set for one branch on its own. A form that doesn't name its branch is about the one on screen.
   const asked = r.data.branchId === undefined ? await ownContentBranch() : r.data.branchId;
   const branchId = asked && asked !== DEFAULT_BRANCH.id && BRANCH_SETTINGS.has(key) ? str(asked, 60) : null;
@@ -169,7 +169,7 @@ export const setMenuOverride = callable<{ itemId: string; patch: Record<string, 
 export const approveLearningModule = callable<{ pathId: string; approved: boolean; notes?: string }, { ok: true }>(async (r) => {
   const c = callerOf(r, 'manager');
   if (!LEARNING_PATHS.some((p) => p.id === r.data.pathId)) throw new HttpsError('not-found', 'المسار غير موجود');
-  await db.collection('learningModules').doc(r.data.pathId).set({ approved: !!r.data.approved, notes: str(r.data.notes, 1000), reviewedBy: c.name, reviewedAt: FieldValue.serverTimestamp() }, { merge: true });
+  await db.collection('learningModules').doc(req(r.data.pathId, 'المسار مطلوب')).set({ approved: !!r.data.approved, notes: str(r.data.notes, 1000), reviewedBy: c.name, reviewedAt: FieldValue.serverTimestamp() }, { merge: true });
   await audit(c, 'academy.review', 'learningModule', r.data.pathId, { approved: !!r.data.approved });
   return { ok: true };
 });

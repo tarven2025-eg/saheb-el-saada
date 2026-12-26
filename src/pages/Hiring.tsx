@@ -1,3 +1,4 @@
+import { copyText, COPIED, COPY_BY_HAND } from '@/lib/copy';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { UserPlus, Copy, MessageCircle, ExternalLink, RefreshCw, CheckCircle2, XCircle, Clock, ChevronLeft, Timer } from 'lucide-react';
@@ -132,7 +133,7 @@ function CandidatePage({ id }: { id: string }) {
         <Card title="1) ابعتله لينك الامتحان" subtitle={`${CANDIDATE_QUESTIONS} سؤال من شغل ${posAr} — كل سؤال ${CANDIDATE_SECONDS} ثانية بس، فمش هيلحق يدوّر على الإجابة. اللينك يشتغل مرة واحدة.`}>
           <p dir="ltr" className="break-all rounded-xl bg-surface-2 p-2 text-xs">{url}</p>
           <div className="mt-3 flex flex-wrap gap-2">
-            <Button size="sm" onClick={() => navigator.clipboard.writeText(url).then(() => toast('ok', 'اتنسخ اللينك'))}><Copy className="size-4" /> انسخ</Button>
+            <Button size="sm" onClick={async () => { const ok = await copyText(url); toast(ok ? 'ok' : 'error', ok ? COPIED : COPY_BY_HAND); }}><Copy className="size-4" /> انسخ</Button>
             <a href={waLink(d.phone, msg)} target="_blank" rel="noreferrer"><Button size="sm" variant="secondary"><MessageCircle className="size-4" /> ابعته واتساب</Button></a>
             <a href={url} target="_blank" rel="noreferrer"><Button size="sm" variant="secondary"><ExternalLink className="size-4" /> يمتحن على جهازك</Button></a>
             <Button size="sm" variant="ghost" onClick={renew}><RefreshCw className="size-4" /> لينك جديد</Button>

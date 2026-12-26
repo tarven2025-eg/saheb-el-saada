@@ -427,7 +427,8 @@ export const revokeInvite = callable<{ inviteId: string }, { ok: true }>(async (
   const c = callerOf(r, 'manager');
   const ref = db.collection('invites').doc(req(r.data.inviteId, 'الدعوة مطلوبة'));
   const inv = await ref.get();
-  if (callerBranch() && inv.exists) await getEmployee(String(inv.get('employeeId')));
+  if (!inv.exists) throw new HttpsError('not-found', 'الدعوة دي مش موجودة.');
+  if (callerBranch()) await getEmployee(String(inv.get('employeeId')));
   await ref.update({ status: 'revoked', revokedBy: c.uid, revokedAt: FieldValue.serverTimestamp() });
   await audit(c, 'invite.revoke', 'invite', ref.id, { employeeId: inv.get('employeeId') ?? null });
   return { ok: true };

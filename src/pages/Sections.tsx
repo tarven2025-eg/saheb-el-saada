@@ -298,7 +298,7 @@ export default function Sections() {
       {err && <Alert tone="error">{err}</Alert>}
       {!data && !err ? <Spinner /> : data && (
         <>
-          {!data.tracksOn && <Alert tone="info">تقييم الأقسام (حضور + مدير القسم + تشييك) مفعّل لمطعم صاحب السعادة بس.</Alert>}
+          {!data.tracksOn && <Alert tone="info">تقييم الأقسام (حضور + مدير القسم + تشييك) لسه مش مفعّل في مطعمك.</Alert>}
           {dueToday.length > 0 && <Alert tone="warn">🔍 النهارده ميعاد تشييك مفاجئ على: {dueToday.map((s) => s.ar).join('، ')}. ادخل شيّك بنفسك من غير ما تبلّغ حد.</Alert>}
           <UploadsCard emps={data.employees} />
           {data.unplaced.length > 0 && (

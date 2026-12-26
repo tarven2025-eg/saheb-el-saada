@@ -2,6 +2,8 @@
  * Turns any menu upload (big PDFs, phone photos) into page images small enough for one AI request:
  * PDFs are rendered page by page, photos are scaled down; quality steps down until everything fits.
  */
+import { openPicture } from './image';
+
 export type MenuPart = { name: string; mimeType: string; data: string };
 
 const BUDGET = 8_800_000; // base64 chars per request (server limit is ~9.5 MB)
@@ -15,7 +17,7 @@ function fit(w: number, h: number, maxSide: number) {
 }
 
 async function imageCanvas(f: File, maxSide: number) {
-  const bmp = await createImageBitmap(f);
+  const bmp = await openPicture(f);
   const { w, h } = fit(bmp.width, bmp.height, maxSide);
   const c = document.createElement('canvas'); c.width = w; c.height = h;
   const g = c.getContext('2d')!; g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); g.drawImage(bmp, 0, 0, w, h);

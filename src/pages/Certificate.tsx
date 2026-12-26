@@ -1,3 +1,4 @@
+import { copyText } from '@/lib/copy';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Award, Printer, Lock, Share2 } from 'lucide-react';
@@ -22,7 +23,7 @@ export default function Certificate() {
       const url = `${location.origin}/c/${code}`;
       const text = `خلّصت تدريب «جاهز للصالة» في ${brand.name} — الشهادة هنا:`;
       if (navigator.share) await navigator.share({ title: 'شهادتي', text, url }).catch(() => undefined);
-      else { await navigator.clipboard?.writeText(url).catch(() => undefined); window.open(`https://wa.me/?text=${encodeURIComponent(`${text} ${url}`)}`, '_blank'); }
+      else { await copyText(url); window.open(`https://wa.me/?text=${encodeURIComponent(`${text} ${url}`)}`, '_blank'); }
       toast('ok', 'اللينك جاهز — أي حد يفتحه يتأكد إن الشهادة حقيقية');
     } catch (e) { toast('error', errorMessage(e)); }
     setSharing(false);

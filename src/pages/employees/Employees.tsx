@@ -1,3 +1,4 @@
+import { copyText, COPY_BY_HAND } from '@/lib/copy';
 import { dutiesOf, dutyAr } from '@shared/duties';
 import { namesMatch, normName } from '@shared/dailySheet';
 import { useMemo, useState } from 'react';
@@ -334,7 +335,7 @@ export default function Employees() {
               <tr key={i.id}>
                 <td className="px-3 py-2" dir="ltr">{i.email}</td><td className="px-3 py-2">{emps.data.find((e) => e.id === i.employeeId)?.fullName}</td><td className="px-3 py-2">{i.createdByName}</td>
                 <td className="px-3 py-2 text-xs">{fmtDateTime(i.expiresAtMs)}</td>
-                <td className="px-3 py-2 flex gap-1"><Button size="sm" variant="ghost" onClick={() => { navigator.clipboard?.writeText(`${appUrl} — ادخل بحساب Google: ${i.email}`); toast('ok', 'تم النسخ'); }}><Copy className="size-4" /></Button><Button size="sm" variant="secondary" onClick={() => call('revokeInvite', { inviteId: i.id }).catch((e) => toast('error', errorMessage(e)))}>إلغاء</Button></td>
+                <td className="px-3 py-2 flex gap-1"><Button size="sm" variant="ghost" onClick={async () => { const ok = await copyText(`${appUrl} — ادخل بحساب Google: ${i.email}`); toast(ok ? 'ok' : 'error', ok ? 'تم النسخ' : COPY_BY_HAND); }}><Copy className="size-4" /></Button><Button size="sm" variant="secondary" onClick={() => call('revokeInvite', { inviteId: i.id }).catch((e) => toast('error', errorMessage(e)))}>إلغاء</Button></td>
               </tr>
             ))}
           </Table></div>

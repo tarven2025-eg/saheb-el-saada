@@ -1,3 +1,4 @@
+import { copyText, COPIED, COPY_BY_HAND } from '@/lib/copy';
 import { SetupChecklist } from '@/components/SetupChecklist';
 import { prepareMenuFiles } from '@/lib/menuFiles';
 import { useEffect, useState, type ReactNode } from 'react';
@@ -45,7 +46,7 @@ export default function Restaurant() {
   };
   useEffect(() => (rid ? onSnapshot(doc(db, 'restaurants', rid), (s) => setR(s.exists() ? (s.data() as RestaurantDoc) : null), () => setR(null)) : undefined), [rid]);
   if (!r || (branches.loading && !branches.data.length)) return <Spinner />;
-  const copy = async (t: string) => { try { await navigator.clipboard.writeText(t); toast('ok', 'اتنسخ'); } catch { toast('error', 'انسخه يدوي'); } };
+  const copy = async (t: string) => { const ok = await copyText(t); toast(ok ? 'ok' : 'error', ok ? COPIED : COPY_BY_HAND); };
   const days = trialDaysLeft(r.plan);
   const active = branches.data.filter((b) => b.active);
   // Older restaurants have no document for their main branch: its code and its answer are the restaurant's.
@@ -292,7 +293,7 @@ function BranchWizard({ resume, codes, onClose }: { resume?: WizardBranch; codes
       {step === 'info' && (
         <div className="space-y-3">
           <p className="text-sm text-muted">هنجهّز الفرع خطوة بخطوة زي ما عملت حساب مطعمك أول مرة. تقدر تقفل في أي وقت وتكمّل بعدين.</p>
-          <Field label="اسم الفرع" hint="الاسم اللي الموظفين هيشوفوه وهما بيسجلوا، مثلاً: بوبيني – التجمع"><Input value={f.nameAr} onChange={(e) => setF({ ...f, nameAr: e.target.value })} /></Field>
+          <Field label="اسم الفرع" hint="الاسم اللي الموظفين هيشوفوه وهما بيسجلوا، مثلاً: فرع التجمع"><Input value={f.nameAr} onChange={(e) => setF({ ...f, nameAr: e.target.value })} /></Field>
           <Field label="المدينة (اختياري)"><Input value={f.city} onChange={(e) => setF({ ...f, city: e.target.value })} placeholder="مثلاً: القاهرة" /></Field>
           <Field label="عنوان الفرع (اختياري)"><Input value={f.address} onChange={(e) => setF({ ...f, address: e.target.value })} placeholder="الشارع، المنطقة" /></Field>
           <Field label="تليفون الفرع (اختياري)" error={phoneBad ? 'الرقم مش صحيح' : undefined}><Input value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} dir="ltr" inputMode="tel" placeholder="01xxxxxxxxx" /></Field>
@@ -363,7 +364,7 @@ function BranchWizard({ resume, codes, onClose }: { resume?: WizardBranch; codes
         <div className="space-y-3">
           <Alert tone="ok" title={`${made.name} اتعمل`}>كود انضمام الفرع: <b dir="ltr">{made.code}</b>. أي موظف يدخل بالكود أو اللينك ده بيتسجل على الفرع ده بس.</Alert>
           <div className="flex flex-wrap items-center gap-2"><span dir="ltr" className="break-all text-sm">{link}</span>
-            <Button size="sm" variant="secondary" onClick={async () => { try { await navigator.clipboard.writeText(link); toast('ok', 'اتنسخ'); } catch { toast('error', 'انسخه يدوي'); } }}><Copy className="size-4" />نسخ اللينك</Button>
+            <Button size="sm" variant="secondary" onClick={async () => { const ok = await copyText(link); toast(ok ? 'ok' : 'error', ok ? COPIED : COPY_BY_HAND); }}><Copy className="size-4" />نسخ اللينك</Button>
             <a className="inline-flex items-center gap-1 text-sm text-teal" href={waLink(made.name, made.code)} target="_blank" rel="noreferrer"><MessageCircle className="size-4" />واتساب</a></div>
           <p className="text-sm font-bold">الخطوات الجاية:</p>
           <ul className="list-disc space-y-1 ps-5 text-sm">

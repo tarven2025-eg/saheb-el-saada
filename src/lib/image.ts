@@ -1,5 +1,8 @@
 import type { LogoTone } from '@shared/brand';
 
+/** Opens a picked picture; a broken or unsupported file gets a clear answer instead of the browser's own English one. */
+export const openPicture = (f: File) => createImageBitmap(f).catch(() => { throw new Error('الصورة دي مش بتفتح. جرّب صورة تانية JPG أو PNG، أو صوّرها من جديد.'); });
+
 /** Resizes a picked photo to a small square JPEG data URL (~20 KB) so it can live on the profile doc. Any input size works. */
 export async function shrinkImage(file: File, size = 256, quality = 0.82): Promise<string> {
   const url = URL.createObjectURL(file);

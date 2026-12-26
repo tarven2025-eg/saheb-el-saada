@@ -1,6 +1,7 @@
 import { useSearchParams } from 'react-router-dom';
 import { SECTIONS, UPLOAD_SECTIONS, type SectionId } from '@shared/sections';
 import { cx } from '@/components/ui';
+import { openPicture } from './image';
 
 /** Which section the upload page works on: `?s=` in the URL ('' = the whole restaurant). */
 export function useUploadSection() {
@@ -20,7 +21,7 @@ export async function fileToUpload(f: File): Promise<{ mimeType: string; data: s
     for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode(...buf.subarray(i, i + 0x8000));
     return { mimeType: 'application/pdf', data: btoa(bin) };
   }
-  const bmp = await createImageBitmap(f);
+  const bmp = await openPicture(f);
   const k = Math.min(1, 2000 / Math.max(bmp.width, bmp.height));
   const c = document.createElement('canvas'); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
   const g = c.getContext('2d')!; g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(bmp, 0, 0, c.width, c.height);

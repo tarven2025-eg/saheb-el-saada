@@ -157,8 +157,10 @@ export const assignSurpriseAssessment = callable<{ employeeId: string; kind: key
 
 export const cancelSurpriseAssessment = callable<{ id: string; reason: string }, { ok: true }>(async (r) => {
   const c = callerOf(r, 'manager');
-  const ref = db.collection('surpriseAssessments').doc(req(r.data.id, ''));
-  const employeeId = (await ref.get()).get('employeeId');
+  const ref = db.collection('surpriseAssessments').doc(req(r.data.id, 'الاختبار مطلوب'));
+  const s = await ref.get();
+  if (!s.exists) throw new HttpsError('not-found', 'الاختبار ده مش موجود.');
+  const employeeId = s.get('employeeId');
   await assertEmployeeInBranch(employeeId);
   await ref.update({ status: 'cancelled', cancelReason: req(str(r.data.reason, 500), 'السبب مطلوب'), cancelledBy: c.uid });
   await audit(c, 'surprise.cancel', 'surpriseAssessment', ref.id, { employeeId });

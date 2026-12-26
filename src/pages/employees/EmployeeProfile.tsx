@@ -2,8 +2,10 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { where, orderBy, limit } from 'firebase/firestore';
 import { shrinkImage } from '@/lib/image';
-import { UserRound, Camera, Trophy, CheckCircle2, Circle, Sprout, ChevronLeft, Pencil, Brain, Gift } from 'lucide-react';
+import { UserRound, Camera, Trophy, CheckCircle2, Circle, Sprout, ChevronLeft, Pencil, Brain, Gift, ArrowLeftRight } from 'lucide-react';
 import { useAuth } from '@/lib/auth';
+import { useBranch } from '@/lib/branch';
+import { QuickMove } from './QuickMove';
 import { DutiesCard } from '@/components/DutiesCard';
 import { BranchScopeCard } from '@/components/BranchScopeCard';
 import { AdjustModal } from '@/components/PayAdjustModal';
@@ -30,7 +32,9 @@ const LEADERSHIP = ['team_leadership', 'staff_coaching', 'leadership', 'staff_de
 
 export default function EmployeeProfile({ self }: { self?: boolean }) {
   const { id: paramId } = useParams();
-  const { eid, can, user } = useAuth();
+  const { eid, can, user, role } = useAuth();
+  const { multi } = useBranch();
+  const [moving, setMoving] = useState(false);
   const toast = useToast();
   const kpiOn = useKpiOn();
   const [bonus, setBonus] = useState(false);
@@ -96,8 +100,9 @@ export default function EmployeeProfile({ self }: { self?: boolean }) {
 
   return (
     <div className="space-y-4">
-      <PageHeader title={self ? 'ملفي الشخصي' : 'ملف الموظف'} icon={<UserRound className="size-6" />} actions={!self && can('manager') ? <div className="flex gap-2">{emp && <Button size="sm" onClick={() => setBonus(true)}><Gift className="size-4" />مكافأة / خصم</Button>}<Link to="/employees"><Button variant="secondary" size="sm">الموظفون</Button></Link></div> : undefined} />
+      <PageHeader title={self ? 'ملفي الشخصي' : 'ملف الموظف'} icon={<UserRound className="size-6" />} actions={!self && can('manager') ? <div className="flex flex-wrap gap-2">{emp && <Button size="sm" onClick={() => setBonus(true)}><Gift className="size-4" />مكافأة / خصم</Button>}{multi && emp.accessRole !== 'gm' && (emp.accessRole !== 'manager' || role === 'gm') && <Button size="sm" variant="secondary" onClick={() => setMoving(true)}><ArrowLeftRight className="size-4" />نقل لفرع</Button>}<Link to="/employees"><Button variant="secondary" size="sm">الموظفون</Button></Link></div> : undefined} />
       {!self && can('manager') && emp && id && <AdjustModal row={bonus ? { employeeId: id, name: emp.fullName, adjustments: [] } : null} month={monthKey(localDate())} onClose={() => setBonus(false)} onDone={() => setBonus(false)} />}
+      {moving && id && <QuickMove ids={[id]} onClose={() => setMoving(false)} />}
       {self && (
         <div className="grid grid-cols-2 gap-3">
           {[

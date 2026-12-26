@@ -7,6 +7,7 @@ import { Users, UserPlus, Mail, Pencil, Ban, RotateCcw, ArrowLeftRight, Copy, Sh
 import { useAuth } from '@/lib/auth';
 import { PositionSelect } from './PositionSelect';
 import { TransferEmployee } from './TransferEmployee';
+import { QuickMove } from './QuickMove';
 import { useBranch, ALL, MAIN_BRANCH } from '@/lib/branch';
 import { useCollection, useShifts } from '@/lib/hooks';
 import { call, errorMessage } from '@/lib/firebase';
@@ -228,6 +229,12 @@ export default function Employees() {
   const { inBranch, multi, nameOf, selected } = useBranch();
   const empsHere = useMemo(() => emps.data.filter(inBranch), [emps.data, inBranch]);
   const list = useMemo(() => empsHere.filter((e) => (status === 'all' || e.status === status) && (sec === 'all' || (sec === 'none' ? !sectionOf(e) : sectionOf(e) === sec)) && (!q.trim() || normName(e.fullName).includes(normName(q)) || String(e.employeeCode ?? '').includes(q.trim()) || String(e.deviceUserId ?? '').includes(q.trim()) || !!e.email?.includes(q.trim().toLowerCase()))), [empsHere, q, status, sec]);
+  // «النقل السريع»: the people ticked in the list, or the one whose «نقل» was pressed.
+  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [moving, setMoving] = useState<string[] | null>(null);
+  const pickable = list.filter((e) => e.accessRole !== 'gm');
+  const pickedHere = pickable.filter((e) => picked.has(e.id));
+  const pick = (id: string) => setPicked((old) => { const n = new Set(old); if (!n.delete(id)) n.add(id); return n; });
   const appUrl = typeof window !== 'undefined' ? window.location.origin : '';
 
   async function runAction() {
@@ -260,9 +267,20 @@ export default function Employees() {
               <Link to="/sections" className="ms-auto text-xs font-bold text-teal hover:underline">إدارة الأقسام والتشييك ←</Link>
             </div>
           )}
-          <Table head={['الكود', 'الاسم', 'الوظيفة', ...(multi && selected === ALL ? ['الفرع'] : []), 'القسم', 'الصلاحية', 'المشرف', 'الحالة', 'إجراءات']} empty={!list.length}>
+          {multi && pickable.length > 0 && (
+            <div className={`mb-3 flex flex-wrap items-center gap-2 rounded-xl px-3 py-2 text-sm ${pickedHere.length ? 'sticky top-16 z-10 border border-teal bg-teal-soft shadow-sm' : 'bg-surface-2'}`}>
+              {pickedHere.length ? <>
+                <b className="text-teal">{pickedHere.length} {pickedHere.length > 2 && pickedHere.length < 11 ? 'موظفين' : 'موظف'}</b>
+                <Button size="sm" onClick={() => setMoving(pickedHere.map((e) => e.id))}><ArrowLeftRight className="size-4" />نقل لفرع تاني</Button>
+                {pickedHere.length < pickable.length && <Button size="sm" variant="ghost" onClick={() => setPicked(new Set(pickable.map((e) => e.id)))}>علّم الكل ({pickable.length})</Button>}
+                <Button size="sm" variant="ghost" onClick={() => setPicked(new Set())}>شيل العلامات</Button>
+              </> : <span className="text-muted">عشان تنقل كذا موظف لفرع تاني مرة واحدة، علّم عليهم من القايمة.</span>}
+            </div>
+          )}
+          <Table head={[...(multi ? [<span key="pick" className="sr-only">اختيار</span>] : []), 'الكود', 'الاسم', 'الوظيفة', ...(multi && selected === ALL ? ['الفرع'] : []), 'القسم', 'الصلاحية', 'المشرف', 'الحالة', 'إجراءات']} empty={!list.length}>
             {list.map((e) => (
-              <tr key={e.id}>
+              <tr key={e.id} className={multi && picked.has(e.id) ? 'bg-teal-soft/50' : undefined}>
+                {multi && <td className="p-0">{e.accessRole !== 'gm' && <label className="grid size-11 cursor-pointer place-items-center"><input type="checkbox" className="size-5 accent-teal" checked={picked.has(e.id)} onChange={() => pick(e.id)} aria-label={`اختار ${e.fullName}`} /></label>}</td>}
                 <td className="px-3 py-2 num">{e.employeeCode}</td>
                 <td className="px-3 py-2 font-semibold"><Link className="hover:text-teal" to={`/employees/${e.id}`}>{e.fullName}</Link>{e.isDemo && <Badge tone="gold" className="ms-1">تجريبي</Badge>}<span className="block text-xs text-muted" dir="ltr">{(e.id === eid && user?.email) || e.email}</span></td>
                 <td className="px-3 py-2">{positionById(e.positionId)?.titleAr}{dutiesOf(e as never).map((d) => <span key={d} className="mt-0.5 block text-xs font-semibold text-gold">✨ {dutyAr(d)}</span>)}</td>
@@ -276,7 +294,7 @@ export default function Employees() {
                     <Button size="sm" variant="ghost" title="تعديل" onClick={() => setForm({ init: e })}><Pencil className="size-4" /></Button>
                     {!e.uid && <Button size="sm" variant="ghost" title="دعوة" onClick={() => { setActForm({ ...actForm, email: e.email ?? '' }); setAction({ kind: 'invite', emp: e }); }}><Mail className="size-4" /></Button>}
                     {e.uid && e.id !== eid && e.accessRole !== 'gm' && <Button size="sm" variant="ghost" title="فك ربط الحساب (لو اتربط بحساب غلط)" onClick={() => { setActForm({ ...actForm, reason: '' }); setAction({ kind: 'unlink', emp: e }); }}><Unlink className="size-4" /></Button>}
-                    {e.accessRole !== 'gm' && <Button size="sm" variant="ghost" title="نقل" onClick={() => { setActForm({ ...actForm, reason: '', positionId: e.positionId, supervisorId: e.supervisorId ?? '' }); setAction({ kind: 'transfer', emp: e }); }}><ArrowLeftRight className="size-4" /></Button>}
+                    {e.accessRole !== 'gm' && <Button size="sm" variant="ghost" title="نقل" aria-label={`نقل ${e.fullName}`} onClick={() => { if (multi) { setMoving([e.id]); return; } setActForm({ ...actForm, reason: '', positionId: e.positionId, supervisorId: e.supervisorId ?? '' }); setAction({ kind: 'transfer', emp: e }); }}><ArrowLeftRight className="size-4" /></Button>}
                     <Button size="sm" variant="ghost" title="المستوى الوظيفي" onClick={() => { setActForm({ ...actForm, reason: '', level: e.careerLevel ?? 'trainee' }); setAction({ kind: 'career', emp: e }); }}>⬆</Button>
                     {e.status === 'suspended' ? <Button size="sm" variant="ghost" title="إعادة تفعيل" onClick={() => { setActForm({ ...actForm, reason: '' }); setAction({ kind: 'activate', emp: e }); }}><RotateCcw className="size-4" /></Button>
                       : e.id !== eid && e.accessRole !== 'gm' && <Button size="sm" variant="ghost" title="إيقاف" onClick={() => { setActForm({ ...actForm, reason: '', left: false, leftOn: '' }); setAction({ kind: 'suspend', emp: e }); }}><Ban className="size-4 text-crimson" /></Button>}
@@ -324,6 +342,7 @@ export default function Employees() {
       )}
 
       {form && <EmployeeForm init={form.init} preset={form.preset} emps={emps.data} onClose={() => setForm(null)} />}
+      {moving && <QuickMove ids={moving} onClose={() => setMoving(null)} onMoved={(ids) => setPicked((old) => new Set([...old].filter((id) => !ids.includes(id))))} onFull={moving.length === 1 ? () => { const emp = emps.data.find((e) => e.id === moving[0]); setMoving(null); if (emp) setAction({ kind: 'transfer', emp }); } : undefined} />}
       {action?.kind === 'transfer' && <TransferEmployee emp={action.emp} emps={emps.data} onClose={() => setAction(null)} />}
       {action && action.kind !== 'transfer' && (
         <Modal open onClose={() => setAction(null)} title={{ suspend: 'إيقاف الحساب', activate: 'إعادة تفعيل', transfer: 'نقل الموظف', career: 'تحديث المستوى الوظيفي (قرار إداري)', invite: 'إرسال دعوة', unlink: 'فك ربط الحساب', remove: 'حذف الموظف' }[action.kind] + ` — ${action.emp.fullName}`} footer={<Button variant={action.kind === 'suspend' || action.kind === 'unlink' || action.kind === 'remove' ? 'danger' : 'primary'} onClick={runAction} disabled={action.kind === 'invite' ? !actForm.email : !actForm.reason || (action.kind === 'suspend' && actForm.left && !actForm.leftOn)}>تأكيد</Button>}>

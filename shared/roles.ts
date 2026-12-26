@@ -221,7 +221,7 @@ export const BOOTSTRAP_ADMIN_EMAIL = 'tarven1900@gmail.com';
 const TITLE_SYNONYMS: Record<string, string> = {
   'مدير فرع': 'branch_manager', 'مدير الفرع': 'branch_manager', 'مدير مطعم': 'restaurant_manager', 'مدير': 'assistant_manager', 'مساعد مدير': 'assistant_manager', 'نائب مدير': 'assistant_manager',
   'سوبر فايزر': 'supervisor', 'سوبرفايزر': 'supervisor', 'مشرف': 'supervisor', 'مشرف صاله': 'supervisor',
-  'كابتن': 'captain', 'كابتن صاله': 'captain', 'ويتر': 'waiter', 'جرسون': 'waiter', 'رانر': 'food_runner', 'فود رنر': 'food_runner', 'باسر': 'busser',
+  'كابتن': 'captain', 'كابتن صاله': 'captain', 'ويتر': 'waiter', 'جرسون': 'waiter', 'رانر': 'food_runner', 'فود رنر': 'food_runner', 'باسر': 'busser', 'باص بوي': 'busser', 'باص': 'busser', 'بص بوي': 'busser', 'باس بوي': 'busser',
   'هوست': 'host', 'هوستس': 'host', 'استقبال': 'host', 'كاشير': 'cashier', 'كول سنتر': 'cashier', 'خدمه عملاء': 'cashier',
   'مدير البار': 'bar_manager', 'مدير بار': 'bar_manager', 'هيد بار': 'head_bartender', 'بارتندر': 'bartender', 'بار': 'bartender', 'مساعد بار': 'bar_back', 'شيشه': 'bar_back', 'شيشة': 'bar_back',
   'باريستا': 'barista', 'هيد باريستا': 'head_barista',

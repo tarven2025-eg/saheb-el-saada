@@ -356,7 +356,7 @@ export function parseEmployeeSheet(rows: unknown[][]): { rows: { code: string; n
 /** Job words used in attendance / off-day sheets → the positions they can mean (to tell same-name people apart). */
 const JOB_WORDS: [RegExp, string[]][] = [
   [/سوبر|مشرف/, ['supervisor']], [/مدير|اداره/, ['restaurant_manager', 'branch_manager', 'assistant_manager', 'general_manager']], [/كاشير/, ['cashier']],
-  [/كنترول/, ['control']], [/امن|سكيوريتي/, ['security']], [/هوست|استقبال/, ['host']], [/كابتن/, ['captain']], [/ويتر|جرسون/, ['waiter', 'food_runner']],
+  [/كنترول/, ['control']], [/امن|سكيوريتي/, ['security']], [/هوست|استقبال/, ['host']], [/كابتن/, ['captain']], [/ويتر|جرسون/, ['waiter', 'food_runner']], [/با?[صس] ?بوي|باسر/, ['busser']],
   [/شيشه/, ['bar_back']], [/باريستا/, ['barista', 'head_barista', 'bar_back']], [/بار/, ['bartender', 'barista', 'bar_back', 'bar_manager', 'head_bartender', 'head_barista']],
   [/فطير|فطاطري/, ['feteer_maker']], [/حلوان|حلويات/, ['pastry_chef']], [/مطبخ|شيف|كوميس/, ['chef_de_partie', 'commis_chef', 'kitchen_manager', 'sous_chef', 'executive_chef']],
   [/ستيو|استيو|نظاف|هاوس/, ['steward', 'chief_steward', 'housekeeping']], [/مخزن/, ['storekeeper']],

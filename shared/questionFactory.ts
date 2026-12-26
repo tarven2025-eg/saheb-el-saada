@@ -12,7 +12,7 @@
 import { MENU_ITEMS, MENU_CATEGORIES, categoryById, type MenuItem } from './data/menu2026';
 import { LEARNING_PATHS, type Block, type LearningPath } from './academy';
 import { PRO_TRACKS, proDeptsFor } from './proKnowledge';
-import { STYLE_POSITIONS, STYLE_TRACKS, styleOfTrack } from './serviceStyleContent';
+import { BUSSER_STYLE_TRACKS, STYLE_TRACKS, styleOfTrack, stylePositionsOf } from './serviceStyleContent';
 import { DINING_TRACKS, diningOfTrack, diningPositions } from './diningContent';
 import { JOB_DESCRIPTIONS } from './roles';
 import { focusOf } from './positionFocus';
@@ -78,7 +78,7 @@ interface Owner { roles: Question['roles']; positions?: string[]; competency: st
 function ownerOf(path: LearningPath): Owner {
   const ref = `الأكاديمية – ${path.titleAr}`;
   const style = styleOfTrack(path.id);
-  if (style) return { roles: ['all'], positions: STYLE_POSITIONS, competency: path.competency, reference: ref, source: 'pro_knowledge', serviceStyle: style };
+  if (style) return { roles: ['all'], positions: stylePositionsOf(path.id), competency: path.competency, reference: ref, source: 'pro_knowledge', serviceStyle: style };
   const dining = diningOfTrack(path.id);
   if (dining) return { roles: ['all'], positions: diningPositions(dining), competency: path.competency, reference: ref, source: 'pro_knowledge', diningType: dining };
   if (path.id.startsWith('pro_')) {
@@ -152,7 +152,7 @@ export const menuKey = () => MENU_ITEMS.map((i) => `${i.id}:${i.descAr ?? ''}`).
 export function factoryQuestions(): Question[] {
   const menu = menuKey(), notes = recipeNotes();
   if (cache?.menu !== menu || cache.notes !== notes) {
-    const all = [...knowledgeQuestions(), ...ingredientQuestions(), ...menuQuestions(), ...lessonQuestions([...LEARNING_PATHS, ...PRO_TRACKS, ...STYLE_TRACKS, ...DINING_TRACKS])];
+    const all = [...knowledgeQuestions(), ...ingredientQuestions(), ...menuQuestions(), ...lessonQuestions([...LEARNING_PATHS, ...PRO_TRACKS, ...STYLE_TRACKS, ...BUSSER_STYLE_TRACKS, ...DINING_TRACKS])];
     const seen = new Set<string>();
     cache = { menu, notes, qs: all.filter((q) => (seen.has(q.id) ? false : (seen.add(q.id), true))) };
   }

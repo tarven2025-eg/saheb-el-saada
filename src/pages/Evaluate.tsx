@@ -9,7 +9,7 @@ import { call, errorMessage } from '@/lib/firebase';
 import { Alert, Badge, Button, Card, Checkbox, Field, Input, PageHeader, Select, Textarea, cx, useToast } from '@/components/ui';
 import { withStyleCompetencies } from '@shared/serviceStyleContent';
 import { usedStyles } from '@shared/profile';
-import { PRACTICAL_TEMPLATES, PRACTICAL_CATEGORIES, RUBRIC, scoreAssessment, templateForFamily, type Competency } from '@shared/practical';
+import { PRACTICAL_TEMPLATES, PRACTICAL_CATEGORIES, RUBRIC, scoreAssessment, templateForPosition, type Competency } from '@shared/practical';
 import { familyOfPosition, positionById } from '@shared/roles';
 import { localDate } from '@shared/dates';
 import { fmtPct } from '@/lib/format';
@@ -25,7 +25,7 @@ export default function Evaluate() {
   const { inBranch } = useBranch();
   const emp = emps.data.find((e) => e.id === employeeId);
   const [templateId, setTemplateId] = useState('');
-  useEffect(() => { if (emp) setTemplateId(templateForFamily(familyOfPosition(emp.positionId)).id); }, [emp]);
+  useEffect(() => { if (emp) setTemplateId(templateForPosition(emp.positionId, familyOfPosition(emp.positionId)).id); }, [emp]);
   const tpl = PRACTICAL_TEMPLATES.find((t) => t.id === templateId);
   const { profile } = useRestaurantProfile();
   const competencies: Competency[] = useMemo(() => withStyleCompetencies(templateId, (tpl && custom.data?.[tpl.id]?.competencies) || tpl?.competencies || [], usedStyles(profile)), [templateId, tpl, custom.data, profile]);

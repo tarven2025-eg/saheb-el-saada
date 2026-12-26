@@ -26,6 +26,29 @@ const FLOOR: Checklist = {
   ],
 };
 
+/** The busser opens and closes the room itself, not a guest section. */
+const BUSSER: Checklist = {
+  open: [
+    'اللبس نضيف ومكوي، وجزمة مقفولة مبتتزحلقش، والبادج متعلق',
+    'فوط الترابيزات لوحدها وفوط الأرض والكراسي لوحدها، والمطهر متجهّز ومكتوب عليه',
+    'الترابيزات والكراسي ممسوحة، ومفيش ترابيزة بتتهز',
+    'الصواني والراكات نضيفة وفي مكانها',
+    'محطة الخدمة مليانة: أدوات، كوبايات، مناديل، صوصات، وملاحات',
+    'أطقم جاهزة لأول لفّة ترابيزات',
+    'المكنسة والجاروف وعلامة «أرضية مبلولة» في مكانهم',
+    'معرفة الترابيزات والممرات اللي عليك',
+  ],
+  close: [
+    'كل الترابيزات والكراسي اتمسحت واتطهّرت واترصّت للشيفت الجاي',
+    'المستعمل كله وصل الغسيل، ومفيش حاجة سايبة على الباص',
+    'محطة الخدمة اتنضفت واتملت',
+    'الأرض والممرات وتحت الترابيزات اتنضفوا',
+    'الزبالة اترمت والأكياس اتغيّرت',
+    'الفوط المستعملة راحت الغسيل، والمطهر رجع مكانه',
+    'المفقودات والكسر والنواقص اتبلّغوا للمشرف',
+  ],
+};
+
 const CHECKLISTS_BY_GROUP: Record<FocusGroup, Checklist> = {
   floor: FLOOR,
   cashier: {
@@ -163,7 +186,7 @@ const CHECKLISTS_BY_GROUP: Record<FocusGroup, Checklist> = {
 export const CHECKLISTS = CHECKLISTS_BY_GROUP;
 
 export function checklistFor(positionId?: string | null): Checklist {
-  return CHECKLISTS_BY_GROUP[focusGroup(positionId)];
+  return positionId === 'busser' ? BUSSER : CHECKLISTS_BY_GROUP[focusGroup(positionId)];
 }
 
 /** Firestore id of one checklist submission. */

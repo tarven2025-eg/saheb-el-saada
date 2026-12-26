@@ -12,6 +12,7 @@ import type { Question } from './exam';
 import type { Competency } from './practical';
 import type { ServiceStyle } from './profile';
 import { SERVICE_STYLES } from './profile';
+import { BUSSER_STYLES, BUSSER_STYLE_WATCH } from './busserContent';
 
 type Term = [ar: string, en: string, def: string];
 const terms = (titleAr: string, list: Term[]): Block[] => [
@@ -397,14 +398,23 @@ export function styleTrack(style: ServiceStyle): LearningPath {
   return { id: `style_${style}`, number: 1, titleAr: SERVICE_STYLES[style].ar, descAr: d.descAr, color: 'gold', badgeId: 'dept_pro', competency: 'service', contentStatus: 'draft_general', lessons: d.lessons };
 }
 export const STYLE_TRACKS: LearningPath[] = DEFS.map((d) => styleTrack(d.style));
-export const styleOfTrack = (pathId: string): ServiceStyle | null => (pathId.startsWith('style_') ? (pathId.slice(6) as ServiceStyle) : null);
+/** The same eight styles seen from the busser's side: what he clears, sets and carries in each one. */
+export const BUSSER_STYLE_TRACKS: LearningPath[] = DEFS.map((d) => ({
+  id: `bbstyle_${d.style}`, number: 1, titleAr: `شغلك في ${SERVICE_STYLES[d.style].ar}`, descAr: BUSSER_STYLES[d.style].descAr, color: 'gold', badgeId: 'dept_pro', competency: 'service', contentStatus: 'draft_general', lessons: [BUSSER_STYLES[d.style].lesson],
+}));
+/** Who each kind of style track is for. */
+export const stylePositionsOf = (pathId: string) => (pathId.startsWith('bbstyle_') ? ['busser'] : STYLE_POSITIONS);
+/** The style tracks of this job (null = service styles aren't part of it). */
+export const styleTracksFor = (positionId?: string | null, isManager = false): LearningPath[] | null =>
+  positionId === 'busser' && !isManager ? BUSSER_STYLE_TRACKS : isManager || STYLE_POSITIONS.includes(positionId ?? '') ? STYLE_TRACKS : null;
+export const styleOfTrack = (pathId: string): ServiceStyle | null => (/^(bb)?style_/.test(pathId) ? (pathId.replace(/^(bb)?style_/, '') as ServiceStyle) : null);
 export const styleSources = (style: ServiceStyle) => DEFS.find((d) => d.style === style)!.sources;
 
 /** Hand-written service-style questions (the generated ones come from the steps and terms, see questionFactory). */
 export function styleQuestions(): Question[] {
-  return DEFS.flatMap((d) => d.questions.map(([id, difficulty, prompt, choices, correct, explanation]): Question => {
+  return DEFS.flatMap((d) => [...d.questions.map((q) => [q, STYLE_POSITIONS] as const), ...BUSSER_STYLES[d.style].questions.map((q) => [q, ['busser']] as const)].map(([[id, difficulty, prompt, choices, correct, explanation], positions]): Question => {
     const base = {
-      id, difficulty, prompt, explanation, roles: ['all'] as Question['roles'], positions: STYLE_POSITIONS, competency: 'service', serviceStyle: d.style,
+      id, difficulty, prompt, explanation, roles: ['all'] as Question['roles'], positions: [...positions], competency: 'service', serviceStyle: d.style,
       reference: `الأكاديمية – ${SERVICE_STYLES[d.style].ar} (${d.sources})`, status: 'draft' as const, author: 'system:service-styles', lastReviewedAt: null, source: 'pro_knowledge' as const,
     };
     return typeof choices === 'boolean'
@@ -445,6 +455,7 @@ export const STYLE_COMPETENCIES: Record<ServiceStyle, Competency[]> = {
 
 /** Floor templates (captain, waiter) get the items of the restaurant's other service styles. */
 export function withStyleCompetencies(templateId: string, base: Competency[], styles: ServiceStyle[]): Competency[] {
+  if (templateId === 'busser') return [...base, ...styles.filter((s) => s !== 'american').map((s): Competency => ({ id: `bb_sty_${s}`, category: 'speed_standards', weight: 4, ...BUSSER_STYLE_WATCH[s] }))];
   if (templateId !== 'captain' && templateId !== 'waiter') return base;
   const extra = styles.flatMap((s) => STYLE_COMPETENCIES[s]).filter((c) => !base.some((b) => b.id === c.id));
   return [...base, ...extra];

@@ -11,7 +11,9 @@ import type { Block, LearningPath, Lesson } from './academy';
 import type { Question } from './exam';
 import { FOOD_LESSONS, FOOD_QUESTIONS, BAR_LESSONS, BAR_QUESTIONS, type GlossaryLesson } from './data/glossary';
 
-export type ProDept = 'bar' | 'barista' | 'kitchen' | 'pastry' | 'steward' | 'store' | 'floor' | 'cashier' | 'gl_food' | 'gl_bar' | 'shisha';
+import { BUSSER_LESSONS, BUSSER_QUESTIONS } from './busserContent';
+
+export type ProDept = 'bar' | 'barista' | 'kitchen' | 'pastry' | 'steward' | 'store' | 'floor' | 'cashier' | 'gl_food' | 'gl_bar' | 'shisha' | 'busser';
 
 type Term = [ar: string, en: string, def: string];
 const terms = (titleAr: string, list: Term[]): Block[] => [
@@ -482,7 +484,7 @@ const PASTRY: DeptDef = {
 const STEWARD: DeptDef = {
   id: 'steward', titleAr: 'احتراف الستيوارد والنضافة', competency: 'operations',
   descAr: 'غسيل الأطباق والكاسات، الكيماويات والأمان، ترتيب منطقة الغسيل، والتعامل مع الإزاز المكسور.',
-  positions: ['steward', 'chief_steward', 'housekeeping', 'busser'],
+  positions: ['steward', 'chief_steward', 'housekeeping'],
   lessons: [
     {
       id: 'stw_dishwash', titleAr: 'الغسيل الصح', minutes: 7, blocks: [
@@ -820,7 +822,14 @@ const SHISHA: DeptDef = {
   ],
 };
 
-const DEPTS: DeptDef[] = [BAR, BARISTA, KITCHEN, PASTRY, STEWARD, STORE, FLOOR, CASHIER, GL_FOOD, GL_BAR, SHISHA];
+// ─────────────────────────────── BUSSER ───────────────────────────────
+const BUSSER: DeptDef = {
+  id: 'busser', titleAr: 'احتراف الباص بوي', competency: 'operations',
+  descAr: 'تجهيز الترابيزة بسرعة، الرفع والحمل من غير كسر ولا إصابة، والنضافة والأمان في الصالة.',
+  positions: ['busser'], lessons: BUSSER_LESSONS, questions: BUSSER_QUESTIONS,
+};
+
+const DEPTS: DeptDef[] = [BAR, BARISTA, KITCHEN, PASTRY, STEWARD, BUSSER, STORE, FLOOR, CASHIER, GL_FOOD, GL_BAR, SHISHA];
 
 /** Department(s) whose pro content a position sees. */
 export function proDeptsFor(positionId?: string | null): ProDept[] {

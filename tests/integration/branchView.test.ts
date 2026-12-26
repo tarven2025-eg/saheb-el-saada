@@ -247,4 +247,46 @@ describe('one branch on screen (emulators)', () => {
     const about = (await all('auditLogs')).filter((d) => d.get('action') === 'pay.penalty').map((d) => [d.get('details.employeeId'), d.get('branchId')]);
     expect(Object.fromEntries(about)).toEqual({ [id.waiter1]: MAIN, [id.waiter2]: two });
   }, 60000);
+
+  it('a section manager corrects a wrong job in his section: no certificate, no power job, same salary', async () => {
+    const floor = await login('view.floorhead@example.com', 'مدير صالة');
+    id.floorhead = (await boss.call<{ id: string }>('createEmployee', { fullName: 'مدير صالة الأول', positionId: 'captain', branchId: MAIN, shiftId: 'morning', email: 'view.floorhead@example.com', invite: true })).id;
+    await floor.call('syncAccount'); await floor.auth.currentUser!.getIdToken(true);
+    await boss.call('setSectionManager', { employeeId: id.floorhead, section: 'floor' });
+    await boss.call('updateSettings', { key: 'pay', value: { enabled: true, rates: { waiter: { base: 5000, kpiBonus: 500 }, captain: { base: 7000, kpiBonus: 700 } } } });
+    const emp = async (k: string) => (await at(`employees/${id[k]}`).get()).data()!;
+    const fix = (c: Client, k: string, positionId: string) => errCode(c.call('correctPosition', { employeeId: id[k], positionId, note: 'اتسجل غلط' }));
+    const rate = async (k: string) => (await at('systemSettings/pay').get()).get(`employeeRates.${id[k]}`);
+
+    const board = await floor.call<any>('sectionBoard');
+    expect(board.jobs.map((j: any) => j.id)).toEqual(expect.arrayContaining(['captain', 'waiter', 'busser', 'host', 'steward']));
+    for (const p of ['control', 'supervisor', 'branch_manager', 'bartender']) expect(board.jobs.map((j: any) => j.id)).not.toContain(p);
+    expect(board.members.find((m: any) => m.id === id.captain1).canFixJob).toBe(true);
+    expect(board.members.find((m: any) => m.id === id.control1).canFixJob).toBe(false);
+
+    // written captain, really a waiter
+    expect(await fix(floor, 'captain1', 'waiter')).toBe('ok');
+    expect(await emp('captain1')).toMatchObject({ positionId: 'waiter', department: 'floor', family: 'waiter' });
+    expect(await rate('captain1')).toMatchObject({ base: 7000, kpiBonus: 700 });
+    // and upwards: still a correction, so no promotion certificate
+    expect(await fix(floor, 'mate1', 'captain')).toBe('ok');
+    expect(await rate('mate1')).toMatchObject({ base: 5000, kpiBonus: 500 });
+    expect((await all('promotionCerts')).filter((d) => d.get('employeeId') === id.mate1)).toHaveLength(0);
+    const told = (await all('notifications')).filter((d) => String(d.get('titleAr')).startsWith('تصحيح وظيفة'));
+    expect(told.some((d) => d.get('uid') === boss.auth.currentUser!.uid)).toBe(true);
+    expect(told.some((d) => d.get('uid') === who.mgr.auth.currentUser!.uid)).toBe(false); // the other branch's manager
+
+    // a steward placed in the section stays in it
+    await boss.call('setEmployeeSection', { employeeId: id.mate1, section: 'floor' });
+    expect(await fix(floor, 'mate1', 'steward')).toBe('ok');
+    expect(await emp('mate1')).toMatchObject({ positionId: 'steward', section: 'floor' });
+
+    // what he can't do
+    for (const [k, to, code] of [
+      ['mate1', 'control', 'invalid-argument'], ['mate1', 'supervisor', 'invalid-argument'], ['mate1', 'bartender', 'invalid-argument'], ['mate1', 'steward', 'failed-precondition'],
+      ['control1', 'waiter', 'permission-denied'], ['sup1', 'waiter', 'permission-denied'], ['floorhead', 'waiter', 'permission-denied'], ['bar1', 'barista', 'permission-denied'], ['mate2', 'captain', 'permission-denied'],
+    ] as const) expect([k, to, await fix(floor, k, to)]).toEqual([k, to, `functions/${code}`]);
+    expect(await fix(who.waiter1, 'mate1', 'waiter')).toBe('functions/permission-denied');
+    expect(await fix(who.barhead2, 'bar1', 'barista')).toBe('functions/permission-denied');
+  }, 90000);
 });

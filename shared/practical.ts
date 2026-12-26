@@ -124,13 +124,27 @@ function fromJobKpis(id: string, family: RoleFamily, titleAr: string, positionId
 
 export const PRACTICAL_TEMPLATES: PracticalTemplate[] = [
   ...SPEC_TEMPLATES,
-  fromJobKpis('busboy', 'busboy', 'تقييم عملي – باص بوي / ستيورد', ['busser', 'bar_back', 'steward', 'chief_steward'], 'speed_standards'),
+  {
+    id: 'busser', family: 'busboy', titleAr: 'تقييم عملي – الباص بوي', sourceAr: 'الوصف الوظيفي للباص بوي ومعايير الرفع والتنضيف',
+    competencies: [
+      c('bb_reset', 'تجهيز الترابيزة بين ضيف وضيف', 'speed_standards', 18, 'رفع، مسح وتطهير، غسل إيد، رصّ كامل، وبلّغ الهوست.'),
+      c('bb_clear', 'الرفع في وقته ومن غير إزعاج', 'guest_last', 14, 'بيستنى الترابيزة كلها تخلّص، ومن يمين الضيف، وبيستأذن.'),
+      c('bb_carry', 'الحمل الآمن والكسر', 'speed_standards', 12, 'التقيل في النص، وضهره مفرود، وبيقول «باب» و«وراك».'),
+      c('bb_clean', 'النضافة: الفوط والمطهر وغسل الإيد', 'attendance_appearance', 14, 'فوطة لكل مكان، وبيغسل إيده بين المستعمل والنضيف.'),
+      c('bb_station', 'محطة الخدمة والمية والعيش', 'speed_standards', 12, 'بيشوف الناقص ويكمّله من غير ما حد يطلب.'),
+      c('bb_teamwork', 'سند الفريق وتبليغ الكابتن', 'teamwork_integrity', 20, 'بيساعد في الزحمة، وأي طلب ضيف بيوصل الكابتن في ساعته.'),
+      { ...APPEARANCE, id: 'bb_appearance' },
+    ],
+  },
+  fromJobKpis('busboy', 'busboy', 'تقييم عملي – الستيورد / مساعد البار', ['bar_back', 'steward', 'chief_steward'], 'speed_standards'),
   fromJobKpis('hospitality', 'hospitality', 'تقييم عملي – الضيافة (هوست / هاوس كيبينج / أمن)', ['host', 'housekeeping', 'security'], 'speed_standards'),
   fromJobKpis('bar', 'bar', 'تقييم عملي – البار والباريستا', ['bartender', 'barista', 'head_bartender', 'head_barista'], 'speed_standards'),
   fromJobKpis('support', 'support', 'تقييم عملي – الدعم (مخزن / مشتريات / جودة)', ['storekeeper', 'purchasing_officer', 'food_safety_officer'], 'speed_standards'),
 ];
 
-export const templateForFamily = (family: RoleFamily) => PRACTICAL_TEMPLATES.find((t) => t.family === family) ?? PRACTICAL_TEMPLATES[0];
+export const templateForFamily = (family: RoleFamily) => PRACTICAL_TEMPLATES.find((t) => t.family === family && t.id !== 'busser') ?? PRACTICAL_TEMPLATES[0];
+/** The template of one job: its own when it has one, or its family's. */
+export const templateForPosition = (positionId: string | null | undefined, family: RoleFamily) => (positionId === 'busser' ? PRACTICAL_TEMPLATES.find((t) => t.id === 'busser')! : templateForFamily(family));
 export const templateById = (id: string) => PRACTICAL_TEMPLATES.find((t) => t.id === id);
 
 export interface CompetencyRating { competencyId: string; rating: number | null; evidence?: string }

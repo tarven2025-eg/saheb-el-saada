@@ -9,7 +9,7 @@ import { callable, callerOf, db, FieldValue, HttpsError, audit, notify, notifyRo
 import { atLeast, positionById, isSaadaRules } from '../../shared/roles';
 import {
   SECTIONS, MANAGED_SECTIONS, managerDuties, INSPECTED_SECTIONS, SECTION_RATING_CRITERIA, INSPECTION_CRITERIA,
-  isSectionId, sectionOf, trackOf, isStewardWork, needsSection, scorePercent, cleanScores, planInspections, penaltySectionOf, type SectionId,
+  isSectionId, sectionOf, sectionJobs, isPowerJob, trackOf, isStewardWork, needsSection, scorePercent, cleanScores, planInspections, penaltySectionOf, type SectionId,
 } from '../../shared/sections';
 import { monthKey, monthDays } from '../../shared/dates';
 import { addDays } from '../../shared/srs';
@@ -17,6 +17,7 @@ import { withKpiDefaults, validateKpiConfig, type KpiConfig } from '../../shared
 import { computeOne, tracksOn } from './kpi';
 import { profileOf } from './profile';
 import { kpiOn } from '../../shared/profile';
+import { payOf, rateFor, type PayDoc } from '../../shared/pay';
 
 const ACTIVE = ['active', 'invited', 'unlinked'];
 
@@ -114,14 +115,60 @@ export const sectionBoard = callable<{ section?: string; date?: string }, unknow
     sections: s.all ? (Object.keys(SECTIONS) as SectionId[]).map((id) => ({ id, ar: SECTIONS[id].ar })) : [{ id: section, ar: SECTIONS[section].ar }],
     track: tracksOn() ? trackOf(section) : 'standard',
     managers,
+    jobs: sectionJobs(section, currentRid(), s.all).map((p) => ({ id: p.id, ar: p.titleAr })),
     members: members.map((d) => {
       const steward = isStewardWork(d.data() ?? {});
       const blocked = refuseOn(s, d) || (!tracksOn() || trackOf(section) === 'standard' ? 'standard' : null);
-      return { id: d.id, name: d.get('fullName'), code: d.get('employeeCode') ?? '', position: posAr(d), steward, isManager: isSectionId(d.get('managesSection')), canAct: !blocked, ...rated(d.id, steward) };
+      return { id: d.id, name: d.get('fullName'), code: d.get('employeeCode') ?? '', position: posAr(d), positionId: d.get('positionId') ?? null, canFixJob: !refuseFix(s, d), steward, isManager: isSectionId(d.get('managesSection')), canAct: !blocked, ...rated(d.id, steward) };
     }).sort((a, b) => Number(a.isManager) - Number(b.isManager) || Number(!!a.current) - Number(!!b.current) || String(a.name).localeCompare(String(b.name), 'ar')),
     inspections: inspections.docs.filter((d) => !d.get('voided')).map((d) => ({ id: d.id, branchId: branchOfData(d.data()), date: d.get('date'), percent: d.get('percent'), issues: d.get('issues') ?? '', byName: d.get('byName') }))
       .sort((a, b) => String(a.date).localeCompare(String(b.date))),
   };
+});
+
+/** Why this caller can't correct this employee's job (null = he can). */
+function refuseFix(s: Scope, emp: DocumentSnapshot): string | null {
+  const no = refuseOn(s, emp);
+  if (no) return no;
+  if ((emp.get('accessRole') ?? 'staff') !== 'staff' && !s.all) return 'الموظف ده ليه صلاحية إدارية — وظيفته من الإدارة.';
+  if (!s.all && isPowerJob(emp.get('positionId'))) return 'الوظيفة دي ليها صلاحيات — تغييرها من الإدارة.';
+  return null;
+}
+
+/**
+ * «صحّح الوظيفة»: somebody is written under the wrong job (a waiter entered as a captain). It is a correction, not a
+ * promotion: no certificate, and he stays in the section. Salaries follow the job, so the one he has is pinned to him
+ * until management changes it.
+ */
+export const correctPosition = callable<{ employeeId: string; positionId: string; note?: string }, { ok: true; payKept: boolean }>(async (r) => {
+  const s = await sectionScope(r);
+  const emp = await db.collection('employees').doc(str(r.data.employeeId, 60)).get();
+  if (emp.exists) assertInCallerBranch(emp.id, emp.data());
+  const why = refuseFix(s, emp);
+  if (why) throw new HttpsError('permission-denied', why);
+  const data = emp.data() ?? {};
+  const section = sectionOf(data);
+  if (!section) throw new HttpsError('failed-precondition', 'الموظف ده لسه مالوش قسم — حدّد قسمه الأول.');
+  const to = sectionJobs(section, currentRid(), s.all).find((p) => p.id === r.data.positionId);
+  if (!to) throw new HttpsError('invalid-argument', `اختار وظيفة من قسم ${SECTIONS[section].ar}.`);
+  const from = String(data.positionId ?? '');
+  if (from === to.id) throw new HttpsError('failed-precondition', 'دي وظيفته المسجلة أصلًا.');
+  const patch: Record<string, unknown> = { positionId: to.id, department: to.department, family: to.family };
+  if (sectionOf({ ...data, ...patch }) !== section) patch.section = section;
+  if (data.promotionOpen) patch.promotionOpen = FieldValue.delete(); // an open exam was for the job he was wrongly in
+
+  const payRef = db.collection('systemSettings').doc('pay');
+  const cfg = payOf((await payRef.get()).data() as PayDoc | undefined, branchOfData(data), isSaadaRules(currentRid()));
+  const was = rateFor(cfg, emp.id, from), then = rateFor(cfg, emp.id, to.id);
+  const payKept = !!was && (was.base !== then?.base || was.kpiBonus !== then?.kpiBonus);
+  if (payKept) await payRef.set({ employeeRates: { [emp.id]: { base: was!.base, kpiBonus: was!.kpiBonus } } }, { merge: true });
+
+  await emp.ref.update({ ...patch, updatedAt: FieldValue.serverTimestamp() });
+  const was_ = positionById(from)?.titleAr ?? from, note = str(r.data.note, 200);
+  await audit(s.c, 'employee.position_fix', 'employee', emp.id, { from, to: to.id, section, payKept, note });
+  await tellEmployee(emp, s.c, 'position_fix', 'وظيفتك اتصحّحت على الموقع ✏️', `كانت «${was_}» وبقت «${to.titleAr}». ده تصحيح للمكتوب، ومرتبك زي ما هو.${note ? ` ملاحظة: ${note}` : ''}`, '/profile');
+  if (!s.all) await notifyRole('manager', 'تصحيح وظيفة ✏️', `${s.c.name} (مدير ${SECTIONS[section].ar}) صحّح وظيفة ${data.fullName} من «${was_}» لـ «${to.titleAr}». المرتب متغيّرش.${note ? ` ملاحظة: ${note}` : ''}`, `/employees/${emp.id}`, 'info', branchOfData(data));
+  return { ok: true, payKept };
 });
 
 export const saveSectionRating = callable<{ employeeId: string; date?: string; scores: Record<string, number>; note?: string }, { percent: number; kind: 'daily' | 'monthly' }>(async (r) => {

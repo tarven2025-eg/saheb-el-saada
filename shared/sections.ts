@@ -13,7 +13,7 @@
  *     shisha                      → 40% attendance, 60% shisha manager's rating.
  *   Training stays open for everyone, but in these tracks it never counts in the KPI.
  */
-import { STEWARD_POSITIONS, isSaadaRules } from './roles';
+import { STEWARD_POSITIONS, POSITIONS, PENALTY_POSITIONS, isSaadaRules, type Position } from './roles';
 
 export type SectionId = 'floor' | 'bar' | 'kitchen' | 'feteer' | 'shisha' | 'management';
 export const SECTIONS: Record<SectionId, { ar: string; icon: string }> = {
@@ -42,6 +42,7 @@ export function managerDuties(s: SectionId): string[] {
     rate[s] ?? '',
     'يدّي جزاء أو خصم لموظفين قسمه بس، والإدارة بتشوف كل حاجة.',
     'يرفع جدول إجازات القسم كل أسبوع — لو السبت عدى من غير رفع بيوصله تذكير كل 3 ساعات.',
+    'لو موظف في قسمه متسجل بوظيفة غلط، يصحّحها من «صحّح الوظيفة» جنب اسمه.',
     'يتابع حضور فريقه والتزامهم، ويبلّغ الإدارة بأي مشكلة.',
   ];
   if (s === 'floor') out.push('يتابع تدريب فريق الصالة اليومي ومهاراتهم، ويتأكد إن الخدمة ماشية صح في الرش.');
@@ -71,6 +72,21 @@ export function defaultSection(e: { positionId?: string | null; department?: str
 
 export function sectionOf(e: { section?: unknown; positionId?: string | null; department?: string | null }): SectionId | null {
   return isSectionId(e.section) ? e.section : defaultSection(e);
+}
+
+/**
+ * Jobs that open pages or powers by themselves (advances desk, ratings, penalties, management). Only management puts
+ * someone in one of these, or takes him out of it.
+ */
+const POWER_JOBS = ['control', 'supervisor', ...PENALTY_POSITIONS];
+export const isPowerJob = (positionId?: string | null) =>
+  !!positionId && (POWER_JOBS.includes(positionId) || POSITIONS.find((p) => p.id === positionId)?.defaultAccess !== 'staff');
+
+/** «صحّح الوظيفة»: the jobs of a section to pick from when somebody is written under the wrong one. */
+export function sectionJobs(section: SectionId, rid: string | null | undefined, management: boolean): Position[] {
+  const saada = isSaadaRules(rid);
+  return POSITIONS.filter((p) => (defaultSection({ positionId: p.id, department: p.department }) === section || (section !== 'management' && STEWARD_POSITIONS.includes(p.id)))
+    && p.defaultAccess === 'staff' && (management || !isPowerJob(p.id)) && !(p.id === 'kitchen' && !saada));
 }
 
 export type KpiTrack = 'standard' | 'section' | 'shisha';

@@ -199,6 +199,7 @@ export function canOpenPath(positionId: string | null | undefined, pathId: strin
   if (isManager) return true;
   // Service-style tracks: open to the whole floor (posKey may carry a steward area suffix, so compare the base).
   if (pathId.startsWith('style_')) { const b = basePos(positionId); return !!b && STYLE_POSITIONS.includes(b); }
+  if (pathId.startsWith('bbstyle_')) return basePos(positionId) === 'busser';
   const dining = diningOfTrack(pathId);
   if (dining) { const b = basePos(positionId); return !!b && diningPositions(dining).includes(b); }
   const { mine, general, growth } = myPaths(positionId);

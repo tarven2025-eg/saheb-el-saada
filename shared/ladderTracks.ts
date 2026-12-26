@@ -9,14 +9,21 @@
 import { HOST_Q, SUPERVISOR_Q, WAITER_Q } from './ladderFloorTeam';
 import { BARISTA_Q, BARTENDER_Q } from './ladderBar';
 import { KITCHEN_Q, PASTRY_Q } from './ladderKitchen';
+import { BUSSER_Q } from './busserContent';
 
 export type LadderQ = [id: string, level: 1 | 2 | 3 | 4 | 5, prompt: string, choices: string[], explanation: string, /** A ready sentence for the guest («قول كده»). */ say?: string];
 export interface LadderTrack { id: string; titleAr: string; positions: string[]; hints: [string, string, string, string, string]; q: LadderQ[] }
 
 const WAITER: LadderTrack = {
-  id: 'waiter', titleAr: 'سلّم الويتر', positions: ['waiter', 'food_runner', 'busser'],
+  id: 'waiter', titleAr: 'سلّم الويتر', positions: ['waiter', 'food_runner'],
   hints: ['تجهيز ونضافة الصالة', 'التوصيل والرفع الصح', 'سند الكابتن في الخدمة', 'الزحمة والمواقف المفاجئة', 'ويتر جاهز يبقى كابتن'],
   q: WAITER_Q,
+};
+
+const BUSSER: LadderTrack = {
+  id: 'busser', titleAr: 'سلّم الباص بوي', positions: ['busser'],
+  hints: ['نضافة وتجهيز الترابيزة', 'الرفع والحمل الصح', 'المية والعيش وسند الفريق', 'الزحمة والكسر والمواقف المفاجئة', 'جاهز يبقى فود رنر أو ويتر'],
+  q: BUSSER_Q,
 };
 
 const SUPERVISOR: LadderTrack = {
@@ -208,4 +215,4 @@ const CASHIER: LadderTrack = {
   ],
 };
 
-export const LADDER_TRACKS: LadderTrack[] = [WAITER, SUPERVISOR, HOST, BAR, BARTENDER, SHISHA, STEWARD, KITCHEN, PASTRY, CASHIER];
+export const LADDER_TRACKS: LadderTrack[] = [WAITER, BUSSER, SUPERVISOR, HOST, BAR, BARTENDER, SHISHA, STEWARD, KITCHEN, PASTRY, CASHIER];

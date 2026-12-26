@@ -36,5 +36,5 @@ export { listPromotionCerts, getPromotionCert, issueCurrentPromotionCert } from 
 export { managerToDo } from './todo';
 export { createCandidate, renewCandidateLink, listCandidates, getCandidate, saveInterview, decideCandidate, candidateTest } from './hiring';
 export { uploadPayslips } from './payslips';
-export { sectionBoard, sectionAttendance, saveSectionRating, saveInspection, voidInspection, setEmployeeSection, setSectionManager, sectionsOverview, inspectionReminders } from './sections';
+export { sectionBoard, correctPosition, sectionAttendance, saveSectionRating, saveInspection, voidInspection, setEmployeeSection, setSectionManager, sectionsOverview, inspectionReminders } from './sections';
 export { setBranchScope, stampRecordBranch } from './branchScope';

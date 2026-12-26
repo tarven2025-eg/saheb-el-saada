@@ -5,7 +5,7 @@ import { db } from '@/lib/firebase';
 import { GraduationCap, FileText, CheckCircle2, BadgeCheck, Wrench, Swords } from 'lucide-react';
 import { useProgress, useCollection, useRestaurantProfile } from '@/lib/hooks';
 import { contentState, useContentVersion } from '@/lib/tenantMenu';
-import { STYLE_POSITIONS, STYLE_TRACKS, styleSources } from '@shared/serviceStyleContent';
+import { STYLE_POSITIONS, styleOfTrack, styleSources, styleTracksFor } from '@shared/serviceStyleContent';
 import { SERVICE_STYLES, DINING_TYPES, usedStyles } from '@shared/profile';
 import { DINING_TRACKS, diningPositions, diningSources } from '@shared/diningContent';
 import { Alert, Badge, Card, PageHeader, Progress } from '@/components/ui';
@@ -29,8 +29,9 @@ export default function Academy() {
   // Service styles: the restaurant's own first (main style on top), the rest as general knowledge.
   const { on: profileOn, profile } = useRestaurantProfile();
   const floor = isManager || STYLE_POSITIONS.includes(employee?.positionId ?? '');
-  const ours = profileOn && floor ? usedStyles(profile).map((s) => STYLE_TRACKS.find((t) => t.id === `style_${s}`)!) : [];
-  const others = profileOn && floor ? STYLE_TRACKS.filter((t) => !ours.includes(t)) : [];
+  const styles = (profileOn && styleTracksFor(employee?.positionId, isManager)) || [];
+  const ours = styles.length ? usedStyles(profile).map((s) => styles.find((t) => styleOfTrack(t.id) === s)!) : [];
+  const others = styles.filter((t) => !ours.includes(t));
   // Kind of place: ours on top (its questions come in the daily drill), the other kinds as general knowledge.
   const placeOk = isManager || diningPositions(profile.diningType).includes(employee?.positionId ?? '');
   const ourPlace = profileOn && placeOk ? DINING_TRACKS.find((t) => t.id === `dining_${profile.diningType}`) ?? null : null;
@@ -39,16 +40,16 @@ export default function Academy() {
     const done = p.lessons.filter((l) => progress.lessonsDone?.[l.id]).length;
     const approved = approvals.data.find((a) => a.id === p.id)?.approved;
     const badge = BADGES.find((b) => b.id === p.badgeId);
-    const own = p.id.startsWith('job_') || p.id.startsWith('pro_') || p.id.startsWith('style_') || p.id.startsWith('dining_');
+    const own = p.id.startsWith('job_') || p.id.startsWith('pro_') || !!styleOfTrack(p.id) || p.id.startsWith('dining_');
     return (
       <Link key={p.id} to={`/academy/${p.id}`} className={`rounded-2xl bg-surface p-5 hover:border-teal ${highlight ? 'border-2 border-gold' : 'border border-line'}`}>
         <div className="flex items-start gap-3">
           <span className={`grid size-12 shrink-0 place-items-center rounded-xl text-xl font-extrabold num ${own ? COLORS.gold : COLORS[p.color]}`}>{own ? (p.id.startsWith('pro_') ? <Wrench className="size-6" /> : <BadgeCheck className="size-6" />) : p.number}</span>
           <div className="flex-1">
-            {highlight && <p className="text-xs font-bold text-gold">{p.id.startsWith('pro_') ? `خاص بقسمك: ${focus.labelAr}` : p.id.startsWith('style_') ? 'نوع الخدمة الأساسي عندنا' : p.id.startsWith('dining_') ? 'نوع مطعمنا' : 'ابدأ من هنا'}</p>}
+            {highlight && <p className="text-xs font-bold text-gold">{p.id.startsWith('pro_') ? `خاص بقسمك: ${focus.labelAr}` : styleOfTrack(p.id) ? 'نوع الخدمة الأساسي عندنا' : p.id.startsWith('dining_') ? 'نوع مطعمنا' : 'ابدأ من هنا'}</p>}
             <p className="text-lg font-bold">{ownWords(p.titleAr, rid)}</p>
             <p className="text-sm text-muted">{ownWords(p.descAr, rid)}</p>
-            {p.id.startsWith('style_') && <p className="mt-1 text-[11px] text-muted">المصادر: {styleSources(p.id.slice(6) as Parameters<typeof styleSources>[0])}</p>}
+            {styleOfTrack(p.id) && <p className="mt-1 text-[11px] text-muted">المصادر: {styleSources(styleOfTrack(p.id)!)}</p>}
             {p.id.startsWith('dining_') && <p className="mt-1 text-[11px] text-muted">المصادر: {diningSources(p.id.slice(7) as Parameters<typeof diningSources>[0])}</p>}
             <div className="mt-3 flex items-center gap-2"><div className="flex-1"><Progress value={(done / p.lessons.length) * 100} tone={highlight ? 'gold' : undefined} /></div><span className="text-xs num text-muted">{done}/{p.lessons.length}</span></div>
             <div className="mt-2 flex flex-wrap gap-1">

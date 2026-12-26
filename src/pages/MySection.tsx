@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Users, CheckCircle2, Gavel, Search, CalendarDays, Star, ListChecks, CalendarCheck, Pencil } from 'lucide-react';
+import { Users, CheckCircle2, Gavel, Search, CalendarDays, Star, ListChecks, CalendarCheck, Pencil, UserCog } from 'lucide-react';
 import { call, errorMessage } from '@/lib/firebase';
-import { Alert, Badge, Button, Card, Empty, Input, PageHeader, Select, Spinner, useToast } from '@/components/ui';
+import { Alert, Badge, Button, Card, Empty, Field, Input, Modal, PageHeader, Select, Spinner, useToast } from '@/components/ui';
 import { StarScores, starsOf } from '@/components/StarScores';
 import { LeavePermits } from '@/components/LeavePermits';
 import { localDate, monthKey } from '@shared/dates';
@@ -12,11 +12,11 @@ import { addDays } from '@shared/srs';
 import { SECTION_RATING_CRITERIA, UPLOAD_SECTIONS, managerDuties, isSectionId, scorePercent, type SectionId } from '@shared/sections';
 
 type Rated = { scores: Record<string, number>; percent: number; note: string; byName: string } | null;
-type Member = { id: string; name: string; code: string; position: string; steward: boolean; isManager: boolean; canAct: boolean; current: Rated; count: number; avg: number | null };
+type Member = { id: string; name: string; code: string; position: string; positionId: string | null; canFixJob: boolean; steward: boolean; isManager: boolean; canAct: boolean; current: Rated; count: number; avg: number | null };
 type Board = {
   section: string; date: string; month: string; all: boolean; track: 'standard' | 'section' | 'shisha';
   sections: { id: string; ar: string }[]; managers: { id: string; name: string; linked: boolean }[];
-  members: Member[]; inspections: { id: string; date: string; percent: number; issues: string; byName: string }[];
+  jobs: { id: string; ar: string }[]; members: Member[]; inspections: { id: string; date: string; percent: number; issues: string; byName: string }[];
 };
 
 const TRACK_AR = {
@@ -25,7 +25,30 @@ const TRACK_AR = {
   standard: 'القسم ده بيتقيّم بالنظام العادي (تدريب + تقييم عملي + حضور).',
 };
 
-function RateRow({ m, date, onSaved, standard }: { m: Member; date: string; onSaved: () => void; standard?: boolean }) {
+/** Somebody written under the wrong job (a waiter entered as a captain): pick the right one. Not a promotion. */
+function FixJob({ m, jobs, onClose, onSaved }: { m: Member; jobs: Board['jobs']; onClose: () => void; onSaved: () => void }) {
+  const toast = useToast();
+  const [to, setTo] = useState('');
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(false);
+  const save = async () => {
+    setBusy(true);
+    try { await call('correctPosition', { employeeId: m.id, positionId: to, note }); toast('ok', `وظيفة ${m.name} بقت «${jobs.find((j) => j.id === to)?.ar}» ✅`); onSaved(); onClose(); }
+    catch (e) { toast('error', errorMessage(e)); setBusy(false); }
+  };
+  return (
+    <Modal open onClose={onClose} title={`صحّح وظيفة ${m.name}`} footer={<Button loading={busy} disabled={!to} onClick={save}>صحّح الوظيفة</Button>}>
+      <div className="space-y-3">
+        <p className="text-sm">مكتوب على الموقع: <b>{m.position || 'من غير وظيفة'}</b></p>
+        <Field label="وظيفته الصح"><Select value={to} onChange={(e) => setTo(e.target.value)}><option value="">اختار…</option>{jobs.filter((j) => j.id !== m.positionId).map((j) => <option key={j.id} value={j.id}>{j.ar}</option>)}</Select></Field>
+        <Field label="ملاحظة (اختياري)"><Input value={note} onChange={(e) => setNote(e.target.value)} placeholder="مثلًا: اتسجل غلط في الأول" /></Field>
+        <Alert tone="info">ده تصحيح لغلطة في التسجيل، مش ترقية. تدريباته هتبقى على وظيفته الصح، ومرتبه مش هيتغيّر. الموظف والإدارة هيوصلهم إشعار.</Alert>
+      </div>
+    </Modal>
+  );
+}
+
+function RateRow({ m, date, onSaved, standard, onFix }: { m: Member; date: string; onSaved: () => void; standard?: boolean; onFix?: () => void }) {
   const toast = useToast();
   const [open, setOpen] = useState(false);
   const [s, setS] = useState<Record<string, number>>(m.current?.scores ?? {});
@@ -49,6 +72,7 @@ function RateRow({ m, date, onSaved, standard }: { m: Member; date: string; onSa
         </span>
         {m.isManager ? <Badge>مدير</Badge> : standard ? null : m.current ? <Badge tone="ok"><CheckCircle2 className="size-3.5" /> ⭐ {starsOf(m.current.percent)}</Badge> : <Badge tone="gold">{m.steward ? 'لسه النهارده' : 'لسه الشهر ده'}</Badge>}
       </button>
+      {onFix && <Button size="sm" variant="ghost" className="-ms-2 mt-1" onClick={onFix}><UserCog className="size-4" /> صحّح الوظيفة</Button>}
       {open && m.canAct && (
         <div className="mt-3 space-y-2">
           <StarScores criteria={SECTION_RATING_CRITERIA} scores={s} onChange={setS} />
@@ -144,6 +168,7 @@ export default function MySection() {
   const [data, setData] = useState<Board | null>(null);
   const [err, setErr] = useState('');
   const [q, setQ] = useState('');
+  const [fix, setFix] = useState<Member | null>(null);
   const load = useCallback(() => {
     setErr('');
     call<Board>('sectionBoard', { date, section: section || undefined }).then(setData).catch((e) => setErr(errorMessage(e)));
@@ -186,9 +211,10 @@ export default function MySection() {
               <Input className="ps-9" placeholder="دوّر بالاسم أو الكود" value={q} onChange={(e) => setQ(e.target.value)} />
             </div>
             {!list.length ? <Empty title="مفيش موظفين في القسم ده لسه" /> : (
-              <ul className="mt-2 divide-y divide-line">{list.map((m) => <RateRow key={`${date}-${data.section}-${m.id}`} m={m} date={date} onSaved={load} standard={data.track === 'standard'} />)}</ul>
+              <ul className="mt-2 divide-y divide-line">{list.map((m) => <RateRow key={`${date}-${data.section}-${m.id}`} m={m} date={date} onSaved={load} standard={data.track === 'standard'} onFix={m.canFixJob && data.jobs.length > 1 ? () => setFix(m) : undefined} />)}</ul>
             )}
           </Card>
+          {fix && <FixJob m={fix} jobs={data.jobs} onClose={() => setFix(null)} onSaved={load} />}
           <LeavePermits section={data.section} />
           <SectionAttendance section={data.section} />
           {data.track === 'section' && <Card>

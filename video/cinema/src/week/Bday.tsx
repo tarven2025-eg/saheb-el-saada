@@ -64,10 +64,10 @@ const Smoke: React.FC<{ t: number }> = ({ t }) => (
   </g>
 );
 
-const Dark: React.FC<{ o: number }> = ({ o }) => <AbsoluteFill style={{ background: '#020a0c', opacity: o }} />;
+export const Dark: React.FC<{ o: number }> = ({ o }) => <AbsoluteFill style={{ background: '#020a0c', opacity: o }} />;
 const Floor: React.FC = () => <div style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 690, background: 'linear-gradient(#0c2b2c, #051416)', borderTop: `8px solid ${OUTL}` }} />;
 
-const Say: React.FC<{ t: number; at: number; x: number; y: number; w?: number; tail?: 'l' | 'r' | 'none'; tone?: string; size?: number; children: React.ReactNode }> = ({ t, at, x, y, w, tail = 'l', tone = '#fff', size = 62, children }) => {
+export const Say: React.FC<{ t: number; at: number; x: number; y: number; w?: number; tail?: 'l' | 'r' | 'none'; tone?: string; size?: number; children: React.ReactNode }> = ({ t, at, x, y, w, tail = 'l', tone = '#fff', size = 62, children }) => {
   if (t < at) return null;
   const k = p(t, at, 0.4, 'back');
   return (
@@ -133,7 +133,7 @@ const Chair: React.FC<{ t: number }> = ({ t }) => (
 );
 
 /* ── IVRA in the middle: every problem goes through it ── */
-type Node = { x: number; y: number; bad: string; good: string; at: number; icon: string };
+export type Node = { x: number; y: number; bad: string; good: string; at: number; icon: string };
 const NODES: Node[] = [
   { x: 200, y: 480, bad: 'حساسية ضيف', good: 'الكابتن عارف', at: S.hub + 0.75, icon: 'M-22,8 L-22,-26 L22,-26 L22,8 Q22,26 0,26 Q-22,26 -22,8 Z M22,-14 q20,0 14,16 q-4,10 -14,10' },
   { x: 880, y: 480, bad: 'تأخير وغياب', good: 'محسوب لوحده', at: W(10, 3) - 0.05, icon: 'M0,-28 A28,28 0 1 1 -0.1,-28 M0,-16 L0,2 L13,10' },
@@ -141,15 +141,15 @@ const NODES: Node[] = [
   { x: 880, y: 850, bad: 'خناقة المرتب', good: 'واضح للكل', at: W(12, 2) - 0.05, icon: 'M-30,-18 L30,-18 L30,18 L-30,18 Z M0,-9 A9,9 0 1 1 -0.1,-9' },
 ];
 const C0 = { x: 540, y: 665 };
-const Hub: React.FC<{ t: number }> = ({ t }) => {
-  const k = p(t, S.hub + 0.1, 0.5, 'back');
-  const last = NODES.filter((n) => t >= n.at).reduce((m, n) => Math.max(m, n.at), S.hub);
+export const Hub: React.FC<{ t: number; nodes: Node[]; from: number }> = ({ t, nodes: NODES, from }) => {
+  const k = p(t, from + 0.1, 0.5, 'back');
+  const last = NODES.filter((n) => t >= n.at).reduce((m, n) => Math.max(m, n.at), from);
   const beat = 1 + 0.08 * Math.max(0, 1 - (t - last) / 0.4);
   return (
     <>
       <svg width={1080} height={1920} style={{ position: 'absolute', inset: 0 }}>
         {NODES.map((n, i) => {
-          const g = p(t, n.at, 0.45, 'out'), on = p(t, S.hub + 0.25 + i * 0.08, 0.35);
+          const g = p(t, n.at, 0.45, 'out'), on = p(t, from + 0.25 + i * 0.08, 0.35);
           return (
             <g key={i}>
               <path d={`M${n.x},${n.y} L${C0.x},${C0.y}`} stroke="#ff6b61" strokeWidth={9} strokeDasharray="18 16" strokeDashoffset={-t * 90} opacity={on * (1 - g)} />
@@ -161,7 +161,7 @@ const Hub: React.FC<{ t: number }> = ({ t }) => {
       </svg>
       <div style={{ position: 'absolute', left: C0.x - 165, top: C0.y - 165, width: 330, height: 330, borderRadius: 165, zIndex: 6, background: `linear-gradient(145deg, #15686a, ${TEAL})`, border: `9px solid ${OUTL}`, boxShadow: `0 0 90px rgba(255,190,80,.35), 0 18px 0 rgba(0,0,0,.35)`, transform: `scale(${k * beat})`, display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Img src={staticFile('ivra-logo-white.png')} style={{ width: 236 }} /></div>
       {NODES.map((n, i) => {
-        const done = t >= n.at, kk = p(t, S.hub + 0.2 + i * 0.08, 0.35, 'back'), g = p(t, n.at, 0.4, 'back');
+        const done = t >= n.at, kk = p(t, from + 0.2 + i * 0.08, 0.35, 'back'), g = p(t, n.at, 0.4, 'back');
         return (
           <div key={i} style={{ position: 'absolute', left: n.x - 155, top: n.y - 92, width: 310, transform: `scale(${kk * (done ? 0.9 + 0.1 * g : 1)})`, zIndex: 5, background: done ? '#effaf3' : '#fff0ee', border: `7px solid ${done ? OK : RED}`, borderRadius: 34, padding: '14px 10px 16px', textAlign: 'center', fontFamily: font, direction: 'rtl', boxShadow: '8px 10px 0 rgba(0,0,0,.35)' }}>
             <svg width={76} height={70} viewBox="-38 -35 76 70"><path d={n.icon} fill="none" stroke={done ? OK : RED} strokeWidth={6} strokeLinecap="round" strokeLinejoin="round" /></svg>
@@ -260,7 +260,7 @@ export const Bday: React.FC = () => {
         <>
           <Studio t={t} warm />
           <div style={{ position: 'absolute', left: 0, right: 0, top: 130, textAlign: 'center', fontFamily: font, fontWeight: 900, fontSize: 84, lineHeight: 1.2, color: '#fff', direction: 'rtl', textShadow: '0 6px 0 rgba(0,0,0,.55)', opacity: p(t, S.hub + 0.1, 0.3) }}>مشاكل كل يوم…<br /><span style={{ color: AMBER }}>حلها في مكان واحد</span></div>
-          <Hub t={t} />
+          <Hub t={t} nodes={NODES} from={S.hub} />
           <Mgr D={D} t={t} f={f} x={-30} y={1040} w={580} keys={[{ at: -1, L: 'rest', R: 'talk' }]} brow="up" smile={0.5} lookX={0.5} />
           <Cap D={D} t={t} f={f} x={530} y={1060} w={560} brow="up" smile={0.8} lookX={-0.5} />
         </>

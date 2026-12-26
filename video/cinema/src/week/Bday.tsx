@@ -203,9 +203,9 @@ export const Bday: React.FC = () => {
         <Cam t={t} a={S.sit} b={S.pad} s0={1.0} s1={1.1} x={540} y={960}>
           <RestoBg t={t} mood={0.5} /><Dark o={0.28} />
           <Mgr D={D} t={t} f={f} x={-60} y={640} w={640} keys={[{ at: -1, L: 'rest', R: 'rest' }, { at: A(2) - 0.2, L: 'rest', R: 'talk' }]} brow="concern" smile={-0.2} lookX={0.8} />
-          <Cap D={D} t={t} f={f} x={500} y={660} w={620} brow="concern" smile={-0.35} lookX={-0.8} tilt={-3} />
+          <Cap D={D} t={t} f={f} x={500} y={660} w={620} keys={[{ at: -1, L: 'rest', R: 'rest' }, { at: A(14) - 0.1, L: 'shrug', R: 'shrug' }, { at: B(14) + 0.4, L: 'rest', R: 'rest' }]} brow={t < B(14) + 0.3 ? 'up' : 'concern'} smile={-0.35} lookX={-0.8} />
           <Table top={1330} t={t} />
-          <Say t={t} at={S.sit + 0.35} x={600} y={440} tail="r">مات؟! إزاي؟</Say>
+          <Say t={t} at={A(14) - 0.05} x={600} y={440} tail="r">مات؟! إزاي؟</Say>
         </Cam>
       )}
       {/* 3 · what he said, and what got written */}

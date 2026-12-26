@@ -1,5 +1,5 @@
 """Builds the voice track of the birthday story (week/Bday.tsx): one new take of the manager telling the story
-(ElevenLabs eleven_v4, voice Mamdoh, sad → soft) cut at its own pauses, then lines already recorded for the series.
+(ElevenLabs eleven_v4, voice Mamdoh, sad → soft) and one of the captain (voice Haytham), cut at its own pauses, then lines already recorded for the series.
 The silences between the lines carry the feeling, so each one is set by hand. Usage: python3 bday_build.py"""
 import json, os, subprocess
 D = 'public/bday'; os.makedirs(f'{D}/f', exist_ok=True); R = f'{D}/story_raw.mp3'
@@ -7,7 +7,8 @@ P = lambda ep, i: f'public/{ep}/f/l{i}.wav'
 # who, source, from, to, silence before, loudness, words (text, start, end) in source seconds
 L = [
  ('M', R, .42, 3.50, .10, -16, [('شاب', .44, .60), ('طلب', .64, .98), ('برجر', 1.08, 1.40), ('في', 1.44, 1.56), ('عيد', 1.60, 1.72), ('ميلاده…', 1.76, 2.40), ('ومات.', 2.80, 3.45)]),
- ('M', R, 4.10, 6.42, 1.75, -16, [('قال', 4.12, 4.26), ('للكابتن:', 4.28, 4.92), ('عندي', 5.25, 5.55), ('حساسية', 5.62, 6.02), ('لبن…', 6.06, 6.40)]),
+ ('C', f'{D}/how_raw.mp3', 0, 1.50, .85, -16, [('مات؟!', .02, .50), ('إزاي؟', .98, 1.47)]),
+ ('M', R, 4.10, 6.42, .8, -16, [('قال', 4.12, 4.26), ('للكابتن:', 4.28, 4.92), ('عندي', 5.25, 5.55), ('حساسية', 5.62, 6.02), ('لبن…', 6.06, 6.40)]),
  ('M', R, 6.72, 9.45, .45, -16, [('والفراخ', 6.76, 7.25), ('متتبّلة', 7.32, 7.78), ('في', 7.82, 7.90), ('لبن،', 7.92, 8.25), ('ومحدش', 8.56, 9.05), ('قاله.', 9.10, 9.42)]),
  ('M', R, 9.90, 11.75, 1.0, -17, [('كان', 9.94, 10.12), ('عنده', 10.16, 10.45), ('18', 10.52, 11.28), ('سنة.', 11.32, 11.70)]),
  ('M', R, 12.08, 13.79, 1.7, -16, [('لو', 12.12, 12.28), ('سألك', 12.32, 12.68), ('إنت', 12.72, 12.92), ('يا', 12.96, 13.10), ('محمد؟', 13.14, 13.76)]),
@@ -23,6 +24,8 @@ def known(src):
     return next([(w['text'], w['start'], w['end']) for w in l['words']] for l in json.load(open(f'src/data/{ep}.json'))['lines'] if l['id'] == i)
 dur = lambda f: float(subprocess.run(['ffprobe', '-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', f], capture_output=True, text=True).stdout)
 out, t, inp, filt = [], 0.0, [], []
+# the captain's reaction came later: it is line 14, so the scenes keep their numbers
+IDS = [1, 14, *range(2, 14)]
 for i, (who, src, a, b, gap, lu, ws) in enumerate(L, 1):
     dst = f'{D}/f/l{i}.wav'; b = b or dur(src); ws = ws or known(src); d = b - a
     lvl = [l for l in subprocess.run(['ffmpeg', '-i', src, '-af', f'atrim={a}:{b},loudnorm=print_format=summary', '-f', 'null', '-'], capture_output=True, text=True).stderr.splitlines() if 'Input Integrated' in l][0]
@@ -30,7 +33,7 @@ for i, (who, src, a, b, gap, lu, ws) in enumerate(L, 1):
     subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', src, '-af', f'atrim={a}:{b},asetpts=PTS-STARTPTS,volume={gain}dB,alimiter=limit=0.89:level=0,afade=t=in:d=0.012,afade=t=out:st={d - .04}:d=0.04', '-ar', '44100', '-ac', '1', dst], check=True)
     subprocess.run(['python3', 'envelope.py', dst, f'{D}/f/l{i}.env.json'], check=True, capture_output=True)
     t += gap; inp += ['-i', dst]; ms = int(t * 1000); filt.append(f'[{i - 1}:a]adelay={ms}[a{i}]')
-    out.append({'id': i, 'who': who, 'start': round(t, 3), 'dur': round(d, 3), 'words': [{'text': w, 'start': round(max(0, x - a), 3), 'end': round(y - a, 3)} for w, x, y in ws], 'env': json.load(open(f'{D}/f/l{i}.env.json'))})
+    out.append({'id': IDS[i - 1], 'who': who, 'start': round(t, 3), 'dur': round(d, 3), 'words': [{'text': w, 'start': round(max(0, x - a), 3), 'end': round(y - a, 3)} for w, x, y in ws], 'env': json.load(open(f'{D}/f/l{i}.env.json'))})
     t += d
 end = round(t + .1, 3)
 subprocess.run(['ffmpeg', '-v', 'error', '-y', *inp, '-filter_complex', ';'.join(filt) + ';' + ''.join(f'[a{i + 1}]' for i in range(len(L))) + f'amix=inputs={len(L)}:normalize=0[o]', '-map', '[o]', '-b:a', '192k', f'{D}/voice.mp3'], check=True)

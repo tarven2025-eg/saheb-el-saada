@@ -10,7 +10,10 @@ The owner wants every piece of work to make the viewer/customer FEEL the gap:
 
 ## One look for every video
 - Full motion graphics with the series' own characters, the manager and captain Mohamed (`video/cinema/src/week/`, `SERIES_GM` and `SERIES_CAPTAIN`). No painted or AI-made pictures, no other characters, no change of style between videos.
-- Tell a story, not tips: open on a shocking moment with no introduction. A story called true must be true, with its sources in `video/series/`.
+- The story is an invented drama between the two of them, acted out in scenes (not a report, not news, not tips). It must never be called a true story; a story called true must be true, with its sources in `video/series/`.
+- Hook: the first second is already the peak of the drama (a shout, an accusation, a door), with no introduction. The IVRA part comes only after the loss is felt, and stays short.
+- The voices carry the feeling and it changes through the story (shout, plead, whisper, silence, regret). Record with directed eleven_v4 tags, keep the difference in loudness between a shout and a whisper, and give silences and real sounds their own time. Manager = Mamdoh, captain = Haytham. Send the acted sound for approval before drawing.
+- There is no fingerprint file («ملف البصمة»): never say it in a video or in copy.
 
 ## Restaurant roles in videos and copy
 - The captain (الكابتن) is the one who talks to the guest and takes the order, never the waiter (الويتر). Use the captain in every guest-facing scene, question or line.

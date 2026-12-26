@@ -3,6 +3,7 @@ import { Fri3, FRI3_DURATION } from './week/Fri3';
 import { Thu4, THU4_DURATION } from './week/Thu4';
 import { Thu3, THU3_DURATION } from './week/Thu3';
 import { Tue2, TUE2_DURATION } from './week/Tue2';
+import { Bday, BDAY_DURATION } from './week/Bday';
 import { Tue3, TUE3_DURATION } from './week/Tue3';
 import { Wed2, WED2_DURATION } from './week/Wed2';
 import { Wed3, WED3_DURATION } from './week/Wed3';
@@ -81,6 +82,7 @@ export const Root: React.FC = () => (
     <Composition id="Sat2" component={Sat2} durationInFrames={SAT2_DURATION} fps={SAT2_FPS} width={1080} height={1920} />
     <Composition id="Tue1" component={Tue1} durationInFrames={TUE1_DURATION} fps={TUE1_FPS} width={1080} height={1920} />
       <Composition id="Tue2" component={Tue2} durationInFrames={TUE2_DURATION} fps={30} width={1080} height={1920} />
+      <Composition id="Bday" component={Bday} durationInFrames={BDAY_DURATION} fps={30} width={1080} height={1920} />
       <Composition id="Thu4" component={Thu4} durationInFrames={THU4_DURATION} fps={30} width={1080} height={1920} />
       <Composition id="Fri2" component={Fri2} durationInFrames={FRI2_DURATION} fps={30} width={1080} height={1920} />
       <Composition id="Fri3" component={Fri3} durationInFrames={FRI3_DURATION} fps={30} width={1080} height={1920} />

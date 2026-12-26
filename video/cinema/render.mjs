@@ -1,6 +1,7 @@
 import { bundle } from '@remotion/bundler';
 import { renderMedia, selectComposition } from '@remotion/renderer';
 import path from 'node:path';
+import { rmSync } from 'node:fs';
 const out = process.argv[2]; const fr = process.argv[3] ? process.argv[3].split('-').map(Number) : null;
 const serveUrl = await bundle({ entryPoint: path.resolve('src/index.ts') });
 const opts = { serveUrl, browserExecutable: '/opt/pw-browsers/chromium', chromiumOptions: { gl: process.env.GL || 'swangle' } };
@@ -11,3 +12,5 @@ await renderMedia({
   onProgress: ({ progress }) => { const k = Math.floor(progress * 20); if (k !== last) { last = k; console.log(Math.round(progress * 100) + '%'); } },
 });
 console.log('done', out);
+// the bundle is a full copy of public/ (800 MB): left behind, they fill the disk
+if (path.basename(serveUrl).startsWith('remotion-webpack-bundle-')) rmSync(serveUrl, { recursive: true, force: true });

@@ -8,6 +8,10 @@ The owner wants every piece of work to make the viewer/customer FEEL the gap:
 - Loss framing ("you are losing X") beats gain framing ("you could get X"). Use it, but stay honest: no invented statistics, no fake testimonials, no dark patterns.
 - Keep it short and punchy (managers have no time): one idea per beat, big text, real numbers from the product.
 
+## One look for every video
+- Full motion graphics with the series' own characters, the manager and captain Mohamed (`video/cinema/src/week/`, `SERIES_GM` and `SERIES_CAPTAIN`). No painted or AI-made pictures, no other characters, no change of style between videos.
+- Tell a story, not tips: open on a shocking moment with no introduction. A story called true must be true, with its sources in `video/series/`.
+
 ## Restaurant roles in videos and copy
 - The captain (الكابتن) is the one who talks to the guest and takes the order, never the waiter (الويتر). Use the captain in every guest-facing scene, question or line.
 

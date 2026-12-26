@@ -1,5 +1,5 @@
 import { careerLabel } from '../../shared/career';
-import { withPayDefaults, rateFor, type PayConfig, type PayRate } from '../../shared/pay';
+import { payOf, rateFor, type PayDoc, type PayRate } from '../../shared/pay';
 import { monthKey, nextMonthKey, prevMonthKey } from '../../shared/dates';
 import { refreshDutyHolders } from './duties';
 import { issuePromotionCert } from './promotionCert';
@@ -669,7 +669,7 @@ export const transferEmployee = callable<TransferIn, { ok: true; payFrom: string
     const base = Math.round(Number(r.data.newBase));
     if (!Number.isFinite(base) || base < 0 || base > 1_000_000) throw new HttpsError('invalid-argument', 'المرتب الجديد غير صحيح.');
     const payRef = db.collection('systemSettings').doc('pay');
-    const cfg = withPayDefaults((await payRef.get()).data() as Partial<PayConfig> | undefined);
+    const cfg = payOf((await payRef.get()).data() as PayDoc | undefined, oldBranch, isSaadaRules(currentRid()));
     const nowMonth = monthKey(today());
     const fromMonth = r.data.payFrom === 'nextMonth' ? nextMonthKey(nowMonth) : nowMonth;
     const cur = rateFor(cfg, emp.id, emp.positionId, fromMonth > nowMonth ? nowMonth : prevMonthKey(fromMonth));
@@ -678,6 +678,12 @@ export const transferEmployee = callable<TransferIn, { ok: true; payFrom: string
     const after = { base, kpiBonus: kb };
     await payRef.set({ employeeRates: { [emp.id]: { ...after, fromMonth, prev: cur ? { base: cur.base, kpiBonus: cur.kpiBonus } : null } } }, { merge: true });
     payNote = { before: cur, after, fromMonth };
+  } else if (moved && patch.positionId === emp.positionId) {
+    // Same job in another branch, and nobody touched his salary: he keeps the one he has, whatever that branch pays.
+    const payRef = db.collection('systemSettings').doc('pay');
+    const d = (await payRef.get()).data() as PayDoc | undefined, saada = isSaadaRules(currentRid());
+    const was = rateFor(payOf(d, oldBranch, saada), emp.id, emp.positionId), there = rateFor(payOf(d, branchId, saada), emp.id, emp.positionId);
+    if (was && (was.base !== there?.base || was.kpiBonus !== there?.kpiBonus)) await payRef.set({ employeeRates: { [emp.id]: { base: was.base, kpiBonus: was.kpiBonus } } }, { merge: true });
   }
 
   await db.collection('employees').doc(emp.id).update({ ...patch, updatedAt: FieldValue.serverTimestamp() });

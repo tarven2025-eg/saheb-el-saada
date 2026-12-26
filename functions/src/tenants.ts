@@ -8,7 +8,8 @@ import { setClaims } from './accounts';
 import { seedSharedContent, SEED_VERSION } from './seed';
 import { normPhone } from '../../shared/phone';
 import { assertJoinAllowed, recordJoinFail } from './joinGuard';
-import { DEFAULT_BRANCH } from '../../shared/roles';
+import { DEFAULT_BRANCH, isSaadaRules } from '../../shared/roles';
+import { branchPay, emptyBranchPay, payOf, type PayDoc } from '../../shared/pay';
 import { brandOf, type LogoTone } from '../../shared/brand';
 import { logoFields, type LogoInput } from './brand';
 import { DEFAULT_SHIFTS, branchShifts } from '../../shared/attendance';
@@ -18,7 +19,6 @@ import { featureOn } from '../../shared/platformConfig';
 import { publicConfig } from './publicConfig';
 
 /** Restaurant whose shared content (lessons, exams, general questions) seeds new restaurants. */
-export { TEMPLATE_RID } from './seed';
 const ALPHA = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const randCode = (n: number) => Array.from({ length: n }, () => ALPHA[Math.floor(Math.random() * ALPHA.length)]).join('');
 
@@ -140,6 +140,10 @@ export const addBranch = callable<{ nameAr: string; city?: string; address?: str
     // Every branch keeps its own answer (its staff have codes or not); not asked = like the main branch today.
     staffCodes: typeof r.data.staffCodes === 'boolean' ? r.data.staffCodes : rest.get('joinPolicy.codes') !== false, ...logo,
   });
+  // Its salaries are its own from day one: like the main branch's if it was asked to be the same, none otherwise.
+  const payRef = db.collection('systemSettings').doc('pay');
+  const payDoc = (await payRef.get()).data() as PayDoc | undefined, saada = isSaadaRules(currentRid());
+  await payRef.set({ branches: { [bRef.id]: own ? emptyBranchPay(payDoc, saada) : branchPay(payOf(payDoc, null, saada)) } }, { merge: true });
   await tenantRoot().update({ branchCount: count + 1 });
   await audit(c, 'branch.create', 'branch', bRef.id, { nameAr });
   return { branchId: bRef.id, joinCode };

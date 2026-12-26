@@ -20,6 +20,7 @@ import { styleWeights } from '../../shared/profile';
 import { activeProfile } from './profile';
 import { focusMenuIds, sectionCompetencies } from '../../shared/positionFocus';
 import { tenantMenu, withMenuSync, isBuiltInMenu, type TenantMenu } from './menu';
+import { ownWords } from '../../shared/gamification';
 import { bankQuestions, generatedId } from './bank';
 import { familyOfPosition } from '../../shared/roles';
 import { monthKey } from '../../shared/dates';
@@ -314,6 +315,6 @@ async function finish(id: string) {
     return { uid: d.get('uid') as string, eid, correct, total, earned };
   });
   if (!done) return;
-  if (done.earned) await notify(done.uid, 'مبروك! بقيت سفير السعادة 🏅', `كمّلت ${AMBASSADOR_DAYS} يوم تدريب بدقة ${AMBASSADOR_ACCURACY}% أو أكتر.`, '/profile', 'badge');
+  if (done.earned) await notify(done.uid, ownWords('مبروك! بقيت سفير الضيافة 🏅', currentRid()), `كمّلت ${AMBASSADOR_DAYS} يوم تدريب بدقة ${AMBASSADOR_ACCURACY}% أو أكتر.`, '/profile', 'badge');
   await audit({ uid: done.uid, eid: done.eid, role: 'staff', name: '' }, 'daily.finish', 'dailyDrill', id, { correct: done.correct, total: done.total });
 }

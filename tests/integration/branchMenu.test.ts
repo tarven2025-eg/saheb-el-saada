@@ -58,13 +58,14 @@ describe('a branch with its own menu (emulators, stand-in AI)', () => {
 
   it('its question bank is written from its dishes, and is not the main branch\'s', async () => {
     const b = branch.branchId, about = (d: any, dishes: string[]) => dishes.some((x) => JSON.stringify(d.data()).includes(x));
-    const own = await all('questionBank');
+    const starter = (await all('questionBank')).filter((d) => d.get('seededFrom') === 'ivra'), own = (await all('questionBank')).filter((d) => d.get('seededFrom') !== 'ivra');
+    expect(starter.every((d) => !d.get('branchId') && !d.get('menuItemId'))).toBe(true); // the restaurant's own starting questions, about no dish
     expect(own.length).toBeGreaterThan(3);
     for (const d of own) { expect(d.get('branchId')).toBe(b); expect(about(d, OPENING)).toBe(true); expect(about(d, MAIN)).toBe(false); }
     // The same questions about service can be drafted in both banks.
     const menuHere = await boss.call('generateQuestionDrafts', { source: 'menu' }), here = await boss.call('generateQuestionDrafts', { source: 'academy' });
-    expect(menuHere).toMatchObject({ skipped: 0 }); expect(here).toMatchObject({ skipped: 0 });
-    expect(await boss.call('generateQuestionDrafts', { source: 'academy', _cb: b })).toEqual(here);
+    expect(menuHere).toMatchObject({ skipped: 0 }); expect(here.skipped).toBeLessThanOrEqual(starter.length);
+    expect(await boss.call('generateQuestionDrafts', { source: 'academy', _cb: b })).toEqual({ created: here.created + here.skipped, skipped: 0 });
     expect(await boss.call('generateQuestionDrafts', { source: 'menu', _cb: b })).toEqual({ created: 0, skipped: own.length });
     // Approving is for the branch on screen only.
     const dishes = (await all('questionBank')).filter((d) => d.get('competency') === 'menu');
@@ -135,6 +136,7 @@ describe('a branch with its own menu (emulators, stand-in AI)', () => {
     expect(OPENING.some((d) => promptAr.includes(d))).toBe(true);
     expect(promptAr).not.toContain('السعر');
 
+    await boss.call('updateSettings', { key: 'pay', value: { enabled: true, rates: { captain: { base: 7000, kpiBonus: 900 }, waiter: { base: 5000, kpiBonus: 600 } } } });
     expect(await errCode(boss.call('computeMonthlyKpi', { month, employeeId: there }))).toContain('failed-precondition');
     await boss.call('computeMonthlyKpi', { month });
     const sheet = (await boss.call('paySheet', { month })).rows as { employeeId: string; evalMode: string; kpiBonusMax: number; lines: { key: string }[] }[];

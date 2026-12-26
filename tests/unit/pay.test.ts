@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { computePay, withPayDefaults, rateFor, DEFAULT_PAY } from '../../shared/pay';
+import { computePay, withPayDefaults, rateFor, payOf, branchPay, emptyBranchPay, DEFAULT_PAY } from '../../shared/pay';
 import { nextStatus } from '../../shared/requests';
 
 describe('pay', () => {
@@ -49,5 +49,14 @@ describe('requests', () => {
     expect(nextStatus(p, 'approve', { eid: 'x', role: 'supervisor' })).toHaveProperty('error');
     expect(nextStatus(p, 'approve', { eid: 'a', role: 'manager' })).toHaveProperty('error');
     expect(nextStatus(p, 'cancel', { eid: 'a', role: 'staff' })).toEqual({ status: 'cancelled' });
+  });
+
+  it('each branch has its own salaries, and no restaurant starts with another one\'s', () => {
+    expect(payOf(undefined, null, true).rates).toEqual(DEFAULT_PAY.rates);
+    expect(payOf(undefined, null, false).rates).toEqual({});
+    const doc = { rates: { waiter: { base: 5000, kpiBonus: 0 } }, employeeRates: { e1: { base: 9000, kpiBonus: 0 } }, branches: { b2: branchPay(withPayDefaults({ rates: { waiter: { base: 4000, kpiBonus: 0 } } })), b3: emptyBranchPay({ challengeBonus: 300 }, true) } };
+    expect(['saada-main', 'b2', 'b3', 'b4'].map((b) => rateFor(payOf(doc, b, true), 'x', 'waiter')?.base ?? null)).toEqual([5000, 4000, null, 5000]);
+    expect(rateFor(payOf(doc, 'b2', true), 'e1', 'waiter')?.base).toBe(9000); // his own salary goes with him
+    expect(doc.branches.b3).not.toHaveProperty('employeeRates');
   });
 });

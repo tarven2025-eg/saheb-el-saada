@@ -11,6 +11,7 @@ import { usePrefs } from '@/lib/prefs';
 import { Alert, Button, Card, PageHeader, Progress, Spinner, cx } from '@/components/ui';
 import { localDate, monthKey } from '@shared/dates';
 import { DAILY_QUESTIONS, DAILY_SECONDS, DAILY_LENGTH_AR, EASY_READ_EXTRA_SECONDS, AMBASSADOR_DAYS, AMBASSADOR_ACCURACY } from '@shared/daily';
+import { ownWords } from '@shared/gamification';
 import { ladderName } from '@shared/ladderLevels';
 import type { SessionQuestion, Answer } from '@shared/exam';
 
@@ -34,7 +35,7 @@ const PRAISE = ['إيه الحلاوة دي 🔥', 'برافو عليك 👏', '
 const CHEER = ['ولا يهمك، بكرة أحسن 💪', 'اتعلمت حاجة جديدة النهارده 👍', 'قربت! كمّل كل يوم 😉'];
 
 export default function Daily() {
-  const { eid, employee } = useAuth();
+  const { eid, employee, rid } = useAuth();
   const easy = (employee as { easyRead?: boolean } | null)?.easyRead === true;
   const { play } = usePrefs();
   const [v, setV] = useState<View | null>(null);
@@ -193,9 +194,9 @@ export default function Daily() {
           <p className="text-xs text-muted">{monthAcc == null ? 'لسه مبدأتش' : `إجاباتك الصح ${monthAcc}%`}</p>
         </Card>
         <Card>
-          <p className="flex items-center gap-1 text-sm text-muted"><Award className="size-4 text-gold" />سفير السعادة</p>
+          <p className="flex items-center gap-1 text-sm text-muted"><Award className="size-4 text-gold" />{ownWords('سفير الضيافة', rid)}</p>
           <p className="mt-1 text-2xl font-extrabold num">{Math.min(allDays, AMBASSADOR_DAYS)}<span className="text-sm font-normal text-muted">/{AMBASSADOR_DAYS} يوم</span></p>
-          <div className="mt-1"><Progress value={(Math.min(allDays, AMBASSADOR_DAYS) / AMBASSADOR_DAYS) * 100} tone="gold" label="التقدم لشارة سفير السعادة" /></div>
+          <div className="mt-1"><Progress value={(Math.min(allDays, AMBASSADOR_DAYS) / AMBASSADOR_DAYS) * 100} tone="gold" label={ownWords('التقدم لشارة سفير الضيافة', rid)} /></div>
           <p className="mt-1 text-xs text-muted">محتاج دقة {AMBASSADOR_ACCURACY}%{allDays ? ` · دقتك ${allAcc}%` : ''}</p>
         </Card>
       </div>

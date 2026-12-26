@@ -7,7 +7,8 @@ import { useAuth } from '@/lib/auth';
 import { useBranch, MAIN_BRANCH } from '@/lib/branch';
 import { call, db, errorMessage, tp } from '@/lib/firebase';
 import { Alert, Button, Field, Input, Modal, Select, Textarea, useToast } from '@/components/ui';
-import { withPayDefaults, rateFor, type PayConfig } from '@shared/pay';
+import { payOf, rateFor, type PayDoc } from '@shared/pay';
+import { isSaadaRules } from '@shared/roles';
 import { monthKey, nextMonthKey, localDate } from '@shared/dates';
 import { dutiesOf, dutyAr } from '@shared/duties';
 import { SECTIONS, isSectionId } from '@shared/sections';
@@ -19,12 +20,12 @@ const branchOf = (e: { branchId?: string | null }, ids: Set<string>) => (e.branc
 
 export function TransferEmployee({ emp, emps, onClose }: { emp: Emp; emps: Emp[]; onClose: () => void }) {
   const toast = useToast();
-  const { role } = useAuth();
+  const { role, rid } = useAuth();
   const { branches, nameOf } = useBranch();
   const ids = useMemo(() => new Set(branches.map((b) => b.id)), [branches]);
   const from = branchOf(emp, ids);
-  const pay = useDocData<Partial<PayConfig>>('systemSettings/pay');
-  const cfg = withPayDefaults(pay.data);
+  const pay = useDocData<PayDoc>('systemSettings/pay');
+  const cfg = payOf(pay.data, from, isSaadaRules(rid));
   const now = monthKey(localDate());
   const cur = rateFor(cfg, emp.id, emp.positionId, now);
   const [f, setF] = useState({ branchId: from, positionId: emp.positionId, supervisorId: emp.supervisorId ?? '', shiftId: emp.shiftId ?? '', employeeCode: emp.employeeCode ?? '', deviceUserId: '', changePay: false, base: '', kpiBonus: '', payFrom: 'nextMonth' as 'thisMonth' | 'nextMonth', clearDuties: true, teamTo: '', reason: '' });

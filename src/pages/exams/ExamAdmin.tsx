@@ -1,3 +1,4 @@
+import { useAuth } from '@/lib/auth';
 import { useMemo, useState } from 'react';
 import { where } from 'firebase/firestore';
 import { FileCheck2, Plus, Trash2, Pencil, KeyRound, DoorOpen, DoorClosed, RefreshCw } from 'lucide-react';
@@ -7,15 +8,11 @@ import { ALL, useBranch } from '@/lib/branch';
 import { localDate } from '@shared/dates';
 import { Alert, Badge, Button, Card, Checkbox, Field, Input, Modal, PageHeader, Select, Table, Tabs, Textarea, useToast } from '@/components/ui';
 import { COMPETENCIES, EXAM_KINDS, DIFFICULTY_LABELS, type ExamTemplate, type PoolRule, type ExamKind } from '@shared/exam';
+import { EMPTY_EXAM, EXAM_PRESETS } from '@shared/examPresets';
+import { ownWords } from '@shared/gamification';
 import { ROLE_FAMILIES, type RoleFamily } from '@shared/roles';
 import type { EmployeeDoc } from '@shared/types';
 
-const EMPTY: Partial<ExamTemplate> = { titleAr: '', kind: 'monthly', mode: 'official', roleFamilies: ['all'], pools: [{ competency: 'menu', count: 10 }], durationSeconds: 900, passingPercent: 70, maxAttempts: 1, shuffleChoices: true, oralFollowUps: 2, reviewAfterSubmit: true, supervisedOnly: false, active: true };
-const PRESETS: { label: string; t: Partial<ExamTemplate> }[] = [
-  { label: 'الاختبار الشهري (منيو + خدمة)', t: { ...EMPTY, titleAr: 'الاختبار الشهري', pools: [{ competency: 'menu', difficulty: 1, count: 5 }, { competency: 'menu', difficulty: 2, count: 5 }, { competency: 'menu', difficulty: 3, count: 3 }, { competency: 'service', count: 3 }, { competency: 'guest_last', count: 2 }, { competency: 'haccp', count: 2 }] } },
-  { label: 'تحدي ساعة الذروة الرسمي (60 ثانية)', t: { ...EMPTY, titleAr: 'تحدي ساعة الذروة الرسمي', kind: 'rush', durationSeconds: 60, oralFollowUps: 0, reviewAfterSubmit: true, pools: [{ competency: 'menu', difficulty: 1, count: 10 }, { competency: 'menu', difficulty: 2, count: 10 }] } },
-  { label: 'الاختبار النهائي (سفير السعادة)', t: { ...EMPTY, titleAr: 'الاختبار النهائي – سفير السعادة', kind: 'final', maxAttempts: 2, durationSeconds: 1800, passingPercent: 80, supervisedOnly: true, pools: [{ competency: 'menu', count: 10 }, { competency: 'service', count: 5 }, { competency: 'guest_last', count: 5 }, { competency: 'sales', count: 5 }, { competency: 'haccp', count: 5 }] } },
-];
 
 function TemplateEditor({ init, onClose }: { init: Partial<ExamTemplate>; onClose: () => void }) {
   const [t, setT] = useState<Partial<ExamTemplate>>(init);
@@ -143,6 +140,8 @@ function PaperEntry({ emps }: { emps: (EmployeeDoc & { id: string })[] }) {
 
 export default function ExamAdmin() {
   const [tab, setTab] = useState<'templates' | 'events' | 'paper' | 'coverage'>('templates');
+  const { rid } = useAuth();
+  const presets = useMemo(() => EXAM_PRESETS.map((p) => ({ label: ownWords(p.label, rid), t: { ...p.t, titleAr: ownWords(p.t.titleAr!, rid) } })), [rid]);
   const tpls = useExamTemplates([], 't');
   const emps = useCollection<EmployeeDoc>('employees', [], 'e');
   const approved = useQuestionBank([where('status', '==', 'approved')], 'ap');
@@ -154,11 +153,11 @@ export default function ExamAdmin() {
   }, [approved.data]);
   return (
     <div>
-      <PageHeader title="إدارة الاختبارات" icon={<FileCheck2 className="size-6" />} actions={tab === 'templates' && <Button onClick={() => setEdit(EMPTY)}><Plus className="size-4" />اختبار جديد</Button>} />
+      <PageHeader title="إدارة الاختبارات" icon={<FileCheck2 className="size-6" />} actions={tab === 'templates' && <Button onClick={() => setEdit(EMPTY_EXAM)}><Plus className="size-4" />اختبار جديد</Button>} />
       <Tabs tabs={[{ id: 'templates', label: 'نماذج الاختبارات', count: tpls.data.length }, { id: 'events', label: 'جلسات المراقبة' }, { id: 'paper', label: 'اختبار ورقي' }, { id: 'coverage', label: 'تغطية بنك الأسئلة' }]} value={tab} onChange={setTab} />
       {tab === 'templates' && (
         <>
-          <div className="mb-3 flex flex-wrap gap-2">{PRESETS.map((p) => <Button key={p.label} size="sm" variant="secondary" onClick={() => setEdit(p.t)}><Plus className="size-4" />{p.label}</Button>)}</div>
+          <div className="mb-3 flex flex-wrap gap-2">{presets.map((p) => <Button key={p.label} size="sm" variant="secondary" onClick={() => setEdit(p.t)}><Plus className="size-4" />{p.label}</Button>)}</div>
           <Table head={['العنوان', 'النوع', 'الوضع', 'الأسئلة', 'المدة', 'المحاولات', 'الحالة', '']} empty={!tpls.data.length}>
             {tpls.data.map((t) => (
               <tr key={t.id}>

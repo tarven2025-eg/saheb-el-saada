@@ -1,7 +1,7 @@
 /** "فلوسي" (expected monthly pay) + staff requests (day off / shift swap). */
 import { onDocumentUpdated } from 'firebase-functions/v2/firestore';
 import { withTenant, callable, callerOf, callerFor, db, gdb, FieldValue, HttpsError, audit, notify, notifyRole, tellEmployee, getSetting, str, req, isMonth, isDate, today, currentRid, setTenantCycleStart, tenantRoot, type Caller, assertInCallerBranch, inCallerBranch, assertAllBranches, branchOfData, stayInOwnBranch } from './common';
-import { computePay, leftPart, rateFor, withPayDefaults, accrue, seesPay, ADJ_KINDS, selfKpiBonus, SELF_PAY_MIN, SELF_PAY_MAX, type PayAdjustment, type PayConfig, type PayRate, type PayResult } from '../../shared/pay';
+import { computePay, leftPart, rateFor, payOf, accrue, seesPay, ADJ_KINDS, selfKpiBonus, SELF_PAY_MIN, SELF_PAY_MAX, type PayAdjustment, type PayConfig, type PayDoc, type PayRate, type PayResult } from '../../shared/pay';
 import { shiftEndMs } from '../../shared/dates';
 import type { ShiftDef } from '../../shared/attendance';
 import { withKpiDefaults, type KpiConfig, type GradeKey } from '../../shared/kpi';
@@ -65,11 +65,11 @@ async function payFor(emp: FirebaseFirestore.DocumentSnapshot, month: string, cf
 }
 
 type PayCfg = PayConfig & { kpiMode?: 'pay' | 'score' | 'off' };
-/** Give the employee when it is about one person: the KPI follows his own branch, whichever branch the manager is looking at. */
-async function loadCfg(emp?: { branchId?: unknown }) {
-  const [cfg, kcfg, profile] = await Promise.all([getSetting<Partial<PayConfig>>('pay', {}), getSetting<Partial<KpiConfig>>('kpi', {}), emp ? profileOf(emp) : activeProfile()]);
+/** Give the employee when it is about one person: his salary table and the KPI follow his own branch, whichever branch the manager is looking at. */
+async function loadCfg(emp: { branchId?: unknown } | undefined) {
+  const [cfg, kcfg, profile] = await Promise.all([getSetting<PayDoc>('pay', {}), getSetting<Partial<KpiConfig>>('kpi', {}), emp ? profileOf(emp) : activeProfile()]);
   // A restaurant that doesn't link the KPI to money (or doesn't use the KPI) gets no KPI bonus line.
-  return { cfg: { ...withPayDefaults(cfg), kpiMode: kpiPayMode(profile) } as PayCfg, kcfg: withKpiDefaults(kcfg), evalMode: profile.evalMode as EvalMode };
+  return { cfg: { ...payOf(cfg, branchOfData(emp), isSaadaRules(currentRid())), kpiMode: kpiPayMode(profile) } as PayCfg, kcfg: withKpiDefaults(kcfg), evalMode: profile.evalMode as EvalMode };
 }
 const lbOf = async (month: string) => ((await db.collection('leaderboard').doc(month).get()).get('rows') as { eid: string; won?: boolean }[] | undefined) ?? [];
 
@@ -116,7 +116,7 @@ export const setMySalary = callable<{ base: number }, { base: number; kpiBonus: 
   const ref = db.collection('employees').doc(c.eid);
   const emp = await ref.get();
   const pos = emp.get('positionId') as string;
-  const { cfg } = await loadCfg();
+  const { cfg } = await loadCfg(emp.data());
   if (!isSaadaRules(rid) || isTrainingOnly(pos, rid) || cfg.rates[pos]) throw new HttpsError('failed-precondition', 'مرتب وظيفتك بيحدده المطعم.');
   const kpiBonus = selfKpiBonus(base);
   await ref.update({ selfPay: { base, kpiBonus, status: 'pending', atMs: Date.now() }, updatedAt: FieldValue.serverTimestamp() });
@@ -256,7 +256,7 @@ export const listStaffRequests = callable<Record<string, never>, unknown>(async 
   const colleagues = (samePos.length ? samePos : peers.filter((e) => e.get('department') === me.get('department')))
     .map((e) => ({ id: e.id, name: e.get('fullName') as string, position: positionById(e.get('positionId'))?.titleAr ?? '', shift: shifts.find((s) => s.id === e.get('shiftId'))?.nameAr ?? '', hasAccount: typeof e.get('uid') === 'string' }))
     .sort((a, b) => a.name.localeCompare(b.name, 'ar'));
-  const { kcfg } = await loadCfg();
+  const { kcfg } = await loadCfg(undefined);
   const month = monthKey(today());
   const approvedOff = mine.docs.filter((d) => d.get('type') === 'off_day' && d.get('status') === 'approved' && monthKey(String(d.get('date'))) === month).length;
   const sort = (a: { createdAtMs: number }, b: { createdAtMs: number }) => b.createdAtMs - a.createdAtMs;

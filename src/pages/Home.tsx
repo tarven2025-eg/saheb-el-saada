@@ -16,7 +16,7 @@ import { DAILY_LENGTH_AR } from '@shared/daily';
 import { focusMenuItems, focusOf, myLessons } from '@shared/positionFocus';
 import { DeptCup } from '@/components/DeptCup';
 import { proDeptsFor, proTrack } from '@shared/proKnowledge';
-import { levelOf, BADGES } from '@shared/gamification';
+import { levelOf, BADGES, ownWords } from '@shared/gamification';
 import { localDate, monthKey, isoWeek, prevMonths } from '@shared/dates';
 import { DailyChallenge } from '@/components/DailyChallenge';
 import { StaffHome } from '@/pages/StaffHome';
@@ -55,7 +55,7 @@ export default function Home() {
 
 /** Supervisors keep the full dashboard. */
 function FullHome() {
-  const { employee, eid, role, can } = useAuth();
+  const { employee, eid, role, can, rid } = useAuth();
   const { progress } = useProgress();
   const { profile, needsSetup } = useRestaurantProfile();
   const today = localDate();
@@ -136,7 +136,7 @@ function FullHome() {
             </div>
           </div>
         </div>
-        {(progress.badges ?? []).length > 0 && <div className="relative mt-4 flex flex-wrap gap-1.5">{(progress.badges ?? []).map((b) => <span key={b} className="glow-gold inline-flex items-center gap-1 rounded-full bg-white/20 px-2.5 py-0.5 text-xs font-semibold"><Trophy className="size-3" />{BADGES.find((x) => x.id === b)?.titleAr}</span>)}</div>}
+        {(progress.badges ?? []).length > 0 && <div className="relative mt-4 flex flex-wrap gap-1.5">{(progress.badges ?? []).map((b) => <span key={b} className="glow-gold inline-flex items-center gap-1 rounded-full bg-white/20 px-2.5 py-0.5 text-xs font-semibold"><Trophy className="size-3" />{ownWords(BADGES.find((x) => x.id === b)?.titleAr ?? '', rid)}</span>)}</div>}
         <p className="relative mt-3 text-[11px] text-white/70">النقاط والشارات للتحفيز بس ومش داخلة في التقييم الرسمي.</p>
       </section>
       <MyOffDays />

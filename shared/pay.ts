@@ -4,6 +4,7 @@
  * (tips, advances, extra bonuses). It is an ESTIMATE until the month's KPI is locked.
  */
 import type { GradeKey } from './kpi';
+import { DEFAULT_BRANCH } from './roles';
 import { UNEXCUSED_ABSENCE_PENALTY_DAYS, EXCUSED_ABSENCE_DAYS } from './attendance';
 
 export interface PayRate { base: number; kpiBonus: number }
@@ -92,6 +93,26 @@ export function withPayDefaults(v?: Partial<PayConfig> | null): PayConfig {
     visiblePositions: Array.isArray(s.visiblePositions) ? s.visiblePositions.filter((x) => typeof x === 'string' && /^[a-z0-9_]{1,40}$/.test(x)).slice(0, 40) : [...DEFAULT_PAY.visiblePositions],
   };
 }
+
+/** One branch's salaries and bonus rules, without the rates set for a person (those follow him wherever he works). */
+export type BranchPay = Omit<PayConfig, 'employeeRates'>;
+/** What `systemSettings/pay` holds: the main branch's settings, everyone's own rates, and each other branch's settings. */
+export type PayDoc = Partial<PayConfig> & { branches?: Record<string, BranchPay> };
+export const branchPay = ({ employeeRates: _own, ...rest }: PayConfig): BranchPay => rest;
+
+/**
+ * The pay settings of one branch. A branch that never had its own shows the main branch's until any branch is saved
+ * (from then on each keeps its own copy). The built-in salaries are Saheb El Saada's: a restaurant that hasn't typed
+ * its salaries has none.
+ */
+export function payOf(doc: PayDoc | null | undefined, branch: string | null | undefined, saada: boolean): PayConfig {
+  const d = doc ?? {};
+  const own = branch && branch !== DEFAULT_BRANCH.id ? d.branches?.[branch] : undefined;
+  const src: Partial<PayConfig> = own ? { ...own, employeeRates: d.employeeRates } : d;
+  return withPayDefaults({ ...src, rates: src.rates ?? (saada ? undefined : {}) });
+}
+/** A branch opened on its own: the restaurant's bonus rules, and no salary until its manager types them. */
+export const emptyBranchPay = (doc: PayDoc | null | undefined, saada: boolean): BranchPay => ({ ...branchPay(payOf(doc, null, saada)), rates: {} });
 
 /** The employee's pay rate for a pay month (today's rate when no month is given). */
 export function rateFor(cfg: PayConfig, employeeId: string, positionId?: string | null, month?: string): PayRate | null {

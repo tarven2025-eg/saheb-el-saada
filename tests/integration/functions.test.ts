@@ -140,8 +140,9 @@ describe('backend end-to-end (emulators)', () => {
   it('runs a server-graded official exam without exposing answers', async () => {
     await gm.call('generateQuestionDrafts', { source: 'academy' });
     const tpl = await gm.call<{ id: string }>('upsertExamTemplate', { template: { titleAr: 'اختبار سلامة الغذاء', kind: 'monthly', mode: 'official', pools: [{ competency: 'haccp', count: 5 }], durationSeconds: 600, passingPercent: 60, maxAttempts: 1, oralFollowUps: 1 } });
-    expect(await errCode(waiter.call('startExam', { templateId: tpl.id }))).toContain('failed-precondition'); // drafts are not usable
     const drafts = await getDocs(query(collection(gm.db, `restaurants/${RID}/` + 'questionBank'), where('competency', '==', 'haccp')));
+    await gm.call('setQuestionStatus', { ids: drafts.docs.map((d) => d.id), status: 'draft' }); // a new restaurant starts with them approved
+    expect(await errCode(waiter.call('startExam', { templateId: tpl.id }))).toContain('failed-precondition'); // drafts are not usable
     await gm.call('setQuestionStatus', { ids: drafts.docs.map((d) => d.id), status: 'approved' });
     const { sessionId } = await waiter.call<{ sessionId: string }>('startExam', { templateId: tpl.id });
     const s = await getDoc(doc(waiter.db, `restaurants/${RID}/` + 'examSessions', sessionId));
@@ -542,6 +543,7 @@ describe('backend end-to-end (emulators)', () => {
     const mgr = await boss.call<{ id: string }>('createEmployee', { fullName: 'مدير فرع التجمع', email: 'b2.mgr@gmail.com', positionId: 'branch_manager', accessRole: 'manager', invite: true });
     const wMain = await boss.call<{ id: string }>('createEmployee', { fullName: 'ويتر الرئيسي', positionId: 'waiter' });
     const wB2 = await boss.call<{ id: string }>('createEmployee', { fullName: 'ويتر التجمع', positionId: 'waiter', branchId });
+    await boss.call('updateSettings', { key: 'pay', value: { enabled: true, rates: { waiter: { base: 5000, kpiBonus: 600 } } }, _cb: branchId });
     const m = await login('b2.mgr@gmail.com', 'مدير فرع التجمع');
     // only the GM ties a manager to a branch
     expect(await errCode(m.call('setBranchScope', { employeeId: mgr.id, branchId }))).toContain('permission-denied');

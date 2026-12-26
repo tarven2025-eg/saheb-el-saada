@@ -8,7 +8,7 @@ import { branchDocId } from '../../shared/branchScope';
 import { employeeFinder, notFoundReason, otherBranchPeople } from './attendanceSheet';
 import { isSaadaRules, isTrainingOnly, positionById } from '../../shared/roles';
 import { payslipOf, PAYSLIP_MAX_ROWS, PAYSLIP_MAX_COLUMNS, type ColKind, type PayslipColumn, type PayslipFileRow, type PayslipLine } from '../../shared/payslip';
-import { selfKpiBonus, SELF_PAY_MIN, SELF_PAY_MAX } from '../../shared/pay';
+import { payOf, selfKpiBonus, SELF_PAY_MIN, SELF_PAY_MAX, type PayDoc } from '../../shared/pay';
 import { monthLabel } from '../../shared/dates';
 
 const KINDS: ColKind[] = ['base', 'add', 'deduct', 'total', 'net'];
@@ -78,7 +78,7 @@ export const uploadPayslips = callable<{ month: string; columns: unknown; rows: 
   const now = Date.now();
   const fileName = str(r.data.fileName, 120) || null;
   const payRef = db.collection('systemSettings').doc('pay');
-  const rates = r.data.setBase ? ((await payRef.get()).get('rates') as Record<string, { kpiBonus?: number }> | undefined) ?? {} : {};
+  const rates = r.data.setBase ? ((await payRef.get()).data() as PayDoc | undefined) ?? {} : {};
   const employeeRates: Record<string, { base: number; kpiBonus: number }> = {};
   for (let k = 0; k < writes.length; k += 200) {
     const batch = db.batch();
@@ -89,7 +89,7 @@ export const uploadPayslips = callable<{ month: string; columns: unknown; rows: 
       // The file's basic salary becomes his pay rate (no need to type it himself).
       if (r.data.setBase && w.base != null && w.base >= SELF_PAY_MIN && w.base <= SELF_PAY_MAX) {
         const pos = w.emp.get('positionId') as string;
-        const kpiBonus = rates[pos]?.kpiBonus ?? selfKpiBonus(w.base);
+        const kpiBonus = payOf(rates, branchOfData(w.emp.data()), true).rates[pos]?.kpiBonus ?? selfKpiBonus(w.base);
         employeeRates[w.emp.id] = { base: w.base, kpiBonus };
         upd.selfPay = { base: w.base, kpiBonus, status: 'confirmed', atMs: now, note: 'من ملف المرتبات' };
       }

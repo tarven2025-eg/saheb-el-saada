@@ -21,7 +21,7 @@ import { growthPositions } from '@shared/positionFocus';
 import { CAREER_LEVELS, careerLabel, readinessIndicators } from '@shared/career';
 import { masteryPercent } from '@shared/srs';
 import { MENU_ITEMS } from '@shared/data/menu2026';
-import { BADGES, levelOf } from '@shared/gamification';
+import { BADGES, levelOf, ownWords } from '@shared/gamification';
 import { allLessons } from '@shared/academy';
 import { localDate, monthKey } from '@shared/dates';
 import { summarizeMonth } from '@shared/attendance';
@@ -32,7 +32,7 @@ const LEADERSHIP = ['team_leadership', 'staff_coaching', 'leadership', 'staff_de
 
 export default function EmployeeProfile({ self }: { self?: boolean }) {
   const { id: paramId } = useParams();
-  const { eid, can, user, role } = useAuth();
+  const { eid, can, user, role, rid } = useAuth();
   const { multi } = useBranch();
   const [moving, setMoving] = useState(false);
   const toast = useToast();
@@ -177,7 +177,7 @@ export default function EmployeeProfile({ self }: { self?: boolean }) {
             <div><div className="flex justify-between"><span>دروس الأكاديمية</span><span className="num">{lessonsDone}/{lessons.length}</span></div><Progress value={(lessonsDone / lessons.length) * 100} /></div>
             <div><div className="flex justify-between"><span>إكمال التدريب المُسند</span><span className="num">{Math.round(trainingCompletion)}%</span></div><Progress value={trainingCompletion} /></div>
             <p>المستوى: <b>{lvl.titleAr}</b> · <span className="num">{fmtNum(p?.xp ?? 0)}</span> XP</p>
-            <div className="flex flex-wrap gap-1">{(p?.badges ?? []).map((b) => <Badge key={b} tone="gold"><Trophy className="size-3" />{BADGES.find((x) => x.id === b)?.titleAr}</Badge>)}</div>
+            <div className="flex flex-wrap gap-1">{(p?.badges ?? []).map((b) => <Badge key={b} tone="gold"><Trophy className="size-3" />{ownWords(BADGES.find((x) => x.id === b)?.titleAr ?? '', rid)}</Badge>)}</div>
           </div>
         </Card>
         <Card title={`الحضور – ${monthLabel(month)}`}>

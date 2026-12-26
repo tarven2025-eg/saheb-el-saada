@@ -3,8 +3,9 @@
  * Answer keys live in `examKeys/{sessionId}` which no client can read.
  */
 import { randomInt } from 'node:crypto';
-import { callable, callerOf, db, FieldValue, HttpsError, audit, notify, notifyRole, getEmployee, ownContentBranch, assertCanManageEmployee, assertEmployeeInBranch, branchOfData, callerBranch, str, req, isMonth, today, type Caller, scheduled } from './common';
+import { callable, callerOf, currentRid, db, FieldValue, HttpsError, audit, notify, notifyRole, getEmployee, ownContentBranch, assertCanManageEmployee, assertEmployeeInBranch, branchOfData, callerBranch, str, req, isMonth, today, type Caller, scheduled } from './common';
 import { buildExam, gradeSession, mulberry32, pickOralFollowUps, validateQuestion, summarize, type ExamTemplate, type Question, type SessionKeyEntry, type SessionQuestion, type Answer, type GradedItem, EXAM_KINDS } from '../../shared/exam';
+import { ownWords } from '../../shared/gamification';
 import { bankQuestions, countsMap, draftMenuQuestions, inUse, saveDrafts } from './bank';
 import { academySeedQuestions } from '../../shared/academy';
 import { jobQuestions } from '../../shared/jobTrack';
@@ -239,7 +240,7 @@ async function finalize(sessionId: string, actor: Caller | 'system', extraAnswer
   }
   if (s.kind === 'final' && s.mode === 'official' && g.pendingManual === 0 && g.percent >= passing) {
     await db.collection('trainingProgress').doc(s.employeeId).set({ badges: FieldValue.arrayUnion('ambassador_of_happiness') }, { merge: true });
-    await notify(s.uid, 'مبروك! شارة سفير السعادة', 'اجتزت الاختبار النهائي الرسمي.', '/profile', 'badge');
+    await notify(s.uid, ownWords('مبروك! شارة سفير الضيافة', currentRid()), 'اجتزت الاختبار النهائي الرسمي.', '/profile', 'badge');
   }
   if (g.pendingManual > 0 || (s.mode === 'official' && (await db.collection('examSessions').doc(sessionId).get()).get('oralFollowUps')?.length)) {
     await notifyRole('supervisor', 'اختبار يحتاج متابعة', `${s.employeeName}: ${s.titleAr} — تصحيح يدوي أو أسئلة شفهية`, `/exams/review/${sessionId}`, 'exam_review', await branchOf());

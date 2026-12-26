@@ -12,14 +12,14 @@ import { Alert, Badge, Card, PageHeader, Progress } from '@/components/ui';
 import type { LearningPath } from '@shared/academy';
 import { myPaths, focusOf, canReadJob, growthLabel } from '@shared/positionFocus';
 import { useAuth } from '@/lib/auth';
-import { BADGES } from '@shared/gamification';
+import { BADGES, ownWords } from '@shared/gamification';
 import { JOB_DESCRIPTIONS, positionById, posKey } from '@shared/roles';
 
 const COLORS = { teal: 'bg-teal-soft text-teal', gold: 'bg-gold-soft text-gold', crimson: 'bg-crimson-soft text-crimson', slate: 'bg-surface-2 text-ink' };
 
 export default function Academy() {
   const { progress } = useProgress();
-  const { employee, can } = useAuth();
+  const { employee, can, rid } = useAuth();
   const isManager = can('manager');
   const pk = posKey(employee?.positionId, employee?.stewardArea);
   const { mine, general, growth, all } = myPaths(pk, isManager);
@@ -46,13 +46,13 @@ export default function Academy() {
           <span className={`grid size-12 shrink-0 place-items-center rounded-xl text-xl font-extrabold num ${own ? COLORS.gold : COLORS[p.color]}`}>{own ? (p.id.startsWith('pro_') ? <Wrench className="size-6" /> : <BadgeCheck className="size-6" />) : p.number}</span>
           <div className="flex-1">
             {highlight && <p className="text-xs font-bold text-gold">{p.id.startsWith('pro_') ? `خاص بقسمك: ${focus.labelAr}` : p.id.startsWith('style_') ? 'نوع الخدمة الأساسي عندنا' : p.id.startsWith('dining_') ? 'نوع مطعمنا' : 'ابدأ من هنا'}</p>}
-            <p className="text-lg font-bold">{p.titleAr}</p>
-            <p className="text-sm text-muted">{p.descAr}</p>
+            <p className="text-lg font-bold">{ownWords(p.titleAr, rid)}</p>
+            <p className="text-sm text-muted">{ownWords(p.descAr, rid)}</p>
             {p.id.startsWith('style_') && <p className="mt-1 text-[11px] text-muted">المصادر: {styleSources(p.id.slice(6) as Parameters<typeof styleSources>[0])}</p>}
             {p.id.startsWith('dining_') && <p className="mt-1 text-[11px] text-muted">المصادر: {diningSources(p.id.slice(7) as Parameters<typeof diningSources>[0])}</p>}
             <div className="mt-3 flex items-center gap-2"><div className="flex-1"><Progress value={(done / p.lessons.length) * 100} tone={highlight ? 'gold' : undefined} /></div><span className="text-xs num text-muted">{done}/{p.lessons.length}</span></div>
             <div className="mt-2 flex flex-wrap gap-1">
-              {badge && <Badge tone={progress.badges?.includes(badge.id) ? 'gold' : 'neutral'}>{progress.badges?.includes(badge.id) && <CheckCircle2 className="size-3" />}شارة: {badge.titleAr}</Badge>}
+              {badge && <Badge tone={progress.badges?.includes(badge.id) ? 'gold' : 'neutral'}>{progress.badges?.includes(badge.id) && <CheckCircle2 className="size-3" />}شارة: {ownWords(badge.titleAr, rid)}</Badge>}
               {!own && (approved ? <Badge tone="ok">معتمد من الإدارة</Badge> : <Badge tone="gold">محتوى عام بانتظار الاعتماد</Badge>)}
             </div>
           </div>

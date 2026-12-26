@@ -12,11 +12,11 @@ import { LEARNING_PATHS } from '@shared/academy';
 import { PRACTICAL_TEMPLATES, PRACTICAL_CATEGORIES, type Competency } from '@shared/practical';
 import { MENU_SOURCE } from '@shared/data/menu2026';
 import { usesBuiltInMenu } from '@/lib/tenantMenu';
-import { SavesToMainNote } from '@/lib/branch';
+import { ALL, BranchNote, MAIN_BRANCH, SavesToMainNote, useBranch } from '@/lib/branch';
 import { TOPICS } from '@shared/data/knowledgeBank';
 import { themeOf, withChallengeDefaults, type ChallengeConfig } from '@shared/challenge';
 import { localDate, monthKey, cycleStartDay, normalizeCycleStart, cycleRangeAr, monthLabel } from '@shared/dates';
-import { withPayDefaults, type PayConfig } from '@shared/pay';
+import { payOf, type PayConfig, type PayDoc } from '@shared/pay';
 import { positionsFor } from '@shared/roles';
 import { useSearchParams } from 'react-router-dom';
 
@@ -223,9 +223,12 @@ function ChallengeSettings() {
 }
 
 function PaySettings() {
-  const { data } = useDocData<Partial<PayConfig>>('systemSettings/pay');
-  const [c, setC] = useState<PayConfig>(withPayDefaults());
-  useEffect(() => { if (data) setC(withPayDefaults(data)); }, [data]); // eslint-disable-line react-hooks/exhaustive-deps
+  const { rid } = useAuth();
+  const { selected } = useBranch();
+  const branch = selected === ALL ? MAIN_BRANCH : selected;
+  const { data } = useDocData<PayDoc>('systemSettings/pay');
+  const [c, setC] = useState<PayConfig>(payOf(data, branch, isSaadaRules(rid)));
+  useEffect(() => setC(payOf(data, branch, isSaadaRules(rid))), [data, branch, rid]); // eslint-disable-line react-hooks/exhaustive-deps
   const { busy, save } = useSave();
   const positions = positionsFor(null).filter((p) => p.defaultAccess !== 'gm'); // kitchen (training only) has no pay
   const setRate = (id: string, k: 'base' | 'kpiBonus', v: string) => setC({ ...c, rates: { ...c.rates, [id]: { base: c.rates[id]?.base ?? 0, kpiBonus: c.rates[id]?.kpiBonus ?? 0, [k]: Number(v) || 0 } } });
@@ -242,6 +245,7 @@ function PaySettings() {
   const tiers: [keyof PayConfig['bonusTiers'], string][] = [['excellent', 'ممتاز'], ['very_good', 'جيد جدًا'], ['good', 'جيد'], ['needs_improvement', 'يحتاج تحسين']];
   return (
     <Card title="المرتبات والحوافز" subtitle="الموظف بيشوف مرتبه المتوقع في صفحة «فلوسي» وبيتحدث كل يوم مع الـ KPI والحضور. مرتب كل واحد بيظهرله هو بس.">
+      <BranchNote />
       <div className="space-y-5">
         <Checkbox checked={c.enabled} onChange={(v) => setC({ ...c, enabled: v })} label="تفعيل «فلوسي» للموظفين" />
         <div className="rounded-xl border border-line p-3">
@@ -284,6 +288,7 @@ function PaySettings() {
           <p className="mt-1 text-xs text-muted">الوظيفة اللي سايبها فاضية، موظفينها هيشوفوا "مرتبك لسه متسجلش".</p>
         </div>
       </div>
+      <SavesToMainNote className="mt-3" />
       <Button className="mt-4" loading={busy} onClick={() => save('pay', c)}>حفظ</Button>
     </Card>
   );

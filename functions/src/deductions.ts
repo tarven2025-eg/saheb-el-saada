@@ -8,7 +8,7 @@
  */
 import { callable, callerOf, callerFor, db, FieldValue, HttpsError, audit, notify, tellEmployee, getSetting, str, req, isMonth, today, type Caller, currentRid, assertFileMatches, assertInCallerBranch, branchOfData, ownContentBranch, withContentBranch, stayInOwnBranch } from './common';
 import { geminiGenerate, GEMINI_SECRET, type GTool } from './gemini';
-import { rateFor, withPayDefaults, penaltyAmount, daysAr, seesPay, type PayConfig } from '../../shared/pay';
+import { rateFor, payOf, penaltyAmount, daysAr, seesPay, type PayDoc } from '../../shared/pay';
 import { monthKey } from '../../shared/dates';
 import { dutiesOf } from '../../shared/duties';
 import { positionById, isTrainingOnly, givesPenaltiesToAll } from '../../shared/roles';
@@ -47,7 +47,8 @@ export async function wholePenaltyGiver(r: Parameters<typeof callerOf>[0]): Prom
 }
 const inScope = (scope: Scope | null, d: FirebaseFirestore.DocumentSnapshot) => !scope || (sectionOf(d.data() ?? {}) === scope.section && !refuseOn(scope, d));
 
-const payCfg = async () => withPayDefaults(await getSetting<Partial<PayConfig>>('pay', {}));
+/** The salary table of an employee's own branch. */
+const payCfg = async () => { const d = await getSetting<PayDoc>('pay', {}); return (e: FirebaseFirestore.DocumentSnapshot) => payOf(d, branchOfData(e.data()), isSaadaRules(currentRid())); };
 const activeEmps = async () => (await db.collection('employees').where('status', 'in', ['active', 'invited', 'unlinked']).get()).docs.filter((d) => d.get('accessRole') !== 'gm' && !isTrainingOnly(d.get('positionId'), currentRid()));
 
 /* ───────── Penalties ───────── */
@@ -59,7 +60,7 @@ export const penaltyTargets = callable<Record<string, never>, unknown>(async (r)
     month: monthKey(today()),
     section: scope?.section ?? null,
     employees: (await activeEmps()).filter((e) => inScope(scope, e)).map((e) => {
-      const rate = rateFor(cfg, e.id, e.get('positionId'));
+      const rate = rateFor(cfg(e), e.id, e.get('positionId'));
       return { id: e.id, name: e.get('fullName'), code: e.get('employeeCode') ?? '', position: positionById(e.get('positionId'))?.titleAr ?? '', base: rate?.base ?? 0 };
     }).sort((a, b) => String(a.name).localeCompare(String(b.name), 'ar')),
   };
@@ -76,7 +77,7 @@ export const addPenalty = callable<{ employeeId: string; days: number; reasonAr:
   if (emp.id === c.eid) throw new HttpsError('permission-denied', 'متقدرش تدي جزاء لنفسك.');
   if (emp.get('accessRole') === 'gm' || (emp.get('accessRole') === 'manager' && c.role !== 'gm')) throw new HttpsError('permission-denied', 'الجزاء على المديرين من الإدارة العليا بس.');
   if (scope) { const why = refuseOn(scope, emp); if (why) throw new HttpsError('permission-denied', why); }
-  const rate = rateFor(await payCfg(), emp.id, emp.get('positionId'));
+  const rate = rateFor((await payCfg())(emp), emp.id, emp.get('positionId'));
   if (!rate?.base) throw new HttpsError('failed-precondition', 'الموظف ده مفيش له مرتب متسجل — سجّل المرتب من الإعدادات الأول.');
   const amount = penaltyAmount(rate.base, days);
   const month = monthKey(today());
@@ -196,7 +197,7 @@ export const listPenalties = callable<{ month?: string }, unknown>(async (r) => 
 
 const DAY_MSG = 'رفع ورقة السلف بيبقى يوم 15 في الشهر بس.';
 /** Who can get an advance: everyone with pay at Saheb El Saada; elsewhere the positions that see فلوسي. */
-const advanceStaff = async () => { const cfg = await payCfg(); return (await activeEmps()).filter((e) => isSaadaRules(currentRid()) || seesPay(cfg, e.get('positionId'))); };
+const advanceStaff = async () => { const cfg = await payCfg(); return (await activeEmps()).filter((e) => isSaadaRules(currentRid()) || seesPay(cfg(e), e.get('positionId'))); };
 
 const norm = (s: string) => String(s ?? '').replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/ؤ/g, 'و').replace(/[ً-ْـ]/g, '')
   .replace(/عبد\s+/g, 'عبد').replace(/ابو\s+/g, 'ابو').replace(/\s+/g, ' ').trim();

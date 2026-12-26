@@ -255,7 +255,7 @@ export const LEARNING_PATHS: LearningPath[] = [
   },
   {
     id: 'path_haccp', number: 4, titleAr: 'سلامة الغذاء HACCP والاختبار النهائي', color: 'slate', badgeId: 'ambassador_of_happiness', competency: 'haccp', contentStatus: DRAFT,
-    descAr: 'النظافة الشخصية، المخاطر الفيزيائية والكيميائية والبيولوجية، قائمة أدوات الكابتن، والاختبار النهائي لشارة سفير السعادة.',
+    descAr: 'النظافة الشخصية، المخاطر الفيزيائية والكيميائية والبيولوجية، قائمة أدوات الكابتن، والاختبار النهائي لشارة سفير الضيافة.',
     lessons: [
       {
         id: 'personal_hygiene', titleAr: 'قواعد النظافة الشخصية', minutes: 10, blocks: [
@@ -276,8 +276,8 @@ export const LEARNING_PATHS: LearningPath[] = [
       },
       { id: 'captain_checklist', titleAr: 'قائمة أدوات الكابتن', minutes: 6, blocks: [{ kind: 'exercise', exerciseId: 'equipment_checklist' }] },
       {
-        id: 'final_assessment', titleAr: 'الاختبار النهائي وشارة سفير السعادة', minutes: 20, blocks: [
-          { kind: 'text', ar: 'الاختبار النهائي الرسمي يُعقد من خلال قسم الاختبارات بإشراف الإدارة، بعدد محاولات محدود، ويُصحَّح على الخادم. اجتيازه يمنح شارة "سفير السعادة".' },
+        id: 'final_assessment', titleAr: 'الاختبار النهائي وشارة سفير الضيافة', minutes: 20, blocks: [
+          { kind: 'text', ar: 'الاختبار النهائي الرسمي يُعقد من خلال قسم الاختبارات بإشراف الإدارة، بعدد محاولات محدود، ويُصحَّح على الخادم. اجتيازه يمنح شارة "سفير الضيافة".' },
           { kind: 'tip', ar: 'الشارة تحفيزية ولا تحل محل التقييم العملي أو قرارات الإدارة.' },
         ],
       },
